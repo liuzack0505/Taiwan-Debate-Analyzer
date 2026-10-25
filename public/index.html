@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>政見發表會逐句分析</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="masthead">
+  <div class="wrap">
+    <div class="mast-row">
+      <h1>政見發表會<br>逐句分析</h1>
+      <p id="mode" class="mode" aria-live="polite">讀取設定中</p>
+    </div>
+    <p class="lede">貼上 YouTube 連結，把每位候選人說的話分成自我宣揚、攻擊、防禦，看誰質疑了誰，又怎麼回應。</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="runs" id="runs-panel" aria-labelledby="runs-title">
+    <div class="runs-head">
+      <h2 id="runs-title">分析紀錄</h2>
+      <button class="btn ghost small" id="runs-refresh" type="button">重新整理</button>
+    </div>
+    <p class="hint">每次分析都存在專案的 <code>data/</code> 資料夾裡（逐字稿、講者切分、分類結果）。點一筆可以重新打開，失敗的步驟可以從那一步繼續。</p>
+    <div id="runs" class="runs-list"></div>
+    <div id="run-bar" class="run-bar" hidden></div>
+  </section>
+
+  <section class="step" id="step-source">
+    <div class="step-num" aria-hidden="true">1</div>
+    <div class="step-body">
+      <h2>影片來源</h2>
+      <div class="tabs" role="tablist">
+        <button role="tab" class="tab" data-tab="yt" aria-selected="true">YouTube 網址</button>
+        <button role="tab" class="tab" data-tab="paste" aria-selected="false">貼上逐字稿</button>
+        <button role="tab" class="tab" data-tab="sample" aria-selected="false">範例資料</button>
+      </div>
+      <div class="panel" data-panel="yt">
+        <label class="field">
+          <span>影片網址</span>
+          <input id="yt-url" type="url" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off">
+        </label>
+      </div>
+      <div class="panel" data-panel="paste" hidden>
+        <label class="field">
+          <span>逐字稿（SRT、VTT、每行「[mm:ss] 文字」或純文字）</span>
+          <textarea id="paste" rows="7" placeholder="[00:12] 各位鄉親大家好……"></textarea>
+        </label>
+      </div>
+      <div class="panel" data-panel="sample" hidden>
+        <p class="hint">一場虛構的市長政見發表會，三位候選人、兩輪發言，用來試用完整流程。</p>
+      </div>
+
+
+      <div class="actions">
+        <button class="btn primary" id="load" type="button">取得逐字稿</button>
+        <p class="status" id="load-status" role="status"></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="step" id="step-speakers" hidden>
+    <div class="step-num" aria-hidden="true">2</div>
+    <div class="step-body">
+      <h2>誰在說話</h2>
+      <p class="hint" id="source-meta"></p>
+      <div class="timeline" id="timeline" aria-label="發言時間軸"></div>
+      <div class="legend" id="speaker-legend"></div>
+      <div class="cand-chips" id="cand-chips" aria-label="系統找出的候選人"></div>
+      <p class="hint trim-note" id="trim-note" hidden></p>
+      <p class="status" id="split-status" role="status"></p>
+      <p class="hint" id="split-note"></p>
+      <ul class="corrections" id="corrections" hidden></ul>
+      <div class="split">
+        <div class="player" id="player-wrap" hidden><div class="ratio" id="player"></div></div>
+        <div class="transcript-col">
+          <div class="toolbar">
+            <p class="hint">點任一句可跳到影片該處；播放時會自動跟著捲動。</p>
+            <button class="btn ghost small" id="follow" type="button" hidden>跟隨播放</button>
+            <button class="btn ghost small" id="resplit" type="button">重新切分講者</button>
+          </div>
+          <div class="transcript" id="transcript"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="step" id="step-analyze" hidden>
+    <div class="step-num" aria-hidden="true">3</div>
+    <div class="step-body">
+      <h2>逐句分類</h2>
+      <p id="analyze-info"></p>
+      <div class="actions">
+        <button class="btn primary" id="analyze" type="button">開始分析</button>
+        <div class="progress" id="progress" hidden><div class="bar"><i></i></div><span></span></div>
+      </div>
+      <p class="status error" id="analyze-error" role="alert"></p>
+    </div>
+  </section>
+
+  <section class="step" id="step-results" hidden>
+    <div class="step-num" aria-hidden="true">4</div>
+    <div class="step-body" id="results"></div>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <p>分類依據 Benoit 政治競選論述功能理論。結果是模型判斷，引用前請回到影片原段落確認。</p>
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

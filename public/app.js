@@ -1,0 +1,1025 @@
+import { MOD, turns, buildSentences, parseTranscriptText, fmtTime, findCueIndex, applyCorrections, markTrimmed } from './segment.js';
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) =>
+  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+const PALETTE = ['#6b4fa3', '#b0476a', '#3d6e8f', '#8a6a2f', '#7d5a91', '#4f7f6a', '#9a5b3c', '#5a6c9e'];
+const FN = ['acclaim', 'attack', 'defense', 'other'];
+const FN_VAR = { acclaim: 'var(--acclaim)', attack: 'var(--attack)', defense: 'var(--defense)', other: 'var(--other)' };
+const BATCH = 20;
+
+const S = {
+  config: null,
+  runId: null, // 目前這筆分析在 data/<uuid>/ 的編號
+  runs: [], // 伺服器上所有分析的摘要（分析紀錄清單）
+  tab: 'yt',
+  candidates: [], // 由伺服器找出來：[{ id, number|null, name }]
+  moderator: null,
+  segments: [], // 伺服器回傳的段落：{ state, speaker, from, to, time, trimmed, reason, note }
+  source: null,
+  rawCues: [], // 載入時的原始字幕；cues 是套用人名校正後的版本
+  cues: [],
+  speakers: [],
+  corrections: [],
+  split: { state: 'idle', error: '' }, // idle | running | ok | error
+  sentences: [],
+  labels: new Map(),
+  overrides: new Map(),
+  links: new Map(),
+  meta: null,
+  stale: false,
+  activeCand: null,
+  filter: { cand: 'all', fn: 'all', low: false },
+};
+
+/* ---------- 共用 ---------- */
+
+// 候選人的號次可能沒有（影片說明沒寫）：徽章改用發言順序，標籤只有名字
+function cands() {
+  return S.candidates.map((c, i) => {
+    const name = String(c.name || '').trim();
+    const num = c.number ?? null;
+    return {
+      id: c.id,
+      number: num,
+      name,
+      label: num ? `${num}號${name ? ` ${name}` : ''}` : name || `候選人${i + 1}`,
+      short: String(num ?? i + 1),
+      color: PALETTE[i % PALETTE.length],
+    };
+  });
+}
+function who(id) {
+  if (id === MOD) return { id: MOD, label: '主持人', short: '主持', color: 'var(--other)', mod: true };
+  if (id === 'other') return { id, label: '其他', short: '其他', color: 'var(--other)', mod: true };
+  if (id === 'trimmed') return { id, label: '略過內容', short: '略', color: 'var(--other)', mod: true };
+  const c = cands().find((x) => x.id === id);
+  return c || { id, label: '未知', short: '?', color: 'var(--other)', mod: true };
+}
+function badge(id, withName = true) {
+  const w = who(id);
+  return `<span class="who"><span class="badge${w.mod ? ' mod' : ''}" style="--c:${w.color}">${esc(w.short)}</span>${
+    withName && !w.mod ? esc(w.name || w.label) : withName ? '主持人' : ''
+  }</span>`;
+}
+async function post(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || `伺服器回傳 ${r.status}`);
+  return j;
+}
+async function api(method, url, body) {
+  const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || `伺服器回傳 ${r.status}`);
+  return j;
+}
+
+/* ---------- 分析紀錄（data/<uuid>/） ---------- */
+
+const STAGE_LABEL = { transcript: '抓字幕', speakers: '切分講者', analysis: '分類' };
+const STATE_LABEL = { pending: '待處理', running: '進行中', done: '完成', failed: '失敗' };
+const KIND_LABEL = { youtube: 'YouTube', paste: '貼上的逐字稿', sample: '範例資料' };
+const STAGES = ['transcript', 'speakers', 'analysis'];
+
+async function loadRuns() {
+  try {
+    S.runs = (await api('GET', '/api/runs')).runs;
+  } catch {}
+  renderRuns();
+}
+// 目前這筆的某一步剛剛開始／失敗：先在畫面上反映（之後 loadRuns 會用伺服器上的為準）
+function localStage(stage, status, error) {
+  const r = S.runs.find((x) => x.id === S.runId);
+  if (r?.stages) r.stages[stage] = { ...r.stages[stage], status, error: status === 'failed' ? error : undefined };
+  renderRuns();
+}
+const chip = (stage, st = { status: 'pending' }) =>
+  `<span class="rs ${st.status}" title="${esc(`${STAGE_LABEL[stage]}：${STATE_LABEL[st.status]}${st.error ? `（${st.error}）` : ''}`)}"><i></i>${STAGE_LABEL[stage]}</span>`;
+
+function renderRuns() {
+  const el = $('#runs');
+  if (!S.runs.length) el.innerHTML = '<p class="hint">還沒有分析紀錄。</p>';
+  else
+    el.innerHTML = S.runs
+      .map((r) => {
+        if (r.unreadable) return `<div class="run-row unreadable" title="${esc(r.error || '')}"><span class="run-title">讀不了的紀錄 ${esc(r.id.slice(0, 8))}</span><span></span><span></span></div>`;
+        const title = r.source?.title || r.source?.url || KIND_LABEL[r.source?.kind] || '分析';
+        const when = new Date(r.createdAt).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        return `<button type="button" class="run-row${r.id === S.runId ? ' current' : ''}" data-run="${r.id}" title="${esc(`${KIND_LABEL[r.source?.kind] || ''} ${r.id}`)}">
+          <span class="run-title">${esc(title)}${r.candidates?.length ? `<span class="hint">　${esc(r.candidates.join('、'))}</span>` : ''}</span>
+          <span class="run-time">${esc(when)}</span>
+          <span class="run-chips">${STAGES.map((s) => chip(s, r.stages?.[s])).join('')}</span></button>`;
+      })
+      .join('');
+  renderRunBar();
+}
+
+// 目前這筆還沒做完的下一步：失敗或沒做的步驟可以從那一步繼續（前面做完的不會重做）
+const nextStage = (r) => STAGES.find((s) => r?.stages?.[s]?.status !== 'done');
+function renderRunBar() {
+  const bar = $('#run-bar');
+  const r = S.runs.find((x) => x.id === S.runId);
+  const stage = nextStage(r);
+  if (!r || !stage) {
+    bar.hidden = true;
+    return;
+  }
+  const st = r.stages[stage];
+  bar.hidden = false;
+  if (st.status === 'running') {
+    bar.innerHTML = `<span>目前這筆：${STAGE_LABEL[stage]}進行中…</span>`;
+    return;
+  }
+  const canResume = !(stage === 'transcript' && r.source.kind !== 'youtube');
+  bar.innerHTML = `<span>目前這筆：下一步是「${STAGE_LABEL[stage]}」${st.status === 'failed' ? `（失敗：<span class="err">${esc(st.error || '')}</span>）` : '（還沒做）'}</span>${
+    canResume ? `<button class="btn primary small" id="resume" type="button">從這一步繼續</button>` : ''
+  }`;
+}
+$('#runs-refresh').addEventListener('click', loadRuns);
+$('#runs').addEventListener('click', (e) => {
+  const row = e.target.closest('[data-run]');
+  if (row) openRun(row.dataset.run).catch((err) => ($('#load-status').textContent = `打不開這筆：${err.message}`));
+});
+$('#run-bar').addEventListener('click', (e) => {
+  if (!e.target.closest('#resume')) return;
+  const r = S.runs.find((x) => x.id === S.runId);
+  const stage = nextStage(r);
+  if (stage === 'transcript') {
+    $('[data-tab="yt"]').click();
+    $('#yt-url').value = r.source.url || `https://www.youtube.com/watch?v=${r.source.videoId}`;
+    S.resumeRunId = S.runId;
+    $('#load').click();
+  } else if (stage === 'speakers') runSplit();
+  else if (stage === 'analysis') $('#analyze').click();
+});
+
+// 分析結果存進這筆分析（開始、失敗、完成、改了類別）
+function analysisPayload() {
+  return {
+    candidates: cands().map(({ id, number, name, label }) => ({ id, number, name, label })),
+    labels: [...S.labels.entries()],
+    links: [...S.links.entries()],
+    overrides: [...S.overrides.entries()],
+    meta: S.meta,
+  };
+}
+function saveAnalysis() {
+  if (!S.runId || !S.labels.size) return;
+  api('PUT', `/api/runs/${S.runId}/analysis`, analysisPayload()).then(loadRuns).catch(() => {});
+}
+let saveTimer = null;
+const saveAnalysisSoon = () => (clearTimeout(saveTimer), (saveTimer = setTimeout(saveAnalysis, 500)));
+
+// 讀 NDJSON 串流：progress 事件更新狀態，result 回傳資料，error 丟錯
+async function postStream(url, body, onProgress, signal) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' }, body: JSON.stringify(body), signal });
+  if (!r.ok || !r.body) throw new Error((await r.json().catch(() => ({}))).error || `伺服器回傳 ${r.status}`);
+  const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = '';
+  let result;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (value) buf += value;
+    const lines = buf.split('\n');
+    buf = done ? '' : lines.pop();
+    for (const line of lines.filter(Boolean)) {
+      const ev = JSON.parse(line);
+      if (ev.type === 'progress') onProgress(ev);
+      else if (ev.type === 'result') result = ev.data;
+      else if (ev.type === 'error') throw new Error(ev.error);
+    }
+    if (done) break;
+  }
+  if (!result) throw new Error('伺服器沒有回傳結果');
+  return result;
+}
+
+const mb = (n) => `${(n / 1048576).toFixed(0)} MB`;
+const pct = (p) => (p.total ? `${Math.round((p.done / p.total) * 100)}%` : '');
+function progressText(p) {
+  if (p.stage === 'ytdlp') return `第一次使用，正在下載音訊工具（${mb(p.done)}）`;
+  if (p.stage === 'model') return `第一次使用，正在下載語音模型 ${pct(p)}（${mb(p.done)}/${mb(p.total)}）`;
+  if (p.stage === 'names') return `已找出人名（${p.names.join('、')}），當作語音辨識的提示，開始語音轉文字…`;
+  if (p.stage === 'nocaptions') return '這部影片沒有字幕，改用語音轉文字，準備中…';
+  if (p.stage === 'audio') return `下載影片音檔中 ${pct(p)}${p.total ? `（${mb(p.done)}/${mb(p.total)}）` : ''}`;
+  if (p.stage === 'transcribe') return `語音轉文字中 ${pct(p)}，長影片需要幾分鐘，請保持此頁開啟`;
+  return '處理中…';
+}
+
+const L = (kind, key) => S.config?.labels?.[kind]?.[key] ?? key;
+const eff = (id) => S.overrides.get(id) ?? S.labels.get(id)?.function;
+
+/* ---------- 步驟 1：來源 ---------- */
+
+const LOAD_LABEL = { yt: '取得逐字稿', paste: '讀入逐字稿', sample: '載入範例' };
+document.querySelectorAll('.tab').forEach((t) =>
+  t.addEventListener('click', () => {
+    S.tab = t.dataset.tab;
+    document.querySelectorAll('.tab').forEach((x) => x.setAttribute('aria-selected', String(x === t)));
+    document.querySelectorAll('.panel').forEach((p) => (p.hidden = p.dataset.panel !== S.tab));
+    $('#load').textContent = LOAD_LABEL[S.tab];
+    $('#load-status').textContent = '';
+  })
+);
+
+$('#load').addEventListener('click', async () => {
+  const btn = $('#load');
+  const status = $('#load-status');
+  status.classList.remove('error');
+  try {
+    btn.disabled = true;
+    if (S.tab === 'yt') {
+      const url = $('#yt-url').value.trim();
+      if (!url) throw new Error('請先貼上 YouTube 影片網址');
+      status.textContent = '正在抓字幕，長影片可能要十幾秒';
+      const body = S.resumeRunId ? { url, runId: S.resumeRunId } : { url };
+      S.resumeRunId = null;
+      const r = await postStream('/api/transcript', body, (p) => {
+        if (p.stage === 'run') {
+          S.runId = p.runId; // 伺服器一開始就給編號：就算後面失敗，這筆也已經記下來了
+          loadRuns();
+        }
+        status.textContent = progressText(p);
+      });
+      S.runId = r.runId;
+      S.source = { videoId: r.videoId, title: r.title, lang: r.lang, auto: r.auto, via: r.via };
+      S.cues = r.cues;
+    } else if (S.tab === 'paste') {
+      const cues = parseTranscriptText($('#paste').value);
+      if (!cues.length) throw new Error('沒有讀到任何文字');
+      S.source = { title: '貼上的逐字稿' };
+      S.cues = cues;
+      S.runId = (await api('POST', '/api/runs', { source: { kind: 'paste', title: '貼上的逐字稿' } })).run.id;
+      await api('PUT', `/api/runs/${S.runId}/transcript`, { title: '貼上的逐字稿', cues });
+    } else {
+      const r = await (await fetch('sample.json')).json();
+      // 範例資料自帶候選人和講者（c1、c2… 對應候選人清單的第 1、2… 位），不需要金鑰
+      S.candidates = r.candidates.map((c, i) => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
+      S.source = { title: r.title };
+      S.cues = r.cues;
+      S.fixedSpeakers = r.speakers ?? null;
+      S.runId = (await api('POST', '/api/runs', { source: { kind: 'sample', title: r.title } })).run.id;
+      await api('PUT', `/api/runs/${S.runId}/transcript`, { title: r.title, cues: r.cues });
+      if (S.fixedSpeakers) await api('PUT', `/api/runs/${S.runId}/speakers`, { candidates: S.candidates, speakers: S.fixedSpeakers });
+    }
+    if (S.tab !== 'sample') S.fixedSpeakers = null;
+    status.textContent = `讀到 ${S.cues.length} 段字幕`;
+    afterLoad();
+  } catch (e) {
+    status.textContent = e.message;
+    status.classList.add('error');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+function afterLoad() {
+  S.rawCues = S.cues;
+  S.speakers = S.fixedSpeakers || new Array(S.cues.length).fill(MOD);
+  S.corrections = [];
+  S.segments = [];
+  S.moderator = null;
+  if (!S.fixedSpeakers) S.candidates = [];
+  S.split = S.fixedSpeakers ? { state: 'ok', error: '' } : { state: 'idle', error: '' };
+  resetAnalysis();
+  renderPlayer();
+  renderSpeakers();
+  $('#step-speakers').hidden = false;
+  $('#step-analyze').hidden = false;
+  $('#step-results').hidden = true;
+  $('#step-speakers').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  renderSplitUi();
+  loadRuns();
+  if (!S.fixedSpeakers) runSplit();
+}
+
+/* ---------- 步驟 2：講者 ---------- */
+
+// ---- 影片與逐字稿同步（YouTube IFrame Player API） ----
+
+const P = { player: null, timer: null, cur: -1, following: true, autoScrollAt: 0, token: 0 };
+let ytApi;
+function loadYtApi() {
+  ytApi ||= new Promise((resolve, reject) => {
+    if (window.YT?.Player) return resolve(window.YT);
+    window.onYouTubeIframeAPIReady = () => resolve(window.YT);
+    const s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api';
+    s.onerror = () => reject(new Error('載入失敗'));
+    document.head.append(s);
+    setTimeout(() => reject(new Error('逾時')), 8000);
+  }).catch((e) => {
+    ytApi = null;
+    throw e;
+  });
+  return ytApi;
+}
+
+function destroyPlayer() {
+  clearInterval(P.timer);
+  P.timer = null;
+  try {
+    P.player?.destroy();
+  } catch {}
+  P.player = null;
+  P.cur = -1;
+  P.following = true;
+  updateFollowUi();
+}
+
+function updateFollowUi() {
+  $('#follow').hidden = !(P.player && !P.following);
+}
+
+function setCurrent(i) {
+  if (P.cur >= 0) $(`#transcript .line[data-i="${P.cur}"]`)?.classList.remove('current');
+  P.cur = i;
+  const el = i >= 0 ? $(`#transcript .line[data-i="${i}"]`) : null;
+  if (!el) return;
+  el.classList.add('current');
+  if (!P.following) return;
+  const box = $('#transcript');
+  const b = box.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  const headroom = 48; // 講者標題列 sticky，會蓋住頂端
+  if (r.top < b.top + headroom || r.bottom > b.bottom) {
+    P.autoScrollAt = Date.now();
+    box.scrollTo({ top: box.scrollTop + (r.top - b.top) - box.clientHeight / 2, behavior: 'smooth' });
+  }
+}
+
+function tick() {
+  if (typeof P.player?.getCurrentTime !== 'function') return;
+  const i = findCueIndex(S.cues, P.player.getCurrentTime());
+  if (i !== P.cur) setCurrent(i);
+}
+
+function renderPlayer() {
+  const wrap = $('#player-wrap');
+  const id = S.source?.videoId;
+  const token = ++P.token;
+  destroyPlayer();
+  wrap.hidden = !id;
+  wrap.parentElement.classList.toggle('no-video', !id);
+  $('#player').innerHTML = id ? '<div id="yt"></div>' : '';
+  const m = S.source || {};
+  const meta = [
+    m.title,
+    m.via === 'whisper'
+      ? '語音轉文字（機器辨識，可能有錯字）'
+      : m.lang && `字幕語言 ${m.lang}${m.auto ? '（自動字幕）' : m.auto === false ? '（上傳字幕）' : ''}`,
+    `${S.cues.length} 段`,
+  ]
+    .filter(Boolean)
+    .join('，');
+  $('#source-meta').textContent = meta;
+  if (!id) return;
+  loadYtApi()
+    .then((YT) => {
+      if (token !== P.token) return;
+      P.player = new YT.Player('yt', {
+        videoId: id,
+        playerVars: { rel: 0 },
+        events: { onReady: () => token === P.token && (P.timer = setInterval(tick, 250)) },
+      });
+      updateFollowUi();
+    })
+    .catch((e) => {
+      if (token !== P.token) return;
+      // 播放器 API 載入失敗：退回一般嵌入，影片還能看，但不同步
+      $('#player').innerHTML = `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(id)}?rel=0" title="影片" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
+      $('#source-meta').textContent = `${meta}（影片同步無法使用：${e.message}）`;
+    });
+}
+function seek(t) {
+  if (typeof P.player?.seekTo !== 'function') return;
+  P.player.seekTo(t, true);
+  P.player.playVideo();
+}
+function seekToCue(i) {
+  if (typeof P.player?.seekTo !== 'function') return;
+  P.following = true;
+  updateFollowUi();
+  seek(S.cues[i].start);
+  setCurrent(i);
+}
+
+// 使用者自己捲動逐字稿時，暫停自動跟隨
+const stopFollowing = () => {
+  if (!P.player || Date.now() - P.autoScrollAt < 800) return;
+  P.following = false;
+  updateFollowUi();
+};
+$('#transcript').addEventListener('wheel', stopFollowing, { passive: true });
+$('#transcript').addEventListener('touchmove', stopFollowing, { passive: true });
+$('#transcript').addEventListener('pointerdown', (e) => e.target === e.currentTarget && stopFollowing()); // 拖捲軸
+$('#follow').addEventListener('click', () => {
+  P.following = true;
+  updateFollowUi();
+  setCurrent(-1); // 強制重新捲到目前這句
+  tick();
+});
+
+function renderSpeakers() {
+  const ts = turns(S.cues, S.speakers, S.cues.map((c) => c.trimmed));
+  const total = S.cues.at(-1)?.end || 1;
+  $('#timeline').innerHTML = ts
+    .map((t) => {
+      const w = who(t.speaker);
+      const dur = Math.max(0.5, S.cues[t.to].end - S.cues[t.from].start);
+      const why = t.trimmed ? `（建議略過：${esc(S.cues[t.from].trimReason || '')}）` : '';
+      return `<button type="button" class="${[w.mod ? 'mod' : '', t.trimmed ? 'trim' : ''].join(' ').trim()}" style="--c:${w.color};flex:${(dur / total) * 1000}"
+        data-from="${t.from}" title="${esc(w.label)} ${fmtTime(S.cues[t.from].start)}–${fmtTime(S.cues[t.to].end)}${why}"></button>`;
+    })
+    .join('');
+
+  const time = {};
+  for (const t of ts) time[t.speaker] = (time[t.speaker] || 0) + S.cues[t.to].end - S.cues[t.from].start;
+  $('#speaker-legend').innerHTML = [MOD, ...cands().map((c) => c.id), ...(time.other ? ['other'] : [])]
+    .map((id) => `<span>${badge(id)} ${fmtTime(time[id] || 0)}</span>`)
+    .join('');
+
+  $('#transcript').innerHTML = ts
+    .map((t) => {
+      const w = who(t.speaker);
+      let lines = '';
+      for (let i = t.from; i <= t.to; i++) {
+        lines += `<p class="line" data-i="${i}"><button class="ts" type="button" data-seek="${S.cues[i].start}">${fmtTime(
+          S.cues[i].start
+        )}</button><span class="txt">${esc(S.cues[i].text)}</span></p>`;
+      }
+      const tag = t.trimmed ? `<span class="trim-tag">建議略過：${esc(S.cues[t.from].trimReason || '')}</span>` : '';
+      return `<section class="turn${w.mod ? ' mod' : ''}${t.trimmed ? ' trimmed' : ''}" style="--c:${w.color}" id="turn-${t.from}">
+        <div class="turn-head">${badge(t.speaker)}${tag}<span class="span">${fmtTime(S.cues[t.from].start)}–${fmtTime(S.cues[t.to].end)}</span></div>${lines}</section>`;
+    })
+    .join('');
+  renderAnalyzeInfo();
+  const cur = P.cur;
+  P.cur = -1;
+  if (cur >= 0) {
+    const following = P.following;
+    P.following = false; // 重畫後只還原標示，不要把捲動位置搶走
+    setCurrent(cur);
+    P.following = following;
+  }
+}
+$('#timeline').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const from = Number(b.dataset.from);
+  seek(S.cues[from].start);
+  const el = $(`#turn-${from}`);
+  if (el) $('#transcript').scrollTo({ top: el.offsetTop - $('#transcript').offsetTop, behavior: 'smooth' });
+});
+$('#transcript').addEventListener('click', (e) => {
+  const line = e.target.closest('.line');
+  if (line && e.target.closest('.txt, [data-seek]')) seekToCue(Number(line.dataset.i));
+});
+
+// ---- 自動切分講者 + 人名校正（LLM，經伺服器呼叫 OpenRouter） ----
+
+let splitAbort = null;
+let splitTimer = null;
+
+function renderSplitUi() {
+  const st = $('#split-status');
+  const sp = S.split;
+  st.classList.toggle('error', sp.state === 'error');
+  if (sp.state === 'error') st.textContent = sp.error;
+  else if (sp.state === 'ok')
+    st.textContent = S.fixedSpeakers ? '範例資料自帶候選人和講者標記。' : `已切分講者${S.config?.speakers?.model ? `（${S.config.speakers.model}）` : ''}。`;
+  else if (sp.state === 'idle') st.textContent = '';
+  // running 時由計時器更新文字
+  $('#resplit').disabled = sp.state === 'running' || !S.cues.length || Boolean(S.fixedSpeakers);
+  $('#split-note').textContent = S.fixedSpeakers
+    ? ''
+    : '講者切分與人名校正會把逐字稿、影片標題與說明送到 OpenRouter 及其模型供應商；免費模型的供應商可能保留這些文字。';
+  // 系統找出來的候選人（唯讀）；沒有任何發言的標示出來
+  const spoke = new Set(S.speakers);
+  $('#cand-chips').innerHTML = cands()
+    .map((c) => `<span class="chip${spoke.has(c.id) ? '' : ' silent'}">${badge(c.id)}${spoke.has(c.id) ? '' : '（沒找到發言）'}</span>`)
+    .join('');
+  // AI 建議略過的部分：不刪除，只標示出來
+  const tn = $('#trim-note');
+  const trimmed = (S.segments || []).filter((g) => g.trimmed);
+  tn.hidden = !trimmed.length;
+  const secs = trimmed.reduce((n, g) => n + Math.max(0, g.time.end - g.time.start), 0);
+  tn.textContent = trimmed.length
+    ? `AI 建議略過 ${trimmed.length} 段，共 ${fmtTime(secs)}（${[...new Set(trimmed.map((g) => g.reason))].join('、')}）。內容仍保留並以灰底標示，分析時會跳過。`
+    : '';
+  const list = $('#corrections');
+  list.hidden = !S.corrections.length;
+  list.innerHTML = S.corrections.length
+    ? `<li>已校正候選人姓名：</li>${S.corrections.map((c) => `<li><b>${esc(c.from)}</b> → <b>${esc(c.to)}</b>（${c.count} 處）</li>`).join('')}`
+    : '';
+  renderAnalyzeInfo();
+}
+
+async function runSplit() {
+  splitAbort?.abort();
+  clearInterval(splitTimer);
+  // 沒有金鑰時也照常呼叫：伺服器會回同樣的說明，並把這一步記成失敗（才看得到、也才能從這一步繼續）
+  const ac = (splitAbort = new AbortController());
+  S.split = { state: 'running', error: '' };
+  localStage('speakers', 'running');
+  S.speakers = new Array(S.rawCues.length).fill(MOD);
+  S.cues = S.rawCues;
+  S.corrections = [];
+  S.segments = [];
+  S.candidates = [];
+  markStale();
+  renderSpeakers();
+  renderSplitUi();
+  const t0 = Date.now();
+  let stage = 'candidates';
+  let seenProgress = false;
+  const STAGE = {
+    candidates: '正在從影片資訊找出候選人',
+    speakers: '正在判斷講者、標出建議略過的部分並校正人名（整份逐字稿一次送出）',
+  };
+  const tickText = () => {
+    const s = Math.round((Date.now() - t0) / 1000);
+    $('#split-status').textContent = `${STAGE[stage]}，約需幾分鐘（已等待 ${Math.floor(s / 60)} 分 ${s % 60} 秒），請保持此頁開啟`;
+  };
+  tickText();
+  splitTimer = setInterval(tickText, 1000);
+  try {
+    const r = await postStream(
+      '/api/speakers',
+      { runId: S.runId, videoId: S.source?.videoId, cues: S.rawCues.map(({ text, start }) => ({ text, start })) },
+      (p) => {
+        if (STAGE[p.stage]) stage = p.stage;
+        if (!seenProgress) (seenProgress = true), loadRuns(); // 伺服器已經標成進行中了，重抓一次清單
+        tickText();
+      },
+      ac.signal
+    );
+    if (ac.signal.aborted) return;
+    S.candidates = r.candidates.map((c) => ({ id: c.id, number: c.number ?? null, name: c.name }));
+    S.moderator = r.moderator ?? null;
+    S.segments = r.segments || [];
+    S.speakers = r.speakers;
+    S.corrections = r.corrections || [];
+    // 永遠從原始字幕重算（重新切分不會疊加）：先校正人名，再標上建議略過的段落（內容不刪）
+    S.cues = markTrimmed(applyCorrections(S.rawCues, S.corrections), S.segments);
+    S.split = { state: 'ok', error: '' };
+  } catch (e) {
+    if (ac.signal.aborted) return;
+    S.split = { state: 'error', error: `講者切分失敗：${e.message}` };
+    localStage('speakers', 'failed', e.message);
+  } finally {
+    if (splitAbort === ac) clearInterval(splitTimer);
+  }
+  loadRuns();
+  resetAnalysis();
+  renderSpeakers();
+  renderSplitUi();
+  $('#step-results').hidden = true;
+}
+$('#resplit').addEventListener('click', runSplit);
+
+/* ---------- 步驟 3：分析 ---------- */
+
+// 分析用的講者：建議略過的 cue 一律當成 'trimmed'，不是候選人，所以不會被送去分類
+const analysisSpeakers = () => S.speakers.map((sp, i) => (S.cues[i]?.trimmed ? 'trimmed' : sp));
+
+function contextFor(sents, s) {
+  const k = S.config?.contextBefore ?? 4;
+  return sents.slice(Math.max(0, s.idx - k), s.idx).map((p) => `${who(p.speaker).label}：${p.text}`);
+}
+
+function renderAnalyzeInfo() {
+  const sents = buildSentences(S.cues, analysisSpeakers());
+  const ids = new Set(cands().map((c) => c.id));
+  const items = sents.filter((s) => ids.has(s.speaker));
+  const chars = items.reduce((n, s) => n + s.text.length + contextFor(sents, s).join('').length, 0);
+  const tokens = Math.round(chars * 1.3 + items.length * 520);
+  const usd = (tokens / 1e6) * 0.042;
+  const skipped = sents.filter((s) => s.speaker === 'trimmed').length; // AI 建議略過的內容
+  $('#analyze-info').textContent = `候選人發言共 ${items.length} 句，主持人等其他 ${sents.length - items.length - skipped} 句不分析${
+    skipped ? `，AI 建議略過的內容 ${skipped} 句也不分析` : ''
+  }。粗估約 ${(tokens / 1e4).toFixed(1)} 萬 token，約 US$${usd < 0.01 ? '0.01 以下' : usd.toFixed(2)}。`;
+  const ok = S.split.state === 'ok';
+  if (!ok) $('#analyze-info').textContent = S.split.state === 'running' ? '講者切分完成後才能分析。' : '需要先成功切分講者才能分析。';
+  $('#analyze').disabled = !items.length || !ok;
+}
+
+function resetAnalysis() {
+  S.sentences = [];
+  S.labels.clear();
+  S.overrides.clear();
+  S.links.clear();
+  S.meta = null;
+  S.stale = false;
+}
+function markStale() {
+  if (S.labels.size) {
+    S.stale = true;
+    renderResults();
+  }
+}
+function progress(done, total, text) {
+  const p = $('#progress');
+  p.hidden = false;
+  $('i', p).style.width = `${total ? (done / total) * 100 : 0}%`;
+  $('span', p).textContent = text;
+}
+
+$('#analyze').addEventListener('click', async () => {
+  const btn = $('#analyze');
+  const err = $('#analyze-error');
+  err.textContent = '';
+  btn.disabled = true;
+  if (S.runId) {
+    api('PATCH', `/api/runs/${S.runId}/stages/analysis`, { status: 'running' }).then(loadRuns).catch(() => {});
+    localStage('analysis', 'running');
+  }
+  try {
+    const cs = cands();
+    const ids = new Set(cs.map((c) => c.id));
+    const candPayload = cs.map(({ id, number, name, label }) => ({ id, number, name, label }));
+    const sents = buildSentences(S.cues, analysisSpeakers());
+    resetAnalysis();
+    S.sentences = sents;
+    const items = sents
+      .filter((s) => ids.has(s.speaker))
+      .map((s) => ({ id: s.id, speakerId: s.speaker, text: s.text, context: contextFor(sents, s) }));
+
+    let tokens = 0;
+    let meta = {};
+    for (let i = 0; i < items.length; i += BATCH) {
+      progress(i, items.length, `分類中 ${i} / ${items.length} 句`);
+      const r = await post('/api/classify', { items: items.slice(i, i + BATCH), candidates: candPayload });
+      r.results.forEach((x) => S.labels.set(x.id, x));
+      tokens += r.inputTokens || 0;
+      meta = { mode: r.mode, model: r.model };
+    }
+
+    // 第二階段：每句防禦，從先前針對他的攻擊裡挑出在回應哪一句
+    const maxOpt = S.config?.maxLinkCandidates ?? 30;
+    const attacks = sents.filter((s) => S.labels.get(s.id)?.function === 'attack' && ids.has(S.labels.get(s.id).target));
+    const defenses = sents
+      .filter((s) => S.labels.get(s.id)?.function === 'defense')
+      .map((s) => ({
+        id: s.id,
+        speakerId: s.speaker,
+        text: s.text,
+        options: attacks
+          .filter((a) => a.idx < s.idx && S.labels.get(a.id).target === s.speaker)
+          .slice(-maxOpt)
+          .map((a) => ({ id: a.id, speakerLabel: who(a.speaker).label, text: a.text })),
+      }))
+      .filter((d) => d.options.length);
+    for (let i = 0; i < defenses.length; i += BATCH) {
+      progress(i, defenses.length, `配對質疑與回應 ${i} / ${defenses.length}`);
+      const r = await post('/api/link', { defenses: defenses.slice(i, i + BATCH), candidates: candPayload });
+      r.results.forEach((x) => x.attackId && S.links.set(x.id, x.attackId));
+      tokens += r.inputTokens || 0;
+    }
+    S.meta = { ...meta, tokens, at: new Date() };
+    progress(1, 1, `完成，共 ${items.length} 句${tokens ? `，實際用了 ${tokens.toLocaleString()} token` : ''}`);
+    S.activeCand = cs[0]?.id;
+    $('#step-results').hidden = false;
+    renderResults();
+    $('#step-results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    saveAnalysis();
+  } catch (e) {
+    err.textContent = `分析中斷：${e.message}`;
+    if (S.runId) {
+      api('PATCH', `/api/runs/${S.runId}/stages/analysis`, { status: 'failed', error: e.message }).then(loadRuns).catch(() => {});
+      localStage('analysis', 'failed', e.message);
+    }
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+/* ---------- 步驟 4：結果 ---------- */
+
+function stats(cid) {
+  const mine = S.sentences.filter((s) => s.speaker === cid && S.labels.has(s.id));
+  const n = Object.fromEntries(FN.map((f) => [f, 0]));
+  let policy = 0;
+  let character = 0;
+  let evidence = 0;
+  let promises = 0;
+  for (const s of mine) {
+    const l = S.labels.get(s.id);
+    const f = eff(s.id);
+    n[f] = (n[f] || 0) + 1;
+    if (f !== 'other') {
+      if (l.topic === 'policy') policy++;
+      if (l.topic === 'character') character++;
+      if (l.hasEvidence > 0.5) evidence++;
+    }
+    if (l.isPromise > 0.6) promises++;
+  }
+  return { total: mine.length, n, policy, character, evidence, promises, substantive: mine.length - n.other };
+}
+
+function quote(s, extra = '') {
+  const l = S.labels.get(s.id);
+  const f = eff(s.id);
+  return `<div class="quote" style="--k:${FN_VAR[f]}"><p>${esc(s.text)}</p><div class="meta">
+    <button class="ts" type="button" data-seek="${s.start}">${fmtTime(s.start)}</button>${extra}
+    ${l?.isPromise > 0.6 ? '<span class="pill">承諾</span>' : ''}${l?.hasEvidence > 0.5 ? '<span class="pill">有具體證據</span>' : ''}
+  </div></div>`;
+}
+
+function renderResults() {
+  const box = $('#results');
+  if (!S.labels.size) return;
+  const cs = cands();
+  const low = S.config?.lowConfidence ?? 0.5;
+  const sentById = new Map(S.sentences.map((s) => [s.id, s]));
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+
+  const key = FN.map((f) => `<span><i style="--k:${FN_VAR[f]}"></i>${L('function', f)}</span>`).join('');
+  const comp = cs
+    .map((c) => {
+      const st = stats(c.id);
+      const segs = FN.filter((f) => st.n[f])
+        .map(
+          (f) =>
+            `<span class="${f}" style="--k:${FN_VAR[f]};flex:${st.n[f]}" title="${L('function', f)} ${st.n[f]} 句">${L(
+              'function',
+              f
+            )} ${pct(st.n[f], st.total)}%</span>`
+        )
+        .join('');
+      return `<div class="comp-name">${badge(c.id)}</div><div class="stack" role="img" aria-label="${esc(c.label)}：${FN.map(
+        (f) => `${L('function', f)} ${st.n[f]} 句`
+      ).join('，')}">${segs}</div>
+      <div class="comp-meta"><span>共 ${st.total} 句</span><span>${FN.map((f) => `${L('function', f)} ${st.n[f]}`).join('、')}</span>
+        <span>實質發言中政策 ${pct(st.policy, st.substantive)}%、人格 ${pct(st.character, st.substantive)}%</span>
+        <span>附具體證據 ${pct(st.evidence, st.substantive)}%</span><span>承諾 ${st.promises} 項</span></div>`;
+    })
+    .join('');
+
+  // 誰攻擊誰
+  const targets = [...cs.map((c) => c.id), 'other_actor'];
+  const matrixRows = cs
+    .map((a) => {
+      const cells = targets
+        .map((t) => {
+          if (t === a.id) return '<td class="num">—</td>';
+          const n = S.sentences.filter((s) => s.speaker === a.id && eff(s.id) === 'attack' && S.labels.get(s.id)?.target === t).length;
+          return `<td class="num${n ? ' hot' : ''}">${n}</td>`;
+        })
+        .join('');
+      return `<tr><th scope="row">${badge(a.id)}</th>${cells}</tr>`;
+    })
+    .join('');
+  const matrix = `<div class="scroll-x"><table class="matrix"><thead><tr><th>攻擊者 ＼ 對象</th>${cs
+    .map((c) => `<th>${badge(c.id)}</th>`)
+    .join('')}<th>非候選人</th></tr></thead><tbody>${matrixRows}</tbody></table></div>`;
+
+  // 候選人檔案
+  const cur = cs.find((c) => c.id === S.activeCand) ? S.activeCand : cs[0]?.id;
+  const ptabs = cs
+    .map((c) => `<button type="button" data-cand="${c.id}" aria-pressed="${c.id === cur}">${badge(c.id)}</button>`)
+    .join('');
+  const mine = S.sentences.filter((s) => s.speaker === cur && S.labels.has(s.id));
+  const platform = mine.filter((s) => {
+    const l = S.labels.get(s.id);
+    return (eff(s.id) === 'acclaim' && l.topic === 'policy') || l.isPromise > 0.6;
+  });
+  const attacksOn = S.sentences.filter((s) => eff(s.id) === 'attack' && S.labels.get(s.id)?.target === cur);
+  const repliesTo = new Map();
+  for (const [def, att] of S.links) {
+    if (sentById.get(def)?.speaker !== cur || eff(def) !== 'defense') continue;
+    if (!repliesTo.has(att)) repliesTo.set(att, []);
+    repliesTo.get(att).push(sentById.get(def));
+  }
+  const unlinked = mine.filter((s) => eff(s.id) === 'defense' && !S.links.has(s.id));
+  const replyHtml = (d) => {
+    const t = S.labels.get(d.id).defenseType;
+    return `<div class="reply"><span class="tag">${t && t !== 'not_defense' ? L('defense', t) : '回應'}</span>${esc(
+      d.text
+    )} <button class="ts" type="button" data-seek="${d.start}">${fmtTime(d.start)}</button></div>`;
+  };
+  const profile = `<div class="profile">
+    <div><h4>政見與承諾（${platform.length}）</h4>${platform.map((s) => quote(s)).join('') || '<p class="empty">沒有分到這一類的句子。</p>'}</div>
+    <div><h4>受到的質疑與他的回應（${attacksOn.length}）</h4>${
+      attacksOn
+        .map((a) => {
+          const rs = repliesTo.get(a.id) || [];
+          return quote(a, badge(a.speaker)) + (rs.length ? rs.map(replyHtml).join('') : '<p class="noreply">沒有找到直接回應</p>');
+        })
+        .join('') || '<p class="empty">沒有其他候選人點名質疑他。</p>'
+    }
+    ${unlinked.length ? `<h4 style="margin-top:20px">沒有配對到特定質疑的回應（${unlinked.length}）</h4>${unlinked.map(replyHtml).join('')}` : ''}</div>
+  </div>`;
+
+  // 逐句清單
+  const f = S.filter;
+  const rows = S.sentences
+    .filter((s) => S.labels.has(s.id))
+    .filter((s) => (f.cand === 'all' || s.speaker === f.cand) && (f.fn === 'all' || eff(s.id) === f.fn))
+    .filter((s) => !f.low || S.labels.get(s.id).functionConfidence < low)
+    .map((s) => {
+      const l = S.labels.get(s.id);
+      const fn = eff(s.id);
+      const conf = l.functionConfidence;
+      const showTarget = fn === 'attack' || fn === 'defense';
+      const target = !showTarget ? '' : l.target === 'other_actor' ? '非候選人' : l.target === 'none' ? '' : badge(l.target);
+      const linked = S.links.get(s.id);
+      return `<tr>
+        <td><button class="ts" type="button" data-seek="${s.start}">${fmtTime(s.start)}</button></td>
+        <td>${badge(s.speaker, false)}</td>
+        <td class="sent-text">${esc(s.text)}${
+          linked && sentById.get(linked) ? `<div class="hint" style="margin:4px 0 0">回應：${esc(sentById.get(linked).text)}</div>` : ''
+        }</td>
+        <td><select class="fn-select" data-override="${s.id}" style="--k:${FN_VAR[fn]}" aria-label="修正分類">${FN.map(
+          (x) => `<option value="${x}"${x === fn ? ' selected' : ''}>${L('function', x)}</option>`
+        ).join('')}</select>${S.overrides.has(s.id) ? '<div class="hint" style="margin:2px 0 0">已手動修正</div>' : ''}</td>
+        <td class="num${conf < low ? ' low' : ''}" title="${conf < low ? '信心偏低，建議複查' : ''}">${Math.round(conf * 100)}%</td>
+        <td>${fn === 'other' ? '' : L('topic', l.topic)}</td>
+        <td>${target}</td>
+        <td>${fn === 'defense' && l.defenseType !== 'not_defense' ? L('defense', l.defenseType) : ''}</td>
+      </tr>`;
+    })
+    .join('');
+  const lowCount = [...S.labels.values()].filter((l) => l.functionConfidence < low).length;
+
+  box.innerHTML = `
+    <h2>分析結果</h2>
+    ${S.stale ? '<div class="stale">講者切分在分析後有更動，下面是舊的結果。<button class="btn small ghost" type="button" data-rerun>重新分析</button></div>' : ''}
+    <p class="hint">${[
+      S.meta?.mode === 'mock' ? '模擬模式：用關鍵字粗略分類，只用來測試介面，設定 TYPESAFE_API_KEY 後才會呼叫 Jev' : `模型 ${esc(S.meta?.model || '')}`,
+      lowCount ? `有 ${lowCount} 句信心低於 ${Math.round(low * 100)}%，建議在逐句清單複查` : '',
+    ].filter(Boolean).join('。')}。</p>
+
+    <h3>每位候選人的發言組成</h3>
+    <div class="key">${key}</div>
+    <div class="comp">${comp}</div>
+
+    <h3>誰攻擊誰</h3>
+    ${matrix}
+
+    <h3>候選人檔案</h3>
+    <div class="ptabs">${ptabs}</div>
+    ${profile}
+
+    <h3>逐句清單</h3>
+    <div class="filters">
+      <select data-filter="cand" aria-label="篩選候選人"><option value="all">全部候選人</option>${cs
+        .map((c) => `<option value="${c.id}"${f.cand === c.id ? ' selected' : ''}>${esc(c.label)}</option>`)
+        .join('')}</select>
+      <select data-filter="fn" aria-label="篩選類別"><option value="all">全部類別</option>${FN.map(
+        (x) => `<option value="${x}"${f.fn === x ? ' selected' : ''}>${L('function', x)}</option>`
+      ).join('')}</select>
+      <label><input type="checkbox" data-filter="low"${f.low ? ' checked' : ''}> 只看信心偏低</label>
+    </div>
+    <div class="scroll-x"><table>
+      <thead><tr><th>時間</th><th>講者</th><th>句子</th><th>類別</th><th>信心</th><th>主題</th><th>對象</th><th>防禦方式</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="8" class="empty">沒有符合條件的句子。</td></tr>'}</tbody>
+    </table></div>
+
+    <div class="exports">
+      <button class="btn ghost" type="button" data-export="csv">下載 CSV</button>
+      <button class="btn ghost" type="button" data-export="json">下載 JSON</button>
+    </div>`;
+}
+
+$('#results').addEventListener('click', (e) => {
+  const s = e.target.closest('[data-seek]');
+  if (s) {
+    seek(Number(s.dataset.seek));
+    if (S.source?.videoId) $('#player-wrap').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+  const c = e.target.closest('[data-cand]');
+  if (c) {
+    S.activeCand = c.dataset.cand;
+    return renderResults();
+  }
+  if (e.target.closest('[data-rerun]')) return $('#analyze').click();
+  const x = e.target.closest('[data-export]');
+  if (x) exportData(x.dataset.export);
+});
+$('#results').addEventListener('change', (e) => {
+  const o = e.target.closest('[data-override]');
+  if (o) {
+    const id = o.dataset.override;
+    if (o.value === S.labels.get(id)?.function) S.overrides.delete(id);
+    else S.overrides.set(id, o.value);
+    saveAnalysisSoon();
+    return renderResults();
+  }
+  const fl = e.target.closest('[data-filter]');
+  if (fl) {
+    S.filter[fl.dataset.filter] = fl.type === 'checkbox' ? fl.checked : fl.value;
+    renderResults();
+  }
+});
+
+function exportData(kind) {
+  const rows = S.sentences.map((s) => {
+    const l = S.labels.get(s.id) || {};
+    return {
+      id: s.id,
+      start: +s.start.toFixed(2),
+      speaker: who(s.speaker).label,
+      text: s.text,
+      function: eff(s.id) ?? '',
+      function_model: l.function ?? '',
+      confidence: l.functionConfidence != null ? +l.functionConfidence.toFixed(3) : '',
+      topic: l.topic ?? '',
+      target: l.target ? (l.target.startsWith('c') ? who(l.target).label : l.target) : '',
+      defense_type: l.defenseType ?? '',
+      has_evidence: l.hasEvidence != null ? +l.hasEvidence.toFixed(3) : '',
+      is_promise: l.isPromise != null ? +l.isPromise.toFixed(3) : '',
+      responds_to: S.links.get(s.id) ?? '',
+    };
+  });
+  let blob;
+  let name;
+  if (kind === 'json') {
+    blob = new Blob([JSON.stringify({ source: S.source, candidates: cands(), meta: S.meta, sentences: rows }, null, 2)], {
+      type: 'application/json',
+    });
+    name = 'debate-analysis.json';
+  } else {
+    const cols = Object.keys(rows[0] || {});
+    const cell = (v) => `"${String(v).replace(/"/g, '""')}"`;
+    const csv = [cols.join(','), ...rows.map((r) => cols.map((c) => cell(r[c])).join(','))].join('\r\n');
+    blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+    name = 'debate-analysis.csv';
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/* ---------- 啟動 ---------- */
+
+// 重新打開一筆存好的分析：從磁碟還原畫面，完全不呼叫模型、不連網
+async function openRun(id) {
+  const g = await api('GET', `/api/runs/${id}`);
+  const { run, transcript, speakers, analysis } = g;
+  splitAbort?.abort();
+  clearInterval(splitTimer);
+  S.runId = id;
+  resetAnalysis();
+  if (!transcript) {
+    // 逐字稿還沒抓到：先切過去，讓使用者按「從這一步繼續」
+    S.cues = S.rawCues = [];
+    S.candidates = [];
+    S.speakers = [];
+    $('#step-speakers').hidden = $('#step-analyze').hidden = $('#step-results').hidden = true;
+    return renderRuns();
+  }
+  S.source = { videoId: transcript.videoId ?? run.source.videoId, title: transcript.title || run.source.title, lang: transcript.lang, auto: transcript.auto, via: transcript.via };
+  S.rawCues = transcript.cues;
+  S.cues = transcript.cues;
+  S.fixedSpeakers = run.source.kind === 'sample' && speakers ? speakers.speakers : null;
+  if (speakers) {
+    S.candidates = speakers.candidates.map((c) => ({ id: c.id, number: c.number ?? null, name: c.name }));
+    S.moderator = speakers.moderator ?? null;
+    S.segments = speakers.segments || [];
+    S.speakers = speakers.speakers;
+    S.corrections = speakers.corrections || [];
+    S.cues = markTrimmed(applyCorrections(S.rawCues, S.corrections), S.segments);
+    S.split = { state: 'ok', error: '' };
+  } else {
+    S.candidates = [];
+    S.moderator = null;
+    S.segments = [];
+    S.speakers = new Array(S.cues.length).fill(MOD);
+    S.corrections = [];
+    S.split = { state: 'idle', error: '' };
+  }
+  renderPlayer();
+  renderSpeakers();
+  renderSplitUi();
+  $('#step-speakers').hidden = false;
+  $('#step-analyze').hidden = false;
+  if (analysis && speakers) {
+    S.labels = new Map(analysis.labels);
+    S.links = new Map(analysis.links);
+    S.overrides = new Map(analysis.overrides);
+    S.meta = analysis.meta;
+    S.sentences = buildSentences(S.cues, analysisSpeakers());
+    S.activeCand = cands()[0]?.id;
+    $('#step-results').hidden = false;
+    renderResults();
+  } else $('#step-results').hidden = true;
+  renderRuns();
+  $('#step-speakers').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+loadRuns();
+fetch('/api/config')
+  .then((r) => r.json())
+  .then((c) => {
+    S.config = c;
+    const m = $('#mode');
+    m.textContent = c.mode === 'jev' ? `Jev 已連線：${c.model}` : '模擬模式（未設定 API 金鑰）';
+    m.className = `mode ${c.mode === 'jev' ? 'live' : 'mock'}`;
+  })
+  .catch(() => ($('#mode').textContent = '連不到後端'));
