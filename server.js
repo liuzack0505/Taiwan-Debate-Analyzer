@@ -15,7 +15,8 @@ if (existsSync(envFile)) {
 const { default: express } = await import('express');
 const { fetchTranscript, parseVideoId } = await import('./lib/youtube.js');
 const runs = await import('./lib/runs.js');
-const { classify, link, isMock, MODEL } = await import('./lib/jev.js');
+const { isMock, MODEL } = await import('./lib/jev.js');
+const { startAnalysis, cancelAnalysis } = await import('./lib/analysis.js');
 const { identify, identifyCandidates, hasKey, modelName, SpeakerError } = await import('./lib/speakers.js');
 const { getVideoMeta } = await import('./lib/videometa.js');
 const { LOW_CONFIDENCE, CONTEXT_BEFORE, MAX_LINK_CANDIDATES, FUNCTION_LABELS, TOPIC_LABELS, DEFENSE_LABELS } =
@@ -24,15 +25,6 @@ const { LOW_CONFIDENCE, CONTEXT_BEFORE, MAX_LINK_CANDIDATES, FUNCTION_LABELS, TO
 const app = express();
 app.use(express.json({ limit: '8mb' }));
 app.use(express.static(path.join(here, 'public')));
-
-const wrap = (fn) => async (req, res) => {
-  try {
-    res.json(await fn(req.body));
-  } catch (e) {
-    console.error(e);
-    res.status(e.status && e.status < 600 ? e.status : 500).json({ error: e.message });
-  }
-};
 
 app.get('/api/config', (req, res) =>
   res.json({
@@ -75,9 +67,9 @@ const streamed = (work) => async (req, res) => {
 
 // ---- 分析紀錄（data/<uuid>/）----
 
-const runRoute = (fn) => async (req, res) => {
+const runRoute = (fn, okStatus = 200) => async (req, res) => {
   try {
-    res.json(await fn(req));
+    res.status(okStatus).json(await fn(req));
   } catch (e) {
     if (!(e instanceof runs.RunError)) console.error(e);
     res.status(e.status && e.status < 600 ? e.status : 500).json({ error: e.message });
@@ -120,23 +112,28 @@ app.put(
   })
 );
 
-// 分析（Jev 分類）由瀏覽器跑：開始與失敗時回報狀態，完成時把結果交給伺服器存
-app.patch(
-  '/api/runs/:id/stages/analysis',
-  runRoute(async (req) => {
-    const status = req.body?.status;
-    if (!['running', 'failed'].includes(status)) throw badBody("status 必須是 'running' 或 'failed'");
-    return { run: await runs.setStage(req.params.id, 'analysis', { status, error: req.body?.error }) };
-  })
-);
-app.put(
+// 分析（Jev 分類）是伺服器上的背景工作：這個請求只負責啟動（回 202），之後網頁只讀狀態，關掉網頁不會影響它。
+// mode：'restart'（預設）從第 1 批重跑；'continue' 接續上次失敗或取消後留下的部分結果
+app.post(
   '/api/runs/:id/analysis',
+  runRoute(async (req) => ({ run: await startAnalysis(req.params.id, { mode: req.body?.mode ?? 'restart' }) }), 202)
+);
+app.post(
+  '/api/runs/:id/analysis/cancel',
   runRoute(async (req) => {
-    const b = req.body || {};
-    const okList = (v, ...types) => Array.isArray(v) && v.length <= 50000 && v.every((x) => isPair(x, ...types));
-    if (!okList(b.labels, 'string', 'object') || !okList(b.links ?? [], 'string', 'string') || !okList(b.overrides ?? [], 'string', 'string')) throw badBody('labels / links / overrides 格式不對');
-    const data = { candidates: Array.isArray(b.candidates) ? b.candidates : [], labels: b.labels, links: b.links ?? [], overrides: b.overrides ?? [], meta: b.meta && typeof b.meta === 'object' ? b.meta : null };
-    return { run: await runs.completeStage(req.params.id, 'analysis', data) };
+    cancelAnalysis(req.params.id);
+    return { cancelling: true };
+  }, 202)
+);
+// 使用者手動改類別：只改 overrides，不收標記結果
+app.put(
+  '/api/runs/:id/overrides',
+  runRoute(async (req) => {
+    const o = req.body?.overrides;
+    if (!Array.isArray(o) || o.length > 50000 || !o.every((x) => isPair(x, 'string', 'string'))) throw badBody('overrides 格式不對');
+    const saved = await runs.updateStageFile(req.params.id, 'analysis', (cur) => (cur ? { ...cur, overrides: o } : undefined));
+    if (!saved) throw new runs.RunError('這筆還沒有分析結果', 409);
+    return { ok: true };
   })
 );
 
@@ -201,22 +198,6 @@ app.post(
       },
       { signal }
     );
-  })
-);
-
-app.post(
-  '/api/classify',
-  wrap((b) => {
-    if (!Array.isArray(b.items) || b.items.length > 200) throw Object.assign(new Error('items 需為 1–200 筆'), { status: 400 });
-    return classify(b.items, b.candidates);
-  })
-);
-
-app.post(
-  '/api/link',
-  wrap((b) => {
-    if (!Array.isArray(b.defenses) || b.defenses.length > 200) throw Object.assign(new Error('defenses 需為 1–200 筆'), { status: 400 });
-    return link(b.defenses, b.candidates);
   })
 );
 

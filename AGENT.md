@@ -39,9 +39,10 @@ says nothing about real accuracy.
 |---|---|
 | `server.js` | Express server. Loads `.env` itself (no dotenv), then dynamically imports libs so env vars are set first. Endpoints below. |
 | `lib/questions.js` | **Every Jev question, criterion and threshold lives here.** Label maps for the UI also live here and are served via `/api/config`. |
+| `lib/analysis.js` | The analysis background job: `buildItems` (sentences from saved files + fingerprint), `startAnalysis(runId,{mode})`, `cancelAnalysis`. `ANALYSIS_BATCH` / `ANALYSIS_BATCH_DELAY_MS` exist for tests. |
 | `lib/jev.js` | Jev HTTP client (retries on 429/529 with backoff), concurrency pool, `classify()` and `link()`. Falls back to mock. |
 | `lib/mock.js` | Keyword-based fake classifier and bigram-overlap fake linker. |
-| `lib/runs.js` | Analysis runs on disk: `data/<uuid>/{run.json,transcript.json,speakers.json,analysis.json}` (`DATA_DIR` overrides). `createRun`, `listRuns`, `getRun`, `setStage`, `completeStage`, `recordStage` (wraps a step: running → done+result, or failed incl. abort), `recoverInterrupted` (startup). UUID-only ids, path containment, atomic writes, per-run write queue. Finishing a step resets every later step (state and file). |
+| `lib/runs.js` | Analysis runs on disk: `data/<uuid>/{run.json,transcript.json,speakers.json,analysis.json}` (`DATA_DIR` overrides). `createRun`, `listRuns`, `getRun`, `setStage` (409 if the step or a later step is running), `setProgress`, `updateStageFile`, `discardStageFile`, `completeStage` (data may be a function of the current file), `recordStage` (wraps a step: running → done+result, or failed incl. abort), `recoverInterrupted` (startup). UUID-only ids, path containment, atomic writes, per-run write queue. Finishing a step resets every later step (state and file). |
 | `lib/youtube.js` | Caption fetching: `youtubei.js` first (IOS/ANDROID client lists caption tracks, then download json3), npm `youtube-transcript` as fallback, then Whisper audio transcription as the last resort (`fetchTranscript(input, { onProgress, signal })`). |
 | `lib/whisper.js` | Local Whisper (`whisper-cpp-node`, Metal on Apple Silicon): model download/cache, yt-dlp audio → ffmpeg 16 kHz wav, chunked transcription (10 min chunks so abort works), segment normalisation. One job at a time. |
 | `lib/ytdlp.js` | Self-managed yt-dlp binary (downloaded to `~/.cache/debate-analyzer/bin/` on first use). Audio only — `youtubei.js` downloads need a PO token. |
@@ -65,10 +66,11 @@ YouTube URL
        (LLM call 1: find the candidates from title/description, else the transcript opening;
         LLM call 2: split segments + suggest trims + fix candidate names, title/description/schedule as hints)
   → applyCorrections(rawCues, corrections), markTrimmed(cues, segments) → cues   (browser; nothing is deleted)
-  → buildSentences(cues, analysisSpeakers()) → sentences[]   (browser; trimmed cues become speaker 'trimmed' and are not classified)
-  → POST /api/classify in batches of 20 → labels
-  → POST /api/link for every defense → links
-  → stats + rendering                                    (browser)
+  → POST /api/runs/:id/analysis → 202, then a server-side background job (lib/analysis.js):
+       rebuild sentences from the run's saved files (trimmed cues become speaker 'trimmed' and are not classified),
+       classify in batches of 20 (analysis.json saved after every batch, complete:false),
+       link every defense to an attack, save complete:true and mark the step done
+  → the browser polls GET /api/runs/:id every 1.5 s and renders stats   (it never writes labels)
 ```
 
 ```js
@@ -90,12 +92,8 @@ Candidate ids (`c1`, `c2`, …) come from the server in the order the candidates
 
 - `GET /api/config` → mode, model, thresholds, label maps.
 - `POST /api/transcript {url}` → `{videoId, title, lang, auto, via, cues}`. With `Accept: application/x-ndjson` it streams `{type:'progress'|'result'|'error'}` lines (needed for Whisper, which takes minutes); closing the connection aborts the job.
-- Runs: `POST /api/runs {source:{kind,url?,videoId?,title?}}`, `GET /api/runs`, `GET /api/runs/:id`, `PUT /api/runs/:id/transcript {title,cues}` (paste/sample), `PUT /api/runs/:id/speakers` (only for `sample` runs; their ready-made speakers), `PATCH /api/runs/:id/stages/analysis {status:'running'|'failed',error}`, `PUT /api/runs/:id/analysis {candidates,labels,links,overrides,meta}`.
-  `/api/transcript` creates a run when no `runId` is sent and streams `{stage:'run',runId}` first; `/api/transcript` and `/api/speakers` record their own step (running/done/failed, cancel = failed "已取消"). The browser records the Jev analysis because it runs the classification. Statuses: pending | running | done | failed. Run ids must be UUIDs (400 otherwise, 404 unknown).
-- `POST /api/classify {items, candidates}` (max 200 items) → `{mode, model, inputTokens, results: label[]}`.
-  `items = [{id, speakerId, text, context: ["1號 林志明：…", ...]}]`.
-- `POST /api/link {defenses, candidates}` (max 200) → `{results: [{id, attackId|null, confidence}]}`.
-  `defenses = [{id, speakerId, text, options: [{id, speakerLabel, text}]}]`.
+- Runs: `POST /api/runs {source:{kind,url?,videoId?,title?}}`, `GET /api/runs`, `GET /api/runs/:id`, `PUT /api/runs/:id/transcript {title,cues}` (paste/sample), `PUT /api/runs/:id/speakers` (only for `sample` runs; their ready-made speakers), `POST /api/runs/:id/analysis {mode:'restart'|'continue'}` (202; starts the job; 409 if already running, or if `continue` has nothing to continue / the sentences changed), `POST /api/runs/:id/analysis/cancel` (202; 404 if no job), `PUT /api/runs/:id/overrides {overrides:[[sentenceId,category]]}` (changes only overrides).
+  `/api/transcript` creates a run when no `runId` is sent and streams `{stage:'run',runId}` first; `/api/transcript` and `/api/speakers` record their own step (running/done/failed, cancel = failed "已取消"). The Jev analysis is a background job independent of any HTTP request or browser: closing the tab never stops it; the explicit cancel route does, and the labels saved so far are kept (step `failed`, `analysis.json` has `complete:false`). Starting a step that is already running, or one whose later step is running, is a 409. Statuses: pending | running | done | failed. Run ids must be UUIDs (400 otherwise, 404 unknown).
 
 ## Working with Jev
 

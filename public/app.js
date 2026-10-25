@@ -7,7 +7,6 @@ const esc = (s) =>
 const PALETTE = ['#6b4fa3', '#b0476a', '#3d6e8f', '#8a6a2f', '#7d5a91', '#4f7f6a', '#9a5b3c', '#5a6c9e'];
 const FN = ['acclaim', 'attack', 'defense', 'other'];
 const FN_VAR = { acclaim: 'var(--acclaim)', attack: 'var(--attack)', defense: 'var(--defense)', other: 'var(--other)' };
-const BATCH = 20;
 
 const S = {
   config: null,
@@ -29,6 +28,8 @@ const S = {
   links: new Map(),
   meta: null,
   stale: false,
+  partial: false, // 這筆分析只有部分結果（取消、失敗或被中斷）
+  analyzing: false, // 伺服器上這筆的分析正在跑
   activeCand: null,
   filter: { cand: 'all', fn: 'all', low: false },
 };
@@ -62,12 +63,6 @@ function badge(id, withName = true) {
   return `<span class="who"><span class="badge${w.mod ? ' mod' : ''}" style="--c:${w.color}">${esc(w.short)}</span>${
     withName && !w.mod ? esc(w.name || w.label) : withName ? '主持人' : ''
   }</span>`;
-}
-async function post(url, body) {
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || `伺服器回傳 ${r.status}`);
-  return j;
 }
 async function api(method, url, body) {
   const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -129,7 +124,16 @@ function renderRunBar() {
   const st = r.stages[stage];
   bar.hidden = false;
   if (st.status === 'running') {
-    bar.innerHTML = `<span>目前這筆：${STAGE_LABEL[stage]}進行中…</span>`;
+    const pr = st.progress;
+    bar.innerHTML = `<span>目前這筆：${STAGE_LABEL[stage]}進行中…${stage === 'analysis' && pr?.total ? `（${pr.done} / ${pr.total}）` : ''}</span>${
+      stage === 'analysis' ? '<button class="btn small ghost" id="cancel-analysis" type="button">取消分析</button>' : ''
+    }`;
+    return;
+  }
+  if (stage === 'analysis' && st.status === 'failed' && S.partial && S.labels.size) {
+    bar.innerHTML = `<span>目前這筆：分類中斷，已分析 ${S.labels.size} / ${analysisExpected()} 句（<span class="err">${esc(st.error || '')}</span>）</span>
+      <button class="btn primary small" id="continue-analysis" type="button">接續分析</button>
+      <button class="btn small ghost" id="restart-analysis" type="button">從第 1 批重跑</button>`;
     return;
   }
   const canResume = !(stage === 'transcript' && r.source.kind !== 'youtube');
@@ -143,6 +147,9 @@ $('#runs').addEventListener('click', (e) => {
   if (row) openRun(row.dataset.run).catch((err) => ($('#load-status').textContent = `打不開這筆：${err.message}`));
 });
 $('#run-bar').addEventListener('click', (e) => {
+  if (e.target.closest('#cancel-analysis')) return cancelAnalysisRun();
+  if (e.target.closest('#continue-analysis')) return startAnalysis('continue');
+  if (e.target.closest('#restart-analysis')) return startAnalysis('restart');
   if (!e.target.closest('#resume')) return;
   const r = S.runs.find((x) => x.id === S.runId);
   const stage = nextStage(r);
@@ -155,19 +162,10 @@ $('#run-bar').addEventListener('click', (e) => {
   else if (stage === 'analysis') $('#analyze').click();
 });
 
-// 分析結果存進這筆分析（開始、失敗、完成、改了類別）
-function analysisPayload() {
-  return {
-    candidates: cands().map(({ id, number, name, label }) => ({ id, number, name, label })),
-    labels: [...S.labels.entries()],
-    links: [...S.links.entries()],
-    overrides: [...S.overrides.entries()],
-    meta: S.meta,
-  };
-}
+// 分析本身由伺服器跑並存檔；網頁只會存「手動改的類別」，不會寫標記結果
 function saveAnalysis() {
   if (!S.runId || !S.labels.size) return;
-  api('PUT', `/api/runs/${S.runId}/analysis`, analysisPayload()).then(loadRuns).catch(() => {});
+  api('PUT', `/api/runs/${S.runId}/overrides`, { overrides: [...S.overrides.entries()] }).catch(() => {});
 }
 let saveTimer = null;
 const saveAnalysisSoon = () => (clearTimeout(saveTimer), (saveTimer = setTimeout(saveAnalysis, 500)));
@@ -603,10 +601,14 @@ function renderAnalyzeInfo() {
   }。粗估約 ${(tokens / 1e4).toFixed(1)} 萬 token，約 US$${usd < 0.01 ? '0.01 以下' : usd.toFixed(2)}。`;
   const ok = S.split.state === 'ok';
   if (!ok) $('#analyze-info').textContent = S.split.state === 'running' ? '講者切分完成後才能分析。' : '需要先成功切分講者才能分析。';
-  $('#analyze').disabled = !items.length || !ok;
+  $('#analyze').disabled = !items.length || !ok || S.analyzing;
 }
 
 function resetAnalysis() {
+  stopAnalysisPoll();
+  S.analyzing = false;
+  S.partial = false;
+  $('#progress').hidden = true;
   S.sentences = [];
   S.labels.clear();
   S.overrides.clear();
@@ -627,74 +629,95 @@ function progress(done, total, text) {
   $('span', p).textContent = text;
 }
 
-$('#analyze').addEventListener('click', async () => {
-  const btn = $('#analyze');
-  const err = $('#analyze-error');
-  err.textContent = '';
-  btn.disabled = true;
-  if (S.runId) {
-    api('PATCH', `/api/runs/${S.runId}/stages/analysis`, { status: 'running' }).then(loadRuns).catch(() => {});
-    localStage('analysis', 'running');
-  }
+// ---- 分析：伺服器上的背景工作。網頁只負責啟動、取消，和定時讀狀態來顯示 ----
+let analysisPoll = null;
+const stopAnalysisPoll = () => (clearInterval(analysisPoll), (analysisPoll = null));
+
+const analysisExpected = () => {
+  const ids = new Set(cands().map((c) => c.id));
+  return buildSentences(S.cues, analysisSpeakers()).filter((s) => ids.has(s.speaker)).length;
+};
+
+function applyAnalysis(a) {
+  S.labels = new Map(a.labels);
+  S.links = new Map(a.links);
+  S.overrides = new Map(a.overrides);
+  S.meta = a.meta;
+  S.partial = a.complete === false; // 舊版網頁存的檔沒有 complete，視為完成
+  S.sentences = buildSentences(S.cues, analysisSpeakers());
+  if (!cands().some((c) => c.id === S.activeCand)) S.activeCand = cands()[0]?.id;
+}
+
+function showAnalysisProgress(p) {
+  if (!p?.total) return progress(0, 1, '分析開始中…');
+  const text = p.phase === 'link' ? `配對質疑與回應 ${p.done} / ${p.total}` : `分類中 ${p.done} / ${p.total} 句（可以關掉網頁，伺服器會繼續跑）`;
+  progress(p.done, p.total, text);
+}
+
+// 讀這一筆目前的狀態並顯示；還在跑就繼續定時讀
+async function syncAnalysis(runId, { scroll = false } = {}) {
+  let g;
   try {
-    const cs = cands();
-    const ids = new Set(cs.map((c) => c.id));
-    const candPayload = cs.map(({ id, number, name, label }) => ({ id, number, name, label }));
-    const sents = buildSentences(S.cues, analysisSpeakers());
-    resetAnalysis();
-    S.sentences = sents;
-    const items = sents
-      .filter((s) => ids.has(s.speaker))
-      .map((s) => ({ id: s.id, speakerId: s.speaker, text: s.text, context: contextFor(sents, s) }));
-
-    let tokens = 0;
-    let meta = {};
-    for (let i = 0; i < items.length; i += BATCH) {
-      progress(i, items.length, `分類中 ${i} / ${items.length} 句`);
-      const r = await post('/api/classify', { items: items.slice(i, i + BATCH), candidates: candPayload });
-      r.results.forEach((x) => S.labels.set(x.id, x));
-      tokens += r.inputTokens || 0;
-      meta = { mode: r.mode, model: r.model };
-    }
-
-    // 第二階段：每句防禦，從先前針對他的攻擊裡挑出在回應哪一句
-    const maxOpt = S.config?.maxLinkCandidates ?? 30;
-    const attacks = sents.filter((s) => S.labels.get(s.id)?.function === 'attack' && ids.has(S.labels.get(s.id).target));
-    const defenses = sents
-      .filter((s) => S.labels.get(s.id)?.function === 'defense')
-      .map((s) => ({
-        id: s.id,
-        speakerId: s.speaker,
-        text: s.text,
-        options: attacks
-          .filter((a) => a.idx < s.idx && S.labels.get(a.id).target === s.speaker)
-          .slice(-maxOpt)
-          .map((a) => ({ id: a.id, speakerLabel: who(a.speaker).label, text: a.text })),
-      }))
-      .filter((d) => d.options.length);
-    for (let i = 0; i < defenses.length; i += BATCH) {
-      progress(i, defenses.length, `配對質疑與回應 ${i} / ${defenses.length}`);
-      const r = await post('/api/link', { defenses: defenses.slice(i, i + BATCH), candidates: candPayload });
-      r.results.forEach((x) => x.attackId && S.links.set(x.id, x.attackId));
-      tokens += r.inputTokens || 0;
-    }
-    S.meta = { ...meta, tokens, at: new Date() };
-    progress(1, 1, `完成，共 ${items.length} 句${tokens ? `，實際用了 ${tokens.toLocaleString()} token` : ''}`);
-    S.activeCand = cs[0]?.id;
+    g = await api('GET', `/api/runs/${runId}`);
+  } catch {
+    return;
+  }
+  if (S.runId !== runId) return; // 使用者已經看別的分析：不要動畫面
+  const r = S.runs.find((x) => x.id === runId);
+  if (r) r.stages = g.run.stages;
+  const st = g.run.stages.analysis || { status: 'pending' };
+  const err = $('#analyze-error');
+  if (st.status === 'running') {
+    S.analyzing = true;
+    $('#analyze').disabled = true;
+    showAnalysisProgress(st.progress);
+    renderRuns();
+    if (!analysisPoll) analysisPoll = setInterval(() => syncAnalysis(runId), 1500);
+    return;
+  }
+  const wasRunning = S.analyzing;
+  stopAnalysisPoll();
+  S.analyzing = false;
+  $('#progress').hidden = true;
+  err.textContent = st.status === 'failed' ? `分析中斷：${st.error || ''}` : '';
+  if (g.analysis) applyAnalysis(g.analysis);
+  if (S.labels.size) {
     $('#step-results').hidden = false;
     renderResults();
-    $('#step-results').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    saveAnalysis();
-  } catch (e) {
-    err.textContent = `分析中斷：${e.message}`;
-    if (S.runId) {
-      api('PATCH', `/api/runs/${S.runId}/stages/analysis`, { status: 'failed', error: e.message }).then(loadRuns).catch(() => {});
-      localStage('analysis', 'failed', e.message);
-    }
-  } finally {
-    btn.disabled = false;
+    if (scroll && wasRunning) $('#step-results').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
-});
+  renderAnalyzeInfo();
+  renderRuns();
+}
+
+async function startAnalysis(mode) {
+  if (!S.runId) return;
+  const runId = S.runId;
+  const err = $('#analyze-error');
+  err.textContent = '';
+  $('#analyze').disabled = true;
+  try {
+    await api('POST', `/api/runs/${runId}/analysis`, { mode });
+    if (mode === 'restart') {
+      resetAnalysis();
+      $('#step-results').hidden = true;
+    }
+    S.stale = false;
+    await syncAnalysis(runId, { scroll: true });
+  } catch (e) {
+    err.textContent = e.message;
+    renderAnalyzeInfo();
+  }
+}
+async function cancelAnalysisRun() {
+  if (!S.runId) return;
+  try {
+    await api('POST', `/api/runs/${S.runId}/analysis/cancel`);
+  } catch (e) {
+    $('#analyze-error').textContent = e.message;
+  }
+}
+$('#analyze').addEventListener('click', () => startAnalysis('restart'));
 
 /* ---------- 步驟 4：結果 ---------- */
 
@@ -847,6 +870,7 @@ function renderResults() {
   box.innerHTML = `
     <h2>分析結果</h2>
     ${S.stale ? '<div class="stale">講者切分在分析後有更動，下面是舊的結果。<button class="btn small ghost" type="button" data-rerun>重新分析</button></div>' : ''}
+    ${S.partial ? `<div class="stale">分析還沒完成：已分析 ${S.labels.size} / ${analysisExpected()} 句，下面是目前的部分結果。<button class="btn small primary" type="button" data-continue>接續分析</button><button class="btn small ghost" type="button" data-restart>從第 1 批重跑</button></div>` : ''}
     <p class="hint">${[
       S.meta?.mode === 'mock' ? '模擬模式：用關鍵字粗略分類，只用來測試介面，設定 TYPESAFE_API_KEY 後才會呼叫 Jev' : `模型 ${esc(S.meta?.model || '')}`,
       lowCount ? `有 ${lowCount} 句信心低於 ${Math.round(low * 100)}%，建議在逐句清單複查` : '',
@@ -896,7 +920,9 @@ $('#results').addEventListener('click', (e) => {
     S.activeCand = c.dataset.cand;
     return renderResults();
   }
-  if (e.target.closest('[data-rerun]')) return $('#analyze').click();
+  if (e.target.closest('[data-rerun]')) return startAnalysis('restart');
+  if (e.target.closest('[data-continue]')) return startAnalysis('continue');
+  if (e.target.closest('[data-restart]')) return startAnalysis('restart');
   const x = e.target.closest('[data-export]');
   if (x) exportData(x.dataset.export);
 });
@@ -999,15 +1025,15 @@ async function openRun(id) {
   renderSplitUi();
   $('#step-speakers').hidden = false;
   $('#step-analyze').hidden = false;
-  if (analysis && speakers) {
-    S.labels = new Map(analysis.labels);
-    S.links = new Map(analysis.links);
-    S.overrides = new Map(analysis.overrides);
-    S.meta = analysis.meta;
-    S.sentences = buildSentences(S.cues, analysisSpeakers());
+  if (run.stages.analysis?.status === 'running') {
+    $('#step-results').hidden = true;
+    syncAnalysis(id); // 伺服器還在跑：顯示即時進度
+  } else if (analysis && speakers) {
+    applyAnalysis(analysis);
     S.activeCand = cands()[0]?.id;
     $('#step-results').hidden = false;
     renderResults();
+    $('#analyze-error').textContent = run.stages.analysis?.status === 'failed' ? `分析中斷：${run.stages.analysis.error || ''}` : '';
   } else $('#step-results').hidden = true;
   renderRuns();
   $('#step-speakers').scrollIntoView({ behavior: 'smooth', block: 'start' });

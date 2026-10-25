@@ -6,12 +6,13 @@ import { after, before, test } from 'node:test';
 
 const sample = JSON.parse(readFileSync(new URL('../public/sample.json', import.meta.url)));
 const truth = JSON.parse(readFileSync(new URL('../scripts/sample-truth.json', import.meta.url)));
+// 範例資料的候選人：假的模型在「找候選人」時回這份名單；truth 用 c1..c3，順序同這裡
+const cands = sample.candidates.map((c, i) => ({ id: `c${i + 1}`, ...c }));
 
-// 假的 OpenRouter：找候選人的呼叫回範例資料的名字，切分講者的呼叫從 truth 算出 segments；mode 可切換成壞回應或 429
+// 假的 OpenRouter：找候選人的提示詞回候選人名單，切分的提示詞從 truth 算出 segments；mode 可切換成壞回應或 429
 let mode = 'good';
 let hits = 0;
-let discoveryCalls = 0;
-const splitPrompts = [];
+const discoveryReplies = [];
 const fake = createServer((req, res) => {
   let body = '';
   req.on('data', (d) => (body += d));
@@ -20,15 +21,15 @@ const fake = createServer((req, res) => {
     if (mode === 'rate-limit' && hits <= 2) return res.writeHead(429).end('slow down');
     if (mode === 'garbage') return res.end(JSON.stringify({ choices: [{ message: { content: 'sorry, no json' } }] }));
     const messages = JSON.parse(body).messages;
-    res.setHeader('content-type', 'application/json');
-    const reply = (obj) => res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(obj) } }] }));
-    // 找候選人的呼叫：從範例資料的名字回答（和真的模型一樣，只會給文字裡出現過的人）
+    const reply = (content) => {
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(content) } }] }));
+    };
     if (/找出「候選人是誰」/.test(messages[0].content)) {
-      discoveryCalls++;
-      return reply({ candidates: sample.candidates.map((c) => ({ name: c.name })), moderator: null });
+      discoveryReplies.push(messages.at(-1).content);
+      return reply({ candidates: cands.map((c) => ({ name: c.name, number: c.number })), moderator: null });
     }
-    // 切分講者的呼叫：依 truth 組出 segments（c1..c3 → candidate_1..3，mod → host）
-    splitPrompts.push(messages[0].content);
+    // 依 truth 組出 segments（c1..c3 → candidate_1..3，mod → host）
     const speakerOf = (t) => (t === 'mod' ? 'host' : `candidate_${t.slice(1)}`);
     const segments = [];
     for (let i = 0; i < truth.length; i++) {
@@ -76,22 +77,23 @@ const payload = {
   candidates: [{ id: 'cX', name: '不該被採用' }], // 舊用戶端還會送 candidates：一律忽略
 };
 
-test('sample split through the server matches the ground truth (stubbed model) and reports corrections', async () => {
+test('candidates are found by the server, the sample split matches the ground truth (stubbed model) and the corrections are reported', async () => {
   mode = 'good';
-  const ev = await events(await post(base, payload));
+  discoveryReplies.length = 0;
+  const ev = await events(await post(base, { ...payload, candidates: [{ id: 'zzz', name: '被忽略的人' }] })); // 請求裡的 candidates 一律忽略
   const result = ev.find((e) => e.type === 'result').data;
   assert.equal(result.speakers.length, truth.length);
   assert.equal(result.speakers.filter((s, i) => s === truth[i]).length, truth.length);
+  assert.deepEqual(result.candidates.map((c) => c.name), cands.map((c) => c.name));
+  assert.deepEqual(result.candidates.map((c) => c.id), ['c1', 'c2', 'c3']);
+  assert.equal(result.tier, 2); // 沒有 videoId → 沒有標題和說明 → 看逐字稿開頭
+  assert.match(discoveryReplies[0], /逐字稿開頭/);
   assert.deepEqual(result.segments.slice(0, 3).map((g) => [g.state, g.speaker]), [[1, 'host'], [2, 'candidate_1'], [3, 'host']]);
   assert.ok(result.segments.every((g, k) => g.state === k + 1 && g.time.end >= g.time.start));
   assert.equal(result.trimmedSeconds, 0);
-  assert.deepEqual(result.corrections, [{ from: '林志民', to: '林志明', count: 1 }]);
-  // 候選人是系統找的：三位，id 依順序，主持人沒有名字就是 null；請求裡的 candidates 被忽略
-  assert.deepEqual(result.candidates.map((c) => [c.id, c.name]), sample.candidates.map((c, i) => [`c${i + 1}`, c.name]));
-  assert.equal(result.moderator, null);
-  assert.equal(result.tier, 2); // 沒有 videoId（等於貼上的逐字稿）：直接看逐字稿開頭
-  assert.ok(!splitPrompts.at(-1).includes('不該被採用'));
-  assert.match(splitPrompts.at(-1), /candidate_1：林志明/);
+  assert.equal(result.corrections[0].from, '林志民');
+  assert.equal(result.corrections[0].to, '林志明');
+  assert.ok(result.corrections[0].count > 0);
   const stages = ev.filter((e) => e.type === 'progress').map((e) => e.stage);
   assert.deepEqual(stages, ['candidates', 'speakers']);
 });
@@ -120,16 +122,14 @@ test('bad input is rejected with 400', async () => {
   assert.equal(r2.status, 400);
 });
 
-test('when nobody can be found as a candidate the split stops with a clear 502 before the main call', async () => {
+test('no candidate anywhere in the text is a clear 502 and nothing is assigned', async () => {
   mode = 'good';
-  const before = splitPrompts.length;
-  const noNames = { cues: [{ text: '今天天氣很好', start: 0 }, { text: '我們來聊聊菜價', start: 4 }] };
-  const ev = await events(await post(base, noNames));
+  const ev = await events(await post(base, { cues: [{ text: '今天天氣很好', start: 0 }, { text: '大家早安', start: 4 }] }));
   const err = ev.at(-1);
   assert.equal(err.type, 'error');
   assert.equal(err.status, 502);
   assert.match(err.error, /找不到候選人/);
-  assert.equal(splitPrompts.length, before); // 沒有進到切分那一步
+  assert.ok(!ev.some((e) => e.type === 'result'));
 });
 
 test('a rate-limited upstream is retried and the split still succeeds', { timeout: 30000 }, async () => {

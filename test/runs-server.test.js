@@ -45,7 +45,7 @@ before(async () => {
   await new Promise((r) => fake.listen(0, r));
   fakeUrl = `http://127.0.0.1:${fake.address().port}/v1/chat/completions`;
   port = 20000 + Math.floor(Math.random() * 20000);
-  proc = await start({ OPENROUTER_API_KEY: 'test', OPENROUTER_ENDPOINT: fakeUrl, OPENROUTER_MODEL: 'fake/model' }, port);
+  proc = await start({ MOCK: '1', OPENROUTER_API_KEY: 'test', OPENROUTER_ENDPOINT: fakeUrl, OPENROUTER_MODEL: 'fake/model' }, port);
   base = `http://localhost:${port}`;
 });
 after(() => {
@@ -60,6 +60,14 @@ const api = async (method, url, body) => {
 const ndjson = async (url, body) => {
   const res = await fetch(`${base}${url}`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/x-ndjson' }, body: JSON.stringify(body) });
   return (await res.text()).trim().split('\n').map((l) => JSON.parse(l));
+};
+const waitStage = async (id, stage, status) => {
+  for (let i = 0; i < 100; i++) {
+    const st = (await api('GET', `/api/runs/${id}`)).body.run.stages[stage];
+    if (st.status === status) return st;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error(`${stage} 沒有變成 ${status}`);
 };
 const cues = sample.cues.map(({ text, start }) => ({ text, start }));
 const file = (id, name) => path.join(dataDir, id, name);
@@ -109,14 +117,25 @@ test('speakers step: success saves speakers.json and candidates; analysis is sav
   assert.equal(run.stages.speakers.status, 'done');
   assert.equal(run.candidates.length, 3); // 候選人在這一步才找出來，記回 run.json
 
-  // 分析：開始、完成、存檔；格式不對 → 400
-  assert.equal((await api('PATCH', `/api/runs/${id}/stages/analysis`, { status: 'running' })).body.run.stages.analysis.status, 'running');
-  assert.equal((await api('PATCH', `/api/runs/${id}/stages/analysis`, { status: 'done' })).status, 400);
-  assert.equal((await api('PUT', `/api/runs/${id}/analysis`, { labels: 'oops' })).status, 400);
-  const labels = [['s0', { function: 'acclaim' }], ['s1', { function: 'attack' }]];
-  const done = await api('PUT', `/api/runs/${id}/analysis`, { candidates: result.candidates, labels, links: [['s1', 's0']], overrides: [['s0', 'other']], meta: { model: 'x' } });
-  assert.equal(done.body.run.stages.analysis.status, 'done');
-  assert.deepEqual(JSON.parse(readFileSync(file(id, 'analysis.json'), 'utf8')).labels, labels);
+  // 分析是伺服器背景工作：啟動回 202，之後讀狀態；不收瀏覽器送來的標記
+  const raw = (method, url) => fetch(`${base}${url}`, { method, headers: { 'content-type': 'application/json' }, body: '{}' }).then((r) => r.status);
+  assert.equal(await raw('PUT', `/api/runs/${id}/analysis`), 404); // 舊的寫入標記路由已移除
+  assert.equal(await raw('PATCH', `/api/runs/${id}/stages/analysis`), 404);
+  assert.equal(await raw('POST', '/api/classify'), 404);
+  assert.equal((await api('PUT', `/api/runs/${id}/overrides`, { overrides: [] })).status, 409); // 還沒有分析結果
+  assert.equal((await api('POST', `/api/runs/${id}/analysis`, { mode: 'nope' })).status, 400);
+  const started = await api('POST', `/api/runs/${id}/analysis`, {});
+  assert.equal(started.status, 202);
+  await waitStage(id, 'analysis', 'done');
+  const analysis = JSON.parse(readFileSync(file(id, 'analysis.json'), 'utf8'));
+  assert.equal(analysis.complete, true);
+  assert.ok(analysis.labels.length > 0);
+  assert.equal(analysis.candidates.length, 3);
+  assert.equal((await api('PUT', `/api/runs/${id}/overrides`, { overrides: 'oops' })).status, 400);
+  assert.equal((await api('PUT', `/api/runs/${id}/overrides`, { overrides: [['s0', 'other']] })).status, 200);
+  const after = JSON.parse(readFileSync(file(id, 'analysis.json'), 'utf8'));
+  assert.deepEqual(after.overrides, [['s0', 'other']]);
+  assert.deepEqual(after.labels, analysis.labels); // 改類別不動標記
 
   await ndjson('/api/speakers', { runId: id, cues }); // 重新切分
   run = (await api('GET', `/api/runs/${id}`)).body.run;
@@ -180,7 +199,7 @@ test('a server killed in the middle of a step marks it failed (interrupted) when
   await pending;
   await new Promise((r) => setTimeout(r, 300));
   mode = 'good';
-  proc = await start({ OPENROUTER_API_KEY: 'test', OPENROUTER_ENDPOINT: fakeUrl, OPENROUTER_MODEL: 'fake/model' }, port);
+  proc = await start({ MOCK: '1', OPENROUTER_API_KEY: 'test', OPENROUTER_ENDPOINT: fakeUrl, OPENROUTER_MODEL: 'fake/model' }, port);
   const run = (await api('GET', `/api/runs/${id}`)).body.run;
   assert.equal(run.stages.speakers.status, 'failed');
   assert.match(run.stages.speakers.error, /中斷/);
@@ -202,4 +221,47 @@ test('sample runs may store their ready-made speakers; other sources may not', a
   assert.equal(JSON.parse(readFileSync(file(sampleId, 'speakers.json'), 'utf8')).speakers.length, truth.length);
   const pasteId = await mk('paste');
   assert.equal((await api('PUT', `/api/runs/${pasteId}/speakers`, payload)).status, 403);
+});
+
+test('analysis over HTTP: start returns 202 and runs without the client; a second start is 409; cancel keeps partial labels; continue finishes', async () => {
+  const p2 = 20000 + Math.floor(Math.random() * 20000);
+  const proc2 = await start({ MOCK: '1', ANALYSIS_BATCH: '5', ANALYSIS_BATCH_DELAY_MS: '250' }, p2);
+  const b2 = `http://localhost:${p2}`;
+  const call = async (method, url, body) => {
+    const res = await fetch(`${b2}${url}`, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+    return { status: res.status, body: await res.json() };
+  };
+  const wait = async (id, pred) => {
+    for (let i = 0; i < 200; i++) {
+      const g = (await call('GET', `/api/runs/${id}`)).body;
+      if (pred(g)) return g;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    throw new Error('等不到');
+  };
+  try {
+    const id = (await call('POST', '/api/runs', { source: { kind: 'sample' } })).body.run.id;
+    await call('PUT', `/api/runs/${id}/transcript`, { cues: sample.cues });
+    const cs = sample.candidates.map((c, i) => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
+    assert.equal((await call('PUT', `/api/runs/${id}/speakers`, { candidates: cs, speakers: truth })).status, 200);
+
+    assert.equal((await call('POST', `/api/runs/${id}/analysis`, {})).status, 202);
+    assert.equal((await call('POST', `/api/runs/${id}/analysis`, {})).status, 409); // 已在進行中
+    const running = await wait(id, (g) => g.analysis?.labels.length >= 5);
+    assert.equal(running.run.stages.analysis.status, 'running');
+    assert.ok(running.run.stages.analysis.progress.total > 5);
+
+    assert.equal((await call('POST', `/api/runs/${id}/analysis/cancel`)).status, 202);
+    const stopped = await wait(id, (g) => g.run.stages.analysis.status === 'failed');
+    assert.match(stopped.run.stages.analysis.error, /已取消/);
+    assert.ok(stopped.analysis.labels.length >= 5);
+    assert.equal((await call('POST', `/api/runs/${id}/analysis/cancel`)).status, 404); // 沒有在跑的工作
+
+    assert.equal((await call('POST', `/api/runs/${id}/analysis`, { mode: 'continue' })).status, 202);
+    const fin = await wait(id, (g) => g.run.stages.analysis.status === 'done');
+    assert.equal(fin.analysis.complete, true);
+    assert.ok(fin.analysis.labels.length > stopped.analysis.labels.length);
+  } finally {
+    proc2.kill();
+  }
 });
