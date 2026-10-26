@@ -29,8 +29,47 @@ const TERMINAL = /[。！？!?；;]$/;
 const isAscii = (ch) => /[A-Za-z0-9]/.test(ch || '');
 const join = (a, b) => (a && isAscii(a.at(-1)) && isAscii(b[0]) ? `${a} ${b}` : a + b);
 
-// 斷句：有標點就依標點；自動字幕通常沒有標點，就依停頓與長度切
-export function buildSentences(cues, speakers, { gap = 0.9, soft = 70, hard = 100 } = {}) {
+// 第 2 版斷句（Jev 找句子結尾）的參數；可以在這裡一次調整，因為機率有存起來，不用重問 Jev
+export const END_P = 0.7; // 這個 cue 後面是句尾的機率至少這麼高才切
+export const UNIT_MIN = 40; // 一個單位至少這麼多字才可以切
+export const UNIT_CAP = 70; // 超過這麼多字就一定要切（切在先前機率最高的 cue）
+export const CURRENT_UNITS = 2;
+
+// 第 2 版：依 Jev 對每個 cue 的「句尾機率」（ends[i]）切；不看標點。換講者一定切；每個 cue 的文字只出現在一個單位裡
+function buildUnits(cues, speakers, ends, marks) {
+  if (!Array.isArray(ends) || ends.length !== cues.length) throw new Error('句尾機率的筆數和逐字稿不一樣');
+  const out = [];
+  let parts = [];
+  const textOf = (ps) => ps.reduce((t, p) => join(t, p.text), '');
+  const emit = (ps) => {
+    if (!ps.length) return;
+    const unit = { speaker: ps[0].speaker, start: ps[0].start, end: ps.at(-1).end, text: textOf(ps), cue: ps[0].i };
+    // display：每個 cue 後面接上 Jev 預測的標點（只給畫面看；text、id、指紋、分類都不受影響）
+    if (marks) unit.display = ps.reduce((t, p) => join(t, p.text + (marks[p.i] || '')), '');
+    out.push(unit);
+  };
+  for (let i = 0; i < cues.length; i++) {
+    const text = cues[i].text.trim();
+    if (!text) continue;
+    if (parts.length && parts[0].speaker !== speakers[i]) (emit(parts), (parts = []));
+    parts.push({ i, text, start: cues[i].start, end: cues[i].end, speaker: speakers[i] });
+    if (textOf(parts).length >= UNIT_MIN && ends[i] >= END_P) (emit(parts), (parts = []));
+    while (textOf(parts).length >= UNIT_CAP) {
+      // 到上限了：切在「已經超過最小長度」的 cue 之中機率最高的（同分取後面的）；沒有就切在目前這個 cue
+      let best = -1;
+      for (let k = 0; k < parts.length - 1; k++) if (textOf(parts.slice(0, k + 1)).length >= UNIT_MIN && (best < 0 || ends[parts[k].i] >= ends[parts[best].i])) best = k;
+      const cut = best < 0 ? parts.length - 1 : best;
+      emit(parts.slice(0, cut + 1));
+      parts = parts.slice(cut + 1);
+    }
+  }
+  emit(parts);
+  return out;
+}
+
+// 斷句。version 1：有標點就依標點；自動字幕通常沒有標點，就依停頓與長度切。version 2：依 ends（Jev 的句尾機率）切
+export function buildSentences(cues, speakers, { gap = 0.9, soft = 70, hard = 100, version = 1, ends, marks } = {}) {
+  if (version === 2) return buildUnits(cues, speakers, ends, marks).map((s, idx) => ({ ...s, id: `s${idx}`, idx }));
   const out = [];
   let buf = null;
   const flush = () => {
@@ -152,4 +191,113 @@ export function applyCorrections(cues, corrections) {
     for (const { from, to } of corrections) t = t.split(from).join(to);
     return t === c.text ? c : { ...c, text: t, orig: c.orig ?? c.text };
   });
+}
+
+// ---- 講者標記（marks）：使用者標記換人點，這裡換算成每個 cue 的講者與段落（網頁和伺服器共用）----
+
+export const OTHER = 'other';
+export const SKIP = 'skip'; // 標記：略過這一段（不分析，內容保留）
+export const SKIP_REASON = '使用者標記略過';
+
+// 候選人在 segments 裡的名字：第 K 位 → candidate_K（K 從 1 開始，順序同候選人清單）
+export const candidateName = (k) => `candidate_${k}`;
+
+// 每個 cue 的講者標記（含 skip）：第一個標記之前是主持人，標記一直延續到下一個標記
+function labelsFromMarks(marks, n) {
+  const out = new Array(n).fill(MOD);
+  for (let k = 0; k < marks.length; k++) {
+    const to = k + 1 < marks.length ? marks[k + 1].cue : n;
+    for (let i = marks[k].cue; i < to; i++) out[i] = marks[k].speaker;
+  }
+  return out;
+}
+
+// 每個 cue 的講者 id（網頁用）：略過的 cue 當成 other（分析時另外用 trimmed 排除）
+export const speakersFromMarks = (marks, n) => labelsFromMarks(marks, n).map((l) => (l === SKIP ? OTHER : l));
+
+// 段落（turn）：連續、不重疊、涵蓋所有 cue；時間由 cue 算。回傳 [{ state, speaker, from, to, time, trimmed, reason, note }]
+// speaker：host / other / candidate_K（K = candidates 裡的順序）；略過的段落是 other + trimmed + SKIP_REASON
+export function segmentsFromMarks(marks, candidates, cues) {
+  const n = cues.length;
+  if (!n) return [];
+  const endOf = (i) => cues[i + 1]?.start ?? cues[i].end ?? cues[i].start;
+  const nameOf = (label) => {
+    if (label === MOD) return 'host';
+    if (label === OTHER || label === SKIP) return OTHER;
+    const k = candidates.findIndex((c) => c.id === label);
+    if (k < 0) throw new Error(`未知的講者「${label}」`);
+    return candidateName(k + 1);
+  };
+  const labels = labelsFromMarks(marks, n);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const trimmed = labels[i] === SKIP;
+    const speaker = nameOf(labels[i]);
+    const last = out.at(-1);
+    if (last && last.speaker === speaker && last.trimmed === trimmed) last.to = i;
+    else out.push({ speaker, from: i, to: i, trimmed });
+  }
+  return out.map((g, k) => ({
+    state: k + 1,
+    speaker: g.speaker,
+    from: g.from,
+    to: g.to,
+    time: { start: cues[g.from].start, end: endOf(g.to) },
+    trimmed: g.trimmed,
+    reason: g.trimmed ? SKIP_REASON : null,
+    note: null,
+  }));
+}
+
+export const trimmedSeconds = (segments) =>
+  Math.round(segments.filter((g) => g.trimmed).reduce((sum, g) => sum + Math.max(0, g.time.end - g.time.start), 0));
+
+// 每個 cue 是否被建議略過（舊的 LLM 切分存在 segments 裡）
+export function trimmedFlags(segments, n) {
+  const out = new Array(n).fill(false);
+  for (const g of segments || []) if (g.trimmed) for (let i = g.from; i <= g.to && i < n; i++) out[i] = true;
+  return out;
+}
+
+// 舊的分析（沒有 marks）：從每個 cue 的講者與略過旗標算出換人點。略過的 cue 變成 skip
+export function marksFromSpeakers(speakers, trimmed = []) {
+  const out = [];
+  let prev = MOD;
+  speakers.forEach((sp, i) => {
+    const label = trimmed[i] ? SKIP : sp;
+    if (label !== prev) out.push({ cue: i, speaker: label });
+    prev = label;
+  });
+  return out;
+}
+
+// 換人點（marks）的整理：依位置排序，拿掉和前一段講者一樣（沒有意義）的點。回傳新的陣列
+export function tidyMarks(marks) {
+  let prev = MOD;
+  return [...marks].sort((a, b) => a.cue - b.cue).filter((m) => (m.speaker !== prev ? ((prev = m.speaker), true) : false));
+}
+
+// 使用者在第 i 句放一個換人點：這一句開始是 speaker，前面的句子不變，到下一個換人點為止都是 speaker；
+// 這一句已經是換人點就改那個點的講者（建議的旗標也拿掉）。這一句本來就是 speaker 就不動（回傳同一個陣列）
+export function placeTurnPoint(marks, n, i, speaker) {
+  const at = marks.find((m) => m.cue === i);
+  if (at ? at.speaker === speaker : labelsFromMarks(marks, n)[i] === speaker) return marks;
+  return tidyMarks(at ? marks.map((m) => (m === at ? { cue: i, speaker } : m)) : [...marks, { cue: i, speaker }]);
+}
+
+// 取消第 i 句的換人點：這一段併入前一段
+export const removeTurnPoint = (marks, i) => tidyMarks(marks.filter((m) => m.cue !== i));
+
+// 換人點 cue 可以移動的範圍：要停在前一個換人點（沒有就是第 0 句）之後、下一個換人點（沒有就是結尾）之前。第 0 句的點（一開始是誰）不能移動
+export function turnPointRange(marks, n, cue) {
+  const k = marks.findIndex((m) => m.cue === cue);
+  if (k < 0 || cue === 0) return null;
+  return { lo: k > 0 ? marks[k - 1].cue : 0, hi: k + 1 < marks.length ? marks[k + 1].cue : n };
+}
+
+// 把第 from 句的換人點移到第 to 句（講者不變；建議的旗標拿掉）。to 超出範圍、不是換人點、位置沒變就不動（回傳同一個陣列）
+export function moveTurnPoint(marks, n, from, to) {
+  const r = turnPointRange(marks, n, from);
+  if (!r || to === from || to <= r.lo || to >= r.hi) return marks;
+  return tidyMarks(marks.map((m) => (m.cue === from ? { cue: to, speaker: m.speaker } : m)));
 }

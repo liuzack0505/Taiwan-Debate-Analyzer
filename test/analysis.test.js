@@ -9,7 +9,7 @@ process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-analysi
 process.env.ANALYSIS_BATCH = '10';
 process.env.ANALYSIS_BATCH_DELAY_MS = '40'; // 慢一點，測試才有辦法在中途取消
 
-const { buildSentences } = await import('../public/segment.js');
+const { buildSentences, segmentsFromMarks, speakersFromMarks, marksFromSpeakers } = await import('../public/segment.js');
 const runs = await import('../lib/runs.js');
 const { buildItems, startAnalysis, cancelAnalysis, isAnalyzing } = await import('../lib/analysis.js');
 
@@ -55,6 +55,8 @@ test('a complete analysis is saved as done with every candidate sentence labelle
   assert.equal(run.stages.analysis.status, 'running');
   const g = await waitFor(id, done, 'done');
   assert.equal(g.analysis.complete, true);
+  assert.equal(g.analysis.units, 1); // 模擬模式（沒有 Jev 金鑰）用第 1 版句子單位
+  assert.equal(g.analysis.ends, undefined);
   assert.equal(g.analysis.labels.length, total);
   assert.equal(g.analysis.candidates.length, 3);
   assert.equal(g.run.stages.analysis.progress, undefined); // 結束後進度被清掉
@@ -147,4 +149,33 @@ test('overrides edited during the run survive the job; recoverInterrupted keeps 
   assert.equal(g.run.stages.analysis.error, runs.INTERRUPTED);
   assert.ok(existsSync(file(id2, 'analysis.json')));
   assert.ok(g.analysis.labels.length >= 10);
+});
+
+test('buildItems: each item carries the next 2 units as contextAfter in the same format as context', () => {
+  const { items, sents } = buildItems({ transcript, speakers });
+  const mid = items.find((i) => i.context.length && i.contextAfter.length === 2);
+  assert.ok(mid);
+  assert.ok(mid.contextAfter.every((c) => /：/.test(c)));
+  const last = sents.at(-1);
+  const lastItem = items.find((i) => i.id === last.id);
+  if (lastItem) assert.deepEqual(lastItem.contextAfter, []);
+  assert.ok(items.every((i) => i.contextAfter.length <= 2));
+});
+
+test('buildItems: a stretch the user marked as skip is not classified, and marks derive the same items as the plain speakers', () => {
+  // truth 的講者轉成標記，再在候選人發言中間標一段略過
+  const marks = marksFromSpeakers(truth);
+  const plain = buildItems({ transcript, speakers: { candidates, speakers: speakersFromMarks(marks, truth.length), segments: segmentsFromMarks(marks, candidates, sample.cues), corrections: [] } });
+  assert.deepEqual(plain.items.map((i) => [i.id, i.text]), buildItems({ transcript, speakers }).items.map((i) => [i.id, i.text]));
+  const first = marks.find((m) => m.speaker.startsWith('c'));
+  const skipFrom = first.cue + 1;
+  const skipTo = first.cue + 4;
+  const next = marks.find((m) => m.cue > skipTo);
+  const withSkip = [...marks.filter((m) => m.cue < skipFrom), { cue: skipFrom, speaker: 'skip' }, { cue: skipTo + 1, speaker: first.speaker }, ...marks.filter((m) => m.cue > skipTo + 1)];
+  const sp = { candidates, speakers: speakersFromMarks(withSkip, truth.length), segments: segmentsFromMarks(withSkip, candidates, sample.cues), corrections: [] };
+  const skipped = buildItems({ transcript, speakers: sp });
+  const skippedText = sample.cues.slice(skipFrom, skipTo + 1).map((c) => c.text).join('');
+  assert.ok(skippedText.length > 10 && next);
+  assert.ok(!skipped.items.some((i) => skippedText.includes(i.text.slice(0, 8)) && i.text.length > 8), '略過的內容不會送去分類');
+  assert.ok(skipped.items.length < plain.items.length);
 });

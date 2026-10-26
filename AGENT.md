@@ -37,22 +37,23 @@ says nothing about real accuracy.
 
 | File | Role |
 |---|---|
+| `lib/devreload.js` | Dev only (`npm run dev` = `node --watch-path=… server.js --dev`): SSE `/__livereload` + injected client script reloads open pages when `public/` changes or the server restarts. Not loaded without `--dev` / `DEV_RELOAD=1`. |
 | `server.js` | Express server. Loads `.env` itself (no dotenv), then dynamically imports libs so env vars are set first. Endpoints below. |
 | `lib/questions.js` | **Every Jev question, criterion and threshold lives here.** Label maps for the UI also live here and are served via `/api/config`. |
+| `lib/sentence-ends.js` | `findEnds(cues)`: one Jev request per cue with 3 cues before / 2 after; two questions (`sentence_end`, `punctuation`) → `{ ends, marks }`. |
 | `lib/analysis.js` | The analysis background job: `buildItems` (sentences from saved files + fingerprint), `startAnalysis(runId,{mode})`, `cancelAnalysis`. `ANALYSIS_BATCH` / `ANALYSIS_BATCH_DELAY_MS` exist for tests. |
 | `lib/jev.js` | Jev HTTP client (retries on 429/529 with backoff), concurrency pool, `classify()` and `link()`. Falls back to mock. |
 | `lib/mock.js` | Keyword-based fake classifier and bigram-overlap fake linker. |
 | `lib/runs.js` | Analysis runs on disk: `data/<uuid>/{run.json,transcript.json,speakers.json,analysis.json}` (`DATA_DIR` overrides). `createRun`, `listRuns`, `getRun`, `setStage` (409 if the step or a later step is running), `setProgress`, `updateStageFile`, `discardStageFile`, `completeStage` (data may be a function of the current file), `recordStage` (wraps a step: running → done+result, or failed incl. abort), `recoverInterrupted` (startup). UUID-only ids, path containment, atomic writes, per-run write queue. Finishing a step resets every later step (state and file). |
 | `lib/youtube.js` | Caption fetching: `youtubei.js` first (IOS/ANDROID client lists caption tracks, then download json3), npm `youtube-transcript` as fallback, then Whisper audio transcription as the last resort (`fetchTranscript(input, { onProgress, signal })`). |
-| `lib/whisper.js` | Local Whisper (`whisper-cpp-node`, Metal on Apple Silicon): model download/cache, yt-dlp audio → ffmpeg 16 kHz wav, chunked transcription (10 min chunks so abort works), segment normalisation. One job at a time. |
+| `lib/whisper.js` | Local Whisper (`whisper-cpp-node`, Metal on Apple Silicon): model table `MODELS` (Chinese audio → `breeze-asr-25` = community ggml `BRlin/Breeze-ASR-25-ggml` `ggml-breeze-q8_0.bin`, 1,656,129,708 bytes, SHA-256 pinned and checked after download; other languages → `large-v3-turbo`; `WHISPER_MODEL` overrides both; `modelName(zh)`, `ensureModel(onProgress, zh)`; Breeze writes no punctuation and ignores the prompt), model download/cache, yt-dlp audio → ffmpeg 16 kHz wav, chunked transcription (10 min chunks so abort works), segment normalisation. One job at a time. |
 | `lib/ytdlp.js` | Self-managed yt-dlp binary (downloaded to `~/.cache/debate-analyzer/bin/` on first use). Audio only — `youtubei.js` downloads need a PO token. |
 | `lib/innertube.js` | Shared lazy `youtubei.js` client. |
 | `test/` | `npm test` (node:test). Must stay green. |
-| `public/segment.js` | Pure functions shared by browser and Node: speaker detection, turn grouping, `findCueIndex` (time → cue), `applyCorrections` (name fixes on cue text), sentence splitting, pasted transcript parsing, time formatting. |
-| `public/app.js` | All front-end state and rendering (template strings + event delegation). Video↔transcript sync lives here: YouTube IFrame Player API, 250 ms poll of `getCurrentTime()` → `findCueIndex` → `.line.current`, follow mode that pauses on user wheel/touch/scrollbar drag. Clicking a sentence only seeks; there is no manual speaker editing. Speaker split flow: `runSplit()` → `POST /api/speakers` (NDJSON) → `S.speakers` + `S.corrections`, `S.cues` always recomputed from `S.rawCues`. |
-| `lib/speakers.js` | LLM candidate discovery (`identifyCandidates`) and speaker split (`identify`, whole transcript in ONE call — no windowing) via OpenRouter (plain `fetch`): prompts, `parseSchedule` (description timestamps), `validateCandidates`, `validateSegments`/`buildSegments`/`segmentsToSpeakers`, `filterCorrections`, retry/backoff. Default model `nvidia/nemotron-3-ultra-550b-a55b:free`. |
+| `public/segment.js` | Pure functions shared by browser and Node: speaker detection, turn grouping, `findCueIndex` (time → cue), `applyCorrections` (name fixes on cue text), sentence splitting, pasted transcript parsing, time formatting. `buildSentences(cues, speakers, { version, ends, marks })`: version 1 = punctuation/pause/length (the old builder, used by analyses saved before units existed and in mock mode); version 2 = cut from Jev's per-cue sentence-end probabilities (`END_P` 0.7, `UNIT_MIN` 40, `UNIT_CAP` 70; a speaker change always cuts; punctuation is ignored). `CURRENT_UNITS = 2`. A saved analysis stores `units` (missing = 1), `ends` and `marks`; the browser and `buildItems` rebuild the same units from them, so the fingerprint and ids match. |
+| `public/app.js` | All front-end state and rendering (template strings + event delegation). Video↔transcript sync lives here: YouTube IFrame Player API, 250 ms poll of `getCurrentTime()` → `findCueIndex` → `.line.current`, follow mode that pauses on user wheel/touch/scrollbar drag. Clicking a sentence's text seeks. Speaker flow: `runSplit()` (finds the candidates) → `POST /api/speakers` (NDJSON) → `S.candidates` + `S.turnMarks`; the user edits `S.turnMarks` (the "換人" menu, `setMark`/`removeMark`, the candidate editor) through `editAssignment()`, which re-derives `S.speakers`/`S.segments`/`S.cues` (`applyTurnMarks()`, always from `S.rawCues`) and saves with `PUT /api/runs/:id/speakers` (debounced). Clicking a sentence's text (when `canEditSpeakers()`) opens `#turn-menu`; choosing a speaker is `placeTurnPoint()` (a turn point: the sentences before keep their speaker, the new one holds until the next point; on an existing point it changes that point). A turn that begins at a turn point has a clickable `.turn-head[data-point]` banner that calls `removeTurnPoint()`; the first turn's banner (`[data-first]`) opens the menu for cue 0 to choose who speaks first; dragging a banner onto a `.line` calls `moveTurnPoint()` (range from `turnPointRange()`: strictly between the neighboring points; native drag and drop handlers on `#transcript`); `tidyMarks()` drops points that repeat the previous speaker; all three are in `public/segment.js`. The timestamp button always seeks. Note `S.marks` is something else (Jev's predicted punctuation). |
+| `lib/speakers.js` | Candidate discovery by LLM (`identifyCandidates`, OpenRouter plain `fetch`, retry/backoff, default model `nvidia/nemotron-3-ultra-550b-a55b:free`): `parseSchedule`, `validateCandidates`, `stripHonorific`; and the speaker marks: `validateMarks`, `suggestMarks` (turn starts from the description's schedule). The pure conversions (`speakersFromMarks`, `segmentsFromMarks`, `marksFromSpeakers`, `trimmedFlags`, `trimmedSeconds`) live in `public/segment.js` and are re-exported here. There is no LLM speaker split or name correction any more. |
 | `lib/videometa.js` | Video title + description via the shared `youtubei.js` client, 10-minute in-memory cache. |
-| `scripts/spike-speakers.mjs` | Live check against OpenRouter: `node --env-file=.env scripts/spike-speakers.mjs "" sample` (or a YouTube id). |
 | `public/index.html`, `public/style.css` | Markup and styles. Light/dark via CSS variables. |
 | `public/sample.json` | Fictional 3-candidate debate in auto-caption style (no punctuation, short cues). |
 | `scripts/make-sample.js` | Generates the sample (with its `speakers`, so it needs no API key) and `scripts/sample-truth.json` (true speaker per cue). |
@@ -62,11 +63,15 @@ says nothing about real accuracy.
 ```
 YouTube URL
   → POST /api/transcript → cues
-  → POST /api/speakers (cues, videoId) → candidates[], segments[], speakers[], corrections[]
-       (LLM call 1: find the candidates from title/description, else the transcript opening;
-        LLM call 2: split segments + suggest trims + fix candidate names, title/description/schedule as hints)
+  → POST /api/speakers (cues, videoId) → candidates[], marks[] (suggested from the description's schedule), speakers[], segments[]
+       (one LLM call: find the candidates from title/description, else the transcript opening; no key or nobody found →
+        the step still completes with no candidates and a `warning`)
+  → the user edits the marks and candidates → PUT /api/runs/:id/speakers { candidates, marks }
+       (server validates, derives speakers/segments, completes the step = resets the analysis unless the turns are unchanged);
+       POST /api/runs/:id/speakers/suggest recomputes the suggested marks (the user's own are kept)
   → applyCorrections(rawCues, corrections), markTrimmed(cues, segments) → cues   (browser; nothing is deleted)
   → POST /api/runs/:id/analysis → 202, then a server-side background job (lib/analysis.js):
+       (units v2) ask Jev once per cue whether a sentence ends after it and which mark follows (lib/sentence-ends.js, saved as analysis.json `ends` / `marks`),
        rebuild sentences from the run's saved files (trimmed cues become speaker 'trimmed' and are not classified),
        classify in batches of 20 (analysis.json saved after every batch, complete:false),
        link every defense to an attack, save complete:true and mark the step done
@@ -79,7 +84,7 @@ speakers  = ['mod', 'c1', 'c1', 'c2', 'other', ...]  // same length and index as
 candidate = { id: 'c3', number: 2 /* or null */, name: '陳美玲', label: '2號 陳美玲', short: '2', color }  // found by the server, never typed
 segment   = { state, speaker: 'host'|'candidate_K'|'other', from, to, time:{start,end}, trimmed, reason, note }  // from /api/speakers
 cue.trimmed / cue.trimReason                    // set by markTrimmed(); cue.orig keeps the text before a name fix
-sentence  = { id: 's12', idx: 12, speaker: 'c1', start, end, text, cue }
+sentence  = { id: 's12', idx: 12, speaker: 'c1', start, end, text, cue, display? }  // a "unit": one or more cues of one speaker; cue = index of its first cue; display (units v2 with marks) = text with Jev's predicted punctuation, for the screen only
 label     = { id, function, functionConfidence, functionProbs, topic, topicConfidence,
               target, targetConfidence, defenseType, defenseConfidence,
               hasEvidence /*0–1*/, isPromise /*0–1*/ }
@@ -110,7 +115,7 @@ Jev is not an LLM. It never writes text. It returns typed answers with calibrate
 - Jev reads instructions literally. Every `choice` needs an exit option (`other`, `none`,
   `not_defense`). Describe situations in criteria, not degrees.
 - Limits: about 32k tokens for state + one question, 64k for the whole request; up to 255 choice
-  options. That is why each sentence is sent with only `CONTEXT_BEFORE` preceding sentences, and
+  options. That is why each sentence is sent with only `CONTEXT_BEFORE` preceding and `CONTEXT_AFTER` following sentences, and
   linking offers at most `MAX_LINK_CANDIDATES` earlier attacks.
 - Jev cannot count, do arithmetic or compare dates. Do that in code.
 - Text inside the state can still steer answers. Candidates saying "我不是在攻擊誰" is a known risk.
@@ -121,38 +126,36 @@ Jev is not an LLM. It never writes text. It returns typed answers with calibrate
 To add a new per-sentence attribute: add a question in `buildClassifyQuestions()`, map its answer
 in `classify()` in `lib/jev.js`, add a mock value in `lib/mock.js`, then use it in `app.js`.
 
-## Speaker identification (`lib/speakers.js`)
+## Speakers (`lib/speakers.js`, `public/segment.js`)
 
-Two LLM calls, both through `chat()` (OpenRouter, plain `fetch`).
+One LLM call, through `chat()` (OpenRouter, plain `fetch`): `identifyCandidates({ meta, cues })`. Tier 1 gets
+only the title and description; tier 2 (tier 1 found nobody, or there is no description, e.g. pasted text)
+also gets the first ~8 minutes of the transcript. `validateCandidates` keeps a name only if (after
+`stripHonorific`) it occurs literally in the text that was read, de-duplicates, caps at 12, and keeps a
+ballot number only if the text says "N號". It throws a 502 when nobody is found; `POST /api/speakers`
+catches that (and any other `SpeakerError`) and completes with no candidates plus a `warning`.
 
-1. `identifyCandidates({ meta, cues })`: tier 1 gets only the title and description; tier 2 (tier 1
-   found nobody, or there is no description, e.g. pasted text) also gets the first ~8 minutes of the
-   transcript. `validateCandidates` keeps a name only if (after `stripHonorific`) it occurs literally
-   in the text that was read, de-duplicates, caps at 12, and keeps a ballot number only if the text
-   says "N號". Nobody found → 502 "找不到候選人".
-2. `identify({ cues, candidates, moderator, meta })`: the whole transcript (`index|mm:ss|text`), the
-   candidates as `candidate_K: name`, the host, the title, the description (untrusted) and the parsed
-   schedule (`2:35 侯友宜先生`). The model returns
-   `{"segments":[{speaker, from, to, trimmed, reason, note}], "corrections":[{from, to}]}` — cue
-   indices only; the server numbers the segments (`state`) and takes `time` from the cues.
-   `validateSegments` requires a contiguous, non-overlapping cover of every cue, known speakers
-   (`host`/`other`/`candidate_K`) and a `reason` for every `trimmed: true` (retried twice, then the whole
-   split fails; nothing partial is applied). `filterCorrections` keeps a correction only if `from`
-   occurs in the transcript, `to` is a candidate name, the lengths differ by at most 2, and `from`
-   shares a character with `to` and resembles it more than any other candidate.
+The speakers themselves are the user's **marks**: `[{ cue, speaker, suggested? }]`, sorted, one per cue
+at most; `speaker` is `mod`, `other`, `skip` or a candidate id; before the first mark everything is the
+host. `speakersFromMarks` gives each cue's speaker (`skip` → `other`), `segmentsFromMarks` the turns
+(`state`, `host`/`candidate_K`/`other`, `from`, `to`, `time` from the cues, `trimmed` + reason
+"使用者標記略過" for skip). `marksFromSpeakers(speakers, trimmedFlags(segments, n))` converts an older
+run saved by the removed LLM split (its `corrections` stay in the file and keep being applied).
+`suggestMarks({ description, cues, candidates, moderator })` turns the description's schedule lines that
+name a candidate (or the moderator) into `suggested: true` marks at the closest cue (within 20 s); it
+never uses a time per turn. `speakers.json` for a manual run: `{ manual: true, tier, candidates, moderator,
+marks, segments, speakers, corrections, trimmedSeconds, usedMeta, meta: { title, description ≤10,000 chars } }`.
 
-Trimming is a suggestion: nothing is deleted. Trimmed cues stay in `S.cues` (flag `trimmed`), are
-shown dimmed, and are excluded from analysis via `analysisSpeakers()`. Free-tier model: speed varies
-from about a minute to twenty minutes and it sometimes returns empty replies or 404; 429/5xx are
-retried with backoff. For YouTube videos without captions, `/api/transcript` also runs tier-1
-discovery first and passes the names to Whisper (`buildWhisperPrompt`).
+Skipping is a flag, not a deletion: skipped cues stay in `S.cues` (flag `trimmed`), are shown dimmed, and
+are excluded from analysis via `analysisSpeakers()`. For YouTube videos without captions,
+`/api/transcript` also runs tier-1 discovery first and passes the names to Whisper (`buildWhisperPrompt`).
 
 ## Front-end conventions
 
 - One global state object `S` in `app.js`. Re-render a whole section from state; use event
   delegation on stable containers. Escape all user/model text with `esc()`.
 - Every load makes a new run (`S.runId`); the "分析紀錄" list (`S.runs`, `renderRuns`) shows the three step states, `openRun(id)` rebuilds `S` from disk with no model/network call, and the run bar's "從這一步繼續" restarts the first step that is not `done` (transcript for YouTube runs, `runSplit()`, or the analyze handler). Analysis results and manual overrides are saved to the run (overrides debounced 500 ms).
-- There is no candidate editor and no manual speaker editing: `runSplit()` fills `S.candidates`, `S.segments`, `S.speakers`, `S.corrections` and the trimmed flags, and re-splitting resets the analysis. Analysis stays disabled until a split has succeeded (the sample ships with its own candidates and speakers).
+- Speakers are edited by the user: `S.turnMarks` is the source of truth; `applyTurnMarks()` derives `S.speakers`, `S.segments` and `S.cues`. Changing the assignment of a run with an analysis asks first (`#edit-confirm`) and discards the analysis; analysis stays disabled until a candidate has at least one turn (the sample ships with its own candidates and speakers and is not editable).
 - Manual category overrides live in `S.overrides` and feed all stats through `eff(id)`.
   Overrides do **not** re-run linking.
 - Video seeking uses `postMessage` to the embed iframe (needs `enablejsapi=1`); no YouTube API script.

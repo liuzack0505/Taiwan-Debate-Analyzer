@@ -5,12 +5,13 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
+import { marksFromSpeakers } from '../lib/speakers.js';
 
 const sample = JSON.parse(readFileSync(new URL('../public/sample.json', import.meta.url)));
 const truth = JSON.parse(readFileSync(new URL('../scripts/sample-truth.json', import.meta.url)));
 const dataDir = path.join(mkdtempSync(path.join(tmpdir(), 'debate-runs-server-')), 'data');
 
-// 假的 OpenRouter：找候選人回範例資料的名字，切分講者從 truth 組 segments；mode 可切換成壞回應或很慢
+// 假的 OpenRouter：找候選人回範例資料的名字（模型只剩這個用途）；mode 可切換成壞回應或很慢
 let mode = 'good';
 const fake = createServer((req, res) => {
   let body = '';
@@ -18,16 +19,9 @@ const fake = createServer((req, res) => {
   req.on('end', async () => {
     const messages = JSON.parse(body).messages;
     const reply = (obj) => res.end(JSON.stringify({ choices: [{ message: { content: typeof obj === 'string' ? obj : JSON.stringify(obj) } }] }));
-    if (/找出「候選人是誰」/.test(messages[0].content)) return reply({ candidates: sample.candidates.map((c) => ({ name: c.name })), moderator: null });
-    if (mode === 'garbage') return reply('sorry, no json');
     if (mode === 'slow') await new Promise((r) => setTimeout(r, 15000));
-    const segments = [];
-    for (let i = 0; i < truth.length; i++) {
-      const sp = truth[i] === 'mod' ? 'host' : `candidate_${truth[i].slice(1)}`;
-      if (segments.length && segments.at(-1).speaker === sp) segments.at(-1).to = i;
-      else segments.push({ speaker: sp, from: i, to: i, trimmed: false, reason: null });
-    }
-    reply({ segments, corrections: [] });
+    if (mode === 'garbage') return reply('sorry, no json');
+    reply({ candidates: sample.candidates.map((c) => ({ name: c.name })), moderator: null }); // 只有找候選人會呼叫模型
   });
 });
 
@@ -110,9 +104,10 @@ test('speakers step: success saves speakers.json and candidates; analysis is sav
   const result = ev.find((e) => e.type === 'result').data;
   assert.equal(result.runId, id);
   const saved = JSON.parse(readFileSync(file(id, 'speakers.json'), 'utf8'));
-  assert.equal(saved.speakers.length, truth.length);
+  assert.equal(saved.speakers.length, sample.cues.length);
   assert.equal(saved.candidates.length, 3);
-  assert.equal(saved.model, 'fake/model');
+  assert.equal(saved.manual, true); // 沒有模型切分：一開始全部是主持人，由使用者標記
+  assert.ok(saved.speakers.every((x) => x === 'mod'));
   let run = (await api('GET', `/api/runs/${id}`)).body.run;
   assert.equal(run.stages.speakers.status, 'done');
   assert.equal(run.candidates.length, 3); // 候選人在這一步才找出來，記回 run.json
@@ -124,6 +119,12 @@ test('speakers step: success saves speakers.json and candidates; analysis is sav
   assert.equal(await raw('POST', '/api/classify'), 404);
   assert.equal((await api('PUT', `/api/runs/${id}/overrides`, { overrides: [] })).status, 409); // 還沒有分析結果
   assert.equal((await api('POST', `/api/runs/${id}/analysis`, { mode: 'nope' })).status, 400);
+  // 還沒有任何候選人的發言：不能分析
+  assert.equal((await api('POST', `/api/runs/${id}/analysis`, {})).status, 409);
+  // 使用者標記換人點（這裡用範例的標準答案）
+  const marks = marksFromSpeakers(truth);
+  const assign = await api('PUT', `/api/runs/${id}/speakers`, { candidates: saved.candidates, marks });
+  assert.equal(assign.status, 200);
   const started = await api('POST', `/api/runs/${id}/analysis`, {});
   assert.equal(started.status, 202);
   await waitStage(id, 'analysis', 'done');
@@ -137,23 +138,24 @@ test('speakers step: success saves speakers.json and candidates; analysis is sav
   assert.deepEqual(after.overrides, [['s0', 'other']]);
   assert.deepEqual(after.labels, analysis.labels); // 改類別不動標記
 
-  await ndjson('/api/speakers', { runId: id, cues }); // 重新切分
+  const changed = await api('PUT', `/api/runs/${id}/speakers`, { candidates: saved.candidates, marks: marks.slice(1) }); // 改動標記
+  assert.equal(changed.status, 200);
   run = (await api('GET', `/api/runs/${id}`)).body.run;
   assert.equal(run.stages.analysis.status, 'pending');
   assert.ok(!existsSync(file(id, 'analysis.json')));
   assert.equal(run.stages.transcript.status, 'done');
 });
 
-test('speakers step: a failed model call is recorded as failed with the error and saves nothing', async () => {
+test('speakers step: unusable model output completes with no candidates and a warning; unknown run ids are refused before any call', async () => {
   mode = 'garbage';
   const { body } = await api('POST', '/api/runs', { source: { kind: 'paste' } });
   const id = body.run.id;
   const ev = await ndjson('/api/speakers', { runId: id, cues });
-  assert.equal(ev.at(-1).type, 'error');
+  assert.equal(ev.at(-1).type, 'result');
+  assert.match(ev.at(-1).data.warning, /無法使用/);
   const got = (await api('GET', `/api/runs/${id}`)).body;
-  assert.equal(got.run.stages.speakers.status, 'failed');
-  assert.match(got.run.stages.speakers.error, /無法使用/);
-  assert.equal(got.speakers, null);
+  assert.equal(got.run.stages.speakers.status, 'done');
+  assert.deepEqual(got.speakers.candidates, []);
   // 不存在的 runId：不去呼叫模型，直接 404 / 400
   const unknown = await ndjson('/api/speakers', { runId: '00000000-0000-4000-8000-000000000000', cues });
   assert.equal(unknown.at(-1).status, 404);
@@ -162,7 +164,7 @@ test('speakers step: a failed model call is recorded as failed with the error an
   mode = 'good';
 });
 
-test('transcript step: a URL that is not a video makes no run, and a missing key is recorded as a failed step', async () => {
+test('transcript step: a URL that is not a video makes no run, and a missing key does not stop the speaker step', async () => {
   const before = (await api('GET', '/api/runs')).body.runs.length;
   const ev = await ndjson('/api/transcript', { url: 'hello' });
   assert.equal(ev.at(-1).type, 'error');
@@ -175,10 +177,11 @@ test('transcript step: a URL that is not a video makes no run, and a missing key
     const made = await (await fetch(`${nk}/api/runs`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: { kind: 'paste' } }) })).json();
     const res = await fetch(`${nk}/api/speakers`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/x-ndjson' }, body: JSON.stringify({ runId: made.run.id, cues }) });
     const last = (await res.text()).trim().split('\n').map((l) => JSON.parse(l)).at(-1);
-    assert.equal(last.status, 503);
+    assert.equal(last.type, 'result');
+    assert.match(last.data.warning, /OPENROUTER_API_KEY/);
     const got = await (await fetch(`${nk}/api/runs/${made.run.id}`)).json();
-    assert.equal(got.run.stages.speakers.status, 'failed');
-    assert.match(got.run.stages.speakers.error, /OPENROUTER_API_KEY/);
+    assert.equal(got.run.stages.speakers.status, 'done');
+    assert.deepEqual(got.speakers.candidates, []);
   } finally {
     noKey.kill();
   }

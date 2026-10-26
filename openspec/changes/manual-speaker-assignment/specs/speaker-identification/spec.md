@@ -1,0 +1,294 @@
+## ADDED Requirements
+
+### Requirement: Speakers are assigned by turn points
+The system SHALL let the user assign speakers by placing turn points on sentences, and SHALL NOT call any model to assign speakers. Before any turn point every cue SHALL belong to the host. A turn point SHALL give the chosen speaker (the host, an identified candidate, other, or skip) to its sentence and to every following sentence up to the next turn point, and SHALL leave the sentences before it with the speaker they had. The user SHALL be able to place, change and remove turn points.
+
+#### Scenario: Placing a turn point
+- **WHEN** the user places a turn point for candidate Y on sentence 150, inside candidate X's turn 100-199
+- **THEN** sentences 100 to 149 stay X and sentences 150 to 199 become Y
+
+#### Scenario: Changing a turn point
+- **WHEN** the user changes the speaker of the turn point at sentence 100, which starts X's turn 100-199, to Y
+- **THEN** sentences 100 to 199 become Y and the sentences before 100 keep their speaker
+
+#### Scenario: Removing a turn point
+- **WHEN** the user removes the turn point at sentence 100
+- **THEN** sentences 100 to the next turn point join the turn before it
+
+#### Scenario: Same speaker
+- **WHEN** the user chooses the speaker a sentence already has
+- **THEN** nothing changes
+
+#### Scenario: A point that changes nothing
+- **WHEN** a change would give a turn point the same speaker as the turn before it
+- **THEN** the point is dropped and the two turns become one
+
+#### Scenario: No turn points
+- **WHEN** the run has no turn points, because the description gave no suggestions and the user placed none
+- **THEN** every cue belongs to the host and nothing can be analyzed
+
+#### Scenario: Skipping a stretch
+- **WHEN** the user places a turn point with skip
+- **THEN** the sentences up to the next turn point stay visible, dimmed, are labeled as skipped, and are not analyzed
+
+### Requirement: Turn points are placed by clicking a sentence
+When speakers can be edited, the system SHALL open a speaker list when the user clicks a sentence's text, and choosing a speaker there SHALL place or change the turn point on that sentence. It SHALL NOT show a separate control on every sentence.
+
+#### Scenario: Clicking a sentence
+- **WHEN** the user clicks the text of a sentence
+- **THEN** a list of the host, the candidates, other and skip opens, with the sentence's current speaker marked
+
+#### Scenario: Choosing a speaker
+- **WHEN** the user chooses a speaker in the list
+- **THEN** a turn point is placed or changed on that sentence and the list closes
+
+### Requirement: Turn banners remove a turn point or choose who speaks first
+Every turn that begins at a turn point SHALL have a banner the user can click to remove that turn point, and the banner SHALL say so. The banner of the first turn, which begins at the start of the transcript, SHALL instead open the speaker list so the user can choose who speaks first.
+
+#### Scenario: Removing a turn point
+- **WHEN** the user clicks the banner of a turn that begins at a turn point
+- **THEN** that turn point is removed and the turn joins the turn before it
+
+#### Scenario: First turn
+- **WHEN** the user clicks the banner of the first turn
+- **THEN** the speaker list opens for the start of the transcript, and the chosen speaker holds until the next turn point; choosing the host again puts everything back to the default
+
+#### Scenario: Someone other than the host opens
+- **WHEN** the user chooses a candidate in the list of the first banner
+- **THEN** a turn point for that candidate is placed on the first sentence, and the banner of the first turn still opens the list
+
+### Requirement: A turn point can be moved by dragging its banner
+The user SHALL be able to drag the banner of a turn that begins at a turn point and drop it on a sentence, which moves the turn point to that sentence and keeps its speaker. The turn point SHALL only be movable between the turn point before it (or the start of the transcript) and the turn point after it (or the end), so that no turn disappears or changes order. The banner of the first turn SHALL NOT be draggable. A moved turn point SHALL no longer count as suggested.
+
+#### Scenario: Moving a turn point earlier
+- **WHEN** the turns are host 0-99, candidate X 100-199, host 200-299 and the user drops X's banner on sentence 90
+- **THEN** X's turn is 90-199 and the host's first turn is 0-89
+
+#### Scenario: Moving a turn point later
+- **WHEN** the same turns are shown and the user drops X's banner on sentence 150
+- **THEN** X's turn is 150-199 and the host's first turn is 0-149
+
+#### Scenario: Dropping outside the allowed range
+- **WHEN** the user drops X's banner on sentence 250, which is after the next turn point
+- **THEN** nothing changes
+
+#### Scenario: Only valid targets are offered
+- **WHEN** the user drags a banner over sentences
+- **THEN** only the sentences inside the allowed range are highlighted as drop targets
+
+#### Scenario: First banner
+- **WHEN** the user tries to drag the banner of the first turn
+- **THEN** it cannot be dragged
+
+### Requirement: Candidates can be added and corrected by the user
+The system SHALL let the user add a candidate with a name and an optional ballot number, rename a candidate, change its number, and remove it, so that every turn can be given to someone. Removing a candidate SHALL give its turns to the host.
+
+#### Scenario: Discovery found nobody
+- **WHEN** no candidate was found automatically
+- **THEN** the user can add the candidates by hand and the speaker step can be completed
+
+#### Scenario: Removing a candidate
+- **WHEN** the user removes a candidate who has marked turns
+- **THEN** those turns belong to the host
+
+### Requirement: The assignment is saved as it is made
+The system SHALL save the marks and candidates with the run when they change, in a form from which every cue's speaker and the list of turns (speaker, first and last cue, start and end time taken from the cues, and whether it is skipped) can be derived. Changing the marks of a run that has an analysis SHALL discard that analysis, after the user has been asked to confirm.
+
+#### Scenario: Save after a mark
+- **WHEN** the user marks a turn start
+- **THEN** the page shows that the assignment was saved, and reopening the run shows the same turns
+
+#### Scenario: Changing a run with an analysis
+- **WHEN** the user changes a mark of a run whose analysis is done
+- **THEN** the page asks for confirmation, and after the user confirms, the analysis result is discarded and the analysis step is pending
+
+#### Scenario: Declined
+- **WHEN** the user declines the confirmation
+- **THEN** the mark is not changed and the analysis is kept
+
+#### Scenario: Run saved before this change
+- **WHEN** the user opens a run whose speakers were assigned by the earlier automatic split
+- **THEN** its speakers, corrections and trim flags are shown as saved, and the first edit converts its turns to marks without losing them
+
+### Requirement: Turn starts are suggested from the video description
+When a video's description contains timestamped lines that name the identified candidates, such as "2:35 侯友宜先生", the system SHALL suggest turn starts from them: a line naming a candidate suggests that candidate's turn starting at the transcript cue whose start is closest to the line's time, and a line naming the moderator suggests the host. A line with no cue within 20 seconds SHALL be ignored.
+
+#### Scenario: Schedule in the description
+- **WHEN** the description lists "2:35 侯友宜先生", "12:47 賴清德先生" and "22:57 柯文哲先生" and those are the candidates
+- **THEN** the run starts with suggested marks at the cues closest to 2:35, 12:47 and 22:57 for those candidates
+
+#### Scenario: No time per turn assumed
+- **WHEN** the description says "每人每輪10分鐘"
+- **THEN** no host turn is suggested from it; only the times listed in the description produce suggestions
+
+#### Scenario: Lines that are not candidates
+- **WHEN** a schedule line names nobody identified, such as "0:44 程序說明" or "第一輪"
+- **THEN** it produces no suggestion
+
+#### Scenario: No cue near the time
+- **WHEN** a schedule line's time is more than 20 seconds from every cue
+- **THEN** that line produces no suggestion
+
+#### Scenario: No schedule
+- **WHEN** the description has no timestamped lines, or the source is not a YouTube video
+- **THEN** the run starts with no marks and no suggestions
+
+### Requirement: Suggestions are shown as suggested and never replace the user's marks
+The suggestions SHALL be the initial marks of a run that has none and SHALL be shown as suggested until the user confirms or changes them. The user SHALL be able to confirm all suggestions or clear all of them, and to ask for suggestions again at any time. A suggestion SHALL never replace a mark the user made.
+
+#### Scenario: Confirm or clear
+- **WHEN** the user confirms all suggestions or clears all suggestions
+- **THEN** the suggested marks become normal marks, or are removed, and the user's own marks are not touched
+
+#### Scenario: Asking again
+- **WHEN** the user asks for suggestions again on a run that has marks
+- **THEN** old suggested marks are replaced by new ones, the user's own marks are kept, and a suggestion on a cue that has a user mark is dropped
+
+#### Scenario: User marks are never replaced
+- **WHEN** a suggestion and a user mark fall on the same cue
+- **THEN** the user's mark stays
+
+### Requirement: Skipped stretches are shown and not analyzed
+The system SHALL let the user mark stretches such as advertisements, music or off-topic parts as skipped, SHALL NOT delete any cue because of it, SHALL show the skipped stretches to the user, and SHALL leave them out of the analysis.
+
+#### Scenario: Advertisement after the event
+- **WHEN** the user marks the final advertisement as skipped
+- **THEN** its cues stay in the transcript, appear dimmed, and the page reports how much time was skipped
+
+#### Scenario: Skipped content is not analyzed
+- **WHEN** the user runs the analysis
+- **THEN** sentences inside skipped turns are not sent for classification
+
+#### Scenario: Nothing skipped
+- **WHEN** no turn is skipped
+- **THEN** the page shows no skip notice and every candidate cue is analyzed
+
+### Requirement: Title and description are used to find candidates
+For YouTube sources, the system SHALL use the video's title and description as context for finding candidates and, through the schedule in the description, for suggesting turn starts. It SHALL NOT send them anywhere for any other purpose.
+
+#### Scenario: Description present
+- **WHEN** the description lists the candidates
+- **THEN** they are identified from it
+
+#### Scenario: Non-YouTube source
+- **WHEN** the transcript was pasted or is the built-in sample
+- **THEN** no title or description is used
+
+### Requirement: Model output and marks are validated
+The system SHALL reject model output for the candidate identification that is not usable, retry a limited number of times (including after rate-limit responses), and then complete with no candidates rather than apply an invalid result. It SHALL reject marks that are out of range, unsorted, duplicated or that name an unknown speaker.
+
+#### Scenario: Malformed response
+- **WHEN** the model returns invalid output on every attempt
+- **THEN** no candidates are applied and the user can add them by hand
+
+#### Scenario: Invalid marks
+- **WHEN** a save contains a mark whose cue is out of range or whose speaker is unknown
+- **THEN** the save is rejected and the saved assignment is unchanged
+
+#### Scenario: Rate limited
+- **WHEN** the service answers with a rate-limit error
+- **THEN** the system waits and retries before giving up
+
+## MODIFIED Requirements
+
+### Requirement: Structured result
+The saved assignment SHALL give, for the whole transcript, an ordered list of turns that together cover every cue exactly once, each stating its number (`state`), its speaker (`host`, `candidate_N` for the Nth candidate, or `other`), the first and last cue it covers with the start and end time of that range, whether it is skipped, and, when it is, a reason.
+
+#### Scenario: Well-formed result
+- **WHEN** the assignment is saved
+- **THEN** the turns are numbered in order from 1, are contiguous and non-overlapping, and cover the first cue through the last cue
+
+#### Scenario: Times come from the cues
+- **WHEN** the turns are derived
+- **THEN** each turn's start and end time are taken from the cues it covers
+
+#### Scenario: Trim flag needs a reason
+- **WHEN** a turn is skipped by the user
+- **THEN** it carries the reason that the user marked it as skipped
+
+### Requirement: Candidates are found automatically
+The system SHALL try to identify the candidates itself, reading the video's title and description first and the opening of the transcript when those name nobody. When it finds none, or no key is configured, the speaker step SHALL still complete with no candidates so that the user can add them.
+
+#### Scenario: Names in the title or description
+- **WHEN** the description lists "侯友宜先生", "賴清德先生" and "柯文哲先生"
+- **THEN** those three candidates are identified before the transcript is fetched
+
+#### Scenario: Names only in the transcript opening
+- **WHEN** the title and description name nobody, or the transcript was pasted, and the host introduces the candidates at the start
+- **THEN** the candidates are identified from the opening of the transcript
+
+#### Scenario: No candidates found
+- **WHEN** neither source names a candidate
+- **THEN** the speaker step completes with no candidates and the page tells the user to add them
+
+#### Scenario: No invented names
+- **WHEN** the model proposes a candidate whose name is not in the text it was read from
+- **THEN** that candidate is discarded
+
+#### Scenario: Honorifics and numbers
+- **WHEN** the text says "侯友宜先生" and gives no ballot number
+- **THEN** the candidate is "侯友宜" with no number, and ballot numbers are used only when the text states them
+
+#### Scenario: Candidates are shown
+- **WHEN** the candidates have been identified
+- **THEN** the page lists them, each with a color badge, and uses the same colors for their turns
+
+### Requirement: Progress while it runs
+While the candidates are being found, the system SHALL show that this is running and for how long, and SHALL cancel the work when the user leaves or starts another load.
+
+#### Scenario: Long run
+- **WHEN** the candidates are being found
+- **THEN** the page shows the stage and the elapsed time
+
+### Requirement: Configuration and missing key
+The system SHALL use a model configured through the environment on OpenRouter only for finding the candidates. A missing key SHALL NOT block the speaker step or the analysis.
+
+#### Scenario: No key
+- **WHEN** a transcript is loaded and no API key is configured
+- **THEN** no candidates are found automatically, the user adds them by hand, and the assignment and analysis work normally
+
+#### Scenario: Built-in sample
+- **WHEN** the user loads the built-in sample
+- **THEN** its stored candidates and speaker labels are used and no key is needed
+
+### Requirement: Disclosure of external processing
+The system SHALL tell the user that the video title, the description and the opening of the transcript are sent to an external service to find the candidates, that the model provider may retain them, and that the speaker assignment itself is not sent anywhere.
+
+#### Scenario: Notice shown
+- **WHEN** the user views the speaker step
+- **THEN** a notice states what is sent to OpenRouter and its model provider, and that assigning speakers is done on this machine
+
+## REMOVED Requirements
+
+### Requirement: Automatic speaker assignment
+**Reason**: The automatic split took minutes and was not accurate enough; the user assigns speakers instead.
+**Migration**: Mark turn starts on the transcript (see "Speakers are assigned by the user").
+
+### Requirement: Speaker split and name correction in one pass
+**Reason**: There is no model split any more, so no whole-transcript pass and no maximum transcript length for it.
+**Migration**: None; the user marks turns.
+
+### Requirement: Candidate name correction
+**Reason**: Name correction was part of the model split, and the current transcription model writes candidate names correctly in almost all places.
+**Migration**: None; runs saved before this change keep the corrections they already have.
+
+### Requirement: Corrections are visible
+**Reason**: New runs have no corrections.
+**Migration**: Corrections saved in older runs are still applied and still listed for those runs.
+
+### Requirement: No manual speaker or candidate editing
+**Reason**: Manual assignment is now the way speakers are set.
+**Migration**: See "Speakers are assigned by the user" and "Candidates can be added and corrected by the user".
+
+### Requirement: Non-debate content is flagged, not removed
+**Reason**: Replaced by "Skipped stretches are shown and not analyzed": the user, not a model, marks the stretches.
+**Migration**: Mark the stretch as skip.
+
+### Requirement: Video title and description inform the result
+**Reason**: Replaced by "Title and description are used to find candidates"; the schedule in the description is now used to suggest turn starts instead of guiding a model.
+**Migration**: See "Turn starts are suggested from the video description".
+
+### Requirement: Output validation and retry
+**Reason**: Replaced by "Model output and marks are validated"; there is no segment output to validate any more.
+**Migration**: None.
+

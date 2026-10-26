@@ -17,13 +17,17 @@ const { fetchTranscript, parseVideoId } = await import('./lib/youtube.js');
 const runs = await import('./lib/runs.js');
 const { isMock, MODEL } = await import('./lib/jev.js');
 const { startAnalysis, cancelAnalysis } = await import('./lib/analysis.js');
-const { identify, identifyCandidates, hasKey, modelName, SpeakerError } = await import('./lib/speakers.js');
+const { identifyCandidates, hasKey, modelName, SpeakerError, MOD, OTHER, SKIP, validateMarks, segmentsFromMarks, speakersFromMarks, trimmedSeconds, trimmedFlags, marksFromSpeakers, suggestMarks } = await import('./lib/speakers.js');
 const { getVideoMeta } = await import('./lib/videometa.js');
 const { LOW_CONFIDENCE, CONTEXT_BEFORE, MAX_LINK_CANDIDATES, FUNCTION_LABELS, TOPIC_LABELS, DEFENSE_LABELS } =
   await import('./lib/questions.js');
 
 const app = express();
 app.use(express.json({ limit: '8mb' }));
+if (process.argv.includes('--dev') || process.env.DEV_RELOAD === '1') {
+  (await import('./lib/devreload.js')).devReload(app, path.join(here, 'public')); // npm run dev：public/ 有變動就讓開著的頁面重新載入
+  console.log('開發模式：程式或網頁檔案改了會自動重新載入');
+}
 app.use(express.static(path.join(here, 'public')));
 
 app.get('/api/config', (req, res) =>
@@ -95,20 +99,99 @@ app.put(
   })
 );
 
-// 範例資料自帶候選人和講者（不呼叫模型），所以由瀏覽器直接交給伺服器存；只有來源是 sample 的分析可以這樣做
+// 講者標記（使用者標記換人點）：存下候選人和 marks，由伺服器算出每個 cue 的講者與段落；存了就等於重做這一步，之後的分析結果會作廢
+// （網頁在改動已完成的分析前會先請使用者確認）。範例資料自帶候選人和講者（body 是 { speakers, candidates }），只有來源是 sample 的分析可以這樣做
+const MAX_SAVED_CANDIDATES = 12;
+function cleanCandidates(list) {
+  if (!Array.isArray(list) || list.length > MAX_SAVED_CANDIDATES) throw badBody('candidates 格式不對');
+  const seen = new Set();
+  return list.map((c) => {
+    const name = typeof c?.name === 'string' ? c.name.trim().slice(0, 40) : '';
+    if (typeof c?.id !== 'string' || !/^[\w-]{1,20}$/.test(c.id) || [MOD, OTHER, SKIP].includes(c.id) || seen.has(c.id) || !name) throw badBody('candidates 格式不對');
+    seen.add(c.id);
+    const num = Number(c.number);
+    return { id: c.id, number: Number.isInteger(num) && num >= 1 && num <= 99 ? num : null, name };
+  });
+}
+// 算出要存的講者結果。saved：這筆原本存的（保留舊的 corrections、meta 等）
+function assignment({ candidates, marks, cues, saved = {} }) {
+  let clean;
+  try {
+    clean = validateMarks(marks, { n: cues.length, speakerIds: candidates.map((c) => c.id) });
+  } catch (e) {
+    throw badBody(e.message);
+  }
+  const segments = segmentsFromMarks(clean, candidates, cues);
+  return {
+    manual: true,
+    tier: saved.tier ?? null,
+    candidates,
+    moderator: saved.moderator ?? null,
+    marks: clean,
+    segments,
+    speakers: speakersFromMarks(clean, cues.length),
+    corrections: saved.corrections ?? [],
+    trimmedSeconds: trimmedSeconds(segments),
+    usedMeta: saved.usedMeta ?? false,
+    meta: saved.meta ?? null,
+  };
+}
+// 講者與段落都沒變（例如只是確認了建議的標記）就只更新檔案，不讓已完成的分析作廢
+const sameAssignment = (a, b) =>
+  JSON.stringify([a?.speakers, a?.segments, (a?.candidates || []).map((c) => [c.id, c.name, c.number])]) ===
+  JSON.stringify([b.speakers, b.segments, b.candidates.map((c) => [c.id, c.name, c.number])]);
+async function save(id, got, data, candidates) {
+  if (got.speakers && got.run.stages.speakers?.status === 'done' && sameAssignment(got.speakers, data)) {
+    await runs.updateStageFile(id, 'speakers', () => data);
+    return (await runs.getRun(id)).run;
+  }
+  return runs.completeStage(id, 'speakers', data, { candidates });
+}
 app.put(
   '/api/runs/:id/speakers',
   runRoute(async (req) => {
     const got = await runs.getRun(req.params.id);
-    if (got.run.source.kind !== 'sample') throw new runs.RunError('只有範例資料可以直接寫入講者結果', 403);
     const b = req.body || {};
-    const n = got.transcript?.cues?.length;
-    if (!n) throw badBody('請先存好逐字稿');
+    const cues = got.transcript?.cues;
+    if (!cues?.length) throw badBody('請先存好逐字稿');
+    if (Array.isArray(b.marks)) {
+      const candidates = cleanCandidates(b.candidates);
+      const data = assignment({ candidates, marks: b.marks, cues, saved: got.speakers || {} });
+      return { run: await save(req.params.id, got, data, candidates), speakers: data };
+    }
+    if (got.run.source.kind !== 'sample') throw new runs.RunError('只有範例資料可以直接寫入講者結果', 403);
+    const n = cues.length;
     if (!Array.isArray(b.speakers) || b.speakers.length !== n || !b.speakers.every((x) => typeof x === 'string')) throw badBody('speakers 的筆數要和逐字稿一樣');
     if (!Array.isArray(b.candidates) || b.candidates.length > 12 || !b.candidates.every((c) => typeof c?.id === 'string' && typeof c?.name === 'string')) throw badBody('candidates 格式不對');
     const candidates = b.candidates.map((c) => ({ id: c.id, number: c.number ?? null, name: c.name.slice(0, 40) }));
     const data = { model: 'sample', tier: null, candidates, moderator: null, segments: [], speakers: b.speakers, corrections: [], trimmedSeconds: 0, usedMeta: false, meta: null };
     return { run: await runs.completeStage(req.params.id, 'speakers', data, { candidates }) };
+  })
+);
+
+// 從影片說明的時間表重新產生建議的換人點：使用者自己標的（沒有 suggested）一律保留，舊的建議換成新的；
+// 新建議落在使用者標過的 cue 上就不用
+app.post(
+  '/api/runs/:id/speakers/suggest',
+  runRoute(async (req) => {
+    const got = await runs.getRun(req.params.id);
+    const cues = got.transcript?.cues;
+    const saved = got.speakers;
+    if (!cues?.length || !saved) throw new runs.RunError('請先完成抓字幕和找候選人', 409);
+    const suggestions = suggestMarks({ description: saved.meta?.description, cues, candidates: saved.candidates, moderator: saved.moderator });
+    const current = saved.marks ?? marksFromSpeakers(saved.speakers, trimmedFlags(saved.segments, cues.length));
+    const mine = current.filter((m) => !m.suggested);
+    const taken = new Set(mine.map((m) => m.cue));
+    let prev = MOD;
+    const marks = [...mine, ...suggestions.filter((m) => !taken.has(m.cue))]
+      .sort((a, b) => a.cue - b.cue)
+      .filter((m) => {
+        const redundant = m.suggested && m.speaker === prev; // 前一個標記已經是同一位講者，這個建議沒有意義
+        if (!redundant) prev = m.speaker;
+        return !redundant;
+      });
+    const data = assignment({ candidates: saved.candidates, marks, cues, saved });
+    return { run: await save(req.params.id, got, data, saved.candidates), speakers: data, suggested: marks.filter((m) => m.suggested).length };
   })
 );
 
@@ -168,36 +251,64 @@ app.post(
 );
 
 const MAX_SPEAKER_CUES = 6000;
+// 找候選人（只有這一步用模型，幾秒鐘）並依影片說明的時間表產生建議的換人點；講者本身由使用者標記，不呼叫模型。
+// 沒有金鑰或找不到候選人也照常完成（候選人是空的，使用者自己加）；warning 說明原因
 app.post(
   '/api/speakers',
   streamed(async (b, { signal, onProgress }) => {
     const bad = (m) => Object.assign(new Error(m), { status: 400 });
     if (!Array.isArray(b.cues) || !b.cues.length || b.cues.length > MAX_SPEAKER_CUES) throw bad(`cues 需為 1–${MAX_SPEAKER_CUES} 筆`);
     if (!b.cues.every((c) => typeof c?.text === 'string' && Number.isFinite(c.start))) throw bad('cues 格式不對');
-    const split = async () => {
-      if (!hasKey()) throw new SpeakerError('缺少 OPENROUTER_API_KEY：請在 .env 設定後重啟伺服器，才能自動切分講者', 503);
-      // 候選人由系統自己找（先看標題和說明，找不到再看逐字稿開頭），請求裡的 candidates 一律忽略
+    const find = async () => {
       const videoId = typeof b.videoId === 'string' && /^[\w-]{11}$/.test(b.videoId) ? b.videoId : null;
       const meta = videoId ? await getVideoMeta(videoId) : null;
-      const found = await identifyCandidates({ meta, cues: b.cues, onProgress, signal });
-      const r = await identify({ cues: b.cues, candidates: found.candidates, moderator: found.moderator, meta, onProgress, signal });
-      return { r, found, meta, videoId };
+      let found = { candidates: [], moderator: null, tier: null };
+      let warning = null;
+      if (!hasKey()) warning = '沒有設定 OPENROUTER_API_KEY，所以沒有自動找候選人；請自己加入候選人';
+      else {
+        try {
+          found = await identifyCandidates({ meta, cues: b.cues, onProgress, signal });
+        } catch (e) {
+          if (signal.aborted || !(e instanceof SpeakerError)) throw e;
+          warning = e.message; // 找不到人、模型輸出不能用、連不上 OpenRouter：都不擋住使用者
+        }
+      }
+      return { found, meta, warning };
     };
-    const reply = ({ r, found, meta }) => ({ ...r, candidates: found.candidates, moderator: found.moderator, tier: found.tier, model: modelName(), usedMeta: Boolean(meta) });
-    if (b.runId === undefined) return reply(await split());
-    await runs.getRun(b.runId); // 沒有這筆分析就 404／400，不去呼叫模型
-    return runs.recordStage(
+    const build = (out, cues, saved) => {
+      const marks = suggestMarks({ description: out.meta?.description, cues, candidates: out.found.candidates, moderator: out.found.moderator });
+      return assignment({
+        candidates: out.found.candidates,
+        marks,
+        cues,
+        saved: {
+          tier: out.found.tier,
+          moderator: out.found.moderator,
+          usedMeta: Boolean(out.meta),
+          meta: out.meta ? { title: out.meta.title, description: String(out.meta.description || '').slice(0, 10000) } : null,
+          ...saved,
+        },
+      });
+    };
+    if (b.runId === undefined) {
+      const out = await find();
+      return { ...build(out, b.cues), warning: out.warning };
+    }
+    const got = await runs.getRun(b.runId); // 沒有這筆分析就 404／400
+    const cues = got.transcript?.cues ?? b.cues;
+    let warning = null;
+    const result = await runs.recordStage(
       b.runId,
       'speakers',
       async () => {
-        const out = await split();
-        const result = reply(out);
-        const { model, candidates, moderator, tier, segments, speakers, corrections, trimmedSeconds, usedMeta } = result;
-        const meta = out.meta ? { title: out.meta.title, description: String(out.meta.description || '').slice(0, 3000) } : null;
-        return { result: { ...result, runId: b.runId }, data: { model, tier, candidates, moderator, segments, speakers, corrections, trimmedSeconds, usedMeta, meta }, extra: { candidates } };
+        const out = await find();
+        warning = out.warning;
+        const data = build(out, cues);
+        return { result: data, data, extra: { candidates: data.candidates } };
       },
       { signal }
     );
+    return { ...result, runId: b.runId, warning };
   })
 );
 

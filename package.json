@@ -4,6 +4,7 @@
   "description": "政見發表會逐句分析（YouTube 字幕 + Jev）",
   "scripts": {
     "start": "node server.js",
+    "dev": "node --watch-path=server.js --watch-path=lib --watch-path=public/segment.js server.js --dev",
     "sample": "node scripts/make-sample.js",
     "test": "node --test"
   },

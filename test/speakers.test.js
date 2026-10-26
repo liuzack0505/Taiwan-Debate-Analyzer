@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { applyCorrections } from '../public/segment.js';
 import {
-  buildSegments, chat, filterCorrections, identify, identifyCandidates, openingCues, parseSchedule, stripHonorific, validateCandidates, segmentsToSpeakers, trimmedSeconds, validateSegments,
+  chat, identifyCandidates, marksFromSpeakers, openingCues, parseSchedule, segmentsFromMarks, speakersFromMarks, stripHonorific, suggestMarks, trimmedFlags, trimmedSeconds, validateCandidates, validateMarks,
 } from '../lib/speakers.js';
 
 // 目標影片說明裡的時間表（原樣）
@@ -36,134 +36,6 @@ test('parseSchedule reads M:SS and H:MM:SS lines and ignores everything else', (
 
 const N = 20;
 const seg = (speaker, from, to, extra = {}) => ({ speaker, from, to, trimmed: false, reason: null, ...extra });
-
-test('validateSegments accepts a contiguous cover, merges equal neighbours and clips text', () => {
-  const r = validateSegments(
-    { segments: [seg('host', 0, 4), seg('host', 5, 9, { note: '  rules  ' }), seg('candidate_1', 10, 18), seg('other', 19, 19, { trimmed: true, reason: ' 廣告 ', note: 'x'.repeat(200) })] },
-    2,
-    N
-  );
-  assert.equal(r.length, 3);
-  assert.deepEqual(r[0], { speaker: 'host', from: 0, to: 9, trimmed: false, reason: null, note: null });
-  assert.equal(r[2].reason, '廣告');
-  assert.equal(r[2].note.length, 80);
-  // trimmed 沒寫就當 false；不同 trimmed 的相鄰段不合併
-  const r2 = validateSegments({ segments: [{ speaker: 'host', from: 0, to: 9 }, seg('host', 10, 19, { trimmed: true, reason: '音樂' })] }, 1, N);
-  assert.deepEqual(r2.map((g) => g.trimmed), [false, true]);
-});
-
-test('validateSegments rejects gaps, overlaps, bad ranges, unknown speakers and unexplained trims', () => {
-  const bad = (segments, re, nc = 2) => assert.throws(() => validateSegments({ segments }, nc, N), re);
-  bad([seg('host', 0, 9), seg('candidate_1', 12, 19)], /沒有被任何一段涵蓋/); // 缺 10–11
-  bad([seg('host', 0, 9), seg('candidate_1', 8, 19)], /重複涵蓋/);
-  bad([seg('host', 1, 19)], /沒有被任何一段涵蓋/); // 第一段沒有從 0 開始
-  bad([seg('host', 0, 15)], /最後一段要涵蓋到編號 19/);
-  bad([seg('host', 0, 20)], /不合法/);
-  bad([seg('host', 5, 3)], /不合法/);
-  bad([seg('host', 0.5, 19)], /整數/);
-  bad([seg('mod', 0, 19)], /未知的講者/);
-  bad([seg('candidate_3', 0, 19)], /未知的講者/); // 只有 2 位候選人
-  bad([seg('candidate_1', 0, 19)], /未知的講者/, 0);
-  bad([seg('other', 0, 19, { trimmed: true })], /沒有 reason/);
-  bad([seg('other', 0, 19, { trimmed: true, reason: '  ' })], /沒有 reason/);
-  bad([seg('host', 0, 19, { trimmed: 'true' })], /true 或 false/);
-  bad([], /非空/);
-  assert.throws(() => validateSegments({}, 1, N), /非空/);
-  assert.throws(() => validateSegments({ segments: ['x'] }, 1, N), /物件/);
-});
-
-test('buildSegments numbers the segments from 1 and takes times from the cues, not from the model', () => {
-  const cues = Array.from({ length: 6 }, (_, i) => ({ start: i * 10 + 3, text: `c${i}` }));
-  const segs = buildSegments(validateSegments({ segments: [seg('host', 0, 1), seg('candidate_2', 2, 5)] }, 2, 6), cues);
-  assert.deepEqual(segs.map((g) => g.state), [1, 2]);
-  assert.deepEqual(segs[0].time, { start: 3, end: 23 }); // 到下一段 cue 的開始
-  assert.deepEqual(segs[1].time, { start: 23, end: 53 }); // 最後一個 cue 沒有 end 就用自己的 start
-  const withEnd = buildSegments([seg('host', 0, 0)], [{ start: 1, end: 4, text: 'x' }]);
-  assert.deepEqual(withEnd[0].time, { start: 1, end: 4 });
-});
-
-test('segmentsToSpeakers maps host/other/candidate_K to the page ids and trimmedSeconds adds flagged time', () => {
-  const cands2 = [{ id: 'c7' }, { id: 'c9' }];
-  const cues = Array.from({ length: 6 }, (_, i) => ({ start: i * 10, text: `c${i}` }));
-  const segs = buildSegments(validateSegments({ segments: [seg('host', 0, 0), seg('candidate_2', 1, 3), seg('other', 4, 5, { trimmed: true, reason: '廣告' })] }, 2, 6), cues);
-  assert.deepEqual(segmentsToSpeakers(segs, cands2, 6), ['mod', 'c9', 'c9', 'c9', 'other', 'other']);
-  assert.equal(trimmedSeconds(segs), 10); // 第 4 段開始 40 秒，最後一個 cue 沒有 end → 自己的 start，所以 40 → 50
-});
-
-test('filterCorrections keeps only supported, bounded, present corrections', () => {
-  const text = '主持人請侯友宜發言，同友宜謝謝大家，同友宜再說一次';
-  const sources = ['侯友宜', '賴清德']; // 真正的來源：只有候選人的名字
-  const r = filterCorrections(
-    [
-      { from: '同友宜', to: '侯友宜' }, // 好
-      { from: '同友宜', to: '侯友宜' }, // 重複
-      { from: '侯友宜', to: '侯友宜' }, // 相同
-      { from: '不存在', to: '賴清德' }, // from 不在逐字稿
-      { from: '主持人', to: '賴清德' }, // 長度差沒問題，但不像、也沒有共用字
-      { from: '請', to: '王' }, // from 太短
-      { from: '同友宜', to: '馬英九' }, // to 不是候選人名字
-      { from: '同友宜', to: '侯友宜先生先生' }, // 長度差太大
-    ],
-    { text, sources }
-  );
-  assert.deepEqual(r.map((x) => x.from), ['同友宜']);
-  assert.equal(r[0].count, 2);
-  assert.deepEqual(filterCorrections([{ from: '同友宜', to: '馬英九' }], { text, sources }), []);
-  assert.deepEqual(filterCorrections('oops', { text, sources }), []);
-  assert.equal(filterCorrections(Array.from({ length: 5 }, (_, i) => ({ from: `同友宜${i}`, to: '侯友宜' })), { text: '同友宜0同友宜1同友宜2', sources, max: 2 }).length, 2);
-});
-
-test('filterCorrections rejects a fix that does not look like its target or looks more like another candidate', () => {
-  const sources = ['侯友宜', '賴清德', '柯文哲'];
-  const text = '張三豐說話 奈清德發言 何友宜來了 賴子齊上台 耐先生再說 講活友宜';
-  const kept = filterCorrections(
-    [
-      { from: '張三豐', to: '侯友宜' }, // 三個字都不一樣：不接受
-      { from: '奈清德', to: '賴清德' }, // 共用「清德」
-      { from: '何友宜', to: '賴清德' }, // 比較像侯友宜（共用「友宜」），不能改成賴清德
-      { from: '何友宜', to: '侯友宜' }, // 這個才對
-      { from: '賴子齊', to: '賴清德' }, // 共用「賴」
-      { from: '耐先生', to: '賴清德' }, // 只有「姓＋頭銜」：保留這種稱呼，改成「賴先生」（不展開成全名）
-      { from: '講活友宜', to: '侯友宜' },
-    ],
-    { text, sources }
-  );
-  assert.deepEqual(kept.map((c) => `${c.from}→${c.to}`), ['奈清德→賴清德', '何友宜→侯友宜', '賴子齊→賴清德', '耐先生→賴先生', '講活友宜→侯友宜']);
-});
-
-test('filterCorrections keeps the title that is in the text and only replaces the name part', () => {
-  const sources = ['侯友宜', '賴清德', '柯文哲'];
-  const text = '奈清德先生發言 同友宜市長說話 耐清德主席 市長同友宜上台 耐先生再說';
-  const kept = filterCorrections(
-    [
-      { from: '奈清德先生', to: '賴清德先生' }, // 有頭銜：照樣保留
-      { from: '奈清德先生', to: '賴清德' }, // 重複的 from 不再處理
-      { from: '同友宜市長', to: '侯友宜' }, // to 沒寫頭銜，補上 from 的「市長」
-      { from: '耐清德主席', to: '賴清德市長' }, // 頭銜不一樣：不接受
-      { from: '市長同友宜', to: '侯友宜' }, // 前面的頭銜也保留
-      { from: '耐先生', to: '賴清德' }, // 只有「姓＋頭銜」：改成「賴先生」，不展開成全名
-    ],
-    { text, sources }
-  );
-  assert.deepEqual(kept.map((c) => [c.from, c.to]), [['奈清德先生', '賴清德先生'], ['同友宜市長', '侯友宜市長'], ['市長同友宜', '市長侯友宜'], ['耐先生', '賴先生']]);
-  assert.ok(kept.every((c) => c.count === 1));
-  // 套到逐字稿上：頭銜還在
-  const out = applyCorrections([{ start: 0, end: 1, text: '奈清德先生發言 同友宜市長說話' }], kept);
-  assert.equal(out[0].text, '賴清德先生發言 侯友宜市長說話');
-});
-
-test('filterCorrections keeps a surname-plus-title address as it is, and refuses it when the surname is ambiguous or the target is not a candidate', () => {
-  const sources = ['侯友宜', '賴清德', '柯文哲'];
-  const text = '耐先生說 科市長說 耐先生再說';
-  const ok = (corr, src = sources) => filterCorrections(corr, { text, sources: src }).map((c) => `${c.from}→${c.to}`);
-  assert.deepEqual(ok([{ from: '耐先生', to: '賴清德' }]), ['耐先生→賴先生']);
-  assert.deepEqual(ok([{ from: '耐先生', to: '賴先生' }]), ['耐先生→賴先生']); // to 也可以只寫姓加頭銜
-  assert.deepEqual(ok([{ from: '科市長', to: '柯文哲' }]), ['科市長→柯市長']);
-  assert.deepEqual(ok([{ from: '耐先生', to: '賴清德市長' }]), []); // 頭銜不一樣
-  assert.deepEqual(ok([{ from: '耐先生', to: '馬英九' }]), []); // 不是候選人
-  assert.deepEqual(ok([{ from: '耐先生', to: '賴先生' }], ['賴清德', '賴志明']), []); // 兩位候選人同姓，不知道是哪一位
-  assert.equal(filterCorrections([{ from: '耐先生', to: '賴清德' }], { text, sources })[0].count, 2);
-});
 
 test('applyCorrections replaces text, keeps timing and original text', () => {
   const cues = [{ start: 1, end: 2, text: '李靖勇主持' }, { start: 2, end: 3, text: '沒有人名' }];
@@ -287,62 +159,6 @@ test('identifyCandidates fails with a clear 502 when nothing names a candidate, 
 const cands = [{ id: 'c1', number: 1, name: '侯友宜' }, { id: 'c2', number: 2, name: '賴清德' }];
 const mkCues = (n) => Array.from({ length: n }, (_, i) => ({ start: i * 2, end: i * 2 + 2, text: i === 3 ? '同友宜說話' : `第${i}段` }));
 
-test('identify sends the whole transcript in one call and returns segments, speakers and filtered corrections', async () => {
-  const cues = mkCues(40);
-  const calls = [];
-  const chatFn = async (messages) => {
-    calls.push(messages);
-    return JSON.stringify({
-      segments: [
-        seg('host', 0, 9),
-        seg('candidate_1', 10, 29, { note: '第一輪' }),
-        seg('host', 30, 37),
-        seg('other', 38, 39, { trimmed: true, reason: '廣告' }),
-      ],
-      corrections: [{ from: '同友宜', to: '侯友宜' }, { from: '第5段', to: '馬英九' }],
-    });
-  };
-  const progress = [];
-  const r = await identify({ cues, candidates: cands, meta: { title: 't', description: '李進勇' }, chatFn, onProgress: (p) => progress.push(p.stage) });
-  assert.equal(calls.length, 1);
-  assert.match(calls[0].at(-1).content, /段落編號 0 到 39/);
-  assert.match(calls[0].at(-1).content, /\n39\|/); // 最後一段也在
-  assert.match(calls[0][0].content, /candidate_1：侯友宜/); // 提示詞用 candidate_K 稱呼候選人
-  assert.deepEqual(r.segments.map((g) => [g.state, g.speaker, g.trimmed]), [[1, 'host', false], [2, 'candidate_1', false], [3, 'host', false], [4, 'other', true]]);
-  assert.equal(r.segments[1].note, '第一輪');
-  assert.deepEqual(r.segments[1].time, { start: 20, end: 60 });
-  assert.equal(r.speakers.length, 40);
-  assert.equal(r.speakers[0], 'mod');
-  assert.equal(r.speakers[10], 'c1');
-  assert.equal(r.speakers[39], 'other');
-  assert.equal(r.trimmedSeconds, 4); // 第 38 段開始 76 秒，最後一個 cue 沒有 end → 自己的 start 78
-  // 校正的 to 必須是候選人名字：同友宜→侯友宜 被接受，→馬英九 被丟掉
-  assert.deepEqual(r.corrections, [{ from: '同友宜', to: '侯友宜', count: 1 }]);
-  assert.deepEqual(progress, ['speakers']);
-});
-
-test('identify retries invalid output then succeeds; fails atomically when it never does', async () => {
-  const cues = mkCues(5);
-  let n = 0;
-  const flaky = async () => (++n < 3 ? JSON.stringify({ segments: [seg('nobody', 0, 4)] }) : '```json\n{"segments":[{"speaker":"candidate_2","from":0,"to":4,"trimmed":false}]}\n```');
-  const r = await identify({ cues, candidates: cands, meta: null, chatFn: flaky });
-  assert.deepEqual(r.speakers, new Array(5).fill('c2'));
-  assert.equal(n, 3);
-
-  n = 0;
-  const bad = async () => (n++, '不是 JSON');
-  await assert.rejects(identify({ cues, candidates: cands, meta: null, chatFn: bad }), (e) => e.status === 502 && /無法使用/.test(e.message));
-  assert.equal(n, 3);
-});
-
-test('identify does not retry transport errors (status errors propagate at once)', async () => {
-  const { SpeakerError } = await import('../lib/speakers.js');
-  let n = 0;
-  const down = async () => { n++; throw new SpeakerError('缺少 OPENROUTER_API_KEY', 503); };
-  await assert.rejects(identify({ cues: mkCues(3), candidates: cands, meta: null, chatFn: down }), (e) => e.status === 503);
-  assert.equal(n, 1);
-});
-
 test('chat: a missing key is a clear 503 error; 429 and 5xx are retried with backoff', async () => {
   const keep = { k: process.env.OPENROUTER_API_KEY, m: process.env.OPENROUTER_MODEL };
   try {
@@ -374,4 +190,82 @@ test('chat: a missing key is a clear 503 error; 429 and 5xx are retried with bac
   } finally {
     for (const [k, v] of [['OPENROUTER_API_KEY', keep.k], ['OPENROUTER_MODEL', keep.m]]) v === undefined ? delete process.env[k] : (process.env[k] = v);
   }
+});
+
+// ---- 講者標記（marks）----
+
+const cueList = (n) => Array.from({ length: n }, (_, i) => ({ start: i * 10, end: i * 10 + 10, text: `第${i}句` }));
+const cands3 = [{ id: 'c1', name: '侯友宜' }, { id: 'c2', name: '賴清德' }, { id: 'c3', name: '柯文哲' }];
+const ids3 = cands3.map((c) => c.id);
+
+test('marks: no marks is all host; a mark holds until the next one; other and skip become other', () => {
+  assert.deepEqual(speakersFromMarks([], 4), ['mod', 'mod', 'mod', 'mod']);
+  const marks = [{ cue: 1, speaker: 'c1' }, { cue: 3, speaker: 'mod' }, { cue: 4, speaker: 'skip' }, { cue: 5, speaker: 'other' }];
+  assert.deepEqual(speakersFromMarks(marks, 7), ['mod', 'c1', 'c1', 'mod', 'other', 'other', 'other']);
+});
+
+test('segmentsFromMarks numbers turns from 1, covers every cue once, takes times from the cues and flags skipped stretches', () => {
+  const cues = cueList(8);
+  const marks = [{ cue: 2, speaker: 'c2' }, { cue: 5, speaker: 'skip' }, { cue: 7, speaker: 'mod' }];
+  const segs = segmentsFromMarks(marks, cands3, cues);
+  assert.deepEqual(segs.map((g) => [g.state, g.speaker, g.from, g.to, g.trimmed]), [
+    [1, 'host', 0, 1, false], [2, 'candidate_2', 2, 4, false], [3, 'other', 5, 6, true], [4, 'host', 7, 7, false],
+  ]);
+  assert.deepEqual(segs[1].time, { start: 20, end: 50 });
+  assert.equal(segs[2].reason, '使用者標記略過');
+  assert.equal(segs[1].reason, null);
+  assert.equal(trimmedSeconds(segs), 20);
+  assert.deepEqual(segmentsFromMarks([], cands3, cues).map((g) => [g.speaker, g.from, g.to]), [['host', 0, 7]]);
+  assert.deepEqual(segmentsFromMarks([], cands3, []), []);
+});
+
+test('validateMarks rejects out-of-range, unsorted, duplicate and unknown-speaker marks and keeps the suggested flag', () => {
+  const ok = (m) => validateMarks(m, { n: 10, speakerIds: ids3 });
+  assert.deepEqual(ok([{ cue: 0, speaker: 'c1', suggested: true, extra: 1 }, { cue: 4, speaker: 'skip' }]), [{ cue: 0, speaker: 'c1', suggested: true }, { cue: 4, speaker: 'skip' }]);
+  assert.throws(() => ok([{ cue: 10, speaker: 'c1' }]), /不合法/);
+  assert.throws(() => ok([{ cue: -1, speaker: 'c1' }]), /不合法/);
+  assert.throws(() => ok([{ cue: 3, speaker: 'c1' }, { cue: 2, speaker: 'c2' }]), /由小到大/);
+  assert.throws(() => ok([{ cue: 3, speaker: 'c1' }, { cue: 3, speaker: 'c2' }]), /不能重複/);
+  assert.throws(() => ok([{ cue: 3, speaker: 'zzz' }]), /未知的講者/);
+  assert.throws(() => ok([{ cue: 3, speaker: 'c1', suggested: 'yes' }]), /suggested/);
+  assert.throws(() => ok('nope'), /陣列/);
+});
+
+test('marksFromSpeakers then speakersFromMarks gives back the speakers (trimmed cues become skip)', () => {
+  const speakers = ['mod', 'mod', 'c1', 'c1', 'c1', 'mod', 'c2', 'c2', 'other', 'other'];
+  assert.deepEqual(speakersFromMarks(marksFromSpeakers(speakers), 10), speakers);
+  const trimmed = [false, false, false, false, false, false, false, false, true, true];
+  const marks = marksFromSpeakers(speakers, trimmed);
+  assert.deepEqual(marks.at(-1), { cue: 8, speaker: 'skip' });
+  assert.deepEqual(speakersFromMarks(marks, 10), speakers);
+  const segs = [{ from: 8, to: 9, trimmed: true }, { from: 0, to: 7, trimmed: false }];
+  assert.deepEqual(trimmedFlags(segs, 10), trimmed);
+});
+
+test('suggestMarks: the long test video description gives the nine candidate turns and no host turns', () => {
+  const cues = cueList(620); // 0 到 6190 秒，每 10 秒一個 cue
+  const sug = suggestMarks({ description: DESC, cues, candidates: cands3, moderator: '李進勇' });
+  assert.deepEqual(sug.map((m) => m.speaker), ['c1', 'c2', 'c3', 'c1', 'c2', 'c3', 'c1', 'c2', 'c3']);
+  assert.ok(sug.every((m) => m.suggested === true));
+  // 2:35 = 155 秒 → 最接近的 cue 開始於 150 或 160（差 5 秒）；每個標記離說明的時間不超過 5 秒
+  const times = [155, 767, 1377, 1990, 2600, 3212, 3822, 4434, 5046];
+  sug.forEach((m, k) => assert.ok(Math.abs(cues[m.cue].start - times[k]) <= 5, `mark ${k}`));
+  assert.ok(!sug.some((m) => m.speaker === 'mod'), 'the 0:13 host line is redundant and the lines between candidates are not guessed');
+});
+
+test('suggestMarks ignores lines with no cue within 20 s, lines that name nobody, and descriptions without a schedule', () => {
+  const short = cueList(100); // 到 990 秒
+  const sug = suggestMarks({ description: DESC, cues: short, candidates: cands3, moderator: '李進勇' });
+  assert.deepEqual(sug.map((m) => m.speaker), ['c1', 'c2']); // 22:57 = 1377 秒離最後一個 cue 太遠
+  assert.deepEqual(suggestMarks({ description: '大家好\n沒有時間表', cues: short, candidates: cands3 }), []);
+  assert.deepEqual(suggestMarks({ description: '0:44 程序說明\n第一輪\n0:50 王韻茹委員', cues: short, candidates: cands3, moderator: '李進勇' }), []);
+  assert.deepEqual(suggestMarks({ description: DESC, cues: [], candidates: cands3 }), []);
+  assert.deepEqual(suggestMarks({ description: DESC, cues: short, candidates: [] }), []);
+});
+
+test('suggestMarks: a moderator line gives a host mark only when it changes the speaker; the description time per turn is not used', () => {
+  const cues = cueList(300);
+  const desc = '每人每輪10分鐘\n0:30 侯友宜先生\n5:00 李進勇主任委員\n6:00 賴清德先生';
+  const sug = suggestMarks({ description: desc, cues, candidates: cands3, moderator: '李進勇' });
+  assert.deepEqual(sug.map((m) => [m.cue, m.speaker]), [[3, 'c1'], [30, 'mod'], [36, 'c2']]);
 });

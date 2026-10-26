@@ -1,4 +1,4 @@
-import { MOD, turns, buildSentences, parseTranscriptText, fmtTime, findCueIndex, applyCorrections, markTrimmed } from './segment.js';
+import { MOD, OTHER, SKIP, turns, buildSentences, parseTranscriptText, fmtTime, findCueIndex, applyCorrections, markTrimmed, speakersFromMarks, segmentsFromMarks, marksFromSpeakers, trimmedFlags, placeTurnPoint, removeTurnPoint, moveTurnPoint, turnPointRange } from './segment.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) =>
@@ -15,7 +15,9 @@ const S = {
   tab: 'yt',
   candidates: [], // 由伺服器找出來：[{ id, number|null, name }]
   moderator: null,
-  segments: [], // 伺服器回傳的段落：{ state, speaker, from, to, time, trimmed, reason, note }
+  segments: [], // 由標記算出的段落：{ state, speaker, from, to, time, trimmed, reason, note }
+  turnMarks: [], // 使用者標的換人點：[{ cue, speaker: 'mod'|'other'|'skip'|候選人 id, suggested? }]（不是 Jev 的標點 S.marks）
+  warning: null, // 找候選人時的提醒（沒有金鑰、找不到人…）
   source: null,
   rawCues: [], // 載入時的原始字幕；cues 是套用人名校正後的版本
   cues: [],
@@ -23,6 +25,9 @@ const S = {
   corrections: [],
   split: { state: 'idle', error: '' }, // idle | running | ok | error
   sentences: [],
+  units: 1, // 這份分析的句子單位版本（2 = Jev 找句尾）
+  ends: null, // 版本 2 的每個 cue 的句尾機率
+  marks: null, // 版本 2 的每個 cue 後面 Jev 預測的標點（只給畫面看）
   labels: new Map(),
   overrides: new Map(),
   links: new Map(),
@@ -73,7 +78,7 @@ async function api(method, url, body) {
 
 /* ---------- 分析紀錄（data/<uuid>/） ---------- */
 
-const STAGE_LABEL = { transcript: '抓字幕', speakers: '切分講者', analysis: '分類' };
+const STAGE_LABEL = { transcript: '抓字幕', speakers: '講者', analysis: '分類' };
 const STATE_LABEL = { pending: '待處理', running: '進行中', done: '完成', failed: '失敗' };
 const KIND_LABEL = { youtube: 'YouTube', paste: '貼上的逐字稿', sample: '範例資料' };
 const STAGES = ['transcript', 'speakers', 'analysis'];
@@ -278,6 +283,8 @@ function afterLoad() {
   S.speakers = S.fixedSpeakers || new Array(S.cues.length).fill(MOD);
   S.corrections = [];
   S.segments = [];
+  S.turnMarks = [];
+  S.warning = null;
   S.moderator = null;
   if (!S.fixedSpeakers) S.candidates = [];
   S.split = S.fixedSpeakers ? { state: 'ok', error: '' } : { state: 'idle', error: '' };
@@ -420,15 +427,19 @@ $('#follow').addEventListener('click', () => {
   tick();
 });
 
+const skipWhy = (cue) => (cue?.trimReason && cue.trimReason !== '使用者標記略過' ? `：${cue.trimReason}` : '');
 function renderSpeakers() {
   const ts = turns(S.cues, S.speakers, S.cues.map((c) => c.trimmed));
+  const suggestedAt = new Set(S.turnMarks.filter((m) => m.suggested).map((m) => m.cue));
+  const pointAt = new Set(S.turnMarks.map((m) => m.cue));
+  const editable = canEditSpeakers();
   const total = S.cues.at(-1)?.end || 1;
   $('#timeline').innerHTML = ts
     .map((t) => {
       const w = who(t.speaker);
       const dur = Math.max(0.5, S.cues[t.to].end - S.cues[t.from].start);
-      const why = t.trimmed ? `（建議略過：${esc(S.cues[t.from].trimReason || '')}）` : '';
-      return `<button type="button" class="${[w.mod ? 'mod' : '', t.trimmed ? 'trim' : ''].join(' ').trim()}" style="--c:${w.color};flex:${(dur / total) * 1000}"
+      const why = t.trimmed ? `（略過${esc(skipWhy(S.cues[t.from]))}）` : '';
+      return `<button type="button" class="${[w.mod ? 'mod' : '', t.trimmed ? 'trim' : '', suggestedAt.has(t.from) ? 'suggested' : ''].join(' ').trim()}" style="--c:${w.color};flex:${(dur / total) * 1000}"
         data-from="${t.from}" title="${esc(w.label)} ${fmtTime(S.cues[t.from].start)}–${fmtTime(S.cues[t.to].end)}${why}"></button>`;
     })
     .join('');
@@ -446,11 +457,14 @@ function renderSpeakers() {
       for (let i = t.from; i <= t.to; i++) {
         lines += `<p class="line" data-i="${i}"><button class="ts" type="button" data-seek="${S.cues[i].start}">${fmtTime(
           S.cues[i].start
-        )}</button><span class="txt">${esc(S.cues[i].text)}</span></p>`;
+        )}</button><span class="txt"${editable ? ' title="點一下：從這一句開始換人"' : ''}>${esc(S.cues[i].text)}${esc(S.marks?.[i] || '')}</span></p>`;
       }
-      const tag = t.trimmed ? `<span class="trim-tag">建議略過：${esc(S.cues[t.from].trimReason || '')}</span>` : '';
-      return `<section class="turn${w.mod ? ' mod' : ''}${t.trimmed ? ' trimmed' : ''}" style="--c:${w.color}" id="turn-${t.from}">
-        <div class="turn-head">${badge(t.speaker)}${tag}<span class="span">${fmtTime(S.cues[t.from].start)}–${fmtTime(S.cues[t.to].end)}</span></div>${lines}</section>`;
+      const sug = suggestedAt.has(t.from);
+      const first = editable && t.from === 0; // 第一段：點標題選一開始是誰在說話
+      const removable = editable && t.from > 0 && pointAt.has(t.from);
+      const tag = (t.trimmed ? `<span class="trim-tag">略過${esc(skipWhy(S.cues[t.from]))}</span>` : '') + (sug ? '<span class="sug-tag">建議</span>' : '');
+      return `<section class="turn${w.mod ? ' mod' : ''}${t.trimmed ? ' trimmed' : ''}${sug ? ' suggested' : ''}" style="--c:${w.color}" id="turn-${t.from}">
+        <div class="turn-head${removable || first ? ' removable' : ''}"${removable ? ` data-point="${t.from}" draggable="true" role="button" tabindex="0" title="點一下取消這個換人點（這一段併入前一段）；拖到另一句可以移動換人點"` : ''}${first ? ' data-first="1" role="button" tabindex="0" title="點一下選擇一開始是誰在說話"' : ''}>${badge(t.speaker)}${tag}${removable ? '<span class="tp-x">✕ 取消換人點</span>' : ''}${first ? '<span class="tp-x">✎ 選擇一開始是誰在說話</span>' : ''}<span class="span">${fmtTime(S.cues[t.from].start)}–${fmtTime(S.cues[t.to].end)}</span></div>${lines}</section>`;
     })
     .join('');
   renderAnalyzeInfo();
@@ -471,15 +485,93 @@ $('#timeline').addEventListener('click', (e) => {
   const el = $(`#turn-${from}`);
   if (el) $('#transcript').scrollTo({ top: el.offsetTop - $('#transcript').offsetTop, behavior: 'smooth' });
 });
+// 點一句的文字：可以改講者時，開啟講者清單（放換人點）；不能改（範例資料、講者還沒好）時跳到影片該處。時間按鈕一律是跳到影片該處
 $('#transcript').addEventListener('click', (e) => {
+  const first = e.target.closest('.turn-head[data-first]');
+  if (first) return openMenu(0, first);
+  const head = e.target.closest('.turn-head[data-point]');
+  if (head) return removeMark(Number(head.dataset.point));
   const line = e.target.closest('.line');
-  if (line && e.target.closest('.txt, [data-seek]')) seekToCue(Number(line.dataset.i));
+  if (!line) return;
+  if (e.target.closest('.txt') && canEditSpeakers()) return openMenu(Number(line.dataset.i), line);
+  if (e.target.closest('.txt, [data-seek]')) seekToCue(Number(line.dataset.i));
+});
+// 拖曳標題移動換人點：丟在哪一句，換人點就移到那一句（只能在前後兩個換人點之間）
+let drag = null;
+const clearDrop = () => $('#transcript .line.drop-target')?.classList.remove('drop-target');
+const dropLine = (e) => {
+  if (!drag) return null;
+  const line = e.target.closest?.('.line');
+  const i = line ? Number(line.dataset.i) : -1;
+  return line && i > drag.lo && i < drag.hi && i !== drag.from ? line : null;
+};
+$('#transcript').addEventListener('dragstart', (e) => {
+  const h = e.target.closest?.('.turn-head[data-point]');
+  if (!h || !canEditSpeakers()) return e.preventDefault();
+  const from = Number(h.dataset.point);
+  drag = { from, ...turnPointRange(S.turnMarks, S.rawCues.length, from) };
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', String(from));
+  h.classList.add('dragging');
+});
+$('#transcript').addEventListener('dragover', (e) => {
+  clearDrop();
+  const line = dropLine(e);
+  if (!line) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  line.classList.add('drop-target');
+});
+$('#transcript').addEventListener('drop', (e) => {
+  const line = dropLine(e);
+  clearDrop();
+  if (!line) return;
+  e.preventDefault();
+  const { from } = drag;
+  const to = Number(line.dataset.i);
+  editAssignment(() => (S.turnMarks = moveTurnPoint(S.turnMarks, S.rawCues.length, from, to)));
+});
+$('#transcript').addEventListener('dragend', () => {
+  drag = null;
+  clearDrop();
+  $('#transcript .turn-head.dragging')?.classList.remove('dragging');
+});
+$('#transcript').addEventListener('keydown', (e) => {
+  const head = e.target.closest?.('.turn-head[data-point], .turn-head[data-first]');
+  if (!head || (e.key !== 'Enter' && e.key !== ' ')) return;
+  e.preventDefault();
+  if (head.dataset.first) openMenu(0, head);
+  else removeMark(Number(head.dataset.point));
 });
 
-// ---- 自動切分講者 + 人名校正（LLM，經伺服器呼叫 OpenRouter） ----
+// ---- 講者：用模型找候選人，換人點由使用者標記 ----
 
 let splitAbort = null;
 let splitTimer = null;
+let assignTimer = null;
+let saveSeq = 0;
+
+// 目前的標記換算成每個 cue 的講者、段落與略過（資料來源永遠是 S.turnMarks）
+function applyTurnMarks() {
+  S.speakers = speakersFromMarks(S.turnMarks, S.rawCues.length);
+  S.segments = segmentsFromMarks(S.turnMarks, S.candidates, S.rawCues);
+  S.cues = markTrimmed(applyCorrections(S.rawCues, S.corrections), S.segments);
+}
+const labelAt = (i) => {
+  let sp = MOD;
+  for (const m of S.turnMarks) {
+    if (m.cue > i) break;
+    sp = m.speaker;
+  }
+  return sp;
+};
+const canEditSpeakers = () => S.split.state === 'ok' && !S.fixedSpeakers && Boolean(S.runId);
+const setSaveStatus = (text, error = false) => {
+  const el = $('#save-status');
+  el.textContent = text;
+  el.classList.toggle('error', error);
+};
+const analysisStatus = () => S.runs.find((x) => x.id === S.runId)?.stages?.analysis?.status;
 
 function renderSplitUi() {
   const st = $('#split-status');
@@ -487,59 +579,75 @@ function renderSplitUi() {
   st.classList.toggle('error', sp.state === 'error');
   if (sp.state === 'error') st.textContent = sp.error;
   else if (sp.state === 'ok')
-    st.textContent = S.fixedSpeakers ? '範例資料自帶候選人和講者標記。' : `已切分講者${S.config?.speakers?.model ? `（${S.config.speakers.model}）` : ''}。`;
+    st.textContent = S.fixedSpeakers
+      ? '範例資料自帶候選人和講者標記。'
+      : S.warning || (S.candidates.length ? `找到 ${S.candidates.length} 位候選人。` : '沒有找到候選人，請自己加入。');
   else if (sp.state === 'idle') st.textContent = '';
   // running 時由計時器更新文字
-  $('#resplit').disabled = sp.state === 'running' || !S.cues.length || Boolean(S.fixedSpeakers);
+  const editable = canEditSpeakers();
+  $('#suggest').hidden = !editable;
+  $('#assign-hint').textContent = !editable
+    ? ''
+    : !S.candidates.length
+      ? '先按下面的「＋ 加入候選人」，再標記每個人從哪一句開始說話。'
+      : S.turnMarks.some((m) => m.speaker !== MOD && m.speaker !== OTHER && m.speaker !== SKIP)
+        ? '點一句的文字，選這一句開始是誰在說話（放一個換人點）：前面的句子不變，那個人說到下一個換人點。點每一段上方的標題可以取消那個換人點，把標題拖到另一句可以移動換人點；點時間可以跳到影片該處。虛線的是影片說明建議的。'
+        : '點一句的文字，選這一句開始是誰在說話（放一個換人點），一直到下一個換人點；點每一段上方的標題可以取消換人點。';
   $('#split-note').textContent = S.fixedSpeakers
     ? ''
-    : '講者切分與人名校正會把逐字稿、影片標題與說明送到 OpenRouter 及其模型供應商；免費模型的供應商可能保留這些文字。';
-  // 系統找出來的候選人（唯讀）；沒有任何發言的標示出來
+    : '找候選人時，影片標題、說明和逐字稿開頭會送到 OpenRouter 及其模型供應商（免費模型的供應商可能保留這些文字）；講者標記只在這台電腦上處理，不會送出。';
+  // 候選人（可以改名、改號次、刪除、新增）；沒有任何發言的標示出來
   const spoke = new Set(S.speakers);
-  $('#cand-chips').innerHTML = cands()
-    .map((c) => `<span class="chip${spoke.has(c.id) ? '' : ' silent'}">${badge(c.id)}${spoke.has(c.id) ? '' : '（沒找到發言）'}</span>`)
-    .join('');
-  // AI 建議略過的部分：不刪除，只標示出來
+  $('#cand-chips').innerHTML =
+    cands()
+      .map((c) =>
+        editable
+          ? `<button type="button" class="chip${spoke.has(c.id) ? '' : ' silent'}" data-cand="${esc(c.id)}" title="改名、號次或刪除">${badge(c.id)}${spoke.has(c.id) ? '' : '（還沒標記發言）'} ✎</button>`
+          : `<span class="chip${spoke.has(c.id) ? '' : ' silent'}">${badge(c.id)}${spoke.has(c.id) ? '' : '（沒找到發言）'}</span>`
+      )
+      .join('') + (editable && S.candidates.length < 12 ? '<button type="button" class="chip add" data-cand="new">＋ 加入候選人</button>' : '');
+  if (!editable) $('#cand-form').hidden = true;
+  // 略過的部分：不刪除，只標示出來
   const tn = $('#trim-note');
   const trimmed = (S.segments || []).filter((g) => g.trimmed);
   tn.hidden = !trimmed.length;
   const secs = trimmed.reduce((n, g) => n + Math.max(0, g.time.end - g.time.start), 0);
   tn.textContent = trimmed.length
-    ? `AI 建議略過 ${trimmed.length} 段，共 ${fmtTime(secs)}（${[...new Set(trimmed.map((g) => g.reason))].join('、')}）。內容仍保留並以灰底標示，分析時會跳過。`
+    ? `略過 ${trimmed.length} 段，共 ${fmtTime(secs)}（${[...new Set(trimmed.map((g) => g.reason))].filter(Boolean).join('、')}）。內容仍保留並以灰底標示，分析時會跳過。`
     : '';
   const list = $('#corrections');
   list.hidden = !S.corrections.length;
   list.innerHTML = S.corrections.length
-    ? `<li>已校正候選人姓名：</li>${S.corrections.map((c) => `<li><b>${esc(c.from)}</b> → <b>${esc(c.to)}</b>（${c.count} 處）</li>`).join('')}`
+    ? `<li>已校正候選人姓名（舊的紀錄）：</li>${S.corrections.map((c) => `<li><b>${esc(c.from)}</b> → <b>${esc(c.to)}</b>（${c.count} 處）</li>`).join('')}`
     : '';
+  // 影片說明建議的標記
+  const nSug = S.turnMarks.filter((m) => m.suggested).length;
+  $('#sug-bar').hidden = !(editable && nSug);
+  $('#sug-text').textContent = `${nSug} 個換人點來自影片說明（虛線標示），還沒確認。`;
   renderAnalyzeInfo();
 }
 
 async function runSplit() {
   splitAbort?.abort();
   clearInterval(splitTimer);
-  // 沒有金鑰時也照常呼叫：伺服器會回同樣的說明，並把這一步記成失敗（才看得到、也才能從這一步繼續）
+  clearTimeout(assignTimer);
+  // 沒有金鑰也照常呼叫：伺服器會完成這一步，只是候選人是空的，使用者自己加
   const ac = (splitAbort = new AbortController());
   S.split = { state: 'running', error: '' };
   localStage('speakers', 'running');
-  S.speakers = new Array(S.rawCues.length).fill(MOD);
-  S.cues = S.rawCues;
+  S.turnMarks = [];
   S.corrections = [];
-  S.segments = [];
   S.candidates = [];
+  S.warning = null;
+  applyTurnMarks();
   markStale();
   renderSpeakers();
   renderSplitUi();
   const t0 = Date.now();
-  let stage = 'candidates';
   let seenProgress = false;
-  const STAGE = {
-    candidates: '正在從影片資訊找出候選人',
-    speakers: '正在判斷講者、標出建議略過的部分並校正人名（整份逐字稿一次送出）',
-  };
   const tickText = () => {
     const s = Math.round((Date.now() - t0) / 1000);
-    $('#split-status').textContent = `${STAGE[stage]}，約需幾分鐘（已等待 ${Math.floor(s / 60)} 分 ${s % 60} 秒），請保持此頁開啟`;
+    $('#split-status').textContent = `正在從影片資訊找出候選人（已等待 ${s} 秒）`;
   };
   tickText();
   splitTimer = setInterval(tickText, 1000);
@@ -547,8 +655,7 @@ async function runSplit() {
     const r = await postStream(
       '/api/speakers',
       { runId: S.runId, videoId: S.source?.videoId, cues: S.rawCues.map(({ text, start }) => ({ text, start })) },
-      (p) => {
-        if (STAGE[p.stage]) stage = p.stage;
+      () => {
         if (!seenProgress) (seenProgress = true), loadRuns(); // 伺服器已經標成進行中了，重抓一次清單
         tickText();
       },
@@ -557,15 +664,14 @@ async function runSplit() {
     if (ac.signal.aborted) return;
     S.candidates = r.candidates.map((c) => ({ id: c.id, number: c.number ?? null, name: c.name }));
     S.moderator = r.moderator ?? null;
-    S.segments = r.segments || [];
-    S.speakers = r.speakers;
     S.corrections = r.corrections || [];
-    // 永遠從原始字幕重算（重新切分不會疊加）：先校正人名，再標上建議略過的段落（內容不刪）
-    S.cues = markTrimmed(applyCorrections(S.rawCues, S.corrections), S.segments);
+    S.turnMarks = r.marks || [];
+    S.warning = r.warning || null;
+    applyTurnMarks();
     S.split = { state: 'ok', error: '' };
   } catch (e) {
     if (ac.signal.aborted) return;
-    S.split = { state: 'error', error: `講者切分失敗：${e.message}` };
+    S.split = { state: 'error', error: `找候選人失敗：${e.message}` };
     localStage('speakers', 'failed', e.message);
   } finally {
     if (splitAbort === ac) clearInterval(splitTimer);
@@ -576,7 +682,174 @@ async function runSplit() {
   renderSplitUi();
   $('#step-results').hidden = true;
 }
-$('#resplit').addEventListener('click', runSplit);
+
+// ---- 使用者改標記 / 候選人：先在畫面上套用，稍後存到伺服器（存了就會讓這筆已完成的分析作廢）----
+
+let pendingEdit = null;
+// change() 修改 S.turnMarks / S.candidates；flagsOnly：只是確認或清除建議的標記，不改變任何人的發言
+function editAssignment(change, { flagsOnly = false } = {}) {
+  if (!canEditSpeakers()) return;
+  if (S.analyzing) return setSaveStatus('分析進行中，請先取消分析再改講者', true);
+  const hasAnalysis = S.labels.size > 0 || S.partial || analysisStatus() === 'done';
+  const go = () => {
+    change();
+    applyTurnMarks();
+    if (hasAnalysis && !flagsOnly) {
+      resetAnalysis();
+      $('#step-results').hidden = true;
+    }
+    renderSpeakers();
+    renderSplitUi();
+    scheduleSave();
+  };
+  if (hasAnalysis && !flagsOnly) {
+    pendingEdit = go;
+    $('#edit-confirm').hidden = false;
+  } else go();
+}
+$('#edit-ok').addEventListener('click', () => {
+  $('#edit-confirm').hidden = true;
+  const go = pendingEdit;
+  pendingEdit = null;
+  go?.();
+});
+$('#edit-no').addEventListener('click', () => {
+  $('#edit-confirm').hidden = true;
+  pendingEdit = null;
+});
+
+function scheduleSave() {
+  clearTimeout(assignTimer);
+  const runId = S.runId;
+  const body = { candidates: S.candidates.map(({ id, number, name }) => ({ id, number, name })), marks: S.turnMarks };
+  setSaveStatus('儲存中…');
+  const seq = ++saveSeq;
+  assignTimer = setTimeout(async () => {
+    try {
+      await api('PUT', `/api/runs/${runId}/speakers`, body);
+      if (seq === saveSeq) setSaveStatus('已儲存');
+      loadRuns();
+    } catch (e) {
+      setSaveStatus(`儲存失敗：${e.message}`, true);
+    }
+  }, 600);
+}
+
+// 換人點：第 i 句開始是 speaker，前面的句子不變，到下一個換人點為止都是 speaker；已經是換人點就改那個點的講者（規則在 placeTurnPoint）
+function setMark(i, speaker) {
+  if (placeTurnPoint(S.turnMarks, S.rawCues.length, i, speaker) === S.turnMarks) return;
+  editAssignment(() => (S.turnMarks = placeTurnPoint(S.turnMarks, S.rawCues.length, i, speaker)));
+}
+const removeMark = (i) => editAssignment(() => (S.turnMarks = removeTurnPoint(S.turnMarks, i)));
+
+// 「換人」選單
+const menu = $('#turn-menu');
+const closeMenu = () => (menu.hidden = true);
+function openMenu(i, anchor) {
+  const cur = labelAt(i);
+  const item = (id, label, color) =>
+    `<button type="button" role="menuitem" data-speaker="${esc(id)}" class="${cur === id ? 'on' : ''}">${color ? `<span class="badge" style="--c:${color}">&nbsp;</span>` : ''}${esc(label)}${cur === id ? '（目前）' : ''}</button>`;
+  menu.innerHTML =
+    `<div class="hint" style="margin:4px 8px">${i === 0 ? '一開始是誰在說話：' : `${fmtTime(S.cues[i].start)} 這一句開始是：`}</div>` +
+    item(MOD, '主持人') +
+    cands().map((c) => item(c.id, c.label, c.color)).join('') +
+    item(OTHER, '其他') +
+    item(SKIP, '略過（不分析）');
+  menu.dataset.cue = i;
+  menu.hidden = false;
+  const r = anchor.getBoundingClientRect();
+  menu.style.top = `${window.scrollY + r.bottom + 4}px`;
+  menu.style.left = `${Math.max(8, Math.min(window.scrollX + r.left, window.scrollX + document.documentElement.clientWidth - menu.offsetWidth - 8))}px`;
+  menu.querySelector('button')?.focus();
+}
+menu.addEventListener('click', (e) => {
+  const i = Number(menu.dataset.cue);
+  const b = e.target.closest('button');
+  if (!b) return;
+  closeMenu();
+  setMark(i, b.dataset.speaker);
+});
+document.addEventListener('click', (e) => {
+  if (!menu.hidden && !e.target.closest('#turn-menu') && !e.target.closest('#transcript .txt, #transcript .turn-head[data-first]')) closeMenu();
+});
+document.addEventListener('keydown', (e) => e.key === 'Escape' && closeMenu());
+
+// 建議的標記：全部確認／全部清除；也可以隨時重新產生
+$('#sug-bar').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-sug]');
+  if (!b) return;
+  if (b.dataset.sug === 'confirm') editAssignment(() => (S.turnMarks = S.turnMarks.map(({ cue, speaker }) => ({ cue, speaker }))), { flagsOnly: true });
+  else editAssignment(() => (S.turnMarks = S.turnMarks.filter((m) => !m.suggested)));
+});
+$('#suggest').addEventListener('click', () => {
+  if (!canEditSpeakers()) return;
+  if (S.analyzing) return setSaveStatus('分析進行中，請先取消分析再改講者', true);
+  const hasAnalysis = S.labels.size > 0 || S.partial || analysisStatus() === 'done';
+  const go = async () => {
+    clearTimeout(assignTimer);
+    setSaveStatus('讀取影片說明…');
+    try {
+      const r = await api('POST', `/api/runs/${S.runId}/speakers/suggest`);
+      S.turnMarks = r.speakers.marks;
+      applyTurnMarks();
+      if (hasAnalysis) {
+        resetAnalysis();
+        $('#step-results').hidden = true;
+      }
+      renderSpeakers();
+      renderSplitUi();
+      loadRuns();
+      setSaveStatus(r.suggested ? `已加入 ${r.suggested} 個建議` : '影片說明裡沒有可用的時間表（沒有點名候選人的時間）');
+    } catch (err) {
+      setSaveStatus(`產生建議失敗：${err.message}`, true);
+    }
+  };
+  if (hasAnalysis) {
+    pendingEdit = go;
+    $('#edit-confirm').hidden = false;
+  } else go();
+});
+
+// 候選人編輯
+let editingCand = null;
+$('#cand-chips').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cand]');
+  if (!b || !canEditSpeakers()) return;
+  editingCand = b.dataset.cand === 'new' ? null : b.dataset.cand;
+  const c = S.candidates.find((x) => x.id === editingCand);
+  $('#cf-name').value = c?.name ?? '';
+  $('#cf-number').value = c?.number ?? '';
+  $('#cf-del').hidden = !c;
+  $('#cand-form').hidden = false;
+  $('#cf-name').focus();
+});
+$('#cf-cancel').addEventListener('click', () => ($('#cand-form').hidden = true));
+$('#cand-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const name = $('#cf-name').value.trim().slice(0, 40);
+  if (!name) return $('#cf-name').focus();
+  const n = Number($('#cf-number').value);
+  const number = Number.isInteger(n) && n >= 1 && n <= 99 ? n : null;
+  const id = editingCand;
+  $('#cand-form').hidden = true;
+  editAssignment(() => {
+    if (id) Object.assign(S.candidates.find((x) => x.id === id), { name, number });
+    else {
+      const next = Math.max(0, ...S.candidates.map((c) => Number(/^c(\d+)$/.exec(c.id)?.[1]) || 0)) + 1;
+      S.candidates.push({ id: `c${next}`, number, name });
+    }
+  });
+});
+$('#cf-del').addEventListener('click', () => {
+  const id = editingCand;
+  $('#cand-form').hidden = true;
+  if (!id) return;
+  // 這位候選人的標記改成主持人
+  editAssignment(() => {
+    S.candidates = S.candidates.filter((c) => c.id !== id);
+    S.turnMarks = S.turnMarks.map((m) => (m.speaker === id ? { cue: m.cue, speaker: MOD } : m));
+  });
+});
 
 /* ---------- 步驟 3：分析 ---------- */
 
@@ -593,12 +866,12 @@ function renderAnalyzeInfo() {
   const ids = new Set(cands().map((c) => c.id));
   const items = sents.filter((s) => ids.has(s.speaker));
   const chars = items.reduce((n, s) => n + s.text.length + contextFor(sents, s).join('').length, 0);
-  const tokens = Math.round(chars * 1.3 + items.length * 520);
+  const tokens = Math.round(chars * 1.3 + items.length * 520 + S.cues.length * 560); // 最後一項：先請 Jev 找出每個 cue 後面是不是句尾
   const usd = (tokens / 1e6) * 0.042;
   const skipped = sents.filter((s) => s.speaker === 'trimmed').length; // AI 建議略過的內容
   $('#analyze-info').textContent = `候選人發言共 ${items.length} 句，主持人等其他 ${sents.length - items.length - skipped} 句不分析${
     skipped ? `，AI 建議略過的內容 ${skipped} 句也不分析` : ''
-  }。粗估約 ${(tokens / 1e4).toFixed(1)} 萬 token，約 US$${usd < 0.01 ? '0.01 以下' : usd.toFixed(2)}。`;
+  }（句數是粗估，實際依 Jev 找出的句尾而定）。粗估約 ${(tokens / 1e4).toFixed(1)} 萬 token，約 US$${usd < 0.01 ? '0.01 以下' : usd.toFixed(2)}；分析前會多花約 1 分鐘找出句子結尾。`;
   const ok = S.split.state === 'ok';
   if (!ok) $('#analyze-info').textContent = S.split.state === 'running' ? '講者切分完成後才能分析。' : '需要先成功切分講者才能分析。';
   $('#analyze').disabled = !items.length || !ok || S.analyzing;
@@ -610,6 +883,9 @@ function resetAnalysis() {
   S.partial = false;
   $('#progress').hidden = true;
   S.sentences = [];
+  S.units = 1;
+  S.ends = null;
+  S.marks = null;
   S.labels.clear();
   S.overrides.clear();
   S.links.clear();
@@ -633,9 +909,12 @@ function progress(done, total, text) {
 let analysisPoll = null;
 const stopAnalysisPoll = () => (clearInterval(analysisPoll), (analysisPoll = null));
 
+// 這份分析用的句子單位：存檔裡的版本與句尾機率（舊檔沒有 units，是第 1 版）；還沒有分析時用第 1 版估算
+const unitOpts = () => (S.units === 2 && S.ends ? { version: 2, ends: S.ends, marks: S.marks ?? undefined } : {});
+const currentSentences = () => buildSentences(S.cues, analysisSpeakers(), unitOpts());
 const analysisExpected = () => {
   const ids = new Set(cands().map((c) => c.id));
-  return buildSentences(S.cues, analysisSpeakers()).filter((s) => ids.has(s.speaker)).length;
+  return currentSentences().filter((s) => ids.has(s.speaker)).length;
 };
 
 function applyAnalysis(a) {
@@ -644,13 +923,22 @@ function applyAnalysis(a) {
   S.overrides = new Map(a.overrides);
   S.meta = a.meta;
   S.partial = a.complete === false; // 舊版網頁存的檔沒有 complete，視為完成
-  S.sentences = buildSentences(S.cues, analysisSpeakers());
+  S.units = a.units ?? 1;
+  S.ends = a.ends ?? null;
+  S.marks = a.marks ?? null;
+  S.sentences = currentSentences();
+  if (S.marks) renderSpeakers(); // 逐字稿清單在每個 cue 後面顯示 Jev 預測的標點
   if (!cands().some((c) => c.id === S.activeCand)) S.activeCand = cands()[0]?.id;
 }
 
 function showAnalysisProgress(p) {
   if (!p?.total) return progress(0, 1, '分析開始中…');
-  const text = p.phase === 'link' ? `配對質疑與回應 ${p.done} / ${p.total}` : `分類中 ${p.done} / ${p.total} 句（可以關掉網頁，伺服器會繼續跑）`;
+  const text =
+    p.phase === 'ends'
+      ? `找出句子結尾 ${p.done} / ${p.total}（可以關掉網頁，伺服器會繼續跑）`
+      : p.phase === 'link'
+        ? `配對質疑與回應 ${p.done} / ${p.total}`
+        : `分類中 ${p.done} / ${p.total} 句（可以關掉網頁，伺服器會繼續跑）`;
   progress(p.done, p.total, text);
 }
 
@@ -700,6 +988,7 @@ async function startAnalysis(mode) {
     await api('POST', `/api/runs/${runId}/analysis`, { mode });
     if (mode === 'restart') {
       resetAnalysis();
+      renderSpeakers(); // 清掉舊的標點
       $('#step-results').hidden = true;
     }
     S.stale = false;
@@ -745,7 +1034,7 @@ function stats(cid) {
 function quote(s, extra = '') {
   const l = S.labels.get(s.id);
   const f = eff(s.id);
-  return `<div class="quote" style="--k:${FN_VAR[f]}"><p>${esc(s.text)}</p><div class="meta">
+  return `<div class="quote" style="--k:${FN_VAR[f]}"><p>${esc(s.display ?? s.text)}</p><div class="meta">
     <button class="ts" type="button" data-seek="${s.start}">${fmtTime(s.start)}</button>${extra}
     ${l?.isPromise > 0.6 ? '<span class="pill">承諾</span>' : ''}${l?.hasEvidence > 0.5 ? '<span class="pill">有具體證據</span>' : ''}
   </div></div>`;
@@ -852,7 +1141,7 @@ function renderResults() {
       return `<tr>
         <td><button class="ts" type="button" data-seek="${s.start}">${fmtTime(s.start)}</button></td>
         <td>${badge(s.speaker, false)}</td>
-        <td class="sent-text">${esc(s.text)}${
+        <td class="sent-text">${esc(s.display ?? s.text)}${
           linked && sentById.get(linked) ? `<div class="hint" style="margin:4px 0 0">回應：${esc(sentById.get(linked).text)}</div>` : ''
         }</td>
         <td><select class="fn-select" data-override="${s.id}" style="--k:${FN_VAR[fn]}" aria-label="修正分類">${FN.map(
@@ -1010,10 +1299,15 @@ async function openRun(id) {
     S.segments = speakers.segments || [];
     S.speakers = speakers.speakers;
     S.corrections = speakers.corrections || [];
+    // 舊的紀錄（模型切分）沒有 marks：從每個 cue 的講者與略過算出換人點，第一次改動時存下來
+    S.turnMarks = S.fixedSpeakers ? [] : speakers.marks ?? marksFromSpeakers(speakers.speakers, trimmedFlags(speakers.segments, speakers.speakers.length));
+    S.warning = null;
     S.cues = markTrimmed(applyCorrections(S.rawCues, S.corrections), S.segments);
     S.split = { state: 'ok', error: '' };
   } else {
     S.candidates = [];
+    S.turnMarks = [];
+    S.warning = null;
     S.moderator = null;
     S.segments = [];
     S.speakers = new Array(S.cues.length).fill(MOD);

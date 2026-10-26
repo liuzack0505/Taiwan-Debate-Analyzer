@@ -71,18 +71,37 @@
       <p class="hint" id="source-meta"></p>
       <div class="timeline" id="timeline" aria-label="發言時間軸"></div>
       <div class="legend" id="speaker-legend"></div>
-      <div class="cand-chips" id="cand-chips" aria-label="系統找出的候選人"></div>
+      <div class="cand-chips" id="cand-chips" aria-label="候選人"></div>
+      <form class="cand-form" id="cand-form" hidden>
+        <label>姓名 <input id="cf-name" type="text" maxlength="40" autocomplete="off" /></label>
+        <label>號次（可不填） <input id="cf-number" type="number" min="1" max="99" /></label>
+        <button class="btn small primary" id="cf-save" type="submit">儲存</button>
+        <button class="btn small ghost" id="cf-del" type="button">刪除這位候選人</button>
+        <button class="btn small ghost" id="cf-cancel" type="button">取消</button>
+      </form>
       <p class="hint trim-note" id="trim-note" hidden></p>
       <p class="status" id="split-status" role="status"></p>
+      <p class="hint" id="assign-hint"></p>
       <p class="hint" id="split-note"></p>
       <ul class="corrections" id="corrections" hidden></ul>
+      <div class="sug-bar" id="sug-bar" hidden>
+        <span id="sug-text"></span>
+        <button class="btn small primary" type="button" data-sug="confirm">全部確認</button>
+        <button class="btn small ghost" type="button" data-sug="clear">全部清除</button>
+      </div>
+      <div class="sug-bar" id="edit-confirm" hidden>
+        <span>改動講者會讓已完成的分析作廢，要繼續嗎？</span>
+        <button class="btn small primary" type="button" id="edit-ok">繼續</button>
+        <button class="btn small ghost" type="button" id="edit-no">取消</button>
+      </div>
       <div class="split">
         <div class="player" id="player-wrap" hidden><div class="ratio" id="player"></div></div>
         <div class="transcript-col">
           <div class="toolbar">
-            <p class="hint">點任一句可跳到影片該處；播放時會自動跟著捲動。</p>
+            <p class="hint">點一句的文字標記從這一句開始是誰在說話；點時間可跳到影片該處；點每一段上方的標題可取消換人點。</p>
             <button class="btn ghost small" id="follow" type="button" hidden>跟隨播放</button>
-            <button class="btn ghost small" id="resplit" type="button">重新切分講者</button>
+            <button class="btn ghost small" id="suggest" type="button" title="讀影片說明裡的時間表，建議每位候選人從哪一句開始">從影片說明產生建議</button>
+            <span class="status" id="save-status" role="status"></span>
           </div>
           <div class="transcript" id="transcript"></div>
         </div>
@@ -113,6 +132,7 @@
   <p>分類依據 Benoit 政治競選論述功能理論。結果是模型判斷，引用前請回到影片原段落確認。</p>
 </footer>
 
+<div class="turn-menu" id="turn-menu" role="menu" hidden></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>
