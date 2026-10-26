@@ -253,10 +253,17 @@ test('analysis over HTTP: start returns 202 and runs without the client; a secon
     const running = await wait(id, (g) => g.analysis?.labels.length >= 5);
     assert.equal(running.run.stages.analysis.status, 'running');
     assert.ok(running.run.stages.analysis.progress.total > 5);
+    // 輪詢用的進度只讀記憶體：跑的時候有進度，格式不對的編號是 400，不認得的編號只是「不在跑」
+    const live = (await call('GET', `/api/runs/${id}/progress`)).body;
+    assert.deepEqual([live.running, live.stage], [true, 'analysis']);
+    assert.ok(live.progress.total > 5);
+    assert.equal((await call('GET', '/api/runs/nope/progress')).status, 400);
+    assert.deepEqual((await call('GET', '/api/runs/00000000-0000-4000-8000-000000000000/progress')).body, { running: false });
 
     assert.equal((await call('POST', `/api/runs/${id}/analysis/cancel`)).status, 202);
     const stopped = await wait(id, (g) => g.run.stages.analysis.status === 'failed');
     assert.match(stopped.run.stages.analysis.error, /已取消/);
+    assert.deepEqual((await call('GET', `/api/runs/${id}/progress`)).body, { running: false });
     assert.ok(stopped.analysis.labels.length >= 5);
     assert.equal((await call('POST', `/api/runs/${id}/analysis/cancel`)).status, 404); // 沒有在跑的工作
 

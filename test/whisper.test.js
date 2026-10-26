@@ -13,7 +13,7 @@ process.env.YT_DLP_DIR = path.join(cache, 'bin');
 mkdirSync(process.env.WHISPER_MODEL_DIR);
 mkdirSync(process.env.YT_DLP_DIR);
 
-const { DEFAULT_MODEL, MODELS, ZH_MODEL, ensureModel, modelName, modelPath, normalizeSegments, transcribeVideo } = await import('../lib/whisper.js');
+const { DEFAULT_MODEL, MODELS, ZH_MODEL, WhisperError, contextOptions, openContext, ensureModel, modelName, modelPath, normalizeSegments, transcribeVideo } = await import('../lib/whisper.js');
 const { ensureYtDlp, binPath } = await import('../lib/ytdlp.js');
 
 test('normalizeSegments converts times, drops empties and repeats, clips overlaps', () => {
@@ -50,7 +50,8 @@ test('ensureYtDlp reuses a cached binary without downloading', async () => {
   assert.equal(calls, 0);
 });
 
-test('transcribeVideo cleans its temp dir when the download fails', { timeout: 60000 }, async () => {
+// 假的 yt-dlp 是 sh 腳本，Windows 不能直接執行；同一條路徑在下面用 download 注入點測
+test('transcribeVideo cleans its temp dir when the download fails', { timeout: 60000, skip: process.platform === 'win32' }, async () => {
   process.env.WHISPER_MODEL = 'tiny';
   // 假的 yt-dlp：直接失敗，測試不需要網路
   const fake = path.join(cache, 'fake-yt-dlp');
@@ -101,7 +102,7 @@ test('modelName: Chinese gets Breeze, other languages the general model, WHISPER
   });
   // 不在表裡的名字和路徑照舊
   assert.equal(path.basename(modelPath('tiny')), 'ggml-tiny.bin');
-  assert.equal(modelPath('/x/y/custom.bin'), '/x/y/custom.bin');
+  assert.equal(modelPath('/x/y/custom.bin'), path.resolve('/x/y/custom.bin'));
   assert.match(MODELS['breeze-asr-25'].sha256, /^[0-9a-f]{64}$/);
 });
 
@@ -154,6 +155,164 @@ test('transcribeVideo loads the Breeze file for a Chinese title and the general 
   }
   assert.match(urls[0], /BRlin\/Breeze-ASR-25-ggml.*ggml-breeze-q8_0\.bin/);
   assert.match(urls[1], /ggerganov\/whisper\.cpp.*ggml-large-v3-turbo\.bin/);
+});
+
+// ---- 推論設定、GPU 後備、載入與下載重疊 ----
+const GPUS = [
+  { index: 0, name: 'Intel(R) UHD Graphics', description: 'Intel(R) UHD Graphics', type: 'igpu', memory_total: 2e9 },
+  { index: 1, name: 'NVIDIA GeForce RTX 3060 Ti', description: 'NVIDIA GeForce RTX 3060 Ti', type: 'gpu', memory_total: 8e9 },
+];
+const quiet = () => {};
+const opts = (o) => contextOptions({ model: 'm.bin', warn: quiet, env: {}, ...o });
+
+test('contextOptions: Windows picks the discrete GPU with the most memory', () => {
+  assert.equal(opts({ platform: 'win32', devices: GPUS }).gpu_device, 1);
+  assert.equal(opts({ platform: 'win32', devices: [GPUS[1], GPUS[0]] }).gpu_device, 1);
+  const two = [{ ...GPUS[1], index: 0, memory_total: 6e9 }, { ...GPUS[1], index: 1, memory_total: 12e9 }];
+  assert.equal(opts({ platform: 'win32', devices: two }).gpu_device, 1);
+});
+
+test('contextOptions: a single GPU, no devices, or macOS set no device; GPU stays on; never OpenVINO or Core ML', () => {
+  for (const o of [opts({ platform: 'win32', devices: [GPUS[1]] }), opts({ platform: 'win32', devices: [] }), opts({ platform: 'darwin', devices: GPUS })]) {
+    assert.equal(o.gpu_device, undefined);
+    assert.equal(o.use_gpu, true);
+    assert.equal(o.use_openvino, undefined);
+    assert.equal(o.use_coreml, undefined);
+    assert.equal(o.model, 'm.bin');
+  }
+});
+
+test('contextOptions: WHISPER_GPU_DEVICE wins when valid, warns and falls back to auto when not', () => {
+  assert.equal(opts({ platform: 'win32', devices: GPUS, env: { WHISPER_GPU_DEVICE: '0' } }).gpu_device, 0);
+  assert.equal(opts({ platform: 'win32', devices: [GPUS[1]], env: { WHISPER_GPU_DEVICE: '1' } }).gpu_device, 1);
+  const warnings = [];
+  const o = opts({ platform: 'win32', devices: GPUS, env: { WHISPER_GPU_DEVICE: '7' }, warn: (m) => warnings.push(m) });
+  assert.equal(o.gpu_device, 1);
+  assert.match(warnings[0], /WHISPER_GPU_DEVICE=7/);
+  assert.equal(opts({ platform: 'darwin', devices: GPUS, env: { WHISPER_GPU_DEVICE: '0' } }).gpu_device, undefined);
+});
+
+test('contextOptions: flash attention follows the per-platform default and WHISPER_FLASH_ATTN overrides it', () => {
+  assert.equal(typeof opts({ platform: 'win32' }).flash_attn, 'boolean');
+  assert.equal(opts({ platform: 'win32', env: { WHISPER_FLASH_ATTN: '1' } }).flash_attn, true);
+  assert.equal(opts({ platform: 'darwin', env: { WHISPER_FLASH_ATTN: '1' } }).flash_attn, true);
+  assert.equal(opts({ platform: 'win32', env: { WHISPER_FLASH_ATTN: '0' } }).flash_attn, false);
+});
+
+const fakeBinding = ({ gpuFails = false, cpuFails = false, devices = GPUS } = {}) => {
+  const created = [];
+  let freed = 0;
+  return {
+    created,
+    get freed() {
+      return freed;
+    },
+    getGpuDevices: () => devices,
+    createWhisperContext(o) {
+      created.push(o);
+      if (o.use_gpu && gpuFails) throw new Error('vulkan init failed');
+      if (!o.use_gpu && cpuFails) throw new Error('cpu init failed');
+      return { free: () => freed++ };
+    },
+    async transcribeAsync() {
+      return { segments: [['00:00:00,000', '00:00:02,000', '你好']] };
+    },
+  };
+};
+
+test('openContext logs the device it runs on', () => {
+  const lines = [];
+  const b = fakeBinding();
+  const { device } = openContext(b, 'x/breeze.bin', { name: 'breeze-asr-25', platform: 'win32', env: {}, log: (m) => lines.push(m), warn: quiet });
+  assert.equal(device, 'NVIDIA GeForce RTX 3060 Ti');
+  assert.deepEqual(lines, ['[whisper] breeze-asr-25 on NVIDIA GeForce RTX 3060 Ti']);
+  assert.equal(b.created[0].gpu_device, 1);
+});
+
+test('openContext retries on the CPU when the GPU fails, warns and reports progress', () => {
+  const lines = [];
+  const warns = [];
+  const progress = [];
+  const b = fakeBinding({ gpuFails: true });
+  const { device } = openContext(b, 'x/breeze.bin', { name: 'breeze-asr-25', platform: 'win32', env: {}, onProgress: (p) => progress.push(p), log: (m) => lines.push(m), warn: (m) => warns.push(m) });
+  assert.equal(device, 'CPU');
+  assert.equal(b.created.length, 2);
+  assert.equal(b.created[1].use_gpu, false);
+  assert.match(warns[0], /vulkan init failed/);
+  assert.deepEqual(progress, [{ stage: 'cpu-fallback' }]);
+  assert.deepEqual(lines, ['[whisper] breeze-asr-25 on CPU']);
+});
+
+test('openContext fails with a WhisperError carrying the error text when the CPU fails too', () => {
+  assert.throws(
+    () => openContext(fakeBinding({ gpuFails: true, cpuFails: true }), 'x.bin', { warn: quiet, log: quiet }),
+    (e) => e instanceof WhisperError && e.status === 502 && /cpu init failed/.test(e.message),
+  );
+});
+
+const withModelFile = async (fn) => {
+  await new Promise((r) => setTimeout(r, 150)); // 前一個測試的暫存資料夾是背景刪除的，先等它刪完再數
+  const saved = process.env.WHISPER_MODEL;
+  process.env.WHISPER_MODEL = 'overlap-test';
+  writeFileSync(modelPath('overlap-test'), 'x');
+  try {
+    return await fn();
+  } finally {
+    if (saved === undefined) delete process.env.WHISPER_MODEL;
+    else process.env.WHISPER_MODEL = saved;
+  }
+};
+const tmpDirs = () => readdirSync(tmpdir()).filter((f) => f.startsWith('debate-whisper-'));
+
+test('transcribeVideo loads the model while the audio is still downloading, and returns cues', async () => {
+  await withModelFile(async () => {
+    const b = fakeBinding();
+    const order = [];
+    const origCreate = b.createWhisperContext;
+    b.createWhisperContext = (o) => (order.push('context'), origCreate(o));
+    const download = async (id, dir, wav) => {
+      order.push('download-start');
+      await new Promise((r) => setTimeout(r, 300));
+      writeFileSync(wav, Buffer.alloc(44 + 32 * 2000)); // 2 秒的 16 kHz wav
+      order.push('download-end');
+    };
+    const r = await transcribeVideo('aaaaaaaaaaa', { title: '政見', binding: b, download, log: quiet, warn: quiet });
+    assert.deepEqual(order, ['download-start', 'context', 'download-end']);
+    assert.equal(r.via, 'whisper');
+    assert.deepEqual(r.cues, [{ start: 0, end: 2, text: '你好' }]);
+    assert.equal(b.freed, 1);
+  });
+});
+
+test('transcribeVideo frees a late-loaded context and removes its temp dir when the download fails', async () => {
+  await withModelFile(async () => {
+    const b = fakeBinding();
+    const before = tmpDirs().length;
+    const download = async () => {
+      await new Promise((r) => setTimeout(r, 100));
+      throw new WhisperError('音訊下載失敗：boom');
+    };
+    await assert.rejects(transcribeVideo('aaaaaaaaaaa', { title: '政見', binding: b, download, log: quiet, warn: quiet }), /音訊下載失敗：boom/);
+    assert.equal(b.freed, 1);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(tmpDirs().length, before);
+  });
+});
+
+test('transcribeVideo frees the context and removes its temp dir when aborted while downloading', async () => {
+  await withModelFile(async () => {
+    const b = fakeBinding();
+    const before = tmpDirs().length;
+    const ac = new AbortController();
+    const download = async () => {
+      await new Promise((r) => setTimeout(r, 100));
+      ac.abort();
+    };
+    await assert.rejects(transcribeVideo('aaaaaaaaaaa', { title: '政見', binding: b, download, signal: ac.signal, log: quiet, warn: quiet }), /已取消/);
+    assert.equal(b.freed, 1);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(tmpDirs().length, before);
+  });
 });
 
 test.after(() => modelServer.close());

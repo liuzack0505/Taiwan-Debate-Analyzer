@@ -201,13 +201,17 @@ async function postStream(url, body, onProgress, signal) {
 
 const mb = (n) => `${(n / 1048576).toFixed(0)} MB`;
 const pct = (p) => (p.total ? `${Math.round((p.done / p.total) * 100)}%` : '');
+let cpuMode = false; // 語音轉文字改用 CPU 後，這次轉錄的進度文字都要提醒
 function progressText(p) {
+  if (p.stage === 'cpu-fallback') cpuMode = true;
+  if (p.stage === 'nocaptions') cpuMode = false;
+  if (p.stage === 'cpu-fallback') return '顯示卡無法使用，改用 CPU 做語音轉文字，會慢很多，可以取消後再試…';
   if (p.stage === 'ytdlp') return `第一次使用，正在下載音訊工具（${mb(p.done)}）`;
   if (p.stage === 'model') return `第一次使用，正在下載語音模型 ${pct(p)}（${mb(p.done)}/${mb(p.total)}）`;
   if (p.stage === 'names') return `已找出人名（${p.names.join('、')}），當作語音辨識的提示，開始語音轉文字…`;
   if (p.stage === 'nocaptions') return '這部影片沒有字幕，改用語音轉文字，準備中…';
   if (p.stage === 'audio') return `下載影片音檔中 ${pct(p)}${p.total ? `（${mb(p.done)}/${mb(p.total)}）` : ''}`;
-  if (p.stage === 'transcribe') return `語音轉文字中 ${pct(p)}，長影片需要幾分鐘，請保持此頁開啟`;
+  if (p.stage === 'transcribe') return `語音轉文字中 ${pct(p)}，長影片需要幾分鐘，請保持此頁開啟${cpuMode ? '（目前用 CPU，會慢很多）' : ''}`;
   return '處理中…';
 }
 
@@ -944,18 +948,35 @@ function showAnalysisProgress(p) {
 
 // 讀這一筆目前的狀態並顯示；還在跑就繼續定時讀
 async function syncAnalysis(runId, { scroll = false } = {}) {
+  // 先問伺服器記憶體裡的進度（不讀任何檔案）；還在跑就只更新進度條，不在跑才載入完整的分析
+  let live = null;
+  try {
+    live = await api('GET', `/api/runs/${runId}/progress`);
+  } catch {}
+  if (S.runId !== runId) return; // 使用者已經看別的分析：不要動畫面
+  if (live?.running && live.stage === 'analysis') {
+    S.analyzing = true;
+    $('#analyze').disabled = true;
+    showAnalysisProgress(live.progress);
+    const r = S.runs.find((x) => x.id === runId);
+    if (r?.stages?.analysis && r.stages.analysis.status !== 'running') r.stages.analysis = { ...r.stages.analysis, status: 'running' };
+    renderRuns();
+    if (!analysisPoll) analysisPoll = setInterval(() => syncAnalysis(runId), 1500);
+    return;
+  }
   let g;
   try {
     g = await api('GET', `/api/runs/${runId}`);
   } catch {
     return;
   }
-  if (S.runId !== runId) return; // 使用者已經看別的分析：不要動畫面
+  if (S.runId !== runId) return;
   const r = S.runs.find((x) => x.id === runId);
   if (r) r.stages = g.run.stages;
   const st = g.run.stages.analysis || { status: 'pending' };
   const err = $('#analyze-error');
   if (st.status === 'running') {
+    // 步驟剛標成 running、記憶體裡還沒有進度的空檔（或別的步驟在跑）：照舊顯示並繼續輪詢
     S.analyzing = true;
     $('#analyze').disabled = true;
     showAnalysisProgress(st.progress);

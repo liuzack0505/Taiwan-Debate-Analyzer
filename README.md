@@ -19,6 +19,9 @@ npm start                 # 開啟 http://localhost:3000
 - 支援 Apple Silicon Mac 與 Windows x64；其他平台會顯示抓不到字幕的錯誤，請改用貼上逐字稿。
 - 長影片要幾分鐘（M4 上的轉錄約為影片長度的 1/10 到 1/20），頁面會顯示進度，請保持開啟。結果是機器辨識，可能有錯字，介面會標示「語音轉文字」。
 - 想換模型可設 `WHISPER_MODEL`（所有語言都用它）：`large-v3-turbo`（較快、中文會夾簡體、有標點）、`small`（約 500 MB，中文準確度略低），或 `WHISPER_MODEL=/path/to/ggml-xxx.bin` 用自己的模型。`YT_DLP_PATH` 可指定自己的 yt-dlp。
+- **在哪裡用什麼跑**：Windows 用 Vulkan（NVIDIA、AMD、Intel 顯卡都行，不需要 CUDA），macOS（Apple Silicon）用 Metal。有多張顯卡時（例如內顯 + NVIDIA）自動挑記憶體最大的獨立顯卡，也可以用 `WHISPER_GPU_DEVICE=<編號>` 指定（編號看 `node scripts/bench-whisper.js` 開頭印出的「GPU 裝置」清單）。每次轉錄開始時，伺服器終端機會印一行 `[whisper] breeze-asr-25 on NVIDIA GeForce RTX 3060 Ti`，看得出有沒有用到顯卡。顯卡開不起來（驅動太舊、顯示記憶體不足）時會自動改用 CPU 繼續，網頁和終端機都會警告「會慢很多」。
+- **Flash attention**：Windows 預設開（在 RTX 3060 Ti 上量過：10 分鐘中文音訊轉錄 29.8 秒 → 21.7 秒，約 1.37 倍，文字一致度 99.5%，GPU 記憶體還少約 300 MB；量測結果在 `scripts/bench-win32-rtx3060ti.json`）。macOS 還沒量過，所以預設關。`WHISPER_FLASH_ATTN=1` 或 `0` 可強制開關。
+- **在自己的機器上量**：`node scripts/bench-whisper.js --video <YouTube 影片 id> --seconds 600 --variants baseline,flash,baseline,flash`（或 `--wav <16kHz 單聲道 wav>`）。它會印出每個設定的載入時間、轉錄時間、`rtf`（越小越快）、GPU 記憶體尖峰，以及和第一個設定的文字一致度。Mac 上請照這個指令跑一次：`flash` 比 `baseline` 快、而且 `agreement` ≥ 0.99，才把 `lib/whisper.js` 裡 `FLASH_ATTN_DEFAULT.darwin` 改成 `true`。
 - 開發：`npm run dev` 會在改了 `server.js`、`lib/`、`public/segment.js` 時自動重啟伺服器，改了 `public/` 裡的檔案時自動讓開著的頁面重新載入（伺服器重啟後頁面也會自動重新載入）。注意：重啟會中斷正在跑的分析或語音轉文字（分析會標成失敗，可以「接續分析」）。正式使用還是 `npm start`。
 - 開發：`npm run dev` 會在改了 `server.js`、`lib/`、`public/segment.js` 時自動重啟伺服器，改了 `public/` 裡的檔案時自動讓開著的頁面重新載入（伺服器重啟後頁面也會自動重新載入）。注意：重啟會中斷正在跑的分析或語音轉文字（分析會標成失敗，可以「接續分析」）。正式使用還是 `npm start`。
 - 測試：`npm test`。

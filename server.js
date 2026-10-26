@@ -84,6 +84,11 @@ const isPair = (x, ...types) => Array.isArray(x) && x.length === 2 && x.every((v
 
 app.post('/api/runs', runRoute(async (req) => ({ run: await runs.createRun({ source: req.body?.source, candidates: req.body?.candidates }) })));
 app.get('/api/runs', runRoute(async () => ({ runs: await runs.listRuns() })));
+// 進行中的進度，只讀記憶體、不碰檔案（網頁輪詢用）
+app.get('/api/runs/:id/progress', runRoute((req) => {
+  if (!runs.isRunId(req.params.id)) throw badBody('不合法的分析編號');
+  return runs.liveProgress(req.params.id);
+}));
 app.get('/api/runs/:id', runRoute((req) => runs.getRun(req.params.id)));
 
 // 貼上的逐字稿／範例資料：逐字稿由瀏覽器給，存下來並把「抓逐字稿」標成完成
