@@ -68,7 +68,8 @@ YouTube URL
         the step still completes with no candidates and a `warning`)
   → the user edits the marks and candidates → PUT /api/runs/:id/speakers { candidates, marks }
        (server validates, derives speakers/segments, completes the step = resets the analysis unless the turns are unchanged);
-       POST /api/runs/:id/speakers/suggest recomputes the suggested marks (the user's own are kept)
+       POST /api/runs/:id/speakers/suggest recomputes the suggested marks (the user's own are kept),
+       POST /api/runs/:id/speakers/rediscover (the "重新找候選人" button, e.g. after setting the OpenRouter key later) refetches the description, runs discovery again and MERGES: candidates already in the run and the user's own marks are kept, found names are added, suggested marks are recomputed; 409 without a key (read at startup, so restart after editing .env) / while an analysis runs, 403 for the sample, 502 when nothing is found; any failure leaves the run untouched
   → applyCorrections(rawCues, corrections), markTrimmed(cues, segments) → cues   (browser; nothing is deleted)
   → POST /api/runs/:id/analysis → 202, then a server-side background job (lib/analysis.js):
        (units v2) ask Jev once per cue whether a sentence ends after it and which mark follows (lib/sentence-ends.js, saved as analysis.json `ends` / `marks`),
@@ -141,7 +142,7 @@ host. `speakersFromMarks` gives each cue's speaker (`skip` → `other`), `segmen
 (`state`, `host`/`candidate_K`/`other`, `from`, `to`, `time` from the cues, `trimmed` + reason
 "使用者標記略過" for skip). `marksFromSpeakers(speakers, trimmedFlags(segments, n))` converts an older
 run saved by the removed LLM split (its `corrections` stay in the file and keep being applied).
-`suggestMarks({ description, cues, candidates, moderator })` turns the description's schedule lines that
+`mergeCandidates(existing, found)` (match by name, keep existing, new ids = first unused `c<k>`, cap 12) and `mergeSuggestedMarks({ saved, suggestions, cues })` are shared by `/speakers/suggest` and `/speakers/rediscover`. `suggestMarks({ description, cues, candidates, moderator })` turns the description's schedule lines that
 name a candidate (or the moderator) into `suggested: true` marks at the closest cue (within 20 s); it
 never uses a time per turn. `speakers.json` for a manual run: `{ manual: true, tier, candidates, moderator,
 marks, segments, speakers, corrections, trimmedSeconds, usedMeta, meta: { title, description ≤10,000 chars } }`.

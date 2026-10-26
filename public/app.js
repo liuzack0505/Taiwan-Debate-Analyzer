@@ -590,6 +590,7 @@ function renderSplitUi() {
   // running 時由計時器更新文字
   const editable = canEditSpeakers();
   $('#suggest').hidden = !editable;
+  $('#rediscover').hidden = !editable;
   $('#assign-hint').textContent = !editable
     ? ''
     : !S.candidates.length
@@ -722,13 +723,16 @@ $('#edit-no').addEventListener('click', () => {
   pendingEdit = null;
 });
 
+let pendingSave = null; // 已排程、還沒送出的存檔（600 ms 內的改動）；flushSave 可以提前送出
 function scheduleSave() {
   clearTimeout(assignTimer);
   const runId = S.runId;
   const body = { candidates: S.candidates.map(({ id, number, name }) => ({ id, number, name })), marks: S.turnMarks };
   setSaveStatus('儲存中…');
   const seq = ++saveSeq;
+  pendingSave = { runId, body };
   assignTimer = setTimeout(async () => {
+    pendingSave = null;
     try {
       await api('PUT', `/api/runs/${runId}/speakers`, body);
       if (seq === saveSeq) setSaveStatus('已儲存');
@@ -737,6 +741,15 @@ function scheduleSave() {
       setSaveStatus(`儲存失敗：${e.message}`, true);
     }
   }, 600);
+}
+
+// 還有排隊中的存檔就先送出去（伺服器要用最新存的結果做事）
+async function flushSave() {
+  if (!pendingSave) return;
+  clearTimeout(assignTimer);
+  const { runId, body } = pendingSave;
+  pendingSave = null;
+  await api('PUT', `/api/runs/${runId}/speakers`, body);
 }
 
 // 換人點：第 i 句開始是 speaker，前面的句子不變，到下一個換人點為止都是 speaker；已經是換人點就改那個點的講者（規則在 placeTurnPoint）
@@ -806,6 +819,50 @@ $('#suggest').addEventListener('click', () => {
       setSaveStatus(r.suggested ? `已加入 ${r.suggested} 個建議` : '影片說明裡沒有可用的時間表（沒有點名候選人的時間）');
     } catch (err) {
       setSaveStatus(`產生建議失敗：${err.message}`, true);
+    }
+  };
+  if (hasAnalysis) {
+    pendingEdit = go;
+    $('#edit-confirm').hidden = false;
+  } else go();
+});
+
+// 重新找候選人（例如建立這筆之後才設定了 OpenRouter 金鑰）：伺服器把找到的併進這筆，你加的候選人和標的換人點都保留
+$('#rediscover').addEventListener('click', () => {
+  if (!canEditSpeakers()) return;
+  if (S.analyzing) return setSaveStatus('分析進行中，請先取消分析再改講者', true);
+  const hasAnalysis = S.labels.size > 0 || S.partial || analysisStatus() === 'done';
+  const go = async () => {
+    const runId = S.runId;
+    const btn = $('#rediscover');
+    btn.disabled = true;
+    setSaveStatus('重新找候選人中…（影片標題、說明和逐字稿開頭會送到 OpenRouter）');
+    try {
+      await flushSave();
+      const r = await api('POST', `/api/runs/${runId}/speakers/rediscover`);
+      if (S.runId !== runId) return; // 使用者已經看別的分析
+      const before = JSON.stringify([S.candidates, S.turnMarks]);
+      S.candidates = r.speakers.candidates.map((c) => ({ id: c.id, number: c.number ?? null, name: c.name }));
+      S.moderator = r.speakers.moderator ?? null;
+      S.turnMarks = r.speakers.marks;
+      applyTurnMarks();
+      if (hasAnalysis && r.run.stages.analysis?.status === 'pending') {
+        resetAnalysis(); // 講者變了，伺服器已經把分析作廢
+        $('#step-results').hidden = true;
+      }
+      renderSpeakers();
+      renderSplitUi();
+      loadRuns();
+      const changed = before !== JSON.stringify([S.candidates, S.turnMarks]);
+      setSaveStatus(
+        !changed
+          ? '沒有找到新的候選人，也沒有新的建議'
+          : `已加入 ${r.addedCandidates} 位候選人；影片說明目前有 ${r.suggested} 個建議換人點${r.skippedCandidates ? `（還有 ${r.skippedCandidates} 位放不下，最多 12 位）` : ''}`
+      );
+    } catch (err) {
+      setSaveStatus(`重新找候選人失敗：${err.message}`, true);
+    } finally {
+      btn.disabled = false;
     }
   };
   if (hasAnalysis) {

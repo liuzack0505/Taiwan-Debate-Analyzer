@@ -17,7 +17,7 @@ const { fetchTranscript, parseVideoId } = await import('./lib/youtube.js');
 const runs = await import('./lib/runs.js');
 const { isMock, MODEL } = await import('./lib/jev.js');
 const { startAnalysis, cancelAnalysis } = await import('./lib/analysis.js');
-const { identifyCandidates, hasKey, modelName, SpeakerError, MOD, OTHER, SKIP, validateMarks, segmentsFromMarks, speakersFromMarks, trimmedSeconds, trimmedFlags, marksFromSpeakers, suggestMarks } = await import('./lib/speakers.js');
+const { identifyCandidates, hasKey, modelName, SpeakerError, MOD, OTHER, SKIP, validateMarks, segmentsFromMarks, speakersFromMarks, trimmedSeconds, trimmedFlags, marksFromSpeakers, suggestMarks, mergeSuggestedMarks, mergeCandidates } = await import('./lib/speakers.js');
 const { getVideoMeta } = await import('./lib/videometa.js');
 const { LOW_CONFIDENCE, CONTEXT_BEFORE, MAX_LINK_CANDIDATES, FUNCTION_LABELS, TOPIC_LABELS, DEFENSE_LABELS } =
   await import('./lib/questions.js');
@@ -184,19 +184,57 @@ app.post(
     const saved = got.speakers;
     if (!cues?.length || !saved) throw new runs.RunError('請先完成抓字幕和找候選人', 409);
     const suggestions = suggestMarks({ description: saved.meta?.description, cues, candidates: saved.candidates, moderator: saved.moderator });
-    const current = saved.marks ?? marksFromSpeakers(saved.speakers, trimmedFlags(saved.segments, cues.length));
-    const mine = current.filter((m) => !m.suggested);
-    const taken = new Set(mine.map((m) => m.cue));
-    let prev = MOD;
-    const marks = [...mine, ...suggestions.filter((m) => !taken.has(m.cue))]
-      .sort((a, b) => a.cue - b.cue)
-      .filter((m) => {
-        const redundant = m.suggested && m.speaker === prev; // 前一個標記已經是同一位講者，這個建議沒有意義
-        if (!redundant) prev = m.speaker;
-        return !redundant;
-      });
+    const marks = mergeSuggestedMarks({ saved, suggestions, cues });
     const data = assignment({ candidates: saved.candidates, marks, cues, saved });
     return { run: await save(req.params.id, got, data, saved.candidates), speakers: data, suggested: marks.filter((m) => m.suggested).length };
+  })
+);
+
+// 重新找候選人和建議的換人點（例如建立這筆之後才設定了 OpenRouter 金鑰）：重讀影片說明、重新找候選人，
+// 併進這筆已存的結果，只增不減——使用者加的／改的候選人和自己標的換人點都保留。任何失敗都不動這筆
+app.post(
+  '/api/runs/:id/speakers/rediscover',
+  runRoute(async (req) => {
+    const got = await runs.getRun(req.params.id);
+    const cues = got.transcript?.cues;
+    const saved = got.speakers;
+    if (!cues?.length || !saved) throw new runs.RunError('請先完成抓字幕和找候選人', 409);
+    if (got.run.source.kind === 'sample') throw new runs.RunError('範例資料自帶候選人和講者，不能重新找', 403);
+    if (got.run.stages.analysis?.status === 'running') throw new runs.RunError('分析進行中，請先取消分析再改講者', 409);
+    if (!hasKey()) throw new runs.RunError('沒有設定 OPENROUTER_API_KEY：請在 .env 設定後重新啟動伺服器，再按一次', 409);
+    const videoId = got.run.source.videoId;
+    const fresh = videoId ? await getVideoMeta(videoId) : null; // 抓不到就用原本存的
+    const meta = fresh ?? (saved.meta ? { title: saved.meta.title, description: saved.meta.description } : null);
+    let found;
+    try {
+      found = await identifyCandidates({ meta, cues });
+    } catch (e) {
+      if (e instanceof SpeakerError) throw new runs.RunError(e.message, 502);
+      throw e;
+    }
+    const merged = mergeCandidates(saved.candidates, found.candidates);
+    const moderator = saved.moderator ?? found.moderator;
+    const suggestions = suggestMarks({ description: meta?.description, cues, candidates: merged.candidates, moderator });
+    const marks = mergeSuggestedMarks({ saved, suggestions, cues });
+    const data = assignment({
+      candidates: merged.candidates,
+      marks,
+      cues,
+      saved: {
+        ...saved,
+        tier: saved.tier ?? found.tier,
+        moderator,
+        usedMeta: Boolean(meta) || saved.usedMeta,
+        meta: meta ? { title: meta.title, description: String(meta.description || '').slice(0, 10000) } : saved.meta,
+      },
+    });
+    return {
+      run: await save(req.params.id, got, data, merged.candidates),
+      speakers: data,
+      addedCandidates: merged.added,
+      skippedCandidates: merged.skipped,
+      suggested: marks.filter((m) => m.suggested).length,
+    };
   })
 );
 
