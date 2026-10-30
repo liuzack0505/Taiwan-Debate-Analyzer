@@ -6,11 +6,12 @@ This service analyzes the policy presentations of Taiwanese elections. You give 
 
 ## Installation
 
-You must have Node.js 20 or later.
+You must have Node.js 22.17 or later.
 
 ```bash
 npm install
 cp .env.example .env
+npm run build
 npm start
 ```
 
@@ -19,7 +20,7 @@ Put two API keys in `.env`:
 - `TYPESAFE_API_KEY`: for Jev classification. Get it from [TypeSafe](https://console.typesafe.ai).
 - `OPENROUTER_API_KEY`: for the candidate search and the transcription. Get it from [OpenRouter](https://openrouter.ai/keys).
 
-Then open <http://localhost:3000> in your browser.
+Then open <http://localhost:3000> in your browser. For development, use `npm run dev`. The page updates when you change the code.
 
 ## Pipeline
 

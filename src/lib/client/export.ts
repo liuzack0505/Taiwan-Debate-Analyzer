@@ -1,0 +1,44 @@
+// 下載分析結果（CSV 或 JSON）：每句一列，類別是手動修正後的，另外保留模型原本的判斷
+import type { AppState } from './app.svelte.ts';
+
+export function exportRows(app: AppState) {
+  return app.sentences.map((s) => {
+    const l = app.labels.get(s.id);
+    return {
+      id: s.id,
+      start: +s.start.toFixed(2),
+      speaker: app.who(s.speaker).label,
+      text: s.text,
+      function: app.eff(s.id) ?? '',
+      function_model: l?.function ?? '',
+      confidence: l?.functionConfidence != null ? +l.functionConfidence.toFixed(3) : '',
+      topic: l?.topic ?? '',
+      target: l?.target ? (l.target.startsWith('c') ? app.who(l.target).label : l.target) : '',
+      defense_type: l?.defenseType ?? '',
+      has_evidence: l?.hasEvidence != null ? +l.hasEvidence.toFixed(3) : '',
+      is_promise: l?.isPromise != null ? +l.isPromise.toFixed(3) : '',
+      responds_to: app.links.get(s.id) ?? '',
+    };
+  });
+}
+
+export function exportData(app: AppState, kind: 'csv' | 'json') {
+  const rows = exportRows(app);
+  let blob: Blob;
+  let name: string;
+  if (kind === 'json') {
+    blob = new Blob([JSON.stringify({ source: app.source, candidates: app.cands, meta: app.meta, sentences: rows }, null, 2)], { type: 'application/json' });
+    name = 'debate-analysis.json';
+  } else {
+    const cols = Object.keys(rows[0] || {});
+    const cell = (v: unknown) => `"${String(v).replace(/"/g, '""')}"`;
+    const csv = [cols.join(','), ...rows.map((r) => cols.map((c) => cell((r as Record<string, unknown>)[c])).join(','))].join('\r\n');
+    blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
+    name = 'debate-analysis.csv';
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}

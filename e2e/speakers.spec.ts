@@ -1,0 +1,140 @@
+// 講者標記：放、改、移動、取消換人點；略過；重新整理後還在；有分析時先確認
+import { expect, test, type Page } from '@playwright/test';
+import { Fakes, sleep, startSite, stubYouTube } from './support.ts';
+
+let fakes: Fakes;
+let site: Awaited<ReturnType<typeof startSite>>;
+const post = (m: string, u: string, b?: unknown) => fetch(site.url + u, { method: m, headers: { 'content-type': 'application/json' }, body: b === undefined ? undefined : JSON.stringify(b) }).then((r) => r.json());
+
+// 新的一筆：轉錄好、講者這一步做完（沿用確認過的三位候選人，一開始全部是主持人）
+async function newRun({ withDescription = false } = {}) {
+  const id = (await post('POST', '/api/transcript', { url: 'https://www.youtube.com/watch?v=abcdefghijk', candidates: [{ name: '林志明', number: 1 }, { name: '陳美玲', number: 2 }, { name: '張建國', number: 3 }], moderator: '王大明' })).runId;
+  for (let i = 0; i < 200 && (await post('GET', `/api/runs/${id}`)).run.stages.transcript.status === 'running'; i++) await sleep(100);
+  const g = await post('GET', `/api/runs/${id}`);
+  // 帶影片編號時會讀影片說明的時間表，產生建議的換人點
+  await post('POST', '/api/speakers', { runId: id, ...(withDescription ? { videoId: 'abcdefghijk' } : {}), cues: g.transcript.cues });
+  return id;
+}
+
+test.beforeAll(async () => {
+  fakes = await new Fakes().start();
+  fakes.text = Array.from({ length: 30 }, (_, i) => `这是第${i}句话的内容。`).join('');
+  site = await startSite(fakes);
+});
+test.afterAll(async () => {
+  await site?.stop();
+  fakes?.close();
+});
+test.beforeEach(async ({ page }) => stubYouTube(page));
+
+const line = (page: Page, i: number) => page.locator(`#transcript .line[data-i="${i}"]`);
+async function mark(page: Page, i: number, speaker: string) {
+  await line(page, i).locator('.txt').click();
+  await expect(page.locator('#turn-menu')).toBeVisible();
+  await page.click(`#turn-menu [data-speaker="${speaker}"]`);
+  await expect(page.locator('#turn-menu')).toHaveCount(0);
+}
+const heads = (page: Page) => page.locator('#transcript .turn').evaluateAll((els) => els.map((e) => `${e.id.replace('turn-', '')}:${e.querySelector('.badge')?.textContent}`));
+const saved = async (page: Page) => expect(page.locator('#save-status')).toHaveText('已儲存');
+
+test('place, change, move and remove turn points; skipped lines are dimmed; a reload shows the saved marks', async ({ page }) => {
+  const id = await newRun();
+  await page.goto(`${site.url}/runs/${id}`);
+  await expect(page.locator('#transcript .line')).toHaveCount(30);
+  expect(await heads(page)).toEqual(['0:主持']);
+
+  await mark(page, 5, 'c1');
+  await mark(page, 10, 'skip');
+  await mark(page, 15, 'c2');
+  await saved(page);
+  expect(await heads(page)).toEqual(['0:主持', '5:1', '10:其他', '15:2']);
+  await expect(page.locator('#turn-10')).toHaveClass(/trimmed/);
+  await expect(page.locator('#trim-note')).toContainText('略過 1 段');
+
+  // 在已經是換人點的那一句再選：改那一段的講者
+  await mark(page, 5, 'c3');
+  expect(await heads(page)).toEqual(['0:主持', '5:3', '10:其他', '15:2']);
+
+  // 拖標題移動換人點：只能在前後兩個換人點之間
+  await page.locator('#turn-5 .turn-head').dragTo(line(page, 7));
+  expect(await heads(page)).toEqual(['0:主持', '7:3', '10:其他', '15:2']);
+  await page.locator('#turn-7 .turn-head').dragTo(line(page, 12)); // 超過下一個換人點：不動
+  expect(await heads(page)).toEqual(['0:主持', '7:3', '10:其他', '15:2']);
+
+  // 點標題取消換人點：這一段併入前一段
+  await page.click('#turn-15 .turn-head');
+  expect(await heads(page)).toEqual(['0:主持', '7:3', '10:其他']);
+  await saved(page);
+
+  // 第一段的標題：選一開始是誰在說話
+  await page.click('#turn-0 .turn-head[data-first]');
+  await page.click('#turn-menu [data-speaker="other"]');
+  expect(await heads(page)).toEqual(['0:其他', '7:3', '10:其他']);
+  await saved(page);
+
+  await page.reload();
+  await expect(page.locator('#transcript .line')).toHaveCount(30);
+  expect(await heads(page)).toEqual(['0:其他', '7:3', '10:其他']);
+  await expect(page.locator('#turn-10')).toHaveClass(/trimmed/);
+  const sp = (await post('GET', `/api/runs/${id}`)).speakers;
+  expect(sp.marks).toEqual([{ cue: 0, speaker: 'other' }, { cue: 7, speaker: 'c3' }, { cue: 10, speaker: 'skip' }]);
+});
+
+test('candidates can be added, renamed and removed; a removed candidate turns back into the host', async ({ page }) => {
+  const id = await newRun();
+  await page.goto(`${site.url}/runs/${id}`);
+  await mark(page, 3, 'c2');
+  await page.click('#cand-chips [data-cand="c2"]');
+  await page.fill('#cf-name', '陳美鈴');
+  await page.fill('#cf-number', '5');
+  await page.click('#cf-save');
+  await expect(page.locator('#cand-chips')).toContainText('陳美鈴');
+  await page.click('#cand-chips [data-cand="new"]');
+  await page.fill('#cf-name', '新的人');
+  await page.click('#cf-save');
+  await expect(page.locator('#cand-chips .chip:not(.add)')).toHaveCount(4);
+  await page.click('#cand-chips [data-cand="c2"]');
+  await page.click('#cf-del');
+  await expect(page.locator('#cand-chips .chip:not(.add)')).toHaveCount(3);
+  expect(await heads(page)).toEqual(['0:主持']);
+  await saved(page);
+  const sp = (await post('GET', `/api/runs/${id}`)).speakers;
+  expect(sp.candidates.map((c: { name: string }) => c.name)).toEqual(['林志明', '張建國', '新的人']);
+});
+
+test('changing the speakers of a run with an analysis asks first; cancel keeps everything', async ({ page }) => {
+  const id = await newRun();
+  await page.goto(`${site.url}/runs/${id}`);
+  await mark(page, 5, 'c1');
+  await saved(page);
+  await page.click('#analyze');
+  await expect(page.locator('#step-results')).toBeVisible({ timeout: 20000 });
+  await mark(page, 10, 'c2');
+  await expect(page.locator('#edit-confirm')).toBeVisible();
+  await page.click('#edit-no');
+  await expect(page.locator('#edit-confirm')).toHaveCount(0);
+  expect(await heads(page)).toEqual(['0:主持', '5:1']);
+  await expect(page.locator('#step-results')).toBeVisible();
+  await mark(page, 10, 'c2');
+  await page.click('#edit-ok');
+  expect(await heads(page)).toEqual(['0:主持', '5:1', '10:2']);
+  await expect(page.locator('#step-results')).toHaveCount(0);
+  await saved(page);
+  expect((await post('GET', `/api/runs/${id}`)).run.stages.analysis.status).toBe('pending');
+});
+
+test('suggestions from the video description can be produced and confirmed', async ({ page }) => {
+  const id = await newRun({ withDescription: true });
+  await page.goto(`${site.url}/runs/${id}`);
+  await page.click('#suggest');
+  await expect(page.locator('#save-status')).toContainText(/已加入 \d+ 個建議/);
+  await expect(page.locator('#sug-bar')).toBeVisible();
+  await expect(page.locator('#transcript .turn.suggested')).not.toHaveCount(0);
+  await page.click('#sug-bar [data-sug="confirm"]');
+  await expect(page.locator('#sug-bar')).toHaveCount(0);
+  await expect(page.locator('#transcript .turn.suggested')).toHaveCount(0);
+  await saved(page);
+  // 重新找候選人：名單沒變、建議也一樣
+  await page.click('#rediscover');
+  await expect(page.locator('#save-status')).toHaveText('沒有找到新的候選人，也沒有新的建議');
+});

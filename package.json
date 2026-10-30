@@ -15,7 +15,8 @@
     "start": "node scripts/start.mjs",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
-    "sample": "node scripts/make-sample.js"
+    "sample": "node scripts/make-sample.js",
+    "test:e2e": "playwright test"
   },
   "author": "",
   "license": "ISC",
@@ -25,10 +26,12 @@
     "youtubei.js": "^18.2.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.64.1",
     "@sveltejs/adapter-node": "^6.0.1",
     "@sveltejs/kit": "^3.1.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
     "@types/node": "^24.19.2",
+    "jsdom": "^29.1.1",
     "svelte": "^5.57.3",
     "svelte-check": "^4.7.7",
     "typescript": "^6.0.3",

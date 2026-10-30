@@ -18,19 +18,18 @@ The owner is a Traditional Chinese speaker in Taiwan. **All UI copy is Tradition
 
 ## Commands
 
-> **Migration in progress** (OpenSpec change `rewrite-in-sveltekit`): the app is moving to SvelteKit (Svelte 5, TypeScript, `adapter-node`). The old page has been deleted; its code is the porting reference at commit `7b3d65a`. The server is done: everything is in `src/` (`src/lib/server/`, `src/lib/shared/`, `src/routes/api/`); the pages are being rebuilt.
-
 ```bash
 npm install
 npm run dev        # Vite dev server
 npm run build      # build the app into build/
 npm start          # run the built app: http://localhost:3000 (PORT overrides); refuses without a build
 npm run check      # svelte-check (TypeScript)
-npm test           # Vitest (test/**/*.test.ts, builds once first; SKIP_BUILD=1 skips)
+npm test           # Vitest: server/API tests (Node) and component tests (jsdom); builds once first, SKIP_BUILD=1 skips
+npm run test:e2e   # Playwright page tests (e2e/, uses the installed Chrome); builds once first
 npm run sample     # regenerate static/sample.json and scripts/sample-truth.json
 ```
 
-Node 22.17+ (SvelteKit 3 needs it). ES modules everywhere (`"type": "module"`). **Test runner: Vitest** (chosen because Svelte component tests and `#lib` imports need Vite). Server and shared modules import each other with relative `.ts` paths so `scripts/` can run them with Node's type stripping; routes and components import them as `#lib/...` (package.json `imports`, SvelteKit 3 replaced `$lib`).
+SvelteKit 3 (Svelte 5 runes, TypeScript strict, `adapter-node`): one Node process serves the pages and the API. Pages render in the browser only (`ssr = false` in `src/routes/+layout.ts`). Node 22.17+ (SvelteKit 3 needs it). ES modules everywhere (`"type": "module"`). `npm start` runs `scripts/start.mjs`: refuses without a build, loads `.env` from the folder it runs in (environment values win), sets `BODY_SIZE_LIMIT=8M`. In dev, `src/lib/server/env.ts` loads `.env` (not under Vitest). **Test runner: Vitest** (chosen because Svelte component tests and `#lib` imports need Vite). Server and shared modules import each other with relative `.ts` paths so `scripts/` can run them with Node's type stripping; routes and components import them as `#lib/...` (package.json `imports`, SvelteKit 3 replaced `$lib`).
 
 Without `TYPESAFE_API_KEY` (or with `MOCK=1`) the server runs in **mock mode**: a keyword
 classifier in `src/lib/server/mock.ts`. Use it to test UI changes. Its output is deliberately crude and
@@ -53,13 +52,17 @@ says nothing about real accuracy.
 | `src/lib/server/youtube.ts` | `parseVideoId` only. Captions are no longer fetched. |
 | `src/lib/server/ytdlp.ts` | Self-managed yt-dlp binary (downloaded to `~/.cache/debate-analyzer/bin/` on first use; `YT_DLP_PATH` / `YT_DLP_DIR` override). Audio only. |
 | `src/lib/server/innertube.ts` | Shared lazy `youtubei.js` client (video title/description only). |
-| `test/` | `npm test` (node:test). Must stay green. |
+| `test/` | Vitest. `test/*.test.ts`: server modules and the API (HTTP tests start the built app with `test/helpers/app.ts`). `test/components/`: component tests in jsdom. Fixtures in `test/fixtures/`. Must stay green. |
+| `e2e/` | Playwright page tests: `support.ts` (fake OpenRouter for chat and audio, test WAV, YouTube player stub, `startSite`), `old-runs-fixtures.ts` (runs in every old format). Must stay green. |
 | `src/lib/shared/segment.ts` | Pure functions shared by browser and Node: speaker detection, turn grouping, `findCueIndex` (time → cue), `applyCorrections` (name fixes on cue text), sentence splitting, pasted transcript parsing, time formatting. `buildSentences(cues, speakers, { version, ends, marks })`: version 1 = punctuation/pause/length (the old builder, used by analyses saved before units existed and in mock mode); version 2 = cut from Jev's per-cue sentence-end probabilities (kept only to rebuild old analyses; `END_P` 0.7, `UNIT_MIN` 40, `UNIT_CAP` 70); version 3 (`CURRENT_UNITS = 3`, `buildUnitsV3`) = end at a strong mark (`。？！` + optional closing quote) or a speaker change, no length cap, no cut at commas, then units under `MIN_UNIT_CHARS` (10) merge into the next unit of the same speaker, else the previous one, never across speakers. Also `parseReference`, `hasSentencePunctuation` (at least one of `。？！` per 100 chars), `stripSpeakerLabel`. A saved analysis stores `units` (missing = 1), and `ends`/`marks` for v2; the browser and `buildItems` rebuild the same units from them, so the fingerprint and ids match. New or restarted analyses are refused (409) for transcripts without sentence punctuation. |
-| (old page, deleted; port reference `git show 7b3d65a:public/app.js`) | All front-end state and rendering (template strings + event delegation). Video↔transcript sync lives here: YouTube IFrame Player API, 250 ms poll of `getCurrentTime()` → `findCueIndex` → `.line.current`, follow mode that pauses on user wheel/touch/scrollbar drag. Clicking a sentence's text seeks. Source form: `#yt-url` + `#reference`; "找候選人" → `POST /api/candidates` fills the editor `#pre-cands` (`S.pre`, `readPre`/`renderPre`); "開始轉錄" → `POST /api/transcript` (NDJSON progress via `progressText`). Speaker flow: `runSplit()` (reuses the confirmed candidates) → `POST /api/speakers` (NDJSON) → `S.candidates` + `S.turnMarks`; the user edits `S.turnMarks` (the "換人" menu, `setMark`/`removeMark`, the candidate editor) through `editAssignment()`, which re-derives `S.speakers`/`S.segments`/`S.cues` (`applyTurnMarks()`, always from `S.rawCues`) and saves with `PUT /api/runs/:id/speakers` (debounced). Clicking a sentence's text (when `canEditSpeakers()`) opens `#turn-menu`; choosing a speaker is `placeTurnPoint()` (a turn point: the sentences before keep their speaker, the new one holds until the next point; on an existing point it changes that point). A turn that begins at a turn point has a clickable `.turn-head[data-point]` banner that calls `removeTurnPoint()`; the first turn's banner (`[data-first]`) opens the menu for cue 0 to choose who speaks first; dragging a banner onto a `.line` calls `moveTurnPoint()` (range from `turnPointRange()`: strictly between the neighboring points; native drag and drop handlers on `#transcript`); `tidyMarks()` drops points that repeat the previous speaker; all three are in `src/lib/shared/segment.ts`. The timestamp button always seeks. Note `S.marks` is something else (Jev's predicted punctuation). |
+| `src/lib/client/app.svelte.ts` | All page state and actions in one `AppState` (Svelte runes; the old global `S` and its functions, same names: `openRun`, `runSplit`, `editAssignment`, `scheduleSave`/`flushSave`, `syncAnalysis`, `startAnalysis`, …). It only sends commands and reads state: transcription is started (`POST /api/transcript` → 202) and then polled; nothing is stopped when the page closes. A load counter makes answers for a load the page has left be ignored. |
+| `src/lib/client/util.ts`, `export.ts` | `api()`, speaker labels and colors (`labeled`, `whoOf`, `PALETTE`), progress text, CSV/JSON export. |
+| `src/routes/+layout.svelte` | Masthead, footer and the whole workspace (`src/lib/components/Workspace.svelte`) so the player and state survive navigation. `/` closes the open run; `/runs/[id]` (`+page.ts` load: `GET /api/runs/<id>`, 404/400 → `+error.svelte`) opens it. |
+| `src/lib/components/` | `RunList` (list + run bar), `SourceForm` + `CandidateEditor`, `SpeakersStep` (timeline, legend, candidate chips/form, notes, suggestion and confirm bars) with `Player` (YouTube IFrame API, 250 ms time poll, plain embed fallback), `Transcript` and `TurnMenu`, `AnalysisPanel`, `Results` with `Stats` and `SentenceList`, `Badge`. **Result components (`Transcript`, `Stats`, `SentenceList`) take data as props and an `editable` flag; they never call the API**: actions come back through callbacks. With `editable = false` they render no menu, no draggable/removable banners and no override selects (the later public read-only site uses them so). |
+| `src/lib/styles/app.css` | The stylesheet (global; light/dark via CSS variables), unchanged from the old page plus `.yt-host`. |
 | `src/lib/server/speakers.ts` | Candidate discovery by LLM (`identifyCandidates`, OpenRouter plain `fetch`, retry/backoff, default model `nvidia/nemotron-3-ultra-550b-a55b:free`): `parseSchedule`, `validateCandidates`, `stripHonorific`; and the speaker marks: `validateMarks`, `suggestMarks` (turn starts from the description's schedule). The pure conversions (`speakersFromMarks`, `segmentsFromMarks`, `marksFromSpeakers`, `trimmedFlags`, `trimmedSeconds`) live in `src/lib/shared/segment.ts` and are re-exported here. There is no LLM speaker split or name correction any more. |
 | `src/lib/server/videometa.ts` | Video title + description via the shared `youtubei.js` client, 10-minute in-memory cache. |
-| (old page, deleted) | Markup and styles were `public/index.html` and `public/style.css` at `7b3d65a`; the Svelte pages replace them. |
-| `static/sample.json` | Fictional 3-candidate debate in auto-caption style (no punctuation, short cues). |
+| `static/sample.json` | Fictional 3-candidate debate (short cues, a full stop at each sentence end) with its own speakers. |
 | `scripts/make-sample.js` | Generates the sample (with its `speakers`, so it needs no API key) and `scripts/sample-truth.json` (true speaker per cue). |
 
 ## Data flow and shapes
@@ -67,7 +70,9 @@ says nothing about real accuracy.
 ```
 YouTube URL (+ optional reference transcript)
   → POST /api/candidates {url} → candidates[], moderator (title/description only; the user edits them)
-  → POST /api/transcript {url, reference?, candidates, moderator, runId?} → cues (audio → cloud ASR → merged with the reference; stores reference.txt and source.confirmed)
+  → POST /api/transcript {url, reference?, candidates, moderator, runId?} → 202 {runId, run}; a server job (src/lib/server/transcription.ts) does audio → cloud ASR → merge with the reference,
+       saves transcript.json, reference.txt and source.confirmed; the page goes to /runs/<id> and polls GET /api/runs/:id/progress (stage 'transcript': ytdlp | audio | chunks | align);
+       POST /api/runs/:id/transcript/cancel stops it (no further chunk request, step failed "已取消"). Closing the page does not stop it
   → POST /api/speakers (cues, videoId) → candidates[], marks[] (suggested from the description's schedule), speakers[], segments[]
        (one LLM call: find the candidates from title/description, else the transcript opening; no key or nobody found →
         the step still completes with no candidates and a `warning`)
@@ -103,9 +108,9 @@ Candidate ids (`c1`, `c2`, …) come from the server in the order the candidates
 
 - `GET /api/config` → mode, model, thresholds, label maps.
 - `POST /api/candidates {url}` → `{candidates, moderator, warning?}` (title/description only; needs the OpenRouter key).
-- `POST /api/transcript {url, reference?, candidates, moderator, runId?}` → `{runId, videoId, title, via, cost, cues}`. With `Accept: application/x-ndjson` it streams `{type:'progress'|'result'|'error'}` lines (transcription takes minutes); closing the connection aborts the job.
+- `POST /api/transcript {url, reference?, candidates, moderator, runId?}` → `202 {runId, run}` once the URL is valid and the step is marked running (400 for a bad URL, 409 if this run's transcription is running). The work continues on the server; progress via `GET /api/runs/:id/progress`; `POST /api/runs/:id/transcript/cancel` → 202 (404 if nothing runs). No route streams; no server work depends on the connection (`/api/candidates` and `/api/speakers` also finish when the client goes away).
 - Runs: `POST /api/runs {source:{kind,url?,videoId?,title?}}`, `GET /api/runs`, `GET /api/runs/:id`, `PUT /api/runs/:id/transcript {title,cues}` (sample; old paste runs), `PUT /api/runs/:id/speakers` (only for `sample` runs; their ready-made speakers), `POST /api/runs/:id/analysis {mode:'restart'|'continue'}` (202; starts the job; 409 if already running, or if `continue` has nothing to continue / the sentences changed), `POST /api/runs/:id/analysis/cancel` (202; 404 if no job), `GET /api/runs/:id/progress` (`{ running, stage, progress }` from memory only; 400 for a malformed id, `running: false` for an unknown one), `PUT /api/runs/:id/overrides {overrides:[[sentenceId,category]]}` (changes only overrides).
-  `/api/transcript` creates a run when no `runId` is sent and streams `{stage:'run',runId}` first; `/api/transcript` and `/api/speakers` record their own step (running/done/failed, cancel = failed "已取消"). The Jev analysis is a background job independent of any HTTP request or browser: closing the tab never stops it; the explicit cancel route does, and the labels saved so far are kept (step `failed`, `analysis.json` has `complete:false`). Starting a step that is already running, or one whose later step is running, is a 409. Statuses: pending | running | done | failed. Run ids must be UUIDs (400 otherwise, 404 unknown).
+  `/api/transcript` creates a run when no `runId` is sent; `/api/transcript` and `/api/speakers` record their own step (running/done/failed, cancel = failed "已取消"). The Jev analysis is a background job independent of any HTTP request or browser: closing the tab never stops it; the explicit cancel route does, and the labels saved so far are kept (step `failed`, `analysis.json` has `complete:false`). Starting a step that is already running, or one whose later step is running, is a 409. Statuses: pending | running | done | failed. Run ids must be UUIDs (400 otherwise, 404 unknown).
 
 ## Working with Jev
 
@@ -131,7 +136,7 @@ Jev is not an LLM. It never writes text. It returns typed answers with calibrate
 - Price is $0.042 per million input tokens, output free. A two-hour debate costs well under US$0.10.
 
 To add a new per-sentence attribute: add a question in `buildClassifyQuestions()`, map its answer
-in `classify()` in `src/lib/server/jev.ts`, add a mock value in `src/lib/server/mock.ts`, then use it in `app.js`.
+in `classify()` in `src/lib/server/jev.ts`, add a mock value in `src/lib/server/mock.ts`, then use it in the result components (`Stats`, `SentenceList`) and the export.
 
 ## Speakers (`src/lib/server/speakers.ts`, `src/lib/shared/segment.ts`)
 
@@ -153,19 +158,18 @@ name a candidate (or the moderator) into `suggested: true` marks at the closest 
 never uses a time per turn. `speakers.json` for a manual run: `{ manual: true, tier, candidates, moderator,
 marks, segments, speakers, corrections, trimmedSeconds, usedMeta, meta: { title, description ≤10,000 chars } }`.
 
-Skipping is a flag, not a deletion: skipped cues stay in `S.cues` (flag `trimmed`), are shown dimmed, and
+Skipping is a flag, not a deletion: skipped cues stay in `app.cues` (flag `trimmed`), are shown dimmed, and
 are excluded from analysis via `analysisSpeakers()`. The candidate names the user confirmed before transcription are reused by `POST /api/speakers` (no second discovery; confirmed but empty means tier 2 only).
 
 ## Front-end conventions
 
-- One global state object `S` in `app.js`. Re-render a whole section from state; use event
-  delegation on stable containers. Escape all user/model text with `esc()`.
-- Every load makes a new run (`S.runId`); the "分析紀錄" list (`S.runs`, `renderRuns`) shows the three step states, `openRun(id)` rebuilds `S` from disk with no model/network call, and the run bar's "從這一步繼續" restarts the first step that is not `done` (transcript for YouTube runs, `runSplit()`, or the analyze handler). Analysis results and manual overrides are saved to the run (overrides debounced 500 ms).
-- Speakers are edited by the user: `S.turnMarks` is the source of truth; `applyTurnMarks()` derives `S.speakers`, `S.segments` and `S.cues`. Changing the assignment of a run with an analysis asks first (`#edit-confirm`) and discards the analysis; analysis stays disabled until a candidate has at least one turn (the sample ships with its own candidates and speakers and is not editable).
-- Manual category overrides live in `S.overrides` and feed all stats through `eff(id)`.
-  Overrides do **not** re-run linking.
-- Video seeking uses `postMessage` to the embed iframe (needs `enablejsapi=1`); no YouTube API script.
-- Colors are CSS variables in `style.css` with dark-mode values. Category colors: acclaim teal,
+- State lives in `app` (`src/lib/client/app.svelte.ts`); components read it and call its methods. Svelte escapes all text; never use `{@html}` with user or model text.
+- **The page only sends commands and reads state.** Long work (transcription, analysis) is a server job: start it, poll `GET /api/runs/:id/progress` (memory only), load the run when it stops running, cancel through the cancel route. Never tie server work to a connection.
+- Every run has an address: opening a run is `goto('/runs/<id>')`; a new run (sample or transcription) moves to its address as soon as the server gives its id. `openRun(id, data)` rebuilds the state from the loaded files with no model/network call; the run bar's "從這一步繼續" restarts the first step that is not `done`.
+- Speakers are edited by the user: `app.turnMarks` is the source of truth; `applyTurnMarks()` derives `speakers`, `segments` and `cues` (explicitly, so old runs keep their saved speakers until the first edit). Changing the assignment of a run with an analysis asks first (`#edit-confirm`) and discards the analysis. Saves are debounced (speakers 600 ms, overrides 500 ms); `flushSave()` before actions that need the saved state.
+- Manual category overrides live in `app.overrides` and feed all stats through `eff(id)`. Overrides do **not** re-run linking.
+- Video sync: `Player` reports the time every 250 ms; `findCueIndex` gives the current line; `Transcript` scrolls it into view while following, and a user wheel/touch/scrollbar drag stops following until "跟隨播放".
+- Colors are CSS variables in `src/lib/styles/app.css` with dark-mode values. Category colors: acclaim teal,
   attack red, defense amber, other grey.
 - **Political neutrality**: candidate colors are deliberately not Taiwanese party colors
   (no DPP green, KMT blue, TPP white/teal). Keep it that way. Copy must not favor any candidate.
@@ -179,7 +183,7 @@ are excluded from analysis via `analysisSpeakers()`. The candidate names the use
   real run may surface field-name or caption-format issues. Check the server console.
 - Transcription errors degrade classification and nothing is corrected afterwards. Model comparisons and measurements are in `experiment.md`.
 - The macOS paths (yt-dlp/ffmpeg download and run) have not been run by the maintainer.
-- No persistence: everything lives in browser memory until exported.
+- The page phase was compared with the old page on the same data (`openspec/changes/archive/*rewrite-in-sveltekit/compare-old-app.md`).
 
 ## Roadmap the owner has discussed
 
@@ -192,8 +196,8 @@ are excluded from analysis via `analysisSpeakers()`. The candidate names the use
 
 ## Before you finish a change
 
-- `npm test` passes.
-- `npm start`, load 範例資料, run 開始分析 in mock mode, and confirm results render with no
+- `npm run check`, `npm test` and `npm run test:e2e` pass.
+- `npm run build && npm start`, load 範例資料, run 開始分析 in mock mode, and confirm results render with no
   console errors.
 - If you changed questions or thresholds, note it in the README and keep `src/lib/server/questions.ts` the
   single source of truth.

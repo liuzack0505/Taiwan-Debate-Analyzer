@@ -27,9 +27,11 @@ const TEXT = '各位观众大家好，今天谈预算。';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let audioRequests: any[] = [];
 let chatRequests: string[] = [];
+let audioStarted = 0; // 語音辨識請求「開始」的次數（請求一到就算，不等整段音訊上傳完）
 let audioMode = 'ok'; // ok | fail | slow
 let chatMode = 'good'; // good | garbage | slow
 const fake = createServer((req, res) => {
+  if (req.url === '/audio') audioStarted++;
   let raw = '';
   req.on('data', (d) => (raw += d));
   req.on('end', async () => {
@@ -80,6 +82,7 @@ const readTranscript = (id: string) => JSON.parse(readFileSync(path.join(dataDir
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const reset = () => {
   audioRequests = [];
+  audioStarted = 0;
   chatRequests = [];
   audioMode = 'ok';
   chatMode = 'good';
@@ -262,11 +265,13 @@ test('transcript: cancel stops further chunk requests, marks the step failed "�
   assert.equal(progress?.stage, 'chunks');
   assert.equal(progress?.total, 7);
   assert.equal((await post(long, `/api/runs/${runId}/transcript/cancel`, {})).status, 202);
-  const sentAtCancel = audioRequests.length;
-  assert.ok(sentAtCancel < 7);
   for (let i = 0; i < 200 && readRun(runId).stages.transcript.status === 'running'; i++) await sleep(25);
+  // 同時最多送 3 段：取消時已經在路上的請求可能稍晚才到假的服務，所以在步驟結束之後才數。
+  // 只會有取消前已經開始的那幾段（最多 3 段），之後一段也不再送
+  const sentAtCancel = audioStarted;
+  assert.ok(sentAtCancel <= 3, `${sentAtCancel} chunks were sent`);
   await sleep(2000); // 已經送出去的請求回來之後，也不會再送下一段
-  assert.equal(audioRequests.length, sentAtCancel, 'no chunk is sent after the cancel');
+  assert.equal(audioStarted, sentAtCancel, 'no chunk is sent after the cancel');
   const st = readRun(runId).stages.transcript;
   assert.equal(st.status, 'failed');
   assert.match(st.error, /已取消/);

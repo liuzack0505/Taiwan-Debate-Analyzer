@@ -1,5 +1,7 @@
-<!-- 暫時的首頁：伺服器改寫期間沒有操作介面，網頁會在之後的步驟重新做好 -->
-<main>
-  <h1>政見發表會逐句分析</h1>
-  <p>網頁正在改寫中。</p>
-</main>
+<script lang="ts">
+  import { untrack } from 'svelte';
+  import { app } from '#lib/client/app.svelte.ts';
+
+  // 首頁：來源表單和分析紀錄，不打開任何一筆
+  $effect(() => untrack(() => app.closeRun()));
+</script>

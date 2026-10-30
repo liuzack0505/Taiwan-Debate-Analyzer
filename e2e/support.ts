@@ -1,0 +1,123 @@
+// 網頁測試共用：假的 OpenRouter（找候選人、語音辨識）、測試用的音訊、YouTube 播放器的替身、啟動網站。
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import type { Page } from '@playwright/test';
+import { startApp, type RunningApp } from '../test/helpers/app.ts';
+
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export function wavFile(dir: string, seconds: number, name = 'audio.wav') {
+  const pcm = Buffer.alloc(seconds * 32000);
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0); h.writeUInt32LE(36 + pcm.length, 4); h.write('WAVE', 8); h.write('fmt ', 12); h.writeUInt32LE(16, 16);
+  h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(16000, 24); h.writeUInt32LE(32000, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34);
+  h.write('data', 36); h.writeUInt32LE(pcm.length, 40);
+  const file = path.join(dir, name);
+  writeFileSync(file, Buffer.concat([h, pcm]));
+  return file;
+}
+
+// 假的 OpenRouter：/chat 回候選人名單（chatDelay 毫秒後）；/audio 回簡體帶標點的辨識結果（audioDelay 毫秒後）
+export class Fakes {
+  server!: Server;
+  base = '';
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  audio: any[] = [];
+  chat: string[] = [];
+  audioDelay = 0;
+  chatDelay = 0;
+  text = '各位观众大家好，今天谈预算。接下来请候选人发言。';
+  candidates = [{ name: '林志明', number: 1 }, { name: '陳美玲', number: 2 }, { name: '張建國', number: 3 }];
+  moderator = '王大明';
+
+  async start() {
+    this.server = createServer((req, res) => {
+      let raw = '';
+      req.on('data', (d) => (raw += d));
+      req.on('end', async () => {
+        const body = JSON.parse(raw || '{}');
+        res.setHeader('content-type', 'application/json');
+        if (req.url === '/audio') {
+          this.audio.push(body);
+          if (this.audioDelay) await sleep(this.audioDelay);
+          const words = [...this.text.replace(/[，。]/g, '')].map((word, i) => ({ word, start: i * 0.2, end: i * 0.2 + 0.18 }));
+          return res.end(JSON.stringify({ text: this.text, words, usage: { seconds: 8, cost: 0.002 } }));
+        }
+        this.chat.push(body.messages?.at(-1)?.content ?? '');
+        if (this.chatDelay) await sleep(this.chatDelay);
+        res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ candidates: this.candidates, moderator: this.moderator }) } }] }));
+      });
+    });
+    await new Promise<void>((r) => this.server.listen(0, '127.0.0.1', r));
+    this.base = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
+    return this;
+  }
+  reset() {
+    this.audio = [];
+    this.chat = [];
+    this.audioDelay = 0;
+    this.chatDelay = 0;
+  }
+  close() {
+    this.server?.close();
+  }
+}
+
+export const META = { title: '新港市長候選人政見發表會', description: '候選人：1號林志明、2號陳美玲、3號張建國；主持人：王大明\n0:02 林志明\n0:05 陳美玲' };
+
+// 啟動網站：假的 OpenRouter、測試音訊、固定的影片標題與說明；資料放在暫存資料夾
+export async function startSite(fakes: Fakes, { seconds = 8, env = {} }: { seconds?: number; env?: Record<string, string> } = {}): Promise<RunningApp & { dataDir: string }> {
+  const tmp = mkdtempSync(path.join(tmpdir(), 'debate-e2e-'));
+  const dataDir = path.join(tmp, 'data');
+  const app = await startApp({
+    DATA_DIR: dataDir,
+    MOCK: '1',
+    CLOUD_ASR_RETRY_MS: '1',
+    OPENROUTER_API_KEY: 'test',
+    OPENROUTER_ENDPOINT: `${fakes.base}/chat`,
+    OPENROUTER_MODEL: 'fake/model',
+    OPENROUTER_AUDIO_ENDPOINT: `${fakes.base}/audio`,
+    DEBATE_TEST_AUDIO: wavFile(tmp, seconds),
+    DEBATE_TEST_META: JSON.stringify(META),
+    ...env,
+  });
+  return Object.assign(app, { dataDir });
+}
+
+// YouTube 播放器的替身：不連 YouTube。window.__yt.time 是目前時間，seekTo 會改它並記在 window.__yt.seeks
+export async function stubYouTube(page: Page) {
+  await page.route('https://www.youtube.com/iframe_api', (route) =>
+    route.fulfill({
+      contentType: 'text/javascript',
+      body: `(() => {
+        window.__yt = { time: 0, seeks: [], playing: false };
+        class Player {
+          constructor(el, opts) {
+            const box = typeof el === 'string' ? document.getElementById(el) : el;
+            const f = document.createElement('div');
+            f.className = 'fake-player';
+            f.textContent = '影片 ' + opts.videoId;
+            box.replaceWith(f);
+            setTimeout(() => opts.events?.onReady?.({ target: this }), 0);
+          }
+          getCurrentTime() { return window.__yt.time; }
+          seekTo(t) { window.__yt.time = t; window.__yt.seeks.push(t); }
+          playVideo() { window.__yt.playing = true; }
+          destroy() {}
+        }
+        window.YT = { Player };
+        setTimeout(() => window.onYouTubeIframeAPIReady?.(), 0);
+      })();`,
+    })
+  );
+}
+
+export const consoleErrors = (page: Page) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && !/Failed to load resource|fonts\.g/.test(m.text()) && errors.push(m.text()));
+  return errors;
+};

@@ -6,11 +6,12 @@
 
 ## 安裝
 
-需要 Node.js 20 或更新的版本。
+需要 Node.js 22.17 或更新的版本。
 
 ```bash
 npm install
 cp .env.example .env
+npm run build
 npm start
 ```
 
@@ -19,7 +20,7 @@ npm start
 - `TYPESAFE_API_KEY`：Jev 分類用。到 [TypeSafe](https://console.typesafe.ai) 取得。
 - `OPENROUTER_API_KEY`：找候選人和轉錄用。到 [OpenRouter](https://openrouter.ai/keys) 取得。
 
-然後在瀏覽器開啟 <http://localhost:3000>。
+然後在瀏覽器開啟 <http://localhost:3000>。開發時用 `npm run dev`，改了程式碼，網頁會自動更新。
 
 ## 流程
 
