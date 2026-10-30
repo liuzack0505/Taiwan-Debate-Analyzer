@@ -1,23 +1,38 @@
 {
   "name": "debate-analyzer",
   "version": "1.0.0",
-  "description": "政見發表會逐句分析（YouTube 字幕 + Jev）",
+  "description": "政見發表會逐句分析（YouTube 影片 + 雲端語音辨識 + Jev）",
+  "type": "module",
+  "engines": {
+    "node": ">=22.17"
+  },
+  "imports": {
+    "#lib/*": "./src/lib/*"
+  },
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch-path=server.js --watch-path=lib --watch-path=public/segment.js server.js --dev",
-    "sample": "node scripts/make-sample.js",
-    "test": "node --test"
+    "dev": "vite dev",
+    "build": "vite build",
+    "start": "node scripts/start.mjs",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run",
+    "sample": "node scripts/make-sample.js"
   },
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "express": "^5.1.0",
     "ffmpeg-static": "^5.3.0",
     "opencc-js": "^1.4.2",
     "youtubei.js": "^18.2.0"
   },
-  "type": "module",
-  "engines": {
-    "node": ">=20"
+  "devDependencies": {
+    "@sveltejs/adapter-node": "^6.0.1",
+    "@sveltejs/kit": "^3.1.1",
+    "@sveltejs/vite-plugin-svelte": "^7.3.1",
+    "@types/node": "^24.19.2",
+    "svelte": "^5.57.3",
+    "svelte-check": "^4.7.7",
+    "typescript": "^6.0.3",
+    "vite": "^8.3.5",
+    "vitest": "^5.0.5"
   }
 }

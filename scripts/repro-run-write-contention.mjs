@@ -1,4 +1,4 @@
-// 重現 Windows 上存檔時的 EPERM：一個寫入者（lib/runs.js 的真正存檔路徑）連續存大檔，同時有讀取者讀同一個檔案。
+// 重現 Windows 上存檔時的 EPERM：一個寫入者（src/lib/server/runs.ts 的真正存檔路徑）連續存大檔，同時有讀取者讀同一個檔案。
 // 用法：node scripts/repro-run-write-contention.mjs [--writes 200] [--readers 4] [--external] [--pause ms]
 //   --pause：讀取者每次讀完休息幾毫秒（預設 0 = 一刻不停地讀，比真實情況嚴苛很多）
 //   --external：讀取者改成另一個行程（分辨「程式自己在讀」和「別的程式在讀」）
@@ -37,7 +37,7 @@ const readerCount = arg('readers', 4);
 const external = process.argv.includes('--external');
 const pause = arg('pause', 0);
 process.env.DATA_DIR = await mkdtemp(path.join(tmpdir(), 'debate-repro-'));
-const { createRun, completeStage } = await import('../lib/runs.js');
+const { createRun, completeStage } = await import('../src/lib/server/runs.ts');
 const run = await createRun({ source: { kind: 'sample' } });
 const file = path.join(process.env.DATA_DIR, run.id, 'analysis.json');
 const payload = (n) => ({ n, labels: Array.from({ length: 6000 }, (_, i) => ({ id: `s${i}`, text: '政見發表會逐句分析'.repeat(8) })) }); // 約 1 MB

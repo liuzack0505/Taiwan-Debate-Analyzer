@@ -3,3 +3,7 @@ node_modules
 data/
 .DS_Store
 .archify/
+
+# SvelteKit
+.svelte-kit/
+build/

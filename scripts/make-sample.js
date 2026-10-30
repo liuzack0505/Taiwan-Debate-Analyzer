@@ -39,7 +39,7 @@ for (const [sp, sentences] of T) {
   }
   t += 2;
 }
-writeFileSync(new URL('../public/sample.json', import.meta.url), JSON.stringify({
+writeFileSync(new URL('../static/sample.json', import.meta.url), JSON.stringify({
   title: '範例：新港市長候選人電視政見發表會（虛構）',
   candidates: [
     { number: 1, name: '林志明' },
