@@ -25,7 +25,6 @@ const mk = (texts) => texts.map((text, i) => ({ text, start: i * 2, end: i * 2 +
 const ids = (u) => u.map((s) => s.text);
 
 test('units v2: a cut needs the probability and at least UNIT_MIN characters', () => {
-  assert.equal(CURRENT_UNITS, 2);
   assert.equal(END_P, 0.7);
   assert.equal(UNIT_MIN, 40);
   const cues = mk(['甲'.repeat(20), '乙'.repeat(20), '丙'.repeat(20), '丁'.repeat(10)]);

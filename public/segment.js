@@ -33,7 +33,51 @@ const join = (a, b) => (a && isAscii(a.at(-1)) && isAscii(b[0]) ? `${a} ${b}` : 
 export const END_P = 0.7; // 這個 cue 後面是句尾的機率至少這麼高才切
 export const UNIT_MIN = 40; // 一個單位至少這麼多字才可以切
 export const UNIT_CAP = 70; // 超過這麼多字就一定要切（切在先前機率最高的 cue）
-export const CURRENT_UNITS = 2;
+export const CURRENT_UNITS = 3;
+
+// 第 3 版斷句：只在強標點（。？！）或換講者的地方切，沒有長度上限、不在逗號切；太短的單位併進同一位講者的鄰居。
+// 文字本身就帶標點（來源是對照逐字稿或雲端辨識），所以不需要句尾機率。可以在這裡一次調整最短長度
+export const MIN_UNIT_CHARS = 10; // 不含標點，少於這麼多字的單位要併起來
+const STRONG_END = /[。？！!?]["”’」』）)]*$/;
+const contentLen = (text) => [...text].filter((c) => !/[\s，。？！、；：,.?!;:]/.test(c)).length;
+
+function buildUnitsV3(cues, speakers) {
+  const raw = [];
+  let parts = [];
+  const emit = () => {
+    if (!parts.length) return;
+    const text = parts.reduce((t, p) => join(t, p.text), '');
+    raw.push({ speaker: parts[0].speaker, start: parts[0].start, end: parts.at(-1).end, text, cue: parts[0].i });
+    parts = [];
+  };
+  for (let i = 0; i < cues.length; i++) {
+    const text = cues[i].text.trim();
+    if (!text) continue;
+    if (parts.length && parts[0].speaker !== speakers[i]) emit();
+    parts.push({ i, text, start: cues[i].start, end: cues[i].end, speaker: speakers[i] });
+    if (STRONG_END.test(text)) emit();
+  }
+  emit();
+  // 太短的併進「下一個同一位講者的單位」；後面沒有同一位講者的單位就併進前一個；單獨一個短單位（前後都是別人）就留著
+  const join2 = (a, b) => ({ speaker: a.speaker, start: a.start, end: b.end, text: join(a.text, b.text), cue: a.cue });
+  const out = [];
+  let carry = null;
+  for (let u of raw) {
+    if (carry) {
+      if (carry.speaker === u.speaker) u = join2(carry, u);
+      else if (out.length && out.at(-1).speaker === carry.speaker) out[out.length - 1] = join2(out.at(-1), carry);
+      else out.push(carry);
+      carry = null;
+    }
+    if (contentLen(u.text) < MIN_UNIT_CHARS) carry = u;
+    else out.push(u);
+  }
+  if (carry) {
+    if (out.length && out.at(-1).speaker === carry.speaker) out[out.length - 1] = join2(out.at(-1), carry);
+    else out.push(carry);
+  }
+  return out;
+}
 
 // 第 2 版：依 Jev 對每個 cue 的「句尾機率」（ends[i]）切；不看標點。換講者一定切；每個 cue 的文字只出現在一個單位裡
 function buildUnits(cues, speakers, ends, marks) {
@@ -69,6 +113,7 @@ function buildUnits(cues, speakers, ends, marks) {
 
 // 斷句。version 1：有標點就依標點；自動字幕通常沒有標點，就依停頓與長度切。version 2：依 ends（Jev 的句尾機率）切
 export function buildSentences(cues, speakers, { gap = 0.9, soft = 70, hard = 100, version = 1, ends, marks } = {}) {
+  if (version === 3) return buildUnitsV3(cues, speakers).map((s, idx) => ({ ...s, id: `s${idx}`, idx }));
   if (version === 2) return buildUnits(cues, speakers, ends, marks).map((s, idx) => ({ ...s, id: `s${idx}`, idx }));
   const out = [];
   let buf = null;
@@ -113,8 +158,8 @@ function toSec(t) {
   return parts[0] * 3600 + parts[1] * 60 + parts[2] + Number(`0.${frac}`);
 }
 
-export function parseTranscriptText(raw) {
-  const text = raw.replace(/\r/g, '').trim();
+// 有時間的格式（SRT/VTT，或每一行都以時間開頭）→ cue 陣列；沒有時間就回 null
+function parseTimed(text) {
   const cues = [];
   const arrow = new RegExp(`(${TS.source})\\s*-->\\s*(${TS.source})`);
   if (arrow.test(text)) {
@@ -142,8 +187,43 @@ export function parseTranscriptText(raw) {
     for (let i = 0; i < cues.length; i++) cues[i].end = cues[i + 1]?.start ?? cues[i].start + 4;
     return cues.filter((c) => c.text);
   }
+  return null;
+}
+
+export function parseTranscriptText(raw) {
+  const text = raw.replace(/\r/g, '').trim();
+  const timed = parseTimed(text);
+  if (timed) return timed;
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
   // 純文字沒有時間，每行假設 4 秒
   return lines.map((l, i) => ({ start: i * 4, end: i * 4 + 4, text: l }));
+}
+
+// ---- 對照逐字稿（來源表單裡選填的那一格）----
+
+// 行首的講者標籤：「賴清德：」，標籤前面不能有標點或空白、不能是數字（不要把「2024：」「好的，請說：」當成標籤）
+const SPEAKER_LABEL = /^[^\s：:，。？！、；\d]{1,10}[：:]\s*/;
+export const stripSpeakerLabel = (line) => String(line).replace(SPEAKER_LABEL, '');
+
+// 這段文字有沒有句子標點：平均每 100 字至少 1 個句號、問號或驚嘆號（人工逐字稿約 3 個）。只有逗號不算
+export function hasSentencePunctuation(text) {
+  const t = String(text ?? '').replace(/\s/g, '');
+  if (!t) return false;
+  return ((t.match(/[。？！?!]/g) || []).length * 100) / t.length >= 1;
+}
+
+// → { cues, text, hasTimestamps }：有時間（SRT/VTT、「[mm:ss] 文字」）時 cues 是帶時間的字幕；純文字時 cues 是 null。
+// 兩種都把講者標籤去掉。text 是所有文字接起來（中文不加空白）
+export function parseReference(raw) {
+  const text = String(raw ?? '').replace(/\r/g, '').trim();
+  if (!text) return { cues: null, text: '', hasTimestamps: false };
+  const timed = parseTimed(text);
+  if (timed?.length) {
+    const cues = timed.map((c) => ({ ...c, text: stripSpeakerLabel(c.text.trim()) })).filter((c) => c.text);
+    return { cues, text: cues.map((c) => c.text).join(''), hasTimestamps: true };
+  }
+  const lines = text.split('\n').map((l) => stripSpeakerLabel(l.trim())).filter(Boolean);
+  return { cues: null, text: lines.join(''), hasTimestamps: false };
 }
 
 // YouTube 下載的 VTT 自動字幕常有重複的滾動行

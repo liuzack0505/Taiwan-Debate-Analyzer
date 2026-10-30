@@ -21,15 +21,15 @@ The saved assignment SHALL give, for the whole transcript, an ordered list of tu
 - **THEN** it carries the reason that the user marked it as skipped
 
 ### Requirement: Candidates are found automatically
-The system SHALL try to identify the candidates itself, reading the video's title and description first and the opening of the transcript when those name nobody. When it finds none, or no key is configured, the speaker step SHALL still complete with no candidates so that the user can add them.
+The system SHALL identify the candidates itself by reading the video's title and description when the source is entered, and the user SHALL confirm or edit the list before transcription starts. The speaker step SHALL reuse the confirmed candidates without asking the model again; only when the confirmed list is empty SHALL it try to identify them from the opening of the transcript. When it finds none, the speaker step SHALL still complete with no candidates so that the user can add them.
 
 #### Scenario: Names in the title or description
 - **WHEN** the description lists "侯友宜先生", "賴清德先生" and "柯文哲先生"
-- **THEN** those three candidates are identified before the transcript is fetched
+- **THEN** those three candidates are identified when the URL is entered, before the audio is transcribed
 
 #### Scenario: Names only in the transcript opening
-- **WHEN** the title and description name nobody, or the transcript was pasted, and the host introduces the candidates at the start
-- **THEN** the candidates are identified from the opening of the transcript
+- **WHEN** the confirmed list is empty because the title and description name nobody, and the host introduces the candidates at the start
+- **THEN** the speaker step identifies the candidates from the opening of the transcript
 
 #### Scenario: No candidates found
 - **WHEN** neither source names a candidate
@@ -46,6 +46,10 @@ The system SHALL try to identify the candidates itself, reading the video's titl
 #### Scenario: Candidates are shown
 - **WHEN** the candidates have been identified
 - **THEN** the page lists them, each with a color badge, and uses the same colors for their turns
+
+#### Scenario: Confirmed list is reused
+- **WHEN** the user confirmed a candidate list before transcription
+- **THEN** the speaker step uses exactly that list, with the user's edits, and makes no model call to find candidates
 
 ### Requirement: Progress while it runs
 While the candidates are being found, the system SHALL show that this is running and for how long, and SHALL cancel the work when the user leaves or starts another load.

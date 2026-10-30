@@ -1,0 +1,151 @@
+# Experiments
+
+Test data: 2024 presidential policy debate (96 min, 2,085 cues). Reference: human transcript (HackMD, CC0), aligned to the cues (92.5% of characters match). F1 = strong marks (。？！) vs the human punctuation.
+
+## 1. Speech-to-text (audio → cues)
+
+| Model / method | Result | Problem |
+|---|---|---|
+| Whisper large-v3-turbo | 4.41% Simplified-only characters; about 11 min per 98 min (Apple Silicon) | Simplified characters; inserts 。 inside continuous speech (47% of sentences under 20 characters) |
+| Breeze-ASR-25 (q8 GGML) | 0.02% Simplified-only; about 17 min per 98 min (Apple Silicon); Windows RTX 3060 Ti: 10 min audio in 29.8 s | No punctuation (3 periods in 2,078 cues); every cue gap 0.00 s; recognition errors (「立社」 for 「綠色」) |
+| Breeze-ASR-25 + flash attention (Windows) | 21.7 s for 10 min audio (1.37x faster), 99.5% text agreement | macOS not measured |
+| Fun-ASR-Nano, Qwen3-ASR | not tested | needs a different runtime |
+
+Test on two 10-minute clips (A: 10–20 min, B: 50–60 min of the video), Windows RTX 3060 Ti, character error rate (CER) against the human transcript. Strong-mark F1 = 。？！ per cue vs the human punctuation.
+
+| Model | CER A / B | Strong-mark F1 A / B | Time per 10 min | Problem |
+|---|---|---|---|---|
+| Breeze-ASR-25 q8 (current) | 8.0% / 4.7% | no punctuation (0–1 marks) | 22 s / 23 s | no punctuation; a punctuation prompt changes nothing |
+| Breeze-ASR-26 q8 (community GGML, checksum verified) | 17–32% / 19–24% | about 12 commas, no periods (with prompt) | 242–674 s; 17–19 s with temperature fallback off | only 20–33 cues per 10 min (about 30 s each); more errors than 25; slow with fallback on |
+| Breeze-ASR-26 q8, fallback off, clip A | 10–36% | 0 periods | 17–19 s | still 20 cues; errors higher than 25 |
+| SenseVoice 2024 int8 (sherpa-onnx, CPU, Silero VAD) + OpenCC | 13.3% / 14.3% | 0.61 / 0.66 | 13.5 s | outputs Simplified (CER 43% before conversion); error rate 2–3× Breeze; punctuation about twice as dense as the human text (6 strong marks per 100 characters vs 3.2) |
+| Whisper large-v3-turbo, Traditional prompt | 8.5% / 7.2% | 0.26 / 0.10 | 7.7 s | only 0.7–1.0 strong marks per 100 characters (recall 6–17%) |
+| Whisper large-v3-turbo, no prompt | 11.7% / 6.2% (after OpenCC) | no punctuation | 8–10 s | Simplified characters (97 in clip A); no punctuation |
+
+Cloud speech-to-text through OpenRouter (`/api/v1/audio/transcriptions`, 2-minute chunks because of the 60 s timeout, `language: zh`, word timestamps). Both models output Simplified Chinese; scores are after converting with OpenCC (cn → tw).
+
+| Model | Test data | CER | Strong-mark F1 | Cost | Problem |
+|---|---|---|---|---|---|
+| microsoft/mai-transcribe-2 | clips A / B | 4.2% / 8.1% | 0.83 / 0.71 | $0.017 per 10 min ($0.10 per hour) | Simplified output |
+| elevenlabs/scribe-v2 | clips A / B | 7.7% / 11.7% | 0.77 / 0.70 | $0.037 per 10 min ($0.22 per hour) | more errors; Simplified output |
+| microsoft/mai-transcribe-2 | whole debate (96 min) | 22.2% (Breeze-25: 18.3%, same imperfect reference) | 0.67 (P 0.77, R 0.59); Jev on the same gold: 0.70 (P 0.59–0.63, R 0.79–0.85) | $0.163 | recall 0.59 (misses 41% of the human sentence ends) |
+| microsoft/mai-transcribe-2, where its strong marks fall in the human transcript | whole debate | | sentence end 74%, comma 14%, mid-clause 12% (Jev end ≥ 0.7: 63% / 21% / 16%) | | 12% mid-clause |
+| microsoft/mai-transcribe-2, H units (cut at its strong marks) | whole debate | | 780 units, median 24, p10 10, p90 51, max 104 | | 13% under 12 characters; 42 units over 60 |
+| Both | | | | | per-character timestamps available; needs the OpenRouter key; audio leaves the machine; Simplified-to-Traditional conversion needed; 2-minute chunk edges cut sentences |
+
+## 2. Sentence ends / cut positions (cues → units)
+
+| Model / method | Result | Problem |
+|---|---|---|
+| Jev end probability per cue (3 before, 2 after) | F1 0.67 (0.69 at threshold 0.6); current units: median 50 characters, 17% of cuts mid-clause | 「完全一黨專制」 only 0.38; 「立案不對」 0.73 (wrong cut) |
+| Jev, wider context (8 before, 5 after) | same two errors | no improvement |
+| Jev, re-worded question | same two errors | no improvement |
+| Global cut choice from Jev probabilities + length preference | cuts after 「可以講一把抓」 instead of 「完全一黨專制」 | signal is wrong, not the rule |
+| Retune `END_P` / `UNIT_MIN` | F1 up only with short units (median 19–22) | cannot reproduce the example split |
+| sherpa-onnx CT-Transformer zh-en (int8, 72 MB) | almost no punctuation in garbled speech; splits 「現。在立社」 | trained on Simplified Chinese; worse than Jev |
+| nemotron-3-ultra (free), cue numbers of sentence ends per 40-cue window | first run 4/4 cuts; 6 repeats: 2–4 of 4 cuts, 0–4 extra | not stable (same window twice differed); 44–718 s per window |
+| Cut at human punctuation (strong marks, no cap) | 751 units, median 22, p90 57, longest 179; 0% mid-clause | 15% of units under 12 characters; 65 units over 60 |
+| Same cut with Jev predicted marks (。？) | 1,207 units, median 15; 19% mid-clause | 35% of units under 12 characters |
+| Same cut with Jev end probability ≥ 0.7 | 881 units, median 18; 16% mid-clause | 27% under 12 characters; longest 235 |
+
+## 3. Adding punctuation to a transcript without it (free models on OpenRouter)
+
+Test A: clean text, no punctuation, scored per character (6 windows of about 380 characters).
+
+| Model | F1 | Calls OK | Keeps text exactly | Problem |
+|---|---|---|---|---|
+| nvidia/nemotron-3-ultra-550b-a55b:free | 0.62 | 6/6 | 6/6 | 23 s average, 49 s max |
+| xingchen-agi/xing4.0-29b-a4b:free | 0.59 | 4/6 | 0/4 | changes characters; 429 |
+| dots-studio/dots-3-note-preview:free | 0.55 | 2/6 | 0/2 | 400 "bad request" |
+| liquid/lfm-2.5-2.6b:free | 0.54 | 3/6 | 1/3 | reasoning mandatory; 429 |
+| nvidia/nemotron-3.5-lightning:free | 0.48 | 6/6 | 4/6 | |
+| nvidia/nemotron-3.5-super-vl:free | 0.41 | 6/6 | 5/6 | adds few periods (recall 0.43) |
+| google/gemma-4-26b-a4b-it:free, gemma-4-31b-it:free | not measured | 0/6 | | 429 every time |
+| recursive/flint-v1.0:free | not measured | 0/6 | | 429 / reasoning only |
+| thinkingmachines/inkling:free, inkling-small:free | not usable | 0/6 | | agent-only (403) |
+
+Test B: real Breeze cues (ASR text), per cue (6 windows × 40 cues).
+
+| Model / method | F1 | Calls OK | Problem |
+|---|---|---|---|
+| Jev end probability ≥ 0.7 | 0.67 | | |
+| nemotron-3-ultra (free) | 0.67 | 3/6 | 429; changed characters (0/3 exact) |
+| Jev predicted marks (。？) | 0.66 | | |
+| xingchen 4.0 | 0.57 | 4/6 | changes characters |
+| nemotron-3.5-lightning | 0.55 | 6/6 | changes characters |
+| nemotron-3.5-super-vl | 0.44 | 6/6 | adds few periods |
+
+Test C: clean text cut into real cues (6 windows × 40 cues).
+
+| Model / method | F1 | Calls OK | Problem |
+|---|---|---|---|
+| Jev end probability ≥ 0.6 | 0.69 | | |
+| Jev predicted marks (。？) | 0.66 | | |
+| nemotron-3-ultra, lightning, super-vl | not measured | 0/6 each | free quota exhausted (429) |
+| xingchen 4.0 | 0.73 | 2/6 | too few windows |
+
+Test D: retest after the credit top-up (1000 requests/day, 20/minute), 12 windows × 40 cues each, clean cues and ASR cues. Calls OK = calls that returned usable text, out of 12.
+
+| Model / method | Clean cues F1 (calls OK) | ASR cues F1 (calls OK) | Problem |
+|---|---|---|---|
+| Jev end probability ≥ 0.6 | 0.72 | 0.71 | |
+| Jev end probability ≥ 0.5 | 0.72 | 0.70 | |
+| Jev predicted marks (。？) | 0.70 | 0.68 | |
+| nvidia/nemotron-3.5-lightning:free | 0.70 (12) | 0.63 (12) | changes characters on ASR text (1/12 exact) |
+| nvidia/nemotron-3-ultra-550b-a55b:free | 0.65 (12) | 0.66 (12) | 10–17 s average; changes characters (1/12 exact on ASR text) |
+| xingchen-agi/xing4.0-29b-a4b:free | 0.67 (9) | 0.66 (7) | changes characters; 429 |
+| nvidia/nemotron-3.5-super-vl:free | 0.65 (12) | 0.43 (12) | adds few periods on ASR text (recall 0.36) |
+| liquid/lfm-2.5-2.6b:free | 0.51 (11) | 0.51 (10) | recall 0.44–0.45; changes characters on ASR text (0/10 exact) |
+| dots-studio/dots-3-note-preview:free | 0.71 (4) | 0.62 (5) | 400 "bad request" on most calls |
+| google/gemma-4-26b-a4b-it:free | 0.54 (2) | 0.62 (4) | 429 upstream on most calls |
+| google/gemma-4-31b-it:free | 0.63 (1) | 0.75 (2) | 429 upstream on most calls |
+| recursive/flint-v1.0:free | 0.68 (1) | 0.79 (1) | empty output, 30–60 s per call, 429 |
+
+## 4. Units classified by Jev (whole debate, candidate units only)
+
+| Units | Items | Median characters | Avg function confidence | Under 0.5 | Labeled "other" | Problem |
+|---|---|---|---|---|---|---|
+| Current rule (Jev 0.7, min 40, cap 70) | 389 | 51 | 0.824 | 12% | 6% | units mix two sentences; 17% of cuts mid-clause |
+| MAI strong marks (H, text with punctuation) | 743 | 27 | 0.796 | 16% | 12% | units under 12 characters: conf 0.73 (78 units) |
+| Human strong marks (H, text with punctuation) | 703 | 25 | 0.792 | 17% | 13% | units under 12 characters: conf 0.78 (72 units) |
+
+Confidence by unit length (characters): MAI units: under 12 → 0.73, 12–24 → 0.81, 25–44 → 0.79, 45+ → 0.82. Human units: under 12 → 0.78, 12–24 → 0.76, 25–44 → 0.78, 45+ → 0.87.
+
+Example (cues 62–73) with MAI strong marks: 「…可以講一把抓，完全一黨專制。」 / 「獨裁和阿爸的經營底下，不僅弊病叢生，也是弊案不斷。」 / 「現在綠色執政可以說是貪腐無能的暴政。」 / 「賴清德先生，你有講過，2024是一場民主跟專制的選擇。」. The current rule gives 53, 42 and 50 characters with two sentences in each unit.
+
+## 5. MAI-Transcribe-2 keyword hints (OpenRouter, provider option `azure`)
+
+Test passage: 40 s containing 「獨裁和阿爸的經營底下」 (human transcript: 「惡霸」).
+
+| Request | Result | Problem |
+|---|---|---|
+| No hints | 「独裁和阿爸」 | misheard |
+| `provider.options.azure.phraseList.phrases` = 4 exact words (Simplified) | 「独裁和恶霸」 | works; terms are hints, not forced output |
+| Same, phrases in Traditional | 「独裁和惡霸」 (Traditional characters copied from the phrase) | output mixes scripts until converted |
+| 50 phrases (random clause fragments plus the target) | 「独裁和压马」 | irrelevant phrases push the model to wrong words |
+| 200 phrases | 「独裁和阿嬷」 | same |
+| 500 / 1,000 / 2,000 phrases | HTTP 400 | limit is between 200 and 500 phrases |
+| `azure.phrases`, `azure.prompt`, `azure.enhancedMode.modelOptions`, `azure.modelOptions` (transcribeStyle clean) | no change from the baseline | unsupported shapes are silently dropped |
+| Free-text reference, captions or a prompt | not accepted | the model only takes a keyword list (`phraseList.phrases`) |
+
+## 6. End-to-end on the whole debate (96 min, real app flow, audio cached locally)
+
+Candidates: 侯友宜, 賴清德, 柯文哲; moderator 李進勇 (from the video description). Jev run with every unit assigned to one speaker (confidence only).
+
+| Run | Cues | Units | Units median / p10 / p90 / max chars | Avg function confidence | Confidence by length (10–24 / 25–44 / 45–69 / 70+) | Under 0.5 | Cost | Problem |
+|---|---|---|---|---|---|---|---|---|
+| URL only (cloud, with name hints) | 2,513 | 687 | 30 / 16 / 61 / 123 | 0.809 | 0.808 / 0.797 / 0.819 / 0.871 | 14% | $0.164 | none; the example splits into two units at 「完全一黨專制。」 |
+| URL + HackMD text as untimed reference (cloud+reference) | 2,235 | 836 | 24 / 14 / 55 / 161 | 0.800 | 0.785 / 0.790 / 0.851 / 0.913 | 17% | $0.164 | the human text has a comma at the example, so it stays one unit (strong marks only) |
+
+Units under 10 characters never appear (merged into a neighbour of the same speaker). Jev analysis took 21 s for 687 units. Transcription about 45 s with the audio already downloaded.
+
+## 7. Keyword hints on the whole debate (names only, 3 candidates + moderator)
+
+Scored against the human transcript (HackMD): character error rate on content characters, strong-mark (。？！) precision/recall/F1 after character alignment.
+
+| Request | CER | Strong marks (hyp / human) | P / R / F1 | Cost | Problem |
+|---|---|---|---|---|---|
+| Names as keyword hints | 20.45% | 735 / 956 | 0.634 / 0.487 / 0.551 | $0.164 | no measurable effect |
+| No hints | 20.41% | 739 / 956 | 0.632 / 0.488 / 0.551 | $0.164 | none |
+
+Candidate and moderator names are written the same number of times in both transcripts (侯友宜 9, 賴清德 17, 柯文哲 7, 李進勇 1 content matches; the human text has far more because it writes the speaker labels in full), so the model already writes these names correctly without hints. Hints did not make anything worse, so names-only hints stay on; the benefit seen in section 5 is for rare or misheard words, not these names.

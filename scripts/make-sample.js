@@ -1,4 +1,4 @@
-// 產生虛構的範例政見發表會字幕（模仿 YouTube 自動字幕：無標點、短段落）
+// 產生虛構的範例政見發表會字幕（短段落；每一句結尾有句號，和新的來源一樣帶標點，句子單位才切得出來）
 import { writeFileSync } from 'node:fs';
 
 const T = [
@@ -23,7 +23,8 @@ const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
 const cues = [];
 const truth = [];
 for (const [sp, sentences] of T) {
-  for (const s of sentences) {
+  for (const sentence of sentences) {
+    const s = `${sentence}。`;
     let i = 0;
     while (i < s.length) {
       const n = Math.min(s.length - i, 8 + Math.floor(rnd() * 8));

@@ -1,149 +1,120 @@
 # audio-transcription Specification
 
 ## Purpose
-Produce a timestamped transcript from a video's audio when no captions are available, so every public video can be analyzed without the user finding or pasting a transcript.
+Produce a timestamped, punctuated transcript from a video's audio with a cloud speech-to-text model (chunked at quiet points, with the confirmed candidate names as keyword hints), so every public video can be analyzed from its URL alone.
 
 ## Requirements
 
-### Requirement: Whisper as last-resort source
-When no caption source yields cues for a video, the system SHALL transcribe the video's audio and return the result as the transcript, without requiring user confirmation.
-
-#### Scenario: Video without captions
-- **WHEN** a transcript is requested for a public video that has no captions
-- **THEN** the system transcribes the audio and returns cues with `via` set to `whisper` and `auto` true
-
-#### Scenario: Captions exist
-- **WHEN** any caption source returns cues
-- **THEN** audio transcription is not started
-
 ### Requirement: Same cue format
-Transcribed cues SHALL have `start` and `end` in seconds and non-empty `text`, ordered by time with no cue ending after the next begins, matching caption results.
+Transcribed cues SHALL have `start` and `end` in seconds and non-empty `text` that ends with its punctuation mark when it has one, ordered by time with no cue ending after the next begins, the same format as the cues of a reference transcript.
 
 #### Scenario: Downstream compatibility
-- **WHEN** the transcript is passed to analysis
-- **THEN** it is handled identically to a caption-based transcript
-
-### Requirement: Chinese-first language handling
-The system SHALL transcribe Chinese audio with a speech model made for Taiwanese Mandarin and SHALL deliver the Chinese text in Traditional characters, with no more than about 0.5% Simplified-only characters over a debate-length recording. When the audio is not Chinese, the system SHALL use the general model and the detected language.
-
-#### Scenario: Chinese debate audio
-- **WHEN** the audio is Mandarin speech
-- **THEN** the cue text is Chinese characters in Traditional form, and it is produced by the Taiwanese-Mandarin model
-
-#### Scenario: Non-Chinese audio
-- **WHEN** the video is not Chinese
-- **THEN** the general model is used with automatic language detection
-
-#### Scenario: Model chosen by the user
-- **WHEN** the user sets the `WHISPER_MODEL` environment variable
-- **THEN** that model is used for every language
+- **WHEN** the transcript is passed to the speaker step and the analysis
+- **THEN** it is handled identically whether its text came from the cloud transcript or from a reference transcript
 
 ### Requirement: No manual installation
-The system SHALL need only `npm install` plus automatic one-time downloads of required helper binaries and the model; it SHALL NOT require users to install ffmpeg, yt-dlp, Python, or Whisper separately.
+The system SHALL need only `npm install` plus an automatic one-time download of the audio downloader binary; it SHALL NOT require users to install ffmpeg, yt-dlp, Python or any speech model separately, and SHALL NOT download a speech model.
 
 #### Scenario: First run
-- **WHEN** audio transcription runs for the first time and the model is not cached
-- **THEN** the helper binary and model are downloaded automatically, progress is reported, and transcription continues
+- **WHEN** audio is needed for the first time and the downloader binary is not cached
+- **THEN** the binary is downloaded automatically, progress is reported, and the work continues
 
 #### Scenario: Offline after first run
-- **WHEN** the model is cached
-- **THEN** no model download occurs
+- **WHEN** the downloader binary is cached
+- **THEN** it is not downloaded again
 
 ### Requirement: Progress reporting
-The system SHALL report progress for audio download, model download, and transcription so the client can show it, because transcription may take minutes.
+The system SHALL report progress for the audio download and for the transcription (chunks done of chunks in total) so the client can show it, because transcription of a long video may take minutes.
 
 #### Scenario: Long video
 - **WHEN** a multi-hour video is being transcribed
-- **THEN** the client receives progress updates and the request is not dropped by a timeout
+- **THEN** the client receives progress updates for the download and for every finished chunk, and the request is not dropped by a timeout
 
 ### Requirement: Failure reporting
-If audio cannot be downloaded or transcribed (unavailable video, unsupported platform, model download failure), the system SHALL fail with status 502 and a message that includes the earlier caption errors and the transcription error.
+If audio cannot be downloaded or transcribed (unavailable video, a chunk that keeps failing, a refused or unreachable service), the system SHALL fail with status 502 and a message that says which step failed and the error.
 
 #### Scenario: Unsupported platform
-- **WHEN** the platform has no Whisper binary
-- **THEN** the request fails with the caption errors plus a message that audio transcription is unsupported here, and suggests pasting a transcript
+- **WHEN** the audio downloader binary does not exist for the platform
+- **THEN** the request fails with a message that audio cannot be downloaded here
+
+#### Scenario: Unavailable video
+- **WHEN** the video cannot be downloaded
+- **THEN** the request fails with a message that the audio could not be downloaded and the reason
+
+#### Scenario: Service error
+- **WHEN** the transcription service refuses a request
+- **THEN** the request fails with a message that includes the service's error
 
 ### Requirement: Known candidate names are passed to the speech recognizer
-When the system already knows the names of the people expected in the video (from the title and description), it SHALL give them to the speech recognizer as a short hint, so that those names are written correctly in the transcript. The hint SHALL be short enough for the recognizer's prompt limit, and when no names are known the transcription SHALL proceed as before.
+The system SHALL send the names of the candidates and the moderator that the user confirmed on the source form to the speech model as a keyword list with every request, so that those names are more likely to be written correctly. The list SHALL hold at most 30 distinct names and nothing else (no free text, no captions, no general vocabulary), and when the confirmed list is empty the transcription SHALL proceed without a list. If the service refuses a request that carries the list, the system SHALL send that chunk again without it.
 
 #### Scenario: Names known before transcription
-- **WHEN** the description names three candidates and the host and a video has no captions
-- **THEN** the speech recognizer is given those names, and the transcript spells them as in the description
+- **WHEN** the user confirmed three candidates and the host
+- **THEN** each request carries those four names as keywords, and the transcript is not changed otherwise
 
 #### Scenario: Names unknown
-- **WHEN** no names could be read from the video information
-- **THEN** transcription runs without a name hint and still completes
+- **WHEN** the confirmed list is empty
+- **THEN** transcription runs without a keyword list and still completes
 
 #### Scenario: Long name lists
-- **WHEN** more names are available than the hint can hold
-- **THEN** only the first few that fit are passed and transcription is unaffected
+- **WHEN** more than 30 names are confirmed
+- **THEN** only the first 30 distinct names are sent and transcription is unaffected
 
-### Requirement: The downloaded model is verified
-When the system downloads a model whose expected checksum is known, it SHALL verify the file against that checksum before using it, and SHALL delete a file that does not match and fail with a message that names the file.
+#### Scenario: Service refuses the list
+- **WHEN** a request with the keyword list is refused by the service
+- **THEN** that chunk is sent again without the list and the transcription continues
 
-#### Scenario: Correct file
-- **WHEN** the downloaded Chinese model matches its checksum
-- **THEN** it is stored in the model cache and used
+### Requirement: The video's audio is transcribed in the cloud
+The system SHALL transcribe the audio of the video with the cloud speech model `microsoft/mai-transcribe-2` through OpenRouter, in Chinese, and SHALL obtain from each request the text with its punctuation and a start and end time for every character. The model name SHALL be configurable through the environment, with this model as the default. The system SHALL NOT transcribe audio on the local machine.
 
-#### Scenario: Wrong or damaged file
-- **WHEN** the downloaded file does not match the expected checksum
-- **THEN** the file is removed, nothing is cached, and the request fails with an error that says the downloaded model is not the expected file
+#### Scenario: Video without a reference transcript
+- **WHEN** a transcript is requested for a public video and no reference transcript is given
+- **THEN** the audio is transcribed in the cloud and the result has punctuated text with per-character times
 
-#### Scenario: Already cached
-- **WHEN** the Chinese model is already in the cache
-- **THEN** it is used without downloading again
+#### Scenario: Debate-length video
+- **WHEN** a 96-minute video is transcribed
+- **THEN** the whole video is covered by consecutive requests and the characters keep their time in the video, not in their request
 
-### Requirement: Transcription runs on the best available GPU
-On each supported platform (macOS on Apple Silicon, Windows x64) the system SHALL run the speech model on the GPU. On a machine with several GPUs it SHALL prefer the discrete GPU with the most memory, unless the user selects a device with the `WHISPER_GPU_DEVICE` environment variable. It SHALL NOT enable acceleration paths that do not apply to the platform.
+#### Scenario: Model chosen by the user
+- **WHEN** the model name is set in the environment
+- **THEN** that model is used for every request
 
-#### Scenario: Windows with an integrated and an NVIDIA GPU
-- **WHEN** transcription starts on Windows and the machine reports an integrated GPU and a discrete NVIDIA GPU
-- **THEN** the NVIDIA GPU is used
+### Requirement: Audio is sent in chunks cut at quiet points
+Because each request has a short time limit, the system SHALL send the audio in chunks of about 2 minutes and SHALL choose each chunk boundary at a quiet point near the target length, so that a word or sentence is not cut in the middle when avoidable. When no quiet point can be found, the chunk SHALL end at the target length.
 
-#### Scenario: Device chosen by the user
-- **WHEN** `WHISPER_GPU_DEVICE` is set to the index of an available device
-- **THEN** that device is used instead of the automatic choice
+#### Scenario: Quiet point near the target
+- **WHEN** the speaker pauses 1.5 seconds around the 2-minute mark
+- **THEN** the chunk ends in that pause
 
-#### Scenario: Invalid device index
-- **WHEN** `WHISPER_GPU_DEVICE` does not match any available device
-- **THEN** the automatic choice is used and a warning naming the bad value is written to the server console
+#### Scenario: Continuous speech
+- **WHEN** there is no pause near the target length
+- **THEN** the chunk ends at the target length and transcription continues with the next chunk
 
-#### Scenario: macOS
-- **WHEN** transcription starts on macOS on Apple Silicon
-- **THEN** the Metal GPU is used and no device selection is attempted
+### Requirement: Chinese text is delivered in Traditional characters
+The system SHALL convert the Chinese text returned by the speech model to Traditional characters before it is used, with no more than about 0.5% Simplified-only characters over a debate-length recording, and SHALL keep each character's time attached to its converted text.
 
-### Requirement: The GPU is optional, not required
-If the speech model cannot be started on the GPU, the system SHALL retry on the CPU and continue, and SHALL tell the user through the server console and the progress stream that it is running slower. It SHALL fail only if the CPU start also fails.
+#### Scenario: Simplified output
+- **WHEN** the model returns 「我们将会失去所有的一切」
+- **THEN** the cue text is 「我們將會失去所有的一切」
 
-#### Scenario: GPU initialisation fails
-- **WHEN** starting the model on the GPU fails (for example no usable Vulkan driver, or not enough GPU memory)
-- **THEN** transcription continues on the CPU, a warning with the original error is logged, and the transcript is still returned
+#### Scenario: Timing after conversion
+- **WHEN** the text of a cue is converted
+- **THEN** the cue still starts and ends at the times of its own characters
 
-#### Scenario: Both fail
-- **WHEN** the model also cannot be started on the CPU
-- **THEN** the request fails with the audio-transcription failure message and the error text
+### Requirement: Failed requests are retried
+The system SHALL retry a transcription request that fails with a rate limit or a server error a few times with a growing wait, and SHALL fail the transcription only when a chunk still fails after the retries.
 
-### Requirement: The device used is reported
-For every transcription the system SHALL write one console line naming the model and the device (or CPU) it runs on, so the user can see whether the GPU was used.
+#### Scenario: Rate limit
+- **WHEN** a request answers with a rate-limit error once and then succeeds
+- **THEN** the transcription continues and the chunk is not missing
 
-#### Scenario: Normal run
-- **WHEN** a transcription starts
-- **THEN** one line such as `[whisper] breeze-asr-25 on NVIDIA GeForce RTX 3060 Ti` is logged before the first chunk is transcribed
+#### Scenario: Chunk keeps failing
+- **WHEN** a chunk fails after every retry
+- **THEN** the transcription fails with a message that names the chunk's time range and the error
 
-### Requirement: Speed-ups do not change the transcript
-An acceleration setting SHALL be on by default only if, measured on the same audio against the previous default, it is faster and the text agrees with the previous output on at least 99% of characters, with the Simplified-only share still within the existing 0.5% limit. A setting that fails this check SHALL stay off by default.
+### Requirement: The audio is sent to an external service
+The system SHALL tell the user, where the source is entered, that the audio of the video is sent to the speech model's provider through OpenRouter.
 
-#### Scenario: Measured on a recorded clip
-- **WHEN** the benchmark script is run with the old and the new settings on the same clip
-- **THEN** it prints, for each setting, the model load time, the transcription time, the real-time factor and the character agreement with the first setting, and the new one is adopted only if both conditions hold
-
-### Requirement: Model loading overlaps audio preparation
-The system SHALL load the speech model while the audio is being downloaded and converted, and SHALL leave no loaded model or temporary files behind if the request is cancelled or fails in the meantime.
-
-#### Scenario: Slow audio download
-- **WHEN** a transcription starts and the model file is cached
-- **THEN** the model is loaded in parallel with the audio download, and the first chunk starts as soon as both are ready
-
-#### Scenario: Cancelled or failed while loading
-- **WHEN** the request is cancelled or the download fails while the model is still loading
-- **THEN** the model is released and the temporary directory is removed
+#### Scenario: Source form
+- **WHEN** the user opens the source form
+- **THEN** the page states that the audio is sent to an external service for transcription

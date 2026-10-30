@@ -36,21 +36,33 @@
     <div class="step-body">
       <h2>影片來源</h2>
       <div class="tabs" role="tablist">
-        <button role="tab" class="tab" data-tab="yt" aria-selected="true">YouTube 網址</button>
-        <button role="tab" class="tab" data-tab="paste" aria-selected="false">貼上逐字稿</button>
+        <button role="tab" class="tab" data-tab="src" aria-selected="true">影片網址</button>
         <button role="tab" class="tab" data-tab="sample" aria-selected="false">範例資料</button>
       </div>
-      <div class="panel" data-panel="yt">
+      <div class="panel" data-panel="src">
         <label class="field">
-          <span>影片網址</span>
+          <span>YouTube 影片網址</span>
           <input id="yt-url" type="url" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off">
         </label>
-      </div>
-      <div class="panel" data-panel="paste" hidden>
         <label class="field">
-          <span>逐字稿（SRT、VTT、每行「[mm:ss] 文字」或純文字）</span>
-          <textarea id="paste" rows="7" placeholder="[00:12] 各位鄉親大家好……"></textarea>
+          <span>對照逐字稿（可不填）</span>
+          <textarea id="reference" rows="6" placeholder="有逐字稿的話貼在這裡……"></textarea>
+          <small class="hint">SRT、VTT、每行開頭有時間（[mm:ss]）或純文字都可以。有標點的話會用它的標點切句子，有時間的話會直接用它的時間；缺的部分用影片的語音補。</small>
         </label>
+        <p class="hint">影片的音訊會送到外部的語音辨識服務（經由 OpenRouter）轉成文字。</p>
+        <div class="actions">
+          <button class="btn" id="find-cands" type="button">找候選人</button>
+        </div>
+        <div class="pre-cands" id="pre-cands" hidden>
+          <h3>確認候選人</h3>
+          <p class="hint">名字會當成關鍵字送給語音辨識，也會是之後「誰在說話」的候選人。可以改名字、號次，刪掉不對的，或自己加。</p>
+          <div id="pre-rows"></div>
+          <button class="btn small ghost" id="pre-add" type="button">＋ 加入候選人</button>
+          <label class="field pre-mod">
+            <span>主持人（可不填）</span>
+            <input id="pre-moderator" type="text" maxlength="40" autocomplete="off">
+          </label>
+        </div>
       </div>
       <div class="panel" data-panel="sample" hidden>
         <p class="hint">一場虛構的市長政見發表會，三位候選人、兩輪發言，用來試用完整流程。</p>
@@ -58,7 +70,7 @@
 
 
       <div class="actions">
-        <button class="btn primary" id="load" type="button">取得逐字稿</button>
+        <button class="btn primary" id="load" type="button" hidden>開始轉錄</button>
         <p class="status" id="load-status" role="status"></p>
       </div>
     </div>

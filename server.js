@@ -13,7 +13,8 @@ if (existsSync(envFile)) {
 }
 
 const { default: express } = await import('express');
-const { fetchTranscript, parseVideoId } = await import('./lib/youtube.js');
+const { parseVideoId } = await import('./lib/youtube.js');
+const { buildTranscript } = await import('./lib/source.js');
 const runs = await import('./lib/runs.js');
 const { isMock, MODEL } = await import('./lib/jev.js');
 const { startAnalysis, cancelAnalysis } = await import('./lib/analysis.js');
@@ -263,30 +264,74 @@ app.put(
   })
 );
 
-// 沒有字幕要用 Whisper 時，先從標題和說明找出候選人與主持人的名字，當成 Whisper 的提示（找不到就不給，不影響轉錄）
-async function discoverNames(videoId, signal) {
-  if (!hasKey()) return [];
-  const meta = await getVideoMeta(videoId);
-  if (!meta) return [];
-  const r = await identifyCandidates({ meta, cues: [], signal });
-  return [...r.candidates.map((c) => c.name), r.moderator].filter(Boolean);
+// 來源表單的第一步：讀影片的標題和說明，找出候選人和主持人給使用者確認（不建立紀錄、不下載音訊）。
+// 找不到或模型出錯都不擋住：回傳空的清單和原因，使用者可以自己加
+app.post(
+  '/api/candidates',
+  streamed(async (b, { signal }) => {
+    const videoId = parseVideoId(b.url);
+    if (!videoId) throw Object.assign(new Error('看不出這是 YouTube 影片網址'), { status: 400 });
+    const meta = await getVideoMeta(videoId);
+    let found = { candidates: [], moderator: null };
+    let warning = null;
+    if (!meta) warning = '讀不到這部影片的標題和說明，請自己加入候選人';
+    else {
+      try {
+        found = await identifyCandidates({ meta, cues: [], signal });
+      } catch (e) {
+        if (signal.aborted || !(e instanceof SpeakerError)) throw e;
+        warning = e.message;
+      }
+    }
+    return { videoId, title: meta?.title ?? null, candidates: found.candidates, moderator: found.moderator ?? null, warning };
+  })
+);
+
+// 使用者確認過的候選人 → 存進紀錄的格式（id 依順序給 c1、c2…；名字去空白、不重複、最多 12 位；號次可不填）
+function confirmedCandidates(list) {
+  if (!Array.isArray(list) || list.length > MAX_SAVED_CANDIDATES) throw badBody('candidates 格式不對');
+  const seen = new Set();
+  const out = [];
+  for (const c of list) {
+    const name = typeof c?.name === 'string' ? c.name.trim().slice(0, 40) : '';
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    const num = Number(c.number);
+    out.push({ id: `c${out.length + 1}`, number: Number.isInteger(num) && num >= 1 && num <= 99 ? num : null, name });
+  }
+  return out;
 }
-// 沒帶 runId 就建立新的分析，並在第一個進度事件把編號送給網頁（這樣就算後面失敗，網頁也知道是哪一筆）
+const cleanModerator = (m) => (typeof m === 'string' && m.trim() ? m.trim().slice(0, 40) : null);
+
+// 取得逐字稿：影片網址（必填）＋選填的對照逐字稿＋使用者確認過的候選人與主持人。
+// 沒帶 runId 就建立新的分析，並在第一個進度事件把編號送給網頁（這樣就算後面失敗，網頁也知道是哪一筆）；
+// 帶 runId（從這一步繼續）時，網址、對照逐字稿、候選人沒帶的就用紀錄裡存的
 app.post(
   '/api/transcript',
   streamed(async (b, o) => {
-    if (!parseVideoId(b.url)) return fetchTranscript(b.url, o); // 看不出是影片網址：照原本回 400，不建立紀錄
     let runId = b.runId;
-    if (runId !== undefined) await runs.getRun(runId);
-    else runId = (await runs.createRun({ source: { kind: 'youtube', url: String(b.url) } })).id;
+    const got = runId !== undefined ? await runs.getRun(runId) : null;
+    const url = b.url ?? got?.run.source.url;
+    if (!parseVideoId(url)) throw Object.assign(new Error('看不出這是 YouTube 影片網址'), { status: 400 });
+    const reference = b.reference !== undefined ? String(b.reference ?? '') : runId !== undefined ? (await runs.getReference(runId)) ?? '' : '';
+    const candidates = b.candidates !== undefined ? confirmedCandidates(b.candidates) : got?.run.candidates ?? [];
+    const moderator = b.moderator !== undefined ? cleanModerator(b.moderator) : got?.run.moderator ?? null;
+    if (runId === undefined) runId = (await runs.createRun({ source: { kind: 'youtube', url: String(url) }, candidates, moderator })).id;
+    if (reference.trim()) await runs.setReference(runId, reference);
     return runs.recordStage(
       runId,
       'transcript',
       async () => {
         o.onProgress({ stage: 'run', runId }); // 這一步已經標成 running 了，網頁此時重抓清單就會看到進行中
-        const r = await fetchTranscript(b.url, { ...o, getNames: discoverNames });
-        const data = { videoId: r.videoId, title: r.title, lang: r.lang, auto: r.auto, via: r.via, cues: r.cues };
-        return { result: { ...r, runId }, data, extra: { source: { videoId: r.videoId, title: r.title } } };
+        const r = await buildTranscript({ url, reference, candidates, moderator, onProgress: o.onProgress, signal: o.signal });
+        if (r.cost) console.log(`語音辨識花費約 US$${r.cost.toFixed(3)}（${r.via}）`);
+        const meta = { lang: 'zh', auto: r.via === 'cloud' };
+        const data = { videoId: r.videoId, title: r.title, ...meta, via: r.via, cues: r.cues };
+        return {
+          result: { ...r, ...meta, runId },
+          data,
+          extra: { source: { videoId: r.videoId, title: r.title, confirmed: true, ...(r.reference ? { reference: r.reference } : {}) }, candidates, ...(moderator ? { moderator } : {}) },
+        };
       },
       { signal: o.signal }
     );
@@ -302,15 +347,18 @@ app.post(
     const bad = (m) => Object.assign(new Error(m), { status: 400 });
     if (!Array.isArray(b.cues) || !b.cues.length || b.cues.length > MAX_SPEAKER_CUES) throw bad(`cues 需為 1–${MAX_SPEAKER_CUES} 筆`);
     if (!b.cues.every((c) => typeof c?.text === 'string' && Number.isFinite(c.start))) throw bad('cues 格式不對');
-    const find = async () => {
+    // reuse：這筆分析在來源表單確認過的候選人與主持人（{ candidates, moderator, confirmed }）。
+    // 有確認過的候選人就直接用，不再問模型；確認過但清單是空的（標題和說明已經找過了），只從逐字稿開頭找；舊的紀錄照原本的流程
+    const find = async (reuse) => {
       const videoId = typeof b.videoId === 'string' && /^[\w-]{11}$/.test(b.videoId) ? b.videoId : null;
-      const meta = videoId ? await getVideoMeta(videoId) : null;
+      const meta = videoId ? await getVideoMeta(videoId) : null; // 說明裡的時間表要用來建議換人點
+      if (reuse?.candidates?.length) return { found: { candidates: reuse.candidates, moderator: reuse.moderator ?? null, tier: null }, meta, warning: null };
       let found = { candidates: [], moderator: null, tier: null };
       let warning = null;
       if (!hasKey()) warning = '沒有設定 OPENROUTER_API_KEY，所以沒有自動找候選人；請自己加入候選人';
       else {
         try {
-          found = await identifyCandidates({ meta, cues: b.cues, onProgress, signal });
+          found = await identifyCandidates({ meta: reuse?.confirmed ? null : meta, cues: b.cues, onProgress, signal });
         } catch (e) {
           if (signal.aborted || !(e instanceof SpeakerError)) throw e;
           warning = e.message; // 找不到人、模型輸出不能用、連不上 OpenRouter：都不擋住使用者
@@ -339,12 +387,13 @@ app.post(
     }
     const got = await runs.getRun(b.runId); // 沒有這筆分析就 404／400
     const cues = got.transcript?.cues ?? b.cues;
+    const reuse = { candidates: got.run.candidates, moderator: got.run.moderator, confirmed: Boolean(got.run.source.confirmed) };
     let warning = null;
     const result = await runs.recordStage(
       b.runId,
       'speakers',
       async () => {
-        const out = await find();
+        const out = await find(reuse);
         warning = out.warning;
         const data = build(out, cues);
         return { result: data, data, extra: { candidates: data.candidates } };

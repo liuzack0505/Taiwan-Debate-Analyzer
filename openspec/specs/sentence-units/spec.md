@@ -1,61 +1,9 @@
 # sentence-units Specification
 
 ## Purpose
-Cut the transcript into the sentence units that Jev classifies and the report shows: Jev finds the sentence ends (and predicts the punctuation for display) for every cue, a fixed rule turns them into units of one speaker, and each unit is one row everywhere, classified with its neighbors as context.
+Cut the transcript into the sentence units that Jev classifies and the report shows: a fixed rule ends a unit at strong punctuation (。？！) or a speaker change, merges very short units into a neighbor of the same speaker, and each unit is one row everywhere, classified with its neighbors as context.
 
 ## Requirements
-
-### Requirement: Sentence ends are found by Jev
-The system SHALL decide where sentences end by asking Jev, for every transcript cue, whether a sentence ends right after it, giving Jev the 3 cues before and the 2 cues after, and SHALL NOT use transcript punctuation to cut sentences. It SHALL save the probability for each cue with the analysis.
-
-#### Scenario: Transcript without punctuation
-- **WHEN** a transcript has no punctuation and no pauses between cues
-- **THEN** its cues are cut into units at the places Jev marks as sentence ends, not at a fixed length
-
-#### Scenario: One answer per cue
-- **WHEN** an analysis starts on a transcript of 2,078 cues
-- **THEN** Jev is asked once per cue, and the 2,078 probabilities are saved in the analysis
-
-#### Scenario: Continuing
-- **WHEN** a partial analysis is continued
-- **THEN** the saved probabilities are reused and Jev is not asked for the ends again
-
-### Requirement: Units are cut by a fixed rule
-A unit SHALL end after a cue when the sentence-end probability is at least 0.7 and the unit has at least 40 characters, or when the speaker changes. A unit SHALL NOT be longer than 70 characters: when it reaches 70, it ends at the cue with the highest probability since it passed 40 characters, or at the current cue if there is none. A unit SHALL never contain cues of two speakers. Each cue's text SHALL appear in exactly one unit.
-
-#### Scenario: High probability on a short unit
-- **WHEN** a cue has probability 0.9 but the unit is only 20 characters long
-- **THEN** the unit continues into the next cue
-
-#### Scenario: High probability on a long enough unit
-- **WHEN** a cue has probability 0.8 and the unit has 45 characters
-- **THEN** the unit ends after that cue
-
-#### Scenario: No end for a long time
-- **WHEN** a unit reaches 70 characters without any cue at or above 0.7
-- **THEN** it ends at the cue with the highest probability since the unit passed 12 characters
-
-#### Scenario: Speaker change
-- **WHEN** the next cue belongs to a different speaker
-- **THEN** the unit ends, whatever its length or probability
-
-### Requirement: Jev predicts the punctuation after each cue
-In the same step that finds the sentence ends, the system SHALL ask Jev which punctuation mark, if any, follows each cue (none, comma, enumeration comma 、, period or question mark) and SHALL save the marks with the analysis. The results table and the quotes SHALL show a unit's text with each cue's mark after the cue, and the transcript list SHALL show each cue's mark after its text when the run has an analysis.
-
-#### Scenario: Reading a long unit
-- **WHEN** a unit is made of four cues and Jev predicted a comma after the first and a period after the last
-- **THEN** the results show the cue texts with "，" after the first and "。" after the last
-
-#### Scenario: No analysis yet
-- **WHEN** a run has no saved marks
-- **THEN** the transcript list shows the cue texts without added marks
-
-### Requirement: Punctuation marks are display only
-The punctuation marks SHALL NOT change the unit boundaries, the unit ids, the saved text of a unit or what is sent to Jev for classification.
-
-#### Scenario: Marks do not change units
-- **WHEN** the marks are different but the sentence-end probabilities are the same
-- **THEN** the units have the same ids and text
 
 ### Requirement: A unit is one row everywhere
 Each unit SHALL appear as a single row, with its combined text, in the results table, the quotes, the exports and the response links. It SHALL start at the start of its first cue and end at the end of its last cue, and following a unit's time link SHALL play from the start of its first cue.
@@ -83,16 +31,43 @@ Each unit SHALL be classified together with the up to 4 units before it and the 
 - **WHEN** a unit is the last one of the transcript
 - **THEN** it is sent with no following context and the classification still works
 
-### Requirement: The cut limits are adjustable
-The probability threshold, the minimum unit length and the maximum unit length SHALL be named constants, so they can be tuned in one place, and because the probabilities are saved a different value SHALL NOT need new Jev requests for the ends.
+### Requirement: Units end at strong punctuation
+A sentence unit SHALL end after the cue whose text ends with a sentence-ending mark (。？！), or when the speaker changes. A unit SHALL NOT be cut at a comma, enumeration comma, semicolon or any other weak mark, and SHALL NOT be cut because of its length: there is no maximum length. Every cue's text appears in exactly one unit.
+
+#### Scenario: Two sentences
+- **WHEN** consecutive cues are 「獨裁和阿爸的經營底下，」「不僅弊病叢生，」「也是弊案不斷。」「現在綠色執政可以說是貪腐無能的暴政。」
+- **THEN** the first three cues are one unit and the last cue is the next unit
+
+#### Scenario: Comma inside a long sentence
+- **WHEN** a sentence of 120 characters has commas and no sentence-ending mark until its end
+- **THEN** it is one unit
+
+#### Scenario: Speaker change
+- **WHEN** the next cue belongs to a different speaker before any sentence-ending mark
+- **THEN** the unit ends, whatever its length
+
+#### Scenario: Last unit
+- **WHEN** the transcript ends without a sentence-ending mark
+- **THEN** the remaining cues form the last unit
+
+### Requirement: Short units are merged
+A unit shorter than 10 characters (not counting punctuation) SHALL be merged into the next unit of the same speaker, or into the previous unit of the same speaker when there is no next unit of that speaker before the speaker changes. A unit SHALL NOT be merged across a speaker change. The merged unit's text is the joined cue texts.
+
+#### Scenario: Short answer before a long sentence
+- **WHEN** a speaker's unit is 「對。」 and the next unit of the same speaker is 「我們來看一下去年的預算。」
+- **THEN** they form one unit
+
+#### Scenario: Short unit at the end of a turn
+- **WHEN** a short unit is the last of the speaker's turn
+- **THEN** it is merged into the previous unit of the same speaker
+
+#### Scenario: Short unit alone in a turn
+- **WHEN** a speaker says only a short unit between two other speakers
+- **THEN** it stays a unit of its own
+
+### Requirement: The minimum unit length is adjustable
+The minimum length of a unit SHALL be a named constant, so it can be tuned in one place, and every part of the system that builds units SHALL use it.
 
 #### Scenario: Tuning
-- **WHEN** a limit is changed in one place
-- **THEN** every part of the system that builds units uses the new value
-
-### Requirement: Without Jev the old builder is used
-When no Jev key is configured (mock mode), the system SHALL build sentences with the first version (punctuation and pauses) and record that version with the analysis.
-
-#### Scenario: Mock mode
-- **WHEN** the analysis runs without a Jev key
-- **THEN** no sentence-end request is made and the analysis is recorded as the first version
+- **WHEN** the constant is changed in one place
+- **THEN** the browser and the server build units with the new value

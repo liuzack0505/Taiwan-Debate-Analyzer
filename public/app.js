@@ -1,4 +1,4 @@
-import { MOD, OTHER, SKIP, turns, buildSentences, parseTranscriptText, fmtTime, findCueIndex, applyCorrections, markTrimmed, speakersFromMarks, segmentsFromMarks, marksFromSpeakers, trimmedFlags, placeTurnPoint, removeTurnPoint, moveTurnPoint, turnPointRange } from './segment.js';
+import { MOD, OTHER, SKIP, turns, buildSentences, hasSentencePunctuation, fmtTime, findCueIndex, applyCorrections, markTrimmed, speakersFromMarks, segmentsFromMarks, marksFromSpeakers, trimmedFlags, placeTurnPoint, removeTurnPoint, moveTurnPoint, turnPointRange } from './segment.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) =>
@@ -12,7 +12,8 @@ const S = {
   config: null,
   runId: null, // 目前這筆分析在 data/<uuid>/ 的編號
   runs: [], // 伺服器上所有分析的摘要（分析紀錄清單）
-  tab: 'yt',
+  tab: 'src',
+  pre: null, // 來源表單第一步的結果：{ url, rows: [{ name, number }], moderator }（還沒按「找候選人」是 null）
   candidates: [], // 由伺服器找出來：[{ id, number|null, name }]
   moderator: null,
   segments: [], // 由標記算出的段落：{ state, speaker, from, to, time, trimmed, reason, note }
@@ -25,7 +26,7 @@ const S = {
   corrections: [],
   split: { state: 'idle', error: '' }, // idle | running | ok | error
   sentences: [],
-  units: 1, // 這份分析的句子單位版本（2 = Jev 找句尾）
+  units: null, // 這份分析存的句子單位版本（還沒有分析是 null；1 = 標點／停頓／長度，2 = Jev 找句尾（舊分析），3 = 強標點）
   ends: null, // 版本 2 的每個 cue 的句尾機率
   marks: null, // 版本 2 的每個 cue 後面 Jev 預測的標點（只給畫面看）
   labels: new Map(),
@@ -159,9 +160,9 @@ $('#run-bar').addEventListener('click', (e) => {
   const r = S.runs.find((x) => x.id === S.runId);
   const stage = nextStage(r);
   if (stage === 'transcript') {
-    $('[data-tab="yt"]').click();
+    $('[data-tab="src"]').click();
     $('#yt-url').value = r.source.url || `https://www.youtube.com/watch?v=${r.source.videoId}`;
-    S.resumeRunId = S.runId;
+    S.resumeRunId = S.runId; // 網址、對照逐字稿、候選人都用紀錄裡存的
     $('#load').click();
   } else if (stage === 'speakers') runSplit();
   else if (stage === 'analysis') $('#analyze').click();
@@ -201,17 +202,11 @@ async function postStream(url, body, onProgress, signal) {
 
 const mb = (n) => `${(n / 1048576).toFixed(0)} MB`;
 const pct = (p) => (p.total ? `${Math.round((p.done / p.total) * 100)}%` : '');
-let cpuMode = false; // 語音轉文字改用 CPU 後，這次轉錄的進度文字都要提醒
 function progressText(p) {
-  if (p.stage === 'cpu-fallback') cpuMode = true;
-  if (p.stage === 'nocaptions') cpuMode = false;
-  if (p.stage === 'cpu-fallback') return '顯示卡無法使用，改用 CPU 做語音轉文字，會慢很多，可以取消後再試…';
   if (p.stage === 'ytdlp') return `第一次使用，正在下載音訊工具（${mb(p.done)}）`;
-  if (p.stage === 'model') return `第一次使用，正在下載語音模型 ${pct(p)}（${mb(p.done)}/${mb(p.total)}）`;
-  if (p.stage === 'names') return `已找出人名（${p.names.join('、')}），當作語音辨識的提示，開始語音轉文字…`;
-  if (p.stage === 'nocaptions') return '這部影片沒有字幕，改用語音轉文字，準備中…';
   if (p.stage === 'audio') return `下載影片音檔中 ${pct(p)}${p.total ? `（${mb(p.done)}/${mb(p.total)}）` : ''}`;
-  if (p.stage === 'transcribe') return `語音轉文字中 ${pct(p)}，長影片需要幾分鐘，請保持此頁開啟${cpuMode ? '（目前用 CPU，會慢很多）' : ''}`;
+  if (p.stage === 'chunks') return `語音轉文字中 ${p.done} / ${p.total} 段，長影片需要幾分鐘，請保持此頁開啟`;
+  if (p.stage === 'align') return '對齊對照逐字稿和影片的語音中…';
   return '處理中…';
 }
 
@@ -220,16 +215,84 @@ const eff = (id) => S.overrides.get(id) ?? S.labels.get(id)?.function;
 
 /* ---------- 步驟 1：來源 ---------- */
 
-const LOAD_LABEL = { yt: '取得逐字稿', paste: '讀入逐字稿', sample: '載入範例' };
+const LOAD_LABEL = { src: '開始轉錄', sample: '載入範例' };
+// 「影片網址」分頁要先找候選人、確認過才出現「開始轉錄」；範例資料一直有「載入範例」
+const syncLoadButton = () => ($('#load').hidden = S.tab === 'src' && !S.pre);
 document.querySelectorAll('.tab').forEach((t) =>
   t.addEventListener('click', () => {
     S.tab = t.dataset.tab;
     document.querySelectorAll('.tab').forEach((x) => x.setAttribute('aria-selected', String(x === t)));
     document.querySelectorAll('.panel').forEach((p) => (p.hidden = p.dataset.panel !== S.tab));
     $('#load').textContent = LOAD_LABEL[S.tab];
+    syncLoadButton();
     $('#load-status').textContent = '';
   })
 );
+
+// ---- 確認候選人（還沒轉錄，不建立紀錄）----
+const preRowHtml = (r, i) =>
+  `<div class="pre-row" data-i="${i}"><input class="pre-name" type="text" maxlength="40" placeholder="姓名" aria-label="姓名" value="${esc(r.name)}" autocomplete="off"><input class="pre-num" type="number" min="1" max="99" placeholder="號次" aria-label="號次" value="${esc(r.number ?? '')}"><button class="btn small ghost" type="button" data-del="${i}">刪除</button></div>`;
+function renderPre() {
+  $('#pre-rows').innerHTML = (S.pre?.rows ?? []).map(preRowHtml).join('');
+  $('#pre-moderator').value = S.pre?.moderator ?? '';
+  $('#pre-cands').hidden = !S.pre;
+  syncLoadButton();
+}
+// 把畫面上輸入框的內容讀回來（名字去空白、空的丟掉、號次沒填就是 null）
+function readPre() {
+  const rows = [...document.querySelectorAll('#pre-rows .pre-row')].map((el) => ({ name: $('.pre-name', el).value.trim(), number: $('.pre-num', el).value }));
+  return {
+    rows,
+    candidates: rows.filter((r) => r.name).map((r) => ({ name: r.name, number: r.number === '' ? null : Number(r.number) })),
+    moderator: $('#pre-moderator').value.trim(),
+  };
+}
+$('#pre-rows').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-del]');
+  if (!b) return;
+  const { rows, moderator } = readPre();
+  rows.splice(Number(b.dataset.del), 1);
+  S.pre = { ...S.pre, rows, moderator };
+  renderPre();
+});
+$('#pre-add').addEventListener('click', () => {
+  const { rows, moderator } = readPre();
+  S.pre = { ...S.pre, rows: [...rows, { name: '', number: '' }], moderator };
+  renderPre();
+  [...document.querySelectorAll('#pre-rows .pre-name')].at(-1)?.focus();
+});
+// 換了網址：之前找到的候選人不算數，要重新找
+$('#yt-url').addEventListener('input', () => {
+  if (S.pre && S.pre.url !== $('#yt-url').value.trim()) {
+    S.pre = null;
+    renderPre();
+    $('#load-status').textContent = '';
+  }
+});
+$('#find-cands').addEventListener('click', async () => {
+  const btn = $('#find-cands');
+  const status = $('#load-status');
+  status.classList.remove('error');
+  const url = $('#yt-url').value.trim();
+  if (!url) {
+    status.textContent = '請先貼上 YouTube 影片網址';
+    status.classList.add('error');
+    return;
+  }
+  btn.disabled = true;
+  status.textContent = '正在讀影片的標題和說明，找出候選人…';
+  try {
+    const r = await api('POST', '/api/candidates', { url });
+    S.pre = { url, rows: r.candidates.map((c) => ({ name: c.name, number: c.number ?? '' })), moderator: r.moderator ?? '' };
+    renderPre();
+    status.textContent = r.warning || `找到 ${r.candidates.length} 位候選人${r.moderator ? '和主持人' : ''}，請確認後按「開始轉錄」。`;
+  } catch (e) {
+    status.textContent = e.message;
+    status.classList.add('error');
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 $('#load').addEventListener('click', async () => {
   const btn = $('#load');
@@ -237,11 +300,12 @@ $('#load').addEventListener('click', async () => {
   status.classList.remove('error');
   try {
     btn.disabled = true;
-    if (S.tab === 'yt') {
+    if (S.tab === 'src') {
       const url = $('#yt-url').value.trim();
-      if (!url) throw new Error('請先貼上 YouTube 影片網址');
-      status.textContent = '正在抓字幕，長影片可能要十幾秒';
-      const body = S.resumeRunId ? { url, runId: S.resumeRunId } : { url };
+      if (!url && !S.resumeRunId) throw new Error('請先貼上 YouTube 影片網址');
+      if (!S.pre && !S.resumeRunId) throw new Error('請先按「找候選人」，確認候選人之後再開始轉錄');
+      status.textContent = '準備中…';
+      const body = S.resumeRunId ? { runId: S.resumeRunId } : { url, reference: $('#reference').value, candidates: readPre().candidates, moderator: readPre().moderator };
       S.resumeRunId = null;
       const r = await postStream('/api/transcript', body, (p) => {
         if (p.stage === 'run') {
@@ -253,13 +317,8 @@ $('#load').addEventListener('click', async () => {
       S.runId = r.runId;
       S.source = { videoId: r.videoId, title: r.title, lang: r.lang, auto: r.auto, via: r.via };
       S.cues = r.cues;
-    } else if (S.tab === 'paste') {
-      const cues = parseTranscriptText($('#paste').value);
-      if (!cues.length) throw new Error('沒有讀到任何文字');
-      S.source = { title: '貼上的逐字稿' };
-      S.cues = cues;
-      S.runId = (await api('POST', '/api/runs', { source: { kind: 'paste', title: '貼上的逐字稿' } })).run.id;
-      await api('PUT', `/api/runs/${S.runId}/transcript`, { title: '貼上的逐字稿', cues });
+      S.pre = null;
+      renderPre();
     } else {
       const r = await (await fetch('sample.json')).json();
       // 範例資料自帶候選人和講者（c1、c2… 對應候選人清單的第 1、2… 位），不需要金鑰
@@ -365,6 +424,8 @@ function tick() {
   if (i !== P.cur) setCurrent(i);
 }
 
+// 逐字稿的來源（舊的紀錄是字幕或本機語音轉文字）
+const VIA_LABEL = { cloud: '雲端語音辨識（機器辨識，可能有錯字）', 'cloud+reference': '對照逐字稿，時間或標點用影片的語音補', reference: '對照逐字稿', whisper: '語音轉文字（機器辨識，可能有錯字）' };
 function renderPlayer() {
   const wrap = $('#player-wrap');
   const id = S.source?.videoId;
@@ -376,9 +437,7 @@ function renderPlayer() {
   const m = S.source || {};
   const meta = [
     m.title,
-    m.via === 'whisper'
-      ? '語音轉文字（機器辨識，可能有錯字）'
-      : m.lang && `字幕語言 ${m.lang}${m.auto ? '（自動字幕）' : m.auto === false ? '（上傳字幕）' : ''}`,
+    VIA_LABEL[m.via] ?? (m.lang && `字幕語言 ${m.lang}${m.auto ? '（自動字幕）' : m.auto === false ? '（上傳字幕）' : ''}`),
     `${S.cues.length} 段`,
   ]
     .filter(Boolean)
@@ -944,7 +1003,7 @@ function resetAnalysis() {
   S.partial = false;
   $('#progress').hidden = true;
   S.sentences = [];
-  S.units = 1;
+  S.units = null;
   S.ends = null;
   S.marks = null;
   S.labels.clear();
@@ -970,8 +1029,17 @@ function progress(done, total, text) {
 let analysisPoll = null;
 const stopAnalysisPoll = () => (clearInterval(analysisPoll), (analysisPoll = null));
 
-// 這份分析用的句子單位：存檔裡的版本與句尾機率（舊檔沒有 units，是第 1 版）；還沒有分析時用第 1 版估算
-const unitOpts = () => (S.units === 2 && S.ends ? { version: 2, ends: S.ends, marks: S.marks ?? undefined } : {});
+// 這份分析用的句子單位：存檔裡的版本與句尾機率（舊檔沒有 units，是第 1 版）；還沒有分析時，逐字稿有標點就用第 3 版估算，沒有就用第 1 版
+let punctCache = { cues: null, has: false };
+const transcriptHasPunctuation = () => {
+  if (punctCache.cues !== S.cues) punctCache = { cues: S.cues, has: hasSentencePunctuation((S.cues || []).map((c) => c.text).join('')) };
+  return punctCache.has;
+};
+const unitOpts = () => {
+  if (S.units === 2 && S.ends) return { version: 2, ends: S.ends, marks: S.marks ?? undefined };
+  if (S.units === 3 || (S.units === null && transcriptHasPunctuation())) return { version: 3 };
+  return {};
+};
 const currentSentences = () => buildSentences(S.cues, analysisSpeakers(), unitOpts());
 const analysisExpected = () => {
   const ids = new Set(cands().map((c) => c.id));
@@ -994,12 +1062,7 @@ function applyAnalysis(a) {
 
 function showAnalysisProgress(p) {
   if (!p?.total) return progress(0, 1, '分析開始中…');
-  const text =
-    p.phase === 'ends'
-      ? `找出句子結尾 ${p.done} / ${p.total}（可以關掉網頁，伺服器會繼續跑）`
-      : p.phase === 'link'
-        ? `配對質疑與回應 ${p.done} / ${p.total}`
-        : `分類中 ${p.done} / ${p.total} 句（可以關掉網頁，伺服器會繼續跑）`;
+  const text = p.phase === 'link' ? `配對質疑與回應 ${p.done} / ${p.total}` : `分類中 ${p.done} / ${p.total} 句（可以關掉網頁，伺服器會繼續跑）`;
   progress(p.done, p.total, text);
 }
 

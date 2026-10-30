@@ -5,8 +5,7 @@ Guide for coding agents working on this repo. Read this before changing anything
 ## What this project is
 
 A local web app that analyzes Taiwanese election platform presentations (政見發表會).
-The user pastes a YouTube URL; the app fetches captions, has an LLM split them by speaker (and fix misheard person names), chops them
-into sentences, classifies each sentence with **Jev** (TypeSafe AI's decision model), and shows
+The user pastes a YouTube URL (and optionally a reference transcript); the app finds the candidates (the user confirms them), transcribes the video's audio with a cloud model into punctuated cues, lets the user mark who speaks when, cuts sentences at strong punctuation, classifies each sentence with **Jev** (TypeSafe AI's decision model), and shows
 per-candidate statistics: how much each candidate self-promotes / attacks / defends, who
 attacks whom, and which criticisms each candidate answered and how.
 
@@ -22,7 +21,7 @@ The owner is a Traditional Chinese speaker in Taiwan. **All UI copy is Tradition
 ```bash
 npm install
 npm start          # http://localhost:3000 (PORT env overrides)
-npm test           # node:test: transcript sources, Whisper helpers, speaker identification (stubbed model), segmenting
+npm test           # node:test: cloud ASR client/chunking, alignment, source merging, units, speaker identification (stubbed model), run storage
 npm run sample     # regenerate public/sample.json and scripts/sample-truth.json
 ```
 
@@ -40,18 +39,20 @@ says nothing about real accuracy.
 | `lib/devreload.js` | Dev only (`npm run dev` = `node --watch-path=… server.js --dev`): SSE `/__livereload` + injected client script reloads open pages when `public/` changes or the server restarts. Not loaded without `--dev` / `DEV_RELOAD=1`. |
 | `server.js` | Express server. Loads `.env` itself (no dotenv), then dynamically imports libs so env vars are set first. Endpoints below. |
 | `lib/questions.js` | **Every Jev question, criterion and threshold lives here.** Label maps for the UI also live here and are served via `/api/config`. |
-| `lib/sentence-ends.js` | `findEnds(cues)`: one Jev request per cue with 3 cues before / 2 after; two questions (`sentence_end`, `punctuation`) → `{ ends, marks }`. |
+| `lib/source.js` | The one source form. `buildTranscript({ url, reference, candidates, moderator, ... })` returns `{ videoId, title, cues, via, cost, reference }`; `mergeSources(reference, cloud)` picks text / timestamps / punctuation each from the best source (`via`: `cloud`, `reference`, `reference+cloud`); `downloadWav` (yt-dlp + ffmpeg). Audio and cloud ASR are skipped only when the reference has both timestamps and sentence punctuation. |
+| `lib/cloud-asr.js` | OpenRouter `POST /api/v1/audio/transcriptions` (`OPENROUTER_AUDIO_ENDPOINT`, model `TRANSCRIBE_MODEL`, default `microsoft/mai-transcribe-2`): `planChunks` (~120 s chunks cut at quiet points via ffmpeg silencedetect; 60 s per-request limit), `transcribeAudio` returns `{ chars, breaks, cost }`, keyword hints (`buildKeywordHints`, at most 30 names; a 400 retries the chunk without them), retries on 429/5xx. |
+| `lib/cues.js` | `cuesFromChars`: cloud chars to cues cut at every mark of `，。？！、；：`; `toTraditional` (OpenCC `cn` to `tw`, keeps 臺). |
+| `lib/align.js` | `alignChars(a, b)`: unique n-gram anchors + LCS for small gaps; gives an untimed reference the cloud's times. |
 | `lib/analysis.js` | The analysis background job: `buildItems` (sentences from saved files + fingerprint), `startAnalysis(runId,{mode})`, `cancelAnalysis`. `ANALYSIS_BATCH` / `ANALYSIS_BATCH_DELAY_MS` exist for tests. |
 | `lib/jev.js` | Jev HTTP client (retries on 429/529 with backoff), concurrency pool, `classify()` and `link()`. Falls back to mock. |
 | `lib/mock.js` | Keyword-based fake classifier and bigram-overlap fake linker. |
 | `lib/runs.js` | Analysis runs on disk: `data/<uuid>/{run.json,transcript.json,speakers.json,analysis.json}` (`DATA_DIR` overrides). `createRun`, `listRuns`, `getRun`, `setStage` (409 if the step or a later step is running), `setProgress` (memory only, see below), `liveProgress`, `updateStageFile`, `discardStageFile`, `completeStage` (data may be a function of the current file), `recordStage` (wraps a step: running → done+result, or failed incl. abort), `recoverInterrupted` (startup). UUID-only ids, path containment, atomic writes (temp file + rename; `writeJson` retries the rename on `EPERM`/`EBUSY`/`EACCES` up to `RENAME_RETRIES` = 65 times, about 3 s, because Windows refuses to replace a file another program has open; then it throws the original error), per-run write queue. **Live progress of a running step is memory-only** (`live` map, set by `applyStage` when a step becomes running and cleared when it is done/failed, after the files are written): `setProgress` never touches a file, `getRun`/`listRuns` fill it in, and `run.json` on disk never has `progress`. Do not poll the run files from the page while a step runs — on Windows the reads block the saves. Finishing a step resets every later step (state and file). |
-| `lib/youtube.js` | Caption fetching: `youtubei.js` first (IOS/ANDROID client lists caption tracks, then download json3), npm `youtube-transcript` as fallback, then Whisper audio transcription as the last resort (`fetchTranscript(input, { onProgress, signal })`). |
-| `lib/whisper.js` | Local Whisper (`whisper-cpp-node`, Metal on Apple Silicon): model table `MODELS` (Chinese audio → `breeze-asr-25` = community ggml `BRlin/Breeze-ASR-25-ggml` `ggml-breeze-q8_0.bin`, 1,656,129,708 bytes, SHA-256 pinned and checked after download; other languages → `large-v3-turbo`; `WHISPER_MODEL` overrides both; `modelName(zh)`, `ensureModel(onProgress, zh)`; Breeze writes no punctuation and ignores the prompt), model download/cache, yt-dlp audio → ffmpeg 16 kHz wav, chunked transcription (10 min chunks so abort works), segment normalisation. One job at a time. Inference settings per platform: `contextOptions({ model, platform, devices, env })` (GPU on; Windows with several GPUs picks the discrete one with the most memory or `WHISPER_GPU_DEVICE`; `flash_attn` from `FLASH_ATTN_DEFAULT` per platform — win32 true (measured), darwin false (not measured) — or `WHISPER_FLASH_ATTN`; never OpenVINO/Core ML); `openContext(binding, model, …)` retries on the CPU when the GPU fails (`cpu-fallback` progress event) and logs `[whisper] <model> on <device>`; `transcribeVideo` loads the model while the audio downloads (`binding`/`download` options are test seams). `scripts/bench-whisper.js` measures variants (speed, GPU memory, text agreement); change a default only if faster and agreement ≥ 0.99. |
-| `lib/ytdlp.js` | Self-managed yt-dlp binary (downloaded to `~/.cache/debate-analyzer/bin/` on first use). Audio only — `youtubei.js` downloads need a PO token. |
-| `lib/innertube.js` | Shared lazy `youtubei.js` client. |
+| `lib/youtube.js` | `parseVideoId` only. Captions are no longer fetched. |
+| `lib/ytdlp.js` | Self-managed yt-dlp binary (downloaded to `~/.cache/debate-analyzer/bin/` on first use; `YT_DLP_PATH` / `YT_DLP_DIR` override). Audio only. |
+| `lib/innertube.js` | Shared lazy `youtubei.js` client (video title/description only). |
 | `test/` | `npm test` (node:test). Must stay green. |
-| `public/segment.js` | Pure functions shared by browser and Node: speaker detection, turn grouping, `findCueIndex` (time → cue), `applyCorrections` (name fixes on cue text), sentence splitting, pasted transcript parsing, time formatting. `buildSentences(cues, speakers, { version, ends, marks })`: version 1 = punctuation/pause/length (the old builder, used by analyses saved before units existed and in mock mode); version 2 = cut from Jev's per-cue sentence-end probabilities (`END_P` 0.7, `UNIT_MIN` 40, `UNIT_CAP` 70; a speaker change always cuts; punctuation is ignored). `CURRENT_UNITS = 2`. A saved analysis stores `units` (missing = 1), `ends` and `marks`; the browser and `buildItems` rebuild the same units from them, so the fingerprint and ids match. |
-| `public/app.js` | All front-end state and rendering (template strings + event delegation). Video↔transcript sync lives here: YouTube IFrame Player API, 250 ms poll of `getCurrentTime()` → `findCueIndex` → `.line.current`, follow mode that pauses on user wheel/touch/scrollbar drag. Clicking a sentence's text seeks. Speaker flow: `runSplit()` (finds the candidates) → `POST /api/speakers` (NDJSON) → `S.candidates` + `S.turnMarks`; the user edits `S.turnMarks` (the "換人" menu, `setMark`/`removeMark`, the candidate editor) through `editAssignment()`, which re-derives `S.speakers`/`S.segments`/`S.cues` (`applyTurnMarks()`, always from `S.rawCues`) and saves with `PUT /api/runs/:id/speakers` (debounced). Clicking a sentence's text (when `canEditSpeakers()`) opens `#turn-menu`; choosing a speaker is `placeTurnPoint()` (a turn point: the sentences before keep their speaker, the new one holds until the next point; on an existing point it changes that point). A turn that begins at a turn point has a clickable `.turn-head[data-point]` banner that calls `removeTurnPoint()`; the first turn's banner (`[data-first]`) opens the menu for cue 0 to choose who speaks first; dragging a banner onto a `.line` calls `moveTurnPoint()` (range from `turnPointRange()`: strictly between the neighboring points; native drag and drop handlers on `#transcript`); `tidyMarks()` drops points that repeat the previous speaker; all three are in `public/segment.js`. The timestamp button always seeks. Note `S.marks` is something else (Jev's predicted punctuation). |
+| `public/segment.js` | Pure functions shared by browser and Node: speaker detection, turn grouping, `findCueIndex` (time → cue), `applyCorrections` (name fixes on cue text), sentence splitting, pasted transcript parsing, time formatting. `buildSentences(cues, speakers, { version, ends, marks })`: version 1 = punctuation/pause/length (the old builder, used by analyses saved before units existed and in mock mode); version 2 = cut from Jev's per-cue sentence-end probabilities (kept only to rebuild old analyses; `END_P` 0.7, `UNIT_MIN` 40, `UNIT_CAP` 70); version 3 (`CURRENT_UNITS = 3`, `buildUnitsV3`) = end at a strong mark (`。？！` + optional closing quote) or a speaker change, no length cap, no cut at commas, then units under `MIN_UNIT_CHARS` (10) merge into the next unit of the same speaker, else the previous one, never across speakers. Also `parseReference`, `hasSentencePunctuation` (at least one of `。？！` per 100 chars), `stripSpeakerLabel`. A saved analysis stores `units` (missing = 1), and `ends`/`marks` for v2; the browser and `buildItems` rebuild the same units from them, so the fingerprint and ids match. New or restarted analyses are refused (409) for transcripts without sentence punctuation. |
+| `public/app.js` | All front-end state and rendering (template strings + event delegation). Video↔transcript sync lives here: YouTube IFrame Player API, 250 ms poll of `getCurrentTime()` → `findCueIndex` → `.line.current`, follow mode that pauses on user wheel/touch/scrollbar drag. Clicking a sentence's text seeks. Source form: `#yt-url` + `#reference`; "找候選人" → `POST /api/candidates` fills the editor `#pre-cands` (`S.pre`, `readPre`/`renderPre`); "開始轉錄" → `POST /api/transcript` (NDJSON progress via `progressText`). Speaker flow: `runSplit()` (reuses the confirmed candidates) → `POST /api/speakers` (NDJSON) → `S.candidates` + `S.turnMarks`; the user edits `S.turnMarks` (the "換人" menu, `setMark`/`removeMark`, the candidate editor) through `editAssignment()`, which re-derives `S.speakers`/`S.segments`/`S.cues` (`applyTurnMarks()`, always from `S.rawCues`) and saves with `PUT /api/runs/:id/speakers` (debounced). Clicking a sentence's text (when `canEditSpeakers()`) opens `#turn-menu`; choosing a speaker is `placeTurnPoint()` (a turn point: the sentences before keep their speaker, the new one holds until the next point; on an existing point it changes that point). A turn that begins at a turn point has a clickable `.turn-head[data-point]` banner that calls `removeTurnPoint()`; the first turn's banner (`[data-first]`) opens the menu for cue 0 to choose who speaks first; dragging a banner onto a `.line` calls `moveTurnPoint()` (range from `turnPointRange()`: strictly between the neighboring points; native drag and drop handlers on `#transcript`); `tidyMarks()` drops points that repeat the previous speaker; all three are in `public/segment.js`. The timestamp button always seeks. Note `S.marks` is something else (Jev's predicted punctuation). |
 | `lib/speakers.js` | Candidate discovery by LLM (`identifyCandidates`, OpenRouter plain `fetch`, retry/backoff, default model `nvidia/nemotron-3-ultra-550b-a55b:free`): `parseSchedule`, `validateCandidates`, `stripHonorific`; and the speaker marks: `validateMarks`, `suggestMarks` (turn starts from the description's schedule). The pure conversions (`speakersFromMarks`, `segmentsFromMarks`, `marksFromSpeakers`, `trimmedFlags`, `trimmedSeconds`) live in `public/segment.js` and are re-exported here. There is no LLM speaker split or name correction any more. |
 | `lib/videometa.js` | Video title + description via the shared `youtubei.js` client, 10-minute in-memory cache. |
 | `public/index.html`, `public/style.css` | Markup and styles. Light/dark via CSS variables. |
@@ -61,8 +62,9 @@ says nothing about real accuracy.
 ## Data flow and shapes
 
 ```
-YouTube URL
-  → POST /api/transcript → cues
+YouTube URL (+ optional reference transcript)
+  → POST /api/candidates {url} → candidates[], moderator (title/description only; the user edits them)
+  → POST /api/transcript {url, reference?, candidates, moderator, runId?} → cues (audio → cloud ASR → merged with the reference; stores reference.txt and source.confirmed)
   → POST /api/speakers (cues, videoId) → candidates[], marks[] (suggested from the description's schedule), speakers[], segments[]
        (one LLM call: find the candidates from title/description, else the transcript opening; no key or nobody found →
         the step still completes with no candidates and a `warning`)
@@ -72,7 +74,7 @@ YouTube URL
        POST /api/runs/:id/speakers/rediscover (the "重新找候選人" button, e.g. after setting the OpenRouter key later) refetches the description, runs discovery again and MERGES: candidates already in the run and the user's own marks are kept, found names are added, suggested marks are recomputed; 409 without a key (read at startup, so restart after editing .env) / while an analysis runs, 403 for the sample, 502 when nothing is found; any failure leaves the run untouched
   → applyCorrections(rawCues, corrections), markTrimmed(cues, segments) → cues   (browser; nothing is deleted)
   → POST /api/runs/:id/analysis → 202, then a server-side background job (lib/analysis.js):
-       (units v2) ask Jev once per cue whether a sentence ends after it and which mark follows (lib/sentence-ends.js, saved as analysis.json `ends` / `marks`),
+       (units v3) sentences come from the punctuation already in the cues (no extra Jev call),
        rebuild sentences from the run's saved files (trimmed cues become speaker 'trimmed' and are not classified),
        classify in batches of 20 (analysis.json saved after every batch, complete:false),
        link every defense to an attack, save complete:true and mark the step done
@@ -97,8 +99,9 @@ Candidate ids (`c1`, `c2`, …) come from the server in the order the candidates
 ### Endpoints
 
 - `GET /api/config` → mode, model, thresholds, label maps.
-- `POST /api/transcript {url}` → `{videoId, title, lang, auto, via, cues}`. With `Accept: application/x-ndjson` it streams `{type:'progress'|'result'|'error'}` lines (needed for Whisper, which takes minutes); closing the connection aborts the job.
-- Runs: `POST /api/runs {source:{kind,url?,videoId?,title?}}`, `GET /api/runs`, `GET /api/runs/:id`, `PUT /api/runs/:id/transcript {title,cues}` (paste/sample), `PUT /api/runs/:id/speakers` (only for `sample` runs; their ready-made speakers), `POST /api/runs/:id/analysis {mode:'restart'|'continue'}` (202; starts the job; 409 if already running, or if `continue` has nothing to continue / the sentences changed), `POST /api/runs/:id/analysis/cancel` (202; 404 if no job), `GET /api/runs/:id/progress` (`{ running, stage, progress }` from memory only; 400 for a malformed id, `running: false` for an unknown one), `PUT /api/runs/:id/overrides {overrides:[[sentenceId,category]]}` (changes only overrides).
+- `POST /api/candidates {url}` → `{candidates, moderator, warning?}` (title/description only; needs the OpenRouter key).
+- `POST /api/transcript {url, reference?, candidates, moderator, runId?}` → `{runId, videoId, title, via, cost, cues}`. With `Accept: application/x-ndjson` it streams `{type:'progress'|'result'|'error'}` lines (transcription takes minutes); closing the connection aborts the job.
+- Runs: `POST /api/runs {source:{kind,url?,videoId?,title?}}`, `GET /api/runs`, `GET /api/runs/:id`, `PUT /api/runs/:id/transcript {title,cues}` (sample; old paste runs), `PUT /api/runs/:id/speakers` (only for `sample` runs; their ready-made speakers), `POST /api/runs/:id/analysis {mode:'restart'|'continue'}` (202; starts the job; 409 if already running, or if `continue` has nothing to continue / the sentences changed), `POST /api/runs/:id/analysis/cancel` (202; 404 if no job), `GET /api/runs/:id/progress` (`{ running, stage, progress }` from memory only; 400 for a malformed id, `running: false` for an unknown one), `PUT /api/runs/:id/overrides {overrides:[[sentenceId,category]]}` (changes only overrides).
   `/api/transcript` creates a run when no `runId` is sent and streams `{stage:'run',runId}` first; `/api/transcript` and `/api/speakers` record their own step (running/done/failed, cancel = failed "已取消"). The Jev analysis is a background job independent of any HTTP request or browser: closing the tab never stops it; the explicit cancel route does, and the labels saved so far are kept (step `failed`, `analysis.json` has `complete:false`). Starting a step that is already running, or one whose later step is running, is a 409. Statuses: pending | running | done | failed. Run ids must be UUIDs (400 otherwise, 404 unknown).
 
 ## Working with Jev
@@ -148,8 +151,7 @@ never uses a time per turn. `speakers.json` for a manual run: `{ manual: true, t
 marks, segments, speakers, corrections, trimmedSeconds, usedMeta, meta: { title, description ≤10,000 chars } }`.
 
 Skipping is a flag, not a deletion: skipped cues stay in `S.cues` (flag `trimmed`), are shown dimmed, and
-are excluded from analysis via `analysisSpeakers()`. For YouTube videos without captions,
-`/api/transcript` also runs tier-1 discovery first and passes the names to Whisper (`buildWhisperPrompt`).
+are excluded from analysis via `analysisSpeakers()`. The candidate names the user confirmed before transcription are reused by `POST /api/speakers` (no second discovery; confirmed but empty means tier 2 only).
 
 ## Front-end conventions
 
@@ -165,25 +167,22 @@ are excluded from analysis via `analysisSpeakers()`. For YouTube videos without 
 - **Political neutrality**: candidate colors are deliberately not Taiwanese party colors
   (no DPP green, KMT blue, TPP white/teal). Keep it that way. Copy must not favor any candidate.
 - Copy style: plain Traditional Chinese, sentence-length labels, buttons say what they do
-  (「取得逐字稿」「開始分析」), errors say what went wrong and what to do.
+  (「開始轉錄」「開始分析」), errors say what went wrong and what to do.
 
 ## Known gaps and untested parts
 
 - The real Jev call path and the YouTube fetch path were written against documentation but were
   **never run** in the original build environment (no network access to those hosts). The first
   real run may surface field-name or caption-format issues. Check the server console.
-- `youtube-transcript` returns ms or seconds depending on caption format; `viaNpm` guesses by
-  the median duration.
-- Auto-caption errors degrade classification; only person names are corrected (by the LLM, backed by title/description).
-- Sentence splitting on unpunctuated captions uses pause (>0.9 s) and length (70 soft, 100 hard).
-  Untuned on real debates.
+- Transcription errors degrade classification and nothing is corrected afterwards. Model comparisons and measurements are in `experiment.md`.
+- The macOS paths (yt-dlp/ffmpeg download and run) have not been run by the maintainer.
 - No persistence: everything lives in browser memory until exported.
 
 ## Roadmap the owner has discussed
 
 1. Use a cheap generative LLM to summarize each candidate's platform, the criticisms they
    received, and their responses (grouped by candidate × category). Jev cannot write this.
-2. Whisper transcription for videos without captions.
+2. (done) Cloud transcription with punctuation-based sentence units.
 3. Comparing the same candidate across multiple debates (from exported JSON).
 4. Possibly making it public. If so: publish the classification criteria and a human-checked
    accuracy sample, because political tools get accused of bias.
