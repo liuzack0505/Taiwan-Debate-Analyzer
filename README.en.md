@@ -29,6 +29,12 @@ Then open <http://localhost:3000> in your browser. For development, use `npm run
 - One analysis (`/runs/<id>`): a step banner at the top has four steps: video source, speaker segmentation, sentence classification and policy summary. The circle in front of a step shows its state; a check mark means done, and a done step has a redo button. The open step is kept in the address as `?step=`; without it the page shows the first step that is not done, or the policy summary when all are done. The results are on the sentence classification page, below the start button.
 - On the sentence classification page, click a cell with a number in the "who attacks whom" table. The panel beside it shows one attack at a time with the reply to it; use the previous and next buttons to change.
 
+## Public website
+
+When the analysis is done, the sentence classification page has a publish button at the top. Press it (the first time it asks you to confirm that the content can be public) and the analysis is copied to the `examples/` folder (`EXAMPLES_DIR` changes the place). If you change a category later, the button shows that the copy is out of date, and you can publish again or take it away. The bundle holds only the title, the video, the sentences, the categories and the policy summary; it does not hold the reference transcript, the video address and description, or the confidence numbers.
+
+`npm run build:public` builds a plain static site from `examples/` into `build-public/`. It has two pages: all analyses, and the result of one analysis (the sentences scroll in step with the video). Put the folder on any static host; it needs no server and no key. If the site is not at the root of its domain, use `PUBLIC_BASE=/subpath npm run build:public`.
+
 ## Pipeline
 
 ```mermaid

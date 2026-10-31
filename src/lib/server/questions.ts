@@ -8,24 +8,7 @@ export const CONTEXT_BEFORE = 4; // 每句附上前面幾句作為上下文
 export const CONTEXT_AFTER = 2; // 也附上後面幾句：一句可能只是一段話的一部分
 export const MAX_LINK_CANDIDATES = 30; // 配對時最多提供幾句先前的攻擊作為選項
 
-export const FUNCTION_LABELS: Record<string, string> = {
-  acclaim: '自我宣揚',
-  attack: '攻擊',
-  defense: '防禦',
-  other: '其他',
-};
-
-export const TOPIC_LABELS: Record<string, string> = { policy: '政策', character: '人格', none: '無' };
-
-export const DEFENSE_LABELS: Record<string, string> = {
-  denial: '否認',
-  shift_blame: '推卸責任',
-  minimize: '淡化',
-  corrective: '承諾改正',
-  apology: '道歉',
-  counter_attack: '反擊',
-  not_defense: '—',
-};
+export { DEFENSE_LABELS, FUNCTION_LABELS, TOPIC_LABELS } from '../shared/labels.ts';
 
 // 每句話一次問完所有問題（Jev 會平行回答，多問幾題幾乎不增加時間）
 export interface Question {

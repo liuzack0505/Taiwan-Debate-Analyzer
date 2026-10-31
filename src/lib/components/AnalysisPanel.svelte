@@ -1,6 +1,7 @@
 <script lang="ts">
   import { app } from '../client/app.svelte.ts';
   import { exportData } from '../client/export.ts';
+  import PublishControl from './PublishControl.svelte';
 
   // 第 3 步「逐句分類」：開始、進度，以及失敗或中斷之後的接續、重跑和取消
   let st = $derived(app.currentRun?.stages?.analysis);
@@ -15,11 +16,20 @@
     </div>
     {#if app.labels.size}
       <div class="row">
+        <PublishControl />
         <button class="btn" type="button" data-export="csv" onclick={() => exportData(app, 'csv')}>下載 CSV</button>
         <button class="btn" type="button" data-export="json" onclick={() => exportData(app, 'json')}>下載 JSON</button>
       </div>
     {/if}
   </div>
+  {#if app.publishAsk}
+    <div class="confirm" id="publish-ask" role="alertdialog" aria-label="發佈到公開網站">
+      <span>發佈後，這筆分析的句子、分類和政見摘要會複製到 examples 資料夾；把資料夾提交並部署後，任何人都看得到。要發佈嗎？</span>
+      <button class="btn primary small" id="publish-ok" type="button" onclick={() => app.publishNow()}>發佈</button>
+      <button class="btn small" id="publish-no" type="button" onclick={() => app.cancelPublish()}>取消</button>
+    </div>
+  {/if}
+  {#if app.publishError}<p class="status error" id="publish-error" role="alert">{app.publishError}</p>{/if}
   <div class="card" style="margin-top: 32px">
     <p id="analyze-info" style="margin: 0 0 20px">{app.analyzeInfo.text}</p>
     <div class="actions">

@@ -26,6 +26,7 @@ npm start          # run the built app: http://localhost:3000 (PORT overrides); 
 npm run check      # svelte-check (TypeScript)
 npm test           # Vitest: server/API tests (Node) and component tests (jsdom); builds once first, SKIP_BUILD=1 skips
 npm run test:e2e   # Playwright page tests (e2e/, uses the installed Chrome); builds once first
+npm run build:public # build the static public site into build-public/ from examples/ (EXAMPLES_DIR, PUBLIC_OUT, PUBLIC_BASE override)
 npm run sample     # regenerate static/sample.json and scripts/sample-truth.json
 ```
 
@@ -109,6 +110,12 @@ links     = Map(defenseSentenceId → attackSentenceId)
 ```
 
 Candidate ids (`c1`, `c2`, …) come from the server in the order the candidates are found (title/description order, else order of introduction); `candidate_K` in a segment is the K-th of them. A candidate's number is optional: without it the badge shows the speaking order.
+
+### Publishing and the public site
+
+- The sentence classification page has a publish control (`PublishControl.svelte`, shown only when the analysis is done). `GET|POST|DELETE /api/runs/:id/publish` → state `none|current|changed` (compares a content hash), publish, unpublish (400 bad id, 404 no run, 409 analysis not done). `src/lib/server/publish.ts` writes `examples/<id>.json` and `examples/index.json` (newest first; `EXAMPLES_DIR` moves the folder; commit it, it is not git-ignored).
+- The bundle (`buildBundle` in `src/lib/shared/publish.ts`, version 1) holds title, video id, duration, candidates, sentences, effective categories (manual fixes applied), topic, target, defense type, evidence/promise flags, reply links and the policy summary. It never holds the reference transcript, source URL, description, confidences or model names.
+- The public site is a separate static SvelteKit build: `vite.public.config.ts` + `scripts/build-public.mjs`, routes in `src/public/routes` (`/` and `/a/<id>`), components in `src/public/components`, output `build-public/` (git-ignored). It reads only `/examples/*.json` and YouTube, shares `app.css`, `Stats`, `AttackDetails` and `Player` with the local app, and does not import `AppState` or call `/api/`.
 
 ### Endpoints
 

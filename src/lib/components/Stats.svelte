@@ -16,6 +16,7 @@
     who,
     L,
     onSeek = () => {},
+    intro = '',
   }: {
     sentences: Sentence[];
     labels: Map<string, Label>;
@@ -25,6 +26,7 @@
     who: (id: string) => Who;
     L: (kind: string, key: string) => string;
     onSeek?: (t: number) => void;
+    intro?: string; // 「發言組成」標題下的一行說明（公開頁用）
   } = $props();
 
   const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
@@ -73,6 +75,7 @@
 
 <section class="sec" aria-labelledby="h-overview">
   <h2 id="h-overview">發言組成</h2>
+  {#if intro}<p class="intro">{intro}</p>{/if}
   <div class="comp" id="comp">
     {#each cands as c (c.id)}
       {@const st = stats(c.id)}

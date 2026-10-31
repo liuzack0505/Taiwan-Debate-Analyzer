@@ -16,7 +16,8 @@
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
     "sample": "node scripts/make-sample.js",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "build:public": "node scripts/build-public.mjs"
   },
   "author": "",
   "license": "ISC",
@@ -28,6 +29,7 @@
   "devDependencies": {
     "@playwright/test": "^1.64.1",
     "@sveltejs/adapter-node": "^6.0.1",
+    "@sveltejs/adapter-static": "^4.0.1",
     "@sveltejs/kit": "^3.1.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
     "@types/node": "^24.19.2",

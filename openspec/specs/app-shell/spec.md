@@ -157,7 +157,7 @@ A step that is done and has a server action SHALL show a redo action in the bann
 - **THEN** the summary starts again with no further question
 
 ### Requirement: The pages show what the design shows
-The home page, the new analysis page, speaker segmentation and sentence classification (with its results) SHALL show the parts of the reviewed design and no other permanent parts. The sentence list SHALL NOT have topic, target and defense-type columns, and the results SHALL NOT show a candidate profile or a video.
+The home page, the new analysis page, speaker segmentation and sentence classification (with its results and its publish control) SHALL show the parts of the reviewed design and no other permanent parts. The sentence list SHALL NOT have topic, target and defense-type columns, and the results SHALL NOT show a candidate profile or a video.
 
 #### Scenario: Home page
 - **WHEN** the user opens `/`
@@ -165,7 +165,7 @@ The home page, the new analysis page, speaker segmentation and sentence classifi
 
 #### Scenario: Results on the sentence classification page
 - **WHEN** the user opens the sentence classification view of a run with labels
-- **THEN** the parts are in this order: the controls, the download buttons, the low-confidence notice (only when some sentences are below the threshold), composition, attack matrix and panel, sentence list
+- **THEN** the parts are in this order: the controls, the download buttons and the publish control, the low-confidence notice (only when some sentences are below the threshold), composition, attack matrix and panel, sentence list
 
 #### Scenario: Sentence list
 - **WHEN** the sentence list is shown

@@ -127,6 +127,62 @@ export class AppState {
   steps = $derived<StepState[]>(stepStates(this.view === 'run' ? this.currentRun : undefined, this.step));
   #newUrl = '';
 
+  // 發佈到公開網站（examples 資料夾）：分析做完才有；狀態由伺服器算（沒發佈／最新／發佈後有改動）
+  publish = $state<{ state: 'none' | 'current' | 'changed'; publishedAt?: string } | null>(null);
+  publishAsk = $state(false); // 第一次發佈前的確認
+  publishBusy = $state(false);
+  publishError = $state('');
+  overridesSaved = $state(0); // 手動改的類別存好了幾次：發佈的狀態要重新問
+  async refreshPublish() {
+    const id = this.runId;
+    if (!id || this.currentRun?.stages?.analysis?.status !== 'done' || this.partial) {
+      this.publish = null;
+      return;
+    }
+    try {
+      const r = await api('GET', `/api/runs/${id}/publish`);
+      if (this.runId === id) this.publish = r;
+    } catch {
+      if (this.runId === id) this.publish = null;
+    }
+  }
+  askPublish() {
+    if (this.publish?.state === 'none') this.publishAsk = true;
+    else void this.publishNow();
+  }
+  cancelPublish() {
+    this.publishAsk = false;
+  }
+  async publishNow() {
+    const id = this.runId;
+    if (!id) return;
+    this.publishAsk = false;
+    this.publishBusy = true;
+    this.publishError = '';
+    try {
+      await api('POST', `/api/runs/${id}/publish`);
+      await this.refreshPublish();
+    } catch (e) {
+      this.publishError = (e as Error).message;
+    } finally {
+      this.publishBusy = false;
+    }
+  }
+  async unpublish() {
+    const id = this.runId;
+    if (!id) return;
+    this.publishBusy = true;
+    this.publishError = '';
+    try {
+      await api('DELETE', `/api/runs/${id}/publish`);
+      await this.refreshPublish();
+    } catch (e) {
+      this.publishError = (e as Error).message;
+    } finally {
+      this.publishBusy = false;
+    }
+  }
+
   // 步驟列的「重做」：要先問的（見 redoWarning）先出確認列，確認後才開始；不用問的直接做
   redoAsk = $state<{ step: StepId; text: string } | null>(null);
   askRedo(id: StepId) {
@@ -301,6 +357,9 @@ export class AppState {
     this.view = 'home';
     this.stepPick = null;
     this.redoAsk = null;
+    this.publish = null;
+    this.publishAsk = false;
+    this.publishError = '';
     this.#stopPolls();
     this.runId = null;
     this.openError = '';
@@ -941,7 +1000,10 @@ export class AppState {
     this.#overrideTimer = null;
     const p = this.#pendingOverrides;
     this.#pendingOverrides = null;
-    if (p) await api('PUT', `/api/runs/${p.runId}/overrides`, p.body).catch(() => {});
+    if (p) {
+      await api('PUT', `/api/runs/${p.runId}/overrides`, p.body).catch(() => {});
+      this.overridesSaved++;
+    }
   }
 }
 
