@@ -43,8 +43,9 @@
   {#if r && stage && st}
     <div id="run-bar" class="run-bar">
       {#if st.status === 'running'}
-        <span>目前這筆：{STAGE_LABEL[stage]}進行中…{#if stage === 'analysis' && app.analysisProgress?.total}（{app.analysisProgress.done} / {app.analysisProgress.total}）{/if}</span>
+        <span>目前這筆：{STAGE_LABEL[stage]}進行中…{#if stage === 'analysis' && app.analysisProgress?.total}（{app.analysisProgress.done} / {app.analysisProgress.total}）{/if}{#if stage === 'summary' && app.summaryProgress?.total}（{app.summaryProgress.done} / {app.summaryProgress.total} 位候選人）{/if}</span>
         {#if stage === 'analysis'}<button class="btn small ghost" id="cancel-analysis" type="button" onclick={() => app.cancelAnalysis()}>取消分析</button>{/if}
+        {#if stage === 'summary'}<button class="btn small ghost" id="cancel-summary-bar" type="button" onclick={() => app.cancelSummary()}>取消摘要</button>{/if}
         {#if stage === 'transcript'}<button class="btn small ghost" id="cancel-transcript" type="button" onclick={() => app.cancelTranscription()}>取消轉錄</button>{/if}
       {:else if stage === 'analysis' && st.status === 'failed' && app.partial && app.labels.size}
         <span>目前這筆：分類中斷，已分析 {app.labels.size} / {app.analysisExpected()} 句（<span class="err">{st.error || ''}</span>）</span>

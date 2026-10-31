@@ -19,6 +19,8 @@ export interface ServerState {
   live: Map<string, LiveProgress>;
   /** 進行中的 Jev 分析（analysis.ts） */
   analysisJobs: Map<string, Job>;
+  /** 進行中的政見摘要（summary-job.ts） */
+  summaryJobs: Map<string, Job>;
   /** 進行中的轉錄（transcription.ts） */
   transcriptionJobs: Map<string, Job>;
   /** 影片標題與說明（videometa.ts） */
@@ -29,11 +31,17 @@ export interface ServerState {
 
 const g = globalThis as typeof globalThis & { __debateState?: ServerState };
 
-export const state: ServerState = (g.__debateState ??= {
+const fresh = (): ServerState => ({
   locks: new Map(),
   live: new Map(),
   analysisJobs: new Map(),
+  summaryJobs: new Map(),
   transcriptionJobs: new Map(),
   metaCache: new Map(),
   recovered: false,
 });
+
+// 開發模式下，伺服器的模組重新載入時，globalThis 上可能還留著「舊版程式」建立的狀態（例如少了後來新增的欄位）。
+// 所以每次載入都把缺的欄位補上，已經有的（進行中的工作、寫入佇列）照舊沿用
+export const state: ServerState = (g.__debateState ??= fresh());
+for (const [key, value] of Object.entries(fresh())) if (!(key in state)) (state as unknown as Record<string, unknown>)[key] = value; // 缺的補上，已經有的不動

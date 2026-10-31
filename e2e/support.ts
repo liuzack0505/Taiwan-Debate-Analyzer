@@ -27,8 +27,10 @@ export class Fakes {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   audio: any[] = [];
   chat: string[] = [];
+  summaries: string[] = [];
   audioDelay = 0;
   chatDelay = 0;
+  summaryDelay = 0;
   text = '各位观众大家好，今天谈预算。接下来请候选人发言。';
   candidates = [{ name: '林志明', number: 1 }, { name: '陳美玲', number: 2 }, { name: '張建國', number: 3 }];
   moderator = '王大明';
@@ -46,6 +48,14 @@ export class Fakes {
           const words = [...this.text.replace(/[，。]/g, '')].map((word, i) => ({ word, start: i * 0.2, end: i * 0.2 + 0.18 }));
           return res.end(JSON.stringify({ text: this.text, words, usage: { seconds: 8, cost: 0.002 } }));
         }
+        // 政見摘要：引用請求裡的第一個句子編號
+        if (String(body.messages?.[0]?.content ?? '').includes('政見方向')) {
+          const user: string = body.messages[1].content;
+          this.summaries.push(user);
+          if (this.summaryDelay) await sleep(this.summaryDelay);
+          const first = /^(s\d+)\|/m.exec(user)?.[1];
+          return res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ directions: [{ title: '交通', ideas: [{ text: '興建捷運綠線', sentenceIds: first ? [first] : [] }] }] }) } }] }));
+        }
         this.chat.push(body.messages?.at(-1)?.content ?? '');
         if (this.chatDelay) await sleep(this.chatDelay);
         res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ candidates: this.candidates, moderator: this.moderator }) } }] }));
@@ -58,8 +68,10 @@ export class Fakes {
   reset() {
     this.audio = [];
     this.chat = [];
+    this.summaries = [];
     this.audioDelay = 0;
     this.chatDelay = 0;
+    this.summaryDelay = 0;
   }
   close() {
     this.server?.close();

@@ -297,3 +297,19 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; }
 .pre-row .pre-name { width: 10em; }
 .pre-row .pre-num { width: 5em; }
 .pre-mod { margin: 12px 0 0; }
+
+/* 政見摘要 */
+.policy-summary { margin: 28px 0; }
+.policy-summary h3 { margin: 0 0 8px; }
+.policy-summary .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.summary-cands { display: grid; gap: 16px; }
+.summary-cand { border: 1px solid var(--rule); border-radius: 8px; padding: 12px 16px; background: var(--surface); }
+.summary-cand h4 { margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
+.directions { margin: 0; padding-left: 22px; display: grid; gap: 12px; }
+.direction h5 { margin: 0 0 4px; font-size: 16px; }
+.ideas { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.idea { line-height: 1.6; }
+.idea .cites-ts { display: inline-flex; gap: 6px; margin: 0 6px; }
+.idea .btn { padding: 0 8px; }
+.cites { margin: 4px 0 0; padding-left: 18px; font-size: 14px; color: var(--muted); }
+.cites .ts-time { font-variant-numeric: tabular-nums; margin-right: 4px; }

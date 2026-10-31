@@ -296,9 +296,9 @@ export function parseJsonLoose(raw: unknown): any {
 /** chat 用到的 fetch：只看 ok、status、json()、text() */
 export type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal }) => Promise<{ ok: boolean; status?: number; json?: () => Promise<any>; text?: () => Promise<string> }>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-export async function chat(messages: ChatMessage[], { signal, fetchImpl = fetch as unknown as FetchLike, sleepImpl = sleep }: { signal?: AbortSignal; fetchImpl?: FetchLike; sleepImpl?: (ms: number, signal?: AbortSignal) => Promise<unknown> } = {}): Promise<string> {
+export async function chat(messages: ChatMessage[], { signal, model: modelOption, fetchImpl = fetch as unknown as FetchLike, sleepImpl = sleep }: { signal?: AbortSignal; model?: string; fetchImpl?: FetchLike; sleepImpl?: (ms: number, signal?: AbortSignal) => Promise<unknown> } = {}): Promise<string> {
   const key = process.env.OPENROUTER_API_KEY;
-  const model = modelName();
+  const model = modelOption || modelName();
   if (!key) throw new SpeakerError('缺少 OPENROUTER_API_KEY：請在 .env 設定後重啟伺服器', 503);
   // 只有明確開啟才送 response_format：有些模型（含預設的免費版）不支援，提示詞已要求只輸出 JSON，回應也會寬鬆解析
   const body = JSON.stringify({

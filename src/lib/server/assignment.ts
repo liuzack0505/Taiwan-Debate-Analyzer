@@ -64,6 +64,7 @@ const sameAssignment = (a: Partial<SpeakersData> | null | undefined, b: Speakers
   JSON.stringify([b.speakers, b.segments, b.candidates.map((c) => [c.id, c.name, c.number])]);
 
 export async function save(id: string, got: runs.FullRun, data: SpeakersData, candidates: Candidate[]) {
+  if (got.run.stages.summary?.status === 'running') throw new runs.RunError('政見摘要進行中，請先取消摘要再改講者', 409);
   if (got.speakers && got.run.stages.speakers?.status === 'done' && sameAssignment(got.speakers, data)) {
     await runs.updateStageFile(id, 'speakers', () => data);
     return (await runs.getRun(id)).run;

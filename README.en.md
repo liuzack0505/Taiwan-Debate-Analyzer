@@ -30,11 +30,13 @@ flowchart LR
     B --> C[Transcribe<br/>MAI-Transcribe-2 makes a transcript with punctuation]
     C --> D[Classify<br/>Jev classifies each sentence]
     D --> E[Statistics<br/>The speech of each candidate]
+    E --> F[Policy summary<br/>An LLM writes the main policies of each candidate, only when you ask]
 ```
 
 1. **Find candidates**: An LLM finds the names of the candidates and the moderator in the video title and description. You can change this list before the transcription starts.
 2. **Transcribe**: MAI-Transcribe-2 changes the video audio into a transcript with punctuation. You can add a reference transcript to make the text more correct.
 3. **Classify**: You mark the sentence where each speaker starts to speak. The service cuts sentences at full stops, question marks and exclamation marks. Then Jev classifies each sentence.
+4. **Policy summary**: When the analysis is complete, press "產生政見摘要" (make the policy summary). The service sends the policies that each candidate said (sentences with the topic policy and the category self-promotion, or defense of their own record; attacks on others are not used) to a model on OpenRouter. For each candidate, it makes at most three policy directions. Each direction has several more specific ideas, and each idea shows the sentences it comes from (click a time to move the video, or open the original sentences). The server does this work, so it continues if you close the page, and you can cancel it. It does one candidate at a time and saves each one when it is done. If you change a category and the sentences that go to the model are different, the summary shows "可能已過時" (may be out of date), and the button makes it again. The model is `SUMMARY_MODEL`; when you do not set it, the service uses the model of the candidate search. The summary never changes a result of the analysis.
 
 ## Data structure
 
@@ -47,3 +49,4 @@ The service keeps each analysis in the `data/<id>/` folder:
 | `reference.txt` | The reference transcript that you gave (only when you gave one). |
 | `speakers.json` | The list of candidates and the speakers that you marked. |
 | `analysis.json` | The classification of each sentence and the classifications that you changed. |
+| `summary.json` | The policy summary (only after you asked for it): the policy directions of each candidate, their ideas, and the sentences they come from. |

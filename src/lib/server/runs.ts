@@ -10,10 +10,10 @@ import { state } from './state.ts';
 // 預設放在啟動網站的資料夾（npm start / npm run dev 都在專案資料夾執行）裡的 data/；建置後的程式碼在 build/ 裡，不能用程式檔的位置算
 export const dataDir = () => path.resolve(process.env.DATA_DIR || path.join(process.cwd(), 'data'));
 
-export const STAGES: StageName[] = ['transcript', 'speakers', 'analysis']; // 依序：抓逐字稿 → 切分講者與校正 → Jev 分類
+export const STAGES: StageName[] = ['transcript', 'speakers', 'analysis', 'summary']; // 依序：抓逐字稿 → 講者 → Jev 分類 → 政見摘要（使用者要了才做）
 export const STATUSES: StageStatus[] = ['pending', 'running', 'done', 'failed'];
 export const SOURCE_KINDS: SourceKind[] = ['youtube', 'paste', 'sample'];
-const FILES: Record<StageName, string> = { transcript: 'transcript.json', speakers: 'speakers.json', analysis: 'analysis.json' };
+const FILES: Record<StageName, string> = { transcript: 'transcript.json', speakers: 'speakers.json', analysis: 'analysis.json', summary: 'summary.json' };
 const VERSION = 1;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const INTERRUPTED = '伺服器重新啟動，這一步被中斷';
@@ -95,6 +95,7 @@ async function readRun(id: unknown): Promise<Run> {
     throw new RunError('這次分析的紀錄檔壞了', 500);
   }
   if (run?.version !== VERSION || run.id !== id || !run.stages) throw new RunError('這次分析的紀錄格式不認得', 500);
+  run.stages.summary ??= fresh(); // 只有三個步驟的舊紀錄：政見摘要視為還沒做
   return run;
 }
 
@@ -171,6 +172,7 @@ export interface FullRun {
   transcript: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   speakers: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   analysis: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  summary: any; // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 
 export async function getRun(id: string): Promise<FullRun> {
@@ -301,6 +303,32 @@ export function updateStageFile(id: string, stage: StageName, fn: (cur: any) => 
     if (next === undefined) return null;
     await writeJson(runPath(id, FILES[stage]), next);
     return next;
+  });
+}
+
+// 和 updateStageFile 一樣，但只在這個步驟還是 running 的時候才寫：前面的步驟重新做完會把後面的步驟重設成 pending、刪掉結果檔，
+// 那時背景工作不能再把結果寫回去。步驟不在跑就什麼都不寫，回傳 null
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function updateStageFileWhileRunning(id: string, stage: StageName, fn: (cur: any) => unknown): Promise<unknown> {
+  checkStage(stage);
+  return withLock(id, async () => {
+    const run = await readRun(id);
+    if (run.stages[stage]?.status !== 'running') return null;
+    const next = await fn(await readStageFile(id, stage));
+    if (next === undefined) return null;
+    await writeJson(runPath(id, FILES[stage]), next);
+    return next;
+  });
+}
+
+// 只在這個步驟還是 running 的時候改它的狀態（done / failed）：背景工作結束時用，
+// 前面的步驟重新做完、這個步驟已經被重設成 pending 時什麼都不改，回傳 false
+export function setStageWhileRunning(id: string, stage: StageName, patch: StagePatch): Promise<boolean> {
+  return withLock(id, async () => {
+    const run = await readRun(id);
+    if (run.stages[stage]?.status !== 'running') return false;
+    await applyStage(id, run, stage, patch);
+    return true;
   });
 }
 

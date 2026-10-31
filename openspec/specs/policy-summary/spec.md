@@ -1,0 +1,149 @@
+# policy-summary Specification
+
+## Purpose
+Let the user ask for a summary of what each candidate said about policy, made by a language model as the fourth step of a run: only the candidate's own policy sentences are sent, the result is at most three policy directions with sharper ideas that each cite the sentences they come from, it runs on the server and is saved per candidate, it never changes the analysis, and it is marked out of date when the user's category fixes change the sentences it was made from.
+
+## Requirements
+
+### Requirement: A summary of each candidate's policies is made on request
+A run SHALL have a summary step after the analysis. When the analysis step is done, the system SHALL let the user start the summary step, and SHALL make a summary only when the user starts it. The summary SHALL be made by a language model through OpenRouter from the candidate's own sentences, one request per candidate.
+
+#### Scenario: The user asks
+- **WHEN** the user presses the summary button on a complete analysis
+- **THEN** a summary is made for every candidate who has policy sentences, and the analysis is not changed
+
+#### Scenario: Not automatic
+- **WHEN** an analysis finishes
+- **THEN** no summary is made until the user asks
+
+#### Scenario: Analysis not complete
+- **WHEN** the analysis is partial, failed or still running
+- **THEN** the summary button is not offered and a request for a summary is refused
+
+#### Scenario: Run saved before this step existed
+- **WHEN** the user opens a run saved with three steps
+- **THEN** its summary step is shown as pending and the run opens as before
+
+### Requirement: Only a candidate's own policy sentences are summarized
+For each candidate the system SHALL send only the sentences that the candidate said, whose topic is policy and whose effective category is self-promotion or defense. The effective category SHALL include the user's manual category fixes. Attacks on others, character sentences and sentences of other speakers SHALL NOT be sent.
+
+#### Scenario: Self-promotion about policy
+- **WHEN** a sentence by candidate X is labelled policy and self-promotion
+- **THEN** it is part of X's input
+
+#### Scenario: Defense of their own record
+- **WHEN** a sentence by candidate X is labelled policy and defense
+- **THEN** it is part of X's input
+
+#### Scenario: Attack on another candidate
+- **WHEN** a sentence by candidate X is labelled policy and attack
+- **THEN** it is not part of X's input
+
+#### Scenario: Manual fix
+- **WHEN** the user changes a policy sentence's category from attack to self-promotion
+- **THEN** it becomes part of the input of the next summary
+
+### Requirement: The result is at most three directions with sharper ideas
+For each candidate the summary SHALL have at most three main policy directions, ordered by importance. Each direction SHALL have a short title and one to five sharper ideas, each idea a specific proposal in one short sentence. The summary SHALL state only what the candidate said, in neutral wording, without judgment and without mentioning other candidates.
+
+#### Scenario: Normal result
+- **WHEN** a candidate has many policy sentences
+- **THEN** the summary has one to three directions, each with one to five ideas
+
+#### Scenario: More than three directions returned
+- **WHEN** the model returns more than three directions or more than five ideas in a direction
+- **THEN** only the first three directions and the first five ideas of each are kept
+
+#### Scenario: Candidate without policy sentences
+- **WHEN** a candidate has no input sentences
+- **THEN** no request is made for them and the page says they have no policy sentences
+
+### Requirement: Every idea cites the sentences it comes from
+Each idea SHALL cite one or more of the candidate's input sentences. An idea that cites no valid sentence SHALL be discarded, and a direction left with no idea SHALL be discarded. The page SHALL show each citation as a timestamp that moves the video to that sentence and SHALL let the user see the text of the cited sentences.
+
+#### Scenario: Valid citations
+- **WHEN** the model cites sentences from the candidate's input
+- **THEN** the idea is kept and its timestamps seek the video
+
+#### Scenario: Invalid citation
+- **WHEN** an idea cites a sentence id that is not in the candidate's input
+- **THEN** that citation is dropped, and the idea is dropped if it has no valid citation left
+
+#### Scenario: Reading the original sentences
+- **WHEN** the user opens the cited sentences of an idea
+- **THEN** the text and time of each cited sentence are shown
+
+### Requirement: The summary runs on the server and is saved per candidate
+The summary SHALL run as a server job that continues when the page is closed, reports progress, and can be cancelled. Each candidate's result SHALL be saved with the run as soon as it is done. A candidate whose model output is unusable after retries SHALL be saved with an error message and SHALL NOT stop the other candidates. The step SHALL be done only when every candidate has a result, and otherwise failed with the finished candidates kept.
+
+#### Scenario: Closing the page
+- **WHEN** the user closes the page while the summary runs
+- **THEN** the job continues and the finished candidates are there when the run is opened again
+
+#### Scenario: Cancelling
+- **WHEN** the user cancels the summary
+- **THEN** no further request is made and the candidates already saved stay
+
+#### Scenario: One candidate fails
+- **WHEN** the output for one candidate is unusable on every attempt
+- **THEN** that candidate shows the reason, the others have their results, and the step is failed
+
+#### Scenario: Retrying only the missing
+- **WHEN** the user retries after some candidates failed
+- **THEN** only the candidates without a result are summarized again and the finished ones are kept
+
+#### Scenario: Server stopped
+- **WHEN** the server is restarted while the summary runs
+- **THEN** the step is shown as failed (interrupted) and the finished candidates are kept
+
+#### Scenario: Progress
+- **WHEN** the summary runs
+- **THEN** the page shows how many candidates are done out of the total
+
+### Requirement: The summary never changes the analysis
+The summary SHALL be a separate step with its own result file and SHALL NOT change any label, link, override or statistic. A failed or cancelled summary SHALL leave the analysis step done and its result as it was.
+
+#### Scenario: Summary fails
+- **WHEN** every request of the summary fails
+- **THEN** the summary step is failed and the labels, links, statistics and the analysis step are exactly as before
+
+#### Scenario: Cancelled
+- **WHEN** the user cancels the summary
+- **THEN** the analysis result and its step state are unchanged
+
+### Requirement: Earlier steps are not redone while the summary runs
+While a run's summary step is running, the system SHALL refuse to start the analysis again or to save a changed speaker assignment for that run, and SHALL tell the user to cancel the summary first. When an earlier step is completed again after the summary has finished, the summary SHALL be discarded with the other later results.
+
+#### Scenario: Restarting the analysis during a summary
+- **WHEN** the user restarts the analysis while the summary runs
+- **THEN** the request is refused and the summary keeps running
+
+#### Scenario: Changing the speakers during a summary
+- **WHEN** the user changes the speaker assignment while the summary runs
+- **THEN** the change is refused and nothing is saved
+
+#### Scenario: Redoing the analysis afterwards
+- **WHEN** the user restarts the analysis after the summary has finished
+- **THEN** the summary is removed and the summary step is pending
+
+### Requirement: A summary made from different sentences is shown as out of date
+The system SHALL remember which sentences each candidate's summary was made from. When the sentences that would be sent now are different, the page SHALL mark that summary as out of date and offer to make it again, and SHALL keep showing the old summary until the user makes a new one.
+
+#### Scenario: Category fixed by hand
+- **WHEN** the user changes a category so that a candidate's input sentences differ from those of the saved summary
+- **THEN** the summary is marked out of date and the button is offered
+
+#### Scenario: Nothing relevant changed
+- **WHEN** the user changes a category of a sentence that is not, and would not be, part of a candidate's input
+- **THEN** that candidate's summary is not marked out of date
+
+#### Scenario: Making it again
+- **WHEN** the user presses the button on an out-of-date summary
+- **THEN** a new summary replaces the old one
+
+### Requirement: Disclosure of external processing
+The page SHALL tell the user, next to the button, that each candidate's policy sentences are sent to OpenRouter and its model provider, which may retain them.
+
+#### Scenario: Notice shown
+- **WHEN** the user views the summary section
+- **THEN** a notice states what is sent and to whom

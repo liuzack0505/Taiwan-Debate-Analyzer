@@ -18,14 +18,15 @@ import {
   speakersFromMarks,
   trimmedFlags,
 } from '../shared/segment.ts';
-import type { Candidate, Cue, Label, Mark, Progress, Run, Segment, Sentence } from '../shared/types.ts';
+import { policyInputs, staleCandidates } from '../shared/policy.ts';
+import type { Candidate, Cue, Label, Mark, Progress, Run, Segment, Sentence, SummaryFile } from '../shared/types.ts';
 import { api, labeled, whoOf } from './util.ts';
 
 type Split = { state: 'idle' | 'running' | 'ok' | 'error'; error: string };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type RunSummary = { id: string; createdAt?: string; source?: any; candidates?: string[]; stages?: any; unreadable?: boolean; error?: string };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type FullRun = { run: Run; transcript: any; speakers: any; analysis: any };
+export type FullRun = { run: Run; transcript: any; speakers: any; analysis: any; summary: any };
 
 export interface SourceInfo {
   videoId?: string;
@@ -93,6 +94,15 @@ export class AppState {
   activeCand = $state<string | null>(null);
   filter = $state({ cand: 'all', fn: 'all', low: false });
 
+  // 政見摘要（第四個步驟）：使用者按了才做，由伺服器背景工作；網頁只下指令、讀進度和結果
+  summary = $state<SummaryFile | null>(null);
+  summaryRunning = $state(false);
+  summaryProgress = $state<{ done: number; total: number } | null>(null);
+  summaryError = $state('');
+  // 現在會送出的句子和做摘要時不一樣的候選人（手動改了類別）：摘要可能過時
+  summaryStale = $derived(staleCandidates(this.summary, policyInputs({ sentences: this.sentences, labels: this.labels, overrides: this.overrides, candidates: this.candidates })));
+  #summaryPoll: ReturnType<typeof setInterval> | null = null;
+
   #loadToken = 0; // 每次打開／載入別筆就加一：舊的回應不再改畫面
   #splitTimer: ReturnType<typeof setInterval> | null = null;
   #assignTimer: ReturnType<typeof setTimeout> | null = null;
@@ -102,6 +112,7 @@ export class AppState {
   #analysisPoll: ReturnType<typeof setInterval> | null = null;
   #transcriptPoll: ReturnType<typeof setTimeout> | null = null;
   #overrideTimer: ReturnType<typeof setTimeout> | null = null;
+  #pendingOverrides: { runId: string; body: unknown } | null = null;
 
   // ---------- 共用 ----------
 
@@ -136,7 +147,7 @@ export class AppState {
     if (r?.stages) r.stages[stage] = { ...r.stages[stage], status, error: status === 'failed' ? error : undefined };
   }
   // 目前這筆還沒做完的下一步：失敗或沒做的步驟可以從那一步繼續（前面做完的不會重做）
-  nextStage = (r: RunSummary | undefined) => (['transcript', 'speakers', 'analysis'] as const).find((s) => r?.stages?.[s]?.status !== 'done');
+  nextStage = (r: RunSummary | undefined) => (['transcript', 'speakers', 'analysis', 'summary'] as const).find((s) => r?.stages?.[s]?.status !== 'done');
 
   async resume() {
     const r = this.currentRun;
@@ -146,6 +157,7 @@ export class AppState {
       await this.transcribe({ runId: r.id }); // 網址、對照逐字稿、候選人都用紀錄裡存的
     } else if (stage === 'speakers') this.runSplit();
     else if (stage === 'analysis') this.startAnalysis('restart');
+    else if (stage === 'summary') this.startSummary(r?.stages?.summary?.status === 'failed' && this.summary ? 'continue' : 'restart');
   }
 
   // ---------- 步驟 1：來源 ----------
@@ -255,6 +267,7 @@ export class AppState {
     if (this.#transcriptPoll) clearTimeout(this.#transcriptPoll);
     this.#transcriptPoll = null;
     this.stopAnalysisPoll();
+    this.stopSummaryPoll();
   }
 
   // 重新打開一筆存好的分析：從磁碟還原畫面，完全不呼叫模型、不連網
@@ -316,6 +329,10 @@ export class AppState {
       this.showResults = this.labels.size > 0;
       this.analyzeError = run.stages.analysis?.status === 'failed' ? `分析中斷：${run.stages.analysis.error || ''}` : '';
     } else this.showResults = false;
+    // 政見摘要：存好的結果照常顯示；伺服器還在做就顯示進度並輪詢
+    this.summary = g.summary ?? null;
+    this.summaryError = run.stages.summary?.status === 'failed' ? run.stages.summary.error || '' : '';
+    if (run.stages.summary?.status === 'running') this.syncSummary(id);
     // 這個網頁看著轉錄做完：接著找候選人（和以前載入完逐字稿一樣）
     if (watched && !speakers && run.stages.speakers?.status !== 'running') this.runSplit();
   }
@@ -447,6 +464,7 @@ export class AppState {
   editAssignment(change: () => void, { flagsOnly = false }: { flagsOnly?: boolean } = {}) {
     if (!this.canEditSpeakers) return;
     if (this.analyzing) return this.setSaveStatus('分析進行中，請先取消分析再改講者', true);
+    if (this.summaryRunning) return this.setSaveStatus('政見摘要進行中，請先取消摘要再改講者', true);
     const hasAnalysis = this.labels.size > 0 || this.partial || this.analysisStatus() === 'done';
     const go = () => {
       change();
@@ -522,6 +540,7 @@ export class AppState {
   #withConfirm(go: () => Promise<void>) {
     if (!this.canEditSpeakers) return;
     if (this.analyzing) return this.setSaveStatus('分析進行中，請先取消分析再改講者', true);
+    if (this.summaryRunning) return this.setSaveStatus('政見摘要進行中，請先取消摘要再改講者', true);
     const hasAnalysis = this.labels.size > 0 || this.partial || this.analysisStatus() === 'done';
     if (hasAnalysis) {
       this.#pendingEdit = () => void go();
@@ -644,6 +663,11 @@ export class AppState {
 
   resetAnalysis() {
     this.stopAnalysisPoll();
+    this.stopSummaryPoll();
+    this.summary = null;
+    this.summaryRunning = false;
+    this.summaryProgress = null;
+    this.summaryError = '';
     this.analyzing = false;
     this.partial = false;
     this.analysisProgress = null;
@@ -663,6 +687,10 @@ export class AppState {
   stopAnalysisPoll() {
     if (this.#analysisPoll) clearInterval(this.#analysisPoll);
     this.#analysisPoll = null;
+  }
+  stopSummaryPoll() {
+    if (this.#summaryPoll) clearInterval(this.#summaryPoll);
+    this.#summaryPoll = null;
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -763,6 +791,72 @@ export class AppState {
     }
   }
 
+  // ---------- 政見摘要 ----------
+
+  // 分析完成（不是部分結果、沒有在跑）才能做摘要
+  canSummarize = $derived(this.labels.size > 0 && !this.partial && !this.analyzing && !this.summaryRunning && !this.stale && this.analysisStatus() === 'done');
+
+  async syncSummary(runId: string) {
+    let live = null;
+    try {
+      live = await api('GET', `/api/runs/${runId}/progress`);
+    } catch {}
+    if (this.runId !== runId) return;
+    const keepPolling = () => {
+      if (!this.#summaryPoll) this.#summaryPoll = setInterval(() => this.syncSummary(runId), 1500);
+    };
+    if (live?.running && live.stage === 'summary') {
+      this.summaryRunning = true;
+      this.summaryProgress = live.progress?.total ? { done: live.progress.done ?? 0, total: live.progress.total } : null;
+      this.localStage('summary', 'running');
+      return keepPolling();
+    }
+    let g: FullRun;
+    try {
+      g = await api('GET', `/api/runs/${runId}`);
+    } catch {
+      return;
+    }
+    if (this.runId !== runId) return;
+    const r = this.runs.find((x) => x.id === runId);
+    if (r) r.stages = g.run.stages;
+    const st = g.run.stages.summary || { status: 'pending' };
+    if (st.status === 'running') {
+      this.summaryRunning = true; // 步驟剛標成 running、記憶體裡還沒有進度的空檔
+      return keepPolling();
+    }
+    this.stopSummaryPoll();
+    this.summaryRunning = false;
+    this.summaryProgress = null;
+    this.summary = g.summary ?? null;
+    this.summaryError = st.status === 'failed' ? st.error || '' : '';
+    this.loadRuns();
+  }
+
+  async startSummary(mode: 'restart' | 'continue') {
+    if (!this.runId) return;
+    const runId = this.runId;
+    this.summaryError = '';
+    try {
+      await this.flushSave();
+      await this.flushOverrides(); // 摘要要用最新的類別
+      await api('POST', `/api/runs/${runId}/summary`, { mode });
+      if (mode === 'restart') this.summary = null;
+      this.localStage('summary', 'running');
+      await this.syncSummary(runId);
+    } catch (e) {
+      this.summaryError = (e as Error).message;
+    }
+  }
+  async cancelSummary() {
+    if (!this.runId) return;
+    try {
+      await api('POST', `/api/runs/${this.runId}/summary/cancel`);
+    } catch (e) {
+      this.summaryError = (e as Error).message;
+    }
+  }
+
   // ---------- 步驟 4：結果 ----------
 
   // 分析本身由伺服器跑並存檔；網頁只會存「手動改的類別」
@@ -771,10 +865,16 @@ export class AppState {
     else this.overrides.set(id, fn);
     if (this.#overrideTimer) clearTimeout(this.#overrideTimer);
     const runId = this.runId;
-    const body = { overrides: [...this.overrides.entries()] };
-    this.#overrideTimer = setTimeout(() => {
-      if (runId && this.labels.size) api('PUT', `/api/runs/${runId}/overrides`, body).catch(() => {});
-    }, 500);
+    if (runId && this.labels.size) this.#pendingOverrides = { runId, body: { overrides: [...this.overrides.entries()] } };
+    this.#overrideTimer = setTimeout(() => void this.flushOverrides(), 500);
+  }
+  // 手動改的類別 0.5 秒後才存；要依它做事（例如政見摘要）之前先立刻存好
+  async flushOverrides() {
+    if (this.#overrideTimer) clearTimeout(this.#overrideTimer);
+    this.#overrideTimer = null;
+    const p = this.#pendingOverrides;
+    this.#pendingOverrides = null;
+    if (p) await api('PUT', `/api/runs/${p.runId}/overrides`, p.body).catch(() => {});
   }
 }
 

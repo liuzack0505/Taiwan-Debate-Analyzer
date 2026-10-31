@@ -6,16 +6,16 @@ import { test } from 'vitest';
 
 const base = mkdtempSync(path.join(tmpdir(), 'debate-runs-'));
 process.env.DATA_DIR = path.join(base, 'data');
-const { INTERRUPTED, completeStage, createRun, dataDir, getRun, isRunId, listRuns, recordStage, recoverInterrupted, setStage } = await import('../src/lib/server/runs.ts');
+const { INTERRUPTED, completeStage, createRun, dataDir, getRun, isRunId, listRuns, recordStage, recoverInterrupted, setStage, updateStageFileWhileRunning } = await import('../src/lib/server/runs.ts');
 
 const youtube = { kind: 'youtube' as const, url: 'https://youtu.be/dQw4w9WgXcQ', videoId: 'dQw4w9WgXcQ', title: 'T' };
 const cues = [{ start: 0, end: 2, text: 'hi' }];
 
-test('createRun makes data/<uuid>/run.json with three pending steps and validates the source', async () => {
+test('createRun makes data/<uuid>/run.json with four pending steps and validates the source', async () => {
   const run = await createRun({ source: youtube });
   assert.ok(isRunId(run.id));
   assert.equal(run.version, 1);
-  assert.deepEqual(Object.keys(run.stages), ['transcript', 'speakers', 'analysis']);
+  assert.deepEqual(Object.keys(run.stages), ['transcript', 'speakers', 'analysis', 'summary']);
   assert.ok(Object.values(run.stages).every((s) => s.status === 'pending'));
   assert.ok(existsSync(path.join(dataDir(), run.id, 'run.json')));
   assert.deepEqual(run.candidates, []);
@@ -161,4 +161,63 @@ test('recordStage marks running, then done with the saved result; on failure or 
   assert.equal((await getRun(id)).run.stages.speakers.error, '已取消');
   // @ts-expect-error 這個步驟根本不會開始，所以沒有回傳結果
   await assert.rejects(recordStage('../x', 'speakers', async () => ({})), (e: { status?: number }) => e.status === 400);
+});
+
+// ---- 第四個步驟：政見摘要 ----
+
+test('a run saved with three steps opens with a pending summary step', async () => {
+  const { id } = await createRun({ source: youtube });
+  const file = path.join(dataDir(), id, 'run.json');
+  const raw = JSON.parse(readFileSync(file, 'utf8'));
+  delete raw.stages.summary; // 以前的紀錄只有三個步驟
+  writeFileSync(file, JSON.stringify(raw));
+  const got = await getRun(id);
+  assert.equal(got.run.stages.summary.status, 'pending');
+  assert.equal(got.summary, null);
+  assert.equal((await listRuns()).find((r) => r.id === id)!.stages!.summary.status, 'pending');
+});
+
+test('redoing the analysis, the speakers or the transcript removes the summary file and sets the step pending', async () => {
+  for (const earlier of ['analysis', 'speakers', 'transcript'] as const) {
+    const { id } = await createRun({ source: youtube });
+    await completeStage(id, 'transcript', { cues });
+    await completeStage(id, 'speakers', { speakers: ['mod'] });
+    await completeStage(id, 'analysis', { labels: [] });
+    await completeStage(id, 'summary', { model: 'm', at: 't', candidates: [] });
+    assert.ok(existsSync(path.join(dataDir(), id, 'summary.json')));
+    assert.equal((await getRun(id)).summary.model, 'm');
+    const run = await completeStage(id, earlier, earlier === 'analysis' ? { labels: [] } : earlier === 'speakers' ? { speakers: ['c1'] } : { cues });
+    assert.equal(run.stages.summary.status, 'pending', earlier);
+    assert.ok(!existsSync(path.join(dataDir(), id, 'summary.json')), earlier);
+  }
+});
+
+test('completing the summary resets nothing else; a summary left running is marked failed (interrupted) after a restart', async () => {
+  const { id } = await createRun({ source: youtube });
+  await completeStage(id, 'transcript', { cues });
+  await completeStage(id, 'speakers', { speakers: ['mod'] });
+  await completeStage(id, 'analysis', { labels: [] });
+  await setStage(id, 'summary', { status: 'running' });
+  await recoverInterrupted();
+  const { run } = await getRun(id);
+  assert.equal(run.stages.summary.status, 'failed');
+  assert.equal(run.stages.summary.error, INTERRUPTED);
+  assert.equal(run.stages.analysis.status, 'done');
+  await completeStage(id, 'summary', { model: 'm', at: 't', candidates: [] });
+  assert.equal((await getRun(id)).run.stages.analysis.status, 'done');
+});
+
+test('updateStageFileWhileRunning writes only while the step is running', async () => {
+  const { id } = await createRun({ source: youtube });
+  await completeStage(id, 'transcript', { cues });
+  await completeStage(id, 'speakers', { speakers: ['mod'] });
+  await completeStage(id, 'analysis', { labels: [] });
+  assert.equal(await updateStageFileWhileRunning(id, 'summary', () => ({ n: 1 })), null); // 還沒開始：不寫
+  assert.ok(!existsSync(path.join(dataDir(), id, 'summary.json')));
+  await setStage(id, 'summary', { status: 'running' });
+  assert.deepEqual(await updateStageFileWhileRunning(id, 'summary', (cur) => ({ n: (cur?.n ?? 0) + 1 })), { n: 1 });
+  assert.deepEqual(await updateStageFileWhileRunning(id, 'summary', (cur) => ({ n: cur.n + 1 })), { n: 2 });
+  await completeStage(id, 'speakers', { speakers: ['c1'] }); // 前面的步驟重新做完：摘要回到 pending
+  assert.equal(await updateStageFileWhileRunning(id, 'summary', () => ({ n: 99 })), null);
+  assert.ok(!existsSync(path.join(dataDir(), id, 'summary.json')));
 });

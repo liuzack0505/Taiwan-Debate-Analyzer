@@ -48,10 +48,10 @@ export function whoOf(candidates: Candidate[], id: string): Who {
   return labeled(candidates).find((x) => x.id === id) || { id, label: '未知', short: '?', color: 'var(--other)', mod: true };
 }
 
-export const STAGE_LABEL: Record<string, string> = { transcript: '抓字幕', speakers: '講者', analysis: '分類' };
+export const STAGE_LABEL: Record<string, string> = { transcript: '抓字幕', speakers: '講者', analysis: '分類', summary: '政見摘要' };
 export const STATE_LABEL: Record<string, string> = { pending: '待處理', running: '進行中', done: '完成', failed: '失敗' };
 export const KIND_LABEL: Record<string, string> = { youtube: 'YouTube', paste: '貼上的逐字稿', sample: '範例資料' };
-export const STAGES = ['transcript', 'speakers', 'analysis'] as const;
+export const STAGES = ['transcript', 'speakers', 'analysis', 'summary'] as const;
 
 const mb = (n: number) => `${(n / 1048576).toFixed(0)} MB`;
 const pct = (p: Progress) => (p.total ? `${Math.round(((p.done ?? 0) / p.total) * 100)}%` : '');

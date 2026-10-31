@@ -17,6 +17,7 @@ export const PUT: RequestHandler = ({ params, request }) =>
       return { run: await save(params.id, got, data, candidates), speakers: data };
     }
     if (got.run.source.kind !== 'sample') throw new runs.RunError('只有範例資料可以直接寫入講者結果', 403);
+    if (got.run.stages.summary?.status === 'running') throw new runs.RunError('政見摘要進行中，請先取消摘要再改講者', 409);
     const n = cues.length;
     if (!Array.isArray(b.speakers) || b.speakers.length !== n || !b.speakers.every((x: unknown) => typeof x === 'string')) throw badBody('speakers 的筆數要和逐字稿一樣');
     if (!Array.isArray(b.candidates) || b.candidates.length > 12 || !b.candidates.every((c: { id?: unknown; name?: unknown }) => typeof c?.id === 'string' && typeof c?.name === 'string')) throw badBody('candidates 格式不對');

@@ -22,12 +22,17 @@ export function exportRows(app: AppState) {
   });
 }
 
+// JSON 下載的內容：做過政見摘要就一起放進去（CSV 是每句一列，不放摘要）
+export function exportPayload(app: AppState) {
+  return { source: app.source, candidates: app.cands, meta: app.meta, sentences: exportRows(app), ...(app.summary ? { summary: app.summary } : {}) };
+}
+
 export function exportData(app: AppState, kind: 'csv' | 'json') {
   const rows = exportRows(app);
   let blob: Blob;
   let name: string;
   if (kind === 'json') {
-    blob = new Blob([JSON.stringify({ source: app.source, candidates: app.cands, meta: app.meta, sentences: rows }, null, 2)], { type: 'application/json' });
+    blob = new Blob([JSON.stringify(exportPayload(app), null, 2)], { type: 'application/json' });
     name = 'debate-analysis.json';
   } else {
     const cols = Object.keys(rows[0] || {});

@@ -1,0 +1,58 @@
+// 政見摘要要送給模型的句子，以及摘要是否過時。伺服器（組請求、存 inputIds）和網頁（判斷過時）用同一支，兩邊才會算出一樣的結果。
+import type { Candidate, Label, Sentence, SummaryFile } from './types.ts';
+
+/** 送給模型的一句話。promise / evidence 只是提示（Jev 認為是承諾、有具體數字或來源） */
+export interface PolicyInput {
+  id: string;
+  time: number;
+  text: string;
+  promise: boolean;
+  evidence: boolean;
+}
+
+export interface CandidateInputs {
+  id: string;
+  inputs: PolicyInput[];
+}
+
+/** 摘要只看這兩種功能：自我宣揚（自己的政見與政績）和防禦（回應對自己政績的質疑）。攻擊別人的句子不送 */
+export const SUMMARY_FUNCTIONS = ['acclaim', 'defense'];
+const HINT = 0.5;
+
+// 每位候選人自己說的、主題是政策、有效類別（使用者手動改過的優先）是自我宣揚或防禦的句子，依逐字稿順序
+export function policyInputs({
+  sentences,
+  labels,
+  overrides,
+  candidates,
+}: {
+  sentences: Sentence[];
+  labels: ReadonlyMap<string, Label>;
+  overrides: ReadonlyMap<string, string>;
+  candidates: Pick<Candidate, 'id'>[];
+}): CandidateInputs[] {
+  return candidates.map((c) => ({
+    id: c.id,
+    inputs: sentences
+      .filter((s) => {
+        const label = labels.get(s.id);
+        return s.speaker === c.id && label?.topic === 'policy' && SUMMARY_FUNCTIONS.includes(overrides.get(s.id) ?? label.function);
+      })
+      .map((s) => {
+        const label = labels.get(s.id)!;
+        return { id: s.id, time: s.start, text: s.text, promise: label.isPromise >= HINT, evidence: label.hasEvidence >= HINT };
+      }),
+  }));
+}
+
+// 摘要已經做好、但現在會送出的句子和當時不一樣的候選人（依 inputs 的順序）。還沒有摘要或這位失敗的不算過時
+export function staleCandidates(summary: SummaryFile | null | undefined, current: CandidateInputs[]): string[] {
+  if (!summary) return [];
+  return current
+    .filter((c) => {
+      const saved = summary.candidates.find((x) => x.id === c.id);
+      if (!saved || saved.error) return false;
+      return saved.inputIds.length !== c.inputs.length || saved.inputIds.some((id, i) => id !== c.inputs[i].id);
+    })
+    .map((c) => c.id);
+}

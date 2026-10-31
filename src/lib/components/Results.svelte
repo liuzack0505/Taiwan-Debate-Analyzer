@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import { app } from '../client/app.svelte.ts';
   import { exportData } from '../client/export.ts';
+  import PolicySummary from './PolicySummary.svelte';
   import SentenceList from './SentenceList.svelte';
   import Stats from './Stats.svelte';
 
@@ -41,6 +42,21 @@
     </p>
 
     <Stats sentences={app.sentences} labels={app.labels} eff={app.eff} links={app.links} cands={app.cands} who={app.who} L={app.L} activeCand={app.activeCand} onSeek={(t) => app.seek(t)} />
+
+    <PolicySummary
+      summary={app.summary}
+      stale={app.summaryStale}
+      cands={app.cands}
+      sentences={app.sentences}
+      canStart={app.canSummarize}
+      running={app.summaryRunning}
+      progress={app.summaryProgress}
+      error={app.summaryError}
+      failed={app.currentRun?.stages?.summary?.status === 'failed'}
+      onStart={(mode) => app.startSummary(mode)}
+      onCancel={() => app.cancelSummary()}
+      onSeek={(t) => app.seek(t)}
+    />
 
     <SentenceList
       sentences={app.sentences}
