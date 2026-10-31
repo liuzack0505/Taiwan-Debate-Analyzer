@@ -49,7 +49,7 @@ beforeAll(async () => {
     DATA_DIR: dataDir,
     MOCK: '1',
     ANALYSIS_BATCH: '5',
-    ANALYSIS_BATCH_DELAY_MS: '300',
+    ANALYSIS_BATCH_DELAY_MS: '700',
     OPENROUTER_API_KEY: 'test',
     OPENROUTER_AUDIO_ENDPOINT: audio,
     DEBATE_TEST_AUDIO: wav(480), // 4 段

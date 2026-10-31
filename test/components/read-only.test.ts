@@ -71,32 +71,30 @@ test('Transcript read-only: no turn menu, no removable or draggable banners; cli
   unmount(c);
 });
 
-test('Stats read-only: composition, who attacks whom and the profiles render from the saved data', () => {
-  const c = mount(Stats, { target, props: { sentences, labels, eff, links: new Map(), cands, who, L, activeCand: 'c1' } });
+test('Stats read-only: composition and who attacks whom (with its detail panel) render from the saved data', () => {
+  const c = mount(Stats, { target, props: { sentences, labels, eff, links: new Map(), cands, who, L } });
   flushSync();
   expect(target.querySelectorAll('.comp-name').length).toBe(3);
   expect(target.querySelectorAll('table.matrix tbody tr').length).toBe(3);
-  expect(target.querySelector('.profile')).not.toBeNull();
+  expect(target.querySelector('#attack-details')).not.toBeNull();
+  expect(target.querySelector('.profile')).toBeNull(); // 設計稿沒有候選人檔案
   expect(target.querySelectorAll('select, input, textarea').length).toBe(0);
   clickEverything();
   expect(fetchSpy).not.toHaveBeenCalled();
   unmount(c);
 });
 
-test('SentenceList read-only: categories are shown as text, not as selects; filters still work; overrides are marked', () => {
-  const c = mount(SentenceList, { target, props: { sentences, labels, eff, overrides, links: new Map(), cands, who, L, editable: false } });
+test('SentenceList read-only: categories are shown as text, not as selects; filters still work', () => {
+  const c = mount(SentenceList, { target, props: { sentences, labels, eff, cands, who, L, editable: false, pageSize: 1000 } });
   flushSync();
   const rows = target.querySelectorAll('#sentence-list tbody tr[data-sentence]');
   expect(rows.length).toBe(labels.size);
   expect(target.querySelectorAll('select.fn-select').length).toBe(0);
-  expect(target.querySelectorAll('.fn-label').length).toBe(labels.size);
-  expect(target.textContent).toContain('已手動修正');
+  expect(target.querySelectorAll('.fn-pill').length).toBe(labels.size);
   // 篩選（只是畫面上的，不算修改）
-  const fn = target.querySelector<HTMLSelectElement>('[data-filter="fn"]')!;
-  fn.value = 'attack';
-  fn.dispatchEvent(new Event('change'));
+  target.querySelector<HTMLElement>('[data-filter-fn="attack"]')!.click();
   flushSync();
-  const shown = [...target.querySelectorAll('.fn-label')].map((e) => e.textContent);
+  const shown = [...target.querySelectorAll('.fn-pill')].map((e) => e.textContent!.trim());
   expect(shown.length).toBeGreaterThan(0);
   expect(new Set(shown)).toEqual(new Set(['attack']));
   clickEverything();
@@ -105,8 +103,19 @@ test('SentenceList read-only: categories are shown as text, not as selects; filt
 });
 
 test('the editable SentenceList does render the override selects (the flag is what turns them off)', () => {
-  const c = mount(SentenceList, { target, props: { sentences, labels, eff, overrides, links: new Map(), cands, who, L, editable: true } });
+  const c = mount(SentenceList, { target, props: { sentences, labels, eff, cands, who, L, editable: true, pageSize: 1000 } });
   flushSync();
   expect(target.querySelectorAll('select.fn-select').length).toBe(labels.size);
+  unmount(c);
+});
+
+test('SentenceList shows a page of rows at a time and "顯示更多" adds the next page', () => {
+  const c = mount(SentenceList, { target, props: { sentences, labels, eff, cands, who, L, editable: false, pageSize: 5 } });
+  flushSync();
+  expect(target.querySelectorAll('#sentence-list tbody tr[data-sentence]').length).toBe(5);
+  expect(target.querySelector('#sentence-count')!.textContent).toBe(`顯示 5 / ${labels.size} 句`);
+  target.querySelector<HTMLElement>('#sentence-more')!.click();
+  flushSync();
+  expect(target.querySelectorAll('#sentence-list tbody tr[data-sentence]').length).toBe(10);
   unmount(c);
 });

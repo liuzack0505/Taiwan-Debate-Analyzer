@@ -46,9 +46,8 @@ const show = (props: Record<string, unknown>) => {
 const q = (s: string) => target.querySelector<HTMLElement>(s);
 const qa = (s: string) => [...target.querySelectorAll<HTMLElement>(s)];
 
-test('before any summary: the disclosure, and a start button that is disabled until the analysis is complete', () => {
+test('before any summary: a start button that is disabled until the analysis is complete', () => {
   show({ canStart: false });
-  expect(target.textContent).toContain('OpenRouter');
   expect(q('#start-summary')!.textContent).toBe('產生政見摘要');
   expect((q('#start-summary') as HTMLButtonElement).disabled).toBe(true);
   expect(qa('.summary-cand')).toHaveLength(0);
@@ -61,20 +60,17 @@ test('pressing the start button reports the mode', () => {
   expect(onStart).toHaveBeenCalledWith('restart');
 });
 
-test('directions, ideas, timestamps that seek, and the cited sentences on demand', () => {
+test('directions, ideas and one timestamp for each idea that seeks; no cited-sentence toggle', () => {
   const onSeek = vi.fn();
   show({ summary, canStart: true, onSeek });
   const c1 = q('[data-cand="c1"]')!;
-  expect([...c1.querySelectorAll('h5')].map((h) => h.textContent)).toEqual(['交通', '居住']);
+  expect([...c1.querySelectorAll('.direction h4')].map((h) => h.textContent)).toEqual(['交通', '居住']);
   expect([...c1.querySelectorAll('.idea-text')].map((x) => x.textContent)).toEqual(['興建捷運綠線', '補助租屋', '降低房價']);
   const stamps = [...c1.querySelectorAll<HTMLElement>('.ts')];
-  expect(stamps.map((b) => b.textContent)).toEqual(['1:05', '3:15', '4:20']); // s9 不在句子裡：沒有時間按鈕
+  expect(stamps.map((b) => b.textContent)).toEqual(['1:05', '3:15', '4:20']); // 每項主張一個時間：依據的句子裡最早的一句（s9 不在句子裡，不算）
   stamps[1].click();
   expect(onSeek).toHaveBeenCalledWith(195);
-  expect(c1.querySelectorAll('[data-cite]')).toHaveLength(0);
-  c1.querySelector<HTMLElement>('[data-toggle]')!.click();
-  flushSync();
-  expect(c1.querySelector('[data-cite]')!.textContent).toContain('先蓋捷運');
+  expect(c1.querySelectorAll('[data-cite], [data-toggle]')).toHaveLength(0);
   expect(q('#start-summary')!.textContent).toBe('重新產生政見摘要');
 });
 
@@ -104,13 +100,14 @@ test('while it runs: progress and a cancel button, and no start button', () => {
   expect(onCancel).toHaveBeenCalled();
 });
 
-test('an out-of-date candidate is marked and the banner offers to make it again; the others are not marked', () => {
+test('an out-of-date candidate is marked; the others are not; the top button makes the summary again', () => {
   const onStart = vi.fn();
   show({ summary, stale: ['c1'], canStart: true, onStart });
-  expect(q('#summary-stale')!.textContent).toContain('1 位候選人');
-  expect(q('[data-cand="c1"] [data-stale]')).not.toBeNull();
+  expect(q('#summary-stale')).toBeNull(); // 設計稿沒有過時的提示列：只有候選人卡片上的標記
+  expect(q('[data-cand="c1"] [data-stale]')!.textContent).toBe('可能已過時');
   expect(q('[data-cand="c3"] [data-stale]')).toBeNull();
-  q('#summary-stale button')!.click();
+  expect(q('[data-cand="c3"] .chip-s')!.textContent).toBe('已產生');
+  q('#start-summary')!.click();
   expect(onStart).toHaveBeenCalledWith('restart');
   expect(q('.idea-text')!.textContent).toBe('興建捷運綠線'); // 舊的摘要還在
 });

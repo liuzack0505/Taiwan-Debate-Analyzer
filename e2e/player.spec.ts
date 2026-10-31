@@ -31,7 +31,7 @@ test.afterAll(async () => {
 test.beforeEach(async ({ page }) => stubYouTube(page));
 
 test('the current line follows the video time, and a click on a time seeks there', async ({ page }) => {
-  await page.goto(`${site.url}/runs/${ytRun}`);
+  await page.goto(`${site.url}/runs/${ytRun}?step=speakers`);
   await expect(page.locator('.fake-player')).toBeVisible();
   const lines = page.locator('#transcript .line');
   expect(await lines.count()).toBeGreaterThan(50);
@@ -49,7 +49,7 @@ test('the current line follows the video time, and a click on a time seeks there
 });
 
 test('scrolling the transcript by hand stops following; 跟隨播放 resumes it', async ({ page }) => {
-  await page.goto(`${site.url}/runs/${ytRun}`);
+  await page.goto(`${site.url}/runs/${ytRun}?step=speakers`);
   await expect(page.locator('.fake-player')).toBeVisible();
   await expect(page.locator('#follow')).toHaveCount(0);
   const box = page.locator('#transcript');
@@ -71,8 +71,7 @@ test('scrolling the transcript by hand stops following; 跟隨播放 resumes it'
 });
 
 test('a source without video shows no player and still lists the transcript', async ({ page }) => {
-  await page.goto(`${site.url}/runs/${pasteRun}`);
+  await page.goto(`${site.url}/runs/${pasteRun}?step=speakers`);
   await expect(page.locator('#transcript .line')).toHaveCount(2);
   await expect(page.locator('#player-wrap')).toHaveCount(0);
-  await expect(page.locator('.split')).toHaveClass(/no-video/);
 });

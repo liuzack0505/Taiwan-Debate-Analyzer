@@ -1,0 +1,125 @@
+// 首頁：網址表單（空的、不是 YouTube 的、正確的）和分析紀錄的卡片
+import { flushSync, mount, unmount } from 'svelte';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+
+const goto = vi.fn(async () => {});
+vi.mock('$app/navigation', () => ({ goto }));
+
+const { app } = await import('../../src/lib/client/app.svelte.ts');
+const { default: HomeForm } = await import('../../src/lib/components/HomeForm.svelte');
+const { default: RunTile } = await import('../../src/lib/components/RunTile.svelte');
+const { default: RunTiles } = await import('../../src/lib/components/RunTiles.svelte');
+
+let target: HTMLElement;
+let comp: Record<string, unknown> | null = null;
+beforeEach(() => {
+  target = document.createElement('div');
+  document.body.append(target);
+  goto.mockClear();
+  app.runs = [];
+  vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('no network'))));
+});
+afterEach(() => {
+  if (comp) unmount(comp);
+  comp = null;
+  target.remove();
+  vi.unstubAllGlobals();
+});
+const stage = (s: Record<string, string>) => Object.fromEntries(Object.entries(s).map(([k, v]) => [k, { status: v }]));
+const submit = (value: string) => {
+  const input = target.querySelector('#yt-url') as HTMLInputElement;
+  input.value = value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  (target.querySelector('#home-form') as HTMLFormElement).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  flushSync();
+};
+
+test('empty URL: asks for the URL and stays on the page', () => {
+  comp = mount(HomeForm, { target });
+  flushSync();
+  submit('');
+  expect(target.querySelector('#home-error')!.textContent).toContain('請先貼上');
+  expect(goto).not.toHaveBeenCalled();
+});
+
+test('not a YouTube URL: refused on the page', () => {
+  comp = mount(HomeForm, { target });
+  flushSync();
+  submit('https://example.com/watch');
+  expect(target.querySelector('#home-error')!.textContent).toContain('不是 YouTube');
+  expect(goto).not.toHaveBeenCalled();
+});
+
+test('valid URL: opens /new with the encoded URL', () => {
+  comp = mount(HomeForm, { target });
+  flushSync();
+  submit(' https://www.youtube.com/watch?v=Uu0abOLw5bs ');
+  expect(goto).toHaveBeenCalledWith(`/new?url=${encodeURIComponent('https://www.youtube.com/watch?v=Uu0abOLw5bs')}`);
+  expect(target.querySelector('#home-error')!.textContent!.trim()).toBe('');
+});
+
+test('a tile shows the thumbnail, title, candidates, four marks and time, and opens the run', () => {
+  const run = { id: 'r1', createdAt: '2026-10-31T06:20:00Z', source: { kind: 'youtube', title: '市長候選人政見會', videoId: 'Uu0abOLw5bs' }, candidates: ['甲', '乙'], stages: stage({ transcript: 'done', speakers: 'done', analysis: 'done', summary: 'pending' }) };
+  comp = mount(RunTile, { target, props: { run } });
+  flushSync();
+  const tile = target.querySelector('button.tile') as HTMLElement;
+  expect(tile.querySelector('img')!.getAttribute('src')).toBe('https://i.ytimg.com/vi/Uu0abOLw5bs/hqdefault.jpg');
+  expect(tile.textContent).toContain('市長候選人政見會');
+  expect(tile.textContent).toContain('甲、乙');
+  expect(tile.querySelectorAll('.tile-steps .m').length).toBe(4);
+  expect([...tile.querySelectorAll('.tile-steps .m')].map((m) => m.className.replace('m ', ''))).toEqual(['done', 'done', 'done', 'todo']);
+  expect(tile.textContent).toContain('已完成 3 / 4 步');
+  tile.click();
+  expect(goto).toHaveBeenCalledWith('/runs/r1');
+});
+
+test('a tile without a video, or with a thumbnail that fails to load, shows a neutral picture', () => {
+  comp = mount(RunTile, { target, props: { run: { id: 'r2', source: { kind: 'sample', title: '範例' }, stages: {} } } });
+  flushSync();
+  expect(target.querySelector('img')).toBeNull();
+  expect(target.querySelector('.tile-pic')).not.toBeNull();
+  expect(target.textContent).toContain('範例');
+  unmount(comp);
+  comp = mount(RunTile, { target, props: { run: { id: 'r3', source: { kind: 'youtube', title: 'Y', videoId: 'abcdefghijk' }, stages: {} } } });
+  flushSync();
+  target.querySelector('img')!.dispatchEvent(new Event('error'));
+  flushSync();
+  expect(target.querySelector('img')).toBeNull();
+  expect(target.textContent).toContain('Y');
+});
+
+test('a failed or running step is named in the tile status', () => {
+  comp = mount(RunTile, { target, props: { run: { id: 'r4', source: { kind: 'youtube', title: 'Z' }, stages: stage({ transcript: 'done', speakers: 'done', analysis: 'failed' }) } } });
+  flushSync();
+  expect(target.textContent).toContain('逐句分類失敗');
+});
+
+test('an unreadable run shows a tile that does not open', () => {
+  comp = mount(RunTile, { target, props: { run: { id: 'abcdef12-0000', unreadable: true, error: 'bad json' } } });
+  flushSync();
+  const tile = target.querySelector('.tile.unreadable') as HTMLElement;
+  expect(tile.textContent).toContain('讀不了');
+  expect(target.querySelector('button.tile')).toBeNull();
+  tile.click();
+  expect(goto).not.toHaveBeenCalled();
+});
+
+test('tiles: the empty state, then one tile per run in the given (newest first) order', () => {
+  comp = mount(RunTiles, { target });
+  flushSync();
+  expect(target.querySelector('#runs-empty')).not.toBeNull();
+  app.runs = [
+    { id: 'a', source: { kind: 'youtube', title: '新的' }, stages: {} },
+    { id: 'b', source: { kind: 'youtube', title: '舊的' }, stages: {} },
+  ];
+  flushSync();
+  expect([...target.querySelectorAll('.tile')].map((t) => t.getAttribute('data-run'))).toEqual(['a', 'b']);
+  expect(target.querySelector('#runs-empty')).toBeNull();
+});
+
+test('the home page shows the four steps as cards', async () => {
+  const { default: HowSteps } = await import('../../src/lib/components/HowSteps.svelte');
+  comp = mount(HowSteps, { target });
+  flushSync();
+  expect([...target.querySelectorAll('.how li p')].map((p) => p.textContent)).toEqual(['影片來源', '發言者分段', '逐句分類', '政見摘要']);
+});

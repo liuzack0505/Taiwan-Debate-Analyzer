@@ -22,6 +22,13 @@ Put two API keys in `.env`:
 
 Then open <http://localhost:3000> in your browser. For development, use `npm run dev`. The page updates when you change the code.
 
+## Pages
+
+- Home (`/`): paste a video link to start an analysis. Below it, one card for each analysis; click a card to see its results or to do a step again.
+- New analysis (`/new?url=…`): finds the candidates by itself. Confirm them, then start the transcription.
+- One analysis (`/runs/<id>`): a step banner at the top has four steps: video source, speaker segmentation, sentence classification and policy summary. The circle in front of a step shows its state; a check mark means done, and a done step has a redo button. The open step is kept in the address as `?step=`; without it the page shows the first step that is not done, or the policy summary when all are done. The results are on the sentence classification page, below the start button.
+- On the sentence classification page, click a cell with a number in the "who attacks whom" table. The panel beside it shows one attack at a time with the reply to it; use the previous and next buttons to change.
+
 ## Pipeline
 
 ```mermaid

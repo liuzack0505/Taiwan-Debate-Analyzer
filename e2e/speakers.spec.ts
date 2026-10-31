@@ -34,12 +34,12 @@ async function mark(page: Page, i: number, speaker: string) {
   await page.click(`#turn-menu [data-speaker="${speaker}"]`);
   await expect(page.locator('#turn-menu')).toHaveCount(0);
 }
-const heads = (page: Page) => page.locator('#transcript .turn').evaluateAll((els) => els.map((e) => `${e.id.replace('turn-', '')}:${e.querySelector('.badge')?.textContent}`));
+const heads = (page: Page) => page.locator('#transcript .turn').evaluateAll((els) => els.map((e) => `${e.id.replace('turn-', '')}:${e.querySelector('.turn-head .b')?.textContent}`));
 const saved = async (page: Page) => expect(page.locator('#save-status')).toHaveText('已儲存');
 
 test('place, change, move and remove turn points; skipped lines are dimmed; a reload shows the saved marks', async ({ page }) => {
   const id = await newRun();
-  await page.goto(`${site.url}/runs/${id}`);
+  await page.goto(`${site.url}/runs/${id}?step=speakers`);
   await expect(page.locator('#transcript .line')).toHaveCount(30);
   expect(await heads(page)).toEqual(['0:主持']);
 
@@ -49,15 +49,18 @@ test('place, change, move and remove turn points; skipped lines are dimmed; a re
   await saved(page);
   expect(await heads(page)).toEqual(['0:主持', '5:1', '10:其他', '15:2']);
   await expect(page.locator('#turn-10')).toHaveClass(/trimmed/);
-  await expect(page.locator('#trim-note')).toContainText('略過 1 段');
 
   // 在已經是換人點的那一句再選：改那一段的講者
   await mark(page, 5, 'c3');
   expect(await heads(page)).toEqual(['0:主持', '5:3', '10:其他', '15:2']);
 
   // 拖標題移動換人點：只能在前後兩個換人點之間
+  // 逐字稿的框會捲動：先把要拖的那一段捲到框的最上面，目標那一句就在同一個畫面裡，拖的時候不會再捲
+  const top = (n: number) => page.locator(`#turn-${n}`).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await top(5);
   await page.locator('#turn-5 .turn-head').dragTo(line(page, 7));
   expect(await heads(page)).toEqual(['0:主持', '7:3', '10:其他', '15:2']);
+  await top(7);
   await page.locator('#turn-7 .turn-head').dragTo(line(page, 12)); // 超過下一個換人點：不動
   expect(await heads(page)).toEqual(['0:主持', '7:3', '10:其他', '15:2']);
 
@@ -66,7 +69,7 @@ test('place, change, move and remove turn points; skipped lines are dimmed; a re
   expect(await heads(page)).toEqual(['0:主持', '7:3', '10:其他']);
   await saved(page);
 
-  // 第一段的標題：選一開始是誰在說話
+  // 第一段的標題：選一開始的發言者
   await page.click('#turn-0 .turn-head[data-first]');
   await page.click('#turn-menu [data-speaker="other"]');
   expect(await heads(page)).toEqual(['0:其他', '7:3', '10:其他']);
@@ -82,7 +85,7 @@ test('place, change, move and remove turn points; skipped lines are dimmed; a re
 
 test('candidates can be added, renamed and removed; a removed candidate turns back into the host', async ({ page }) => {
   const id = await newRun();
-  await page.goto(`${site.url}/runs/${id}`);
+  await page.goto(`${site.url}/runs/${id}?step=speakers`);
   await mark(page, 3, 'c2');
   await page.click('#cand-chips [data-cand="c2"]');
   await page.fill('#cf-name', '陳美鈴');
@@ -104,37 +107,86 @@ test('candidates can be added, renamed and removed; a removed candidate turns ba
 
 test('changing the speakers of a run with an analysis asks first; cancel keeps everything', async ({ page }) => {
   const id = await newRun();
-  await page.goto(`${site.url}/runs/${id}`);
+  await page.goto(`${site.url}/runs/${id}?step=speakers`);
   await mark(page, 5, 'c1');
   await saved(page);
+  await page.click('[data-step="analysis"]');
   await page.click('#analyze');
-  await expect(page.locator('#step-results')).toBeVisible({ timeout: 20000 });
+  await expect(page.locator('#comp .comp-name')).toHaveCount(3, { timeout: 20000 }); // 結果出現在逐句分類這一頁
+  await page.click('[data-step="speakers"]');
   await mark(page, 10, 'c2');
   await expect(page.locator('#edit-confirm')).toBeVisible();
   await page.click('#edit-no');
   await expect(page.locator('#edit-confirm')).toHaveCount(0);
   expect(await heads(page)).toEqual(['0:主持', '5:1']);
-  await expect(page.locator('#step-results')).toBeVisible();
+  await expect(page.locator('[data-step="analysis"] .bc[data-state="done"]')).toHaveCount(1);
   await mark(page, 10, 'c2');
   await page.click('#edit-ok');
   expect(await heads(page)).toEqual(['0:主持', '5:1', '10:2']);
-  await expect(page.locator('#step-results')).toHaveCount(0);
+  await expect(page.locator('[data-step="analysis"] .bc[data-state="todo"]')).toHaveCount(1);
   await saved(page);
   expect((await post('GET', `/api/runs/${id}`)).run.stages.analysis.status).toBe('pending');
 });
 
 test('suggestions from the video description can be produced and confirmed', async ({ page }) => {
   const id = await newRun({ withDescription: true });
-  await page.goto(`${site.url}/runs/${id}`);
+  await page.goto(`${site.url}/runs/${id}?step=speakers`);
   await page.click('#suggest');
   await expect(page.locator('#save-status')).toContainText(/已加入 \d+ 個建議/);
-  await expect(page.locator('#sug-bar')).toBeVisible();
+  await expect(page.locator('#sug-bar [data-sug="confirm"]')).toBeEnabled();
   await expect(page.locator('#transcript .turn.suggested')).not.toHaveCount(0);
   await page.click('#sug-bar [data-sug="confirm"]');
-  await expect(page.locator('#sug-bar')).toHaveCount(0);
+  await expect(page.locator('#sug-bar [data-sug="confirm"]')).toBeDisabled();
   await expect(page.locator('#transcript .turn.suggested')).toHaveCount(0);
   await saved(page);
   // 重新找候選人：名單沒變、建議也一樣
   await page.click('#rediscover');
   await expect(page.locator('#save-status')).toHaveText('沒有找到新的候選人，也沒有新的建議');
+});
+
+test('step 1 of a saved run shows the candidate card: rename, renumber, add and delete are saved like in speaker segmentation', async ({ page }) => {
+  const id = await newRun();
+  await page.goto(`${site.url}/runs/${id}?step=source`);
+  await expect(page.locator('#saved-candidates')).toBeVisible();
+  await expect(page.locator('#cand-rows .pre-row[data-cand]')).toHaveCount(3);
+  await expect(page.locator('#cand-rows .pre-name').first()).toHaveValue('林志明');
+  await expect(page.locator('#cand-rows .pre-mod')).toContainText('王大明');
+  const names = async () => (await post('GET', `/api/runs/${id}`)).speakers.candidates.map((c: { name: string; number: number | null }) => `${c.name}:${c.number}`);
+
+  // 改名和號次（離開欄位或按 Enter 就存）
+  await page.locator('#cand-rows [data-cand="c1"] .pre-name').fill('林志明二世');
+  await page.locator('#cand-rows [data-cand="c1"] .pre-name').press('Enter');
+  await expect(page.locator('#cand-save-status')).toHaveText('已儲存');
+  await page.locator('#cand-rows [data-cand="c2"] .pre-num').fill('7');
+  await page.locator('#cand-rows [data-cand="c2"] .pre-num').press('Enter');
+  await expect.poll(names).toEqual(['林志明二世:1', '陳美玲:7', '張建國:3']);
+
+  // 姓名清空：還原，不存
+  await page.locator('#cand-rows [data-cand="c3"] .pre-name').fill('');
+  await page.locator('#cand-rows [data-cand="c3"] .pre-name').press('Enter');
+  await expect(page.locator('#cand-rows [data-cand="c3"] .pre-name')).toHaveValue('張建國');
+
+  // 加入、刪除
+  await page.click('#add-candidate');
+  await page.locator('#draft-row .pre-name').fill('新的人');
+  await page.locator('#draft-row .pre-name').press('Enter');
+  await expect(page.locator('#cand-rows .pre-row[data-cand]')).toHaveCount(4);
+  await page.click('#cand-rows [data-del="c2"]');
+  await expect(page.locator('#cand-rows .pre-row[data-cand]')).toHaveCount(3);
+  await expect.poll(names).toEqual(['林志明二世:1', '張建國:3', '新的人:null']);
+
+  // 和發言者分段是同一份名單
+  await page.click('[data-step="speakers"]');
+  await expect(page.locator('#cand-chips')).toContainText('新的人');
+  await expect(page.locator('#cand-chips')).not.toContainText('陳美玲');
+});
+
+test('step 1 of a saved run: the sample\'s candidates cannot be edited', async ({ page }) => {
+  await page.goto(site.url + '/');
+  await page.click('#load-sample');
+  await expect(page).toHaveURL(/\/runs\//);
+  await page.click('[data-step="source"]');
+  await expect(page.locator('#cand-rows .pre-row[data-cand]')).toHaveCount(3);
+  await expect(page.locator('#cand-rows .pre-name').first()).toBeDisabled();
+  await expect(page.locator('#add-candidate, #rediscover, #cand-rows [data-del]')).toHaveCount(0);
 });

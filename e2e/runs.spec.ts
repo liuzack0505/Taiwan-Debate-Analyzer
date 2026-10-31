@@ -1,4 +1,4 @@
-// 每一筆分析有自己的網址 /runs/<id>
+// 首頁的卡片；每一筆分析有自己的網址 /runs/<id>，步驟在 ?step=
 import { expect, test } from '@playwright/test';
 import { consoleErrors, Fakes, startSite, stubYouTube } from './support.ts';
 
@@ -26,42 +26,56 @@ test.afterAll(async () => {
 });
 test.beforeEach(async ({ page }) => stubYouTube(page));
 
-test('opening a run from the list changes the address, and the back button returns', async ({ page }) => {
+test('home lists a tile for each run, newest first; a tile opens the run at its address, and the back button returns', async ({ page }) => {
   const errors = consoleErrors(page);
   await page.goto(site.url + '/');
+  await expect(page.locator('.tile')).toHaveCount(2);
+  expect(await page.locator('.tile').evaluateAll((els) => els.map((e) => e.getAttribute('data-run')))).toEqual([ids[1], ids[0]]); // 新的在前
+  await expect(page.locator('#step-banner')).toHaveCount(0); // 首頁不顯示任何一筆
   await page.click(`[data-run="${ids[0]}"]`);
   await expect(page).toHaveURL(`${site.url}/runs/${ids[0]}`);
+  await expect(page.locator('#step-banner')).toBeVisible();
+  await page.click('[data-step="speakers"]');
+  await expect(page).toHaveURL(`${site.url}/runs/${ids[0]}?step=speakers`);
   await expect(page.locator('#transcript .line')).toHaveCount(122);
-  await expect(page.locator(`[data-run="${ids[0]}"]`)).toHaveClass(/current/);
-  await page.click(`[data-run="${ids[1]}"]`);
-  await expect(page).toHaveURL(`${site.url}/runs/${ids[1]}`);
-  await expect(page.locator(`[data-run="${ids[1]}"]`)).toHaveClass(/current/);
-  await expect(page.locator('#source-meta')).toContainText('第二場');
-  await page.goBack();
-  await expect(page).toHaveURL(`${site.url}/runs/${ids[0]}`);
   await expect(page.locator('#source-meta')).toContainText('第一場');
   await page.goBack();
+  await expect(page).toHaveURL(`${site.url}/runs/${ids[0]}`);
+  await page.goBack();
   await expect(page).toHaveURL(`${site.url}/`);
-  await expect(page.locator('#step-speakers')).toHaveCount(0);
+  await expect(page.locator('#step-banner')).toHaveCount(0);
+  await page.click(`[data-run="${ids[1]}"]`);
+  await page.click('[data-step="speakers"]');
+  await expect(page.locator('#source-meta')).toContainText('第二場');
   expect(errors).toEqual([]);
 });
 
-test('loading the address directly opens the run, and a reload keeps it', async ({ page }) => {
-  await page.goto(`${site.url}/runs/${ids[1]}`);
+test('loading the address directly opens the run, and a reload keeps the step', async ({ page }) => {
+  await page.goto(`${site.url}/runs/${ids[1]}?step=speakers`);
   await expect(page.locator('#transcript .line')).toHaveCount(122);
   await expect(page.locator('#source-meta')).toContainText('第二場');
   await page.reload();
+  await expect(page).toHaveURL(`${site.url}/runs/${ids[1]}?step=speakers`);
   await expect(page.locator('#transcript .line')).toHaveCount(122);
   await expect(page.locator('#source-meta')).toContainText('第二場');
-  await expect(page.locator(`[data-run="${ids[1]}"]`)).toHaveClass(/current/);
+  await expect(page.locator('#step-banner [aria-current="step"]')).toHaveAttribute('data-step', 'speakers');
 });
 
-test('an unknown or malformed id says the run was not found and shows the run list', async ({ page }) => {
+test('without ?step= the first step that is not done is shown (the analysis for a run with speakers)', async ({ page }) => {
+  await page.goto(`${site.url}/runs/${ids[0]}`);
+  await expect(page.locator('#step-analyze')).toBeVisible();
+  await expect(page.locator('#step-banner [aria-current="step"]')).toHaveAttribute('data-step', 'analysis');
+  await page.goto(`${site.url}/runs/${ids[0]}?step=nope`); // 不認得的步驟：同樣看第一個沒做完的
+  await expect(page.locator('#step-analyze')).toBeVisible();
+});
+
+test('an unknown or malformed id says the run was not found and links to the home page', async ({ page }) => {
   await page.goto(`${site.url}/runs/00000000-0000-4000-8000-000000000000`);
   await expect(page.locator('#open-error')).toContainText('找不到這筆分析');
+  await expect(page.locator('#step-banner')).toHaveCount(0);
+  await page.click('#open-error a[href="/"]');
+  await expect(page).toHaveURL(`${site.url}/`);
   await expect(page.locator(`[data-run="${ids[0]}"]`)).toBeVisible();
-  await expect(page.locator('#step-speakers')).toHaveCount(0);
   await page.goto(`${site.url}/runs/not-a-uuid`);
   await expect(page.locator('#open-error')).toContainText('格式不對');
-  await expect(page.locator(`[data-run="${ids[0]}"]`)).toBeVisible();
 });

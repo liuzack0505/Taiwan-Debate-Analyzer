@@ -2,7 +2,6 @@
   import { fmtTime, turnPointRange, turns } from '../shared/segment.ts';
   import type { Cue, Mark } from '../shared/types.ts';
   import type { Who } from '../client/util.ts';
-  import Badge from './Badge.svelte';
 
   // 逐字稿：依講者分段，標出目前播放的那一句，可以跟著播放捲動。
   // editable = false（唯讀，例如之後的公開網站）時：沒有換人選單、標題不能點也不能拖，點文字只會跳到影片該處；這個元件本身從不呼叫 API
@@ -147,15 +146,15 @@
           onkeydown={(e) => headKey(e, t.from, false)}
           ondragstart={(e) => dragStart(e, t.from)}
         >
-          <Badge who={w} />{#if t.trimmed}<span class="trim-tag">略過{skipWhy(cues[t.from])}</span>{/if}{#if sug}<span class="sug-tag">建議</span>{/if}<span class="tp-x">✕ 取消換人點</span><span class="span">{fmtTime(cues[t.from].start)}–{fmtTime(cues[t.to].end)}</span>
+          <span class="b">{w.short}</span><strong>{w.mod ? '主持人' : w.name || w.label}</strong>{#if t.trimmed}<span class="trim-tag">略過{skipWhy(cues[t.from])}</span>{/if}{#if sug}<span class="sug-tag">建議</span>{/if}<span class="tp-x">取消換人點</span><span class="span">{fmtTime(cues[t.from].start)}–{fmtTime(cues[t.to].end)}</span>
         </div>
       {:else if first}
-        <div class="turn-head removable" data-first="1" role="button" tabindex="0" title="點一下選擇一開始是誰在說話" onclick={(e) => onPick(0, e.currentTarget)} onkeydown={(e) => headKey(e, 0, true)}>
-          <Badge who={w} />{#if t.trimmed}<span class="trim-tag">略過{skipWhy(cues[t.from])}</span>{/if}{#if sug}<span class="sug-tag">建議</span>{/if}<span class="tp-x">✎ 選擇一開始是誰在說話</span><span class="span">{fmtTime(cues[t.from].start)}–{fmtTime(cues[t.to].end)}</span>
+        <div class="turn-head removable" data-first="1" role="button" tabindex="0" title="點一下選擇一開始的發言者" onclick={(e) => onPick(0, e.currentTarget)} onkeydown={(e) => headKey(e, 0, true)}>
+          <span class="b">{w.short}</span><strong>{w.mod ? '主持人' : w.name || w.label}</strong>{#if t.trimmed}<span class="trim-tag">略過{skipWhy(cues[t.from])}</span>{/if}{#if sug}<span class="sug-tag">建議</span>{/if}<span class="tp-x">選擇一開始的發言者</span><span class="span">{fmtTime(cues[t.from].start)}–{fmtTime(cues[t.to].end)}</span>
         </div>
       {:else}
         <div class="turn-head">
-          <Badge who={w} />{#if t.trimmed}<span class="trim-tag">略過{skipWhy(cues[t.from])}</span>{/if}{#if sug}<span class="sug-tag">建議</span>{/if}<span class="span">{fmtTime(cues[t.from].start)}–{fmtTime(cues[t.to].end)}</span>
+          <span class="b">{w.short}</span><strong>{w.mod ? '主持人' : w.name || w.label}</strong>{#if t.trimmed}<span class="trim-tag">略過{skipWhy(cues[t.from])}</span>{/if}{#if sug}<span class="sug-tag">建議</span>{/if}<span class="span">{fmtTime(cues[t.from].start)}–{fmtTime(cues[t.to].end)}</span>
         </div>
       {/if}
       {#each { length: t.to - t.from + 1 } as _, k (t.from + k)}

@@ -18,12 +18,16 @@ test.beforeEach(async ({ page }) => stubYouTube(page));
 
 async function openSample(page: Page) {
   await page.goto(site.url + '/');
-  await page.click('[data-tab="sample"]');
-  await page.click('#load');
+  await page.click('#load-sample');
   await expect(page).toHaveURL(/\/runs\//);
-  await expect(page.locator('#transcript .line')).toHaveCount(122);
+  await expect(page.locator('#step-analyze')).toBeVisible(); // 範例的講者已經有了，第一個沒做完的是逐句分類
   return page.url().split('/runs/')[1];
 }
+// 分析做完會自動換到下一個沒做的步驟（政見摘要）：等逐句分類做完，再點回第 3 步看結果
+const toResults = async (page: Page) => {
+  await expect(page.locator('[data-step="analysis"] .bc[data-state="done"]')).toHaveCount(1, { timeout: 30000 });
+  await page.click('[data-step="analysis"]');
+};
 const stats = (page: Page) => page.locator('#comp .comp-meta').allTextContents();
 
 test('start shows live progress; cancel keeps the partial result; continue and restart finish it', async ({ page }) => {
@@ -33,46 +37,46 @@ test('start shows live progress; cancel keeps the partial result; continue and r
   await page.click('#analyze');
   await expect(page.locator('#progress')).toContainText(/分類中 \d+ \/ \d+ 句/);
   await expect(page.locator('#analyze')).toBeDisabled();
-  await expect(page.locator('#run-bar')).toContainText('分類進行中');
+  await expect(page.locator('#step-banner [data-step="analysis"] .bc[data-state="running"]')).toHaveCount(1);
   await page.click('#cancel-analysis');
   await expect(page.locator('#analyze-error')).toContainText('已取消');
-  await expect(page.locator('#step-results .stale')).toContainText('分析還沒完成');
-  await expect(page.locator('#run-bar #continue-analysis')).toBeVisible();
+  await expect(page.locator('#analysis-interrupted')).toContainText('分類中斷');
+  await expect(page.locator('#continue-analysis')).toBeVisible();
+  await expect(page.locator('#restart-analysis')).toBeVisible();
 
-  await page.click('#run-bar #continue-analysis');
+  await page.click('#continue-analysis');
   await expect(page.locator('#progress')).toBeVisible();
-  await expect(page.locator('#step-results .stale')).toHaveCount(0, { timeout: 30000 });
+  await toResults(page);
+  await expect(page.locator('#step-results .stale')).toHaveCount(0);
   await expect(page.locator('#comp .comp-name')).toHaveCount(3);
   await expect(page.locator('table.matrix tbody tr')).toHaveCount(3);
   await expect(page.locator('#sentence-list tbody tr').first()).toBeVisible();
-  await expect(page.locator('#analyze-error')).toHaveText('');
 
   // 重跑：結果先清掉，再重新出現
-  await page.click('#analyze');
+  await page.click('#analyze'); // 結果就在這一頁，重跑的按鈕也是
   await expect(page.locator('#progress')).toBeVisible();
-  await expect(page.locator('#comp .comp-name')).toHaveCount(3, { timeout: 30000 });
-  await expect(page.locator('#progress')).toHaveCount(0);
+  await expect(page.locator('#progress')).toHaveCount(0, { timeout: 30000 });
+  await expect(page.locator('#comp .comp-name')).toHaveCount(3);
   expect(errors).toEqual([]);
 });
 
 test('a manual category change updates the statistics, is saved and survives a reload; the filters work', async ({ page }) => {
   await openSample(page);
   await page.click('#analyze');
-  await expect(page.locator('#comp .comp-name')).toHaveCount(3, { timeout: 30000 });
+  await toResults(page);
+  await expect(page.locator('#comp .comp-name')).toHaveCount(3);
   const before = await stats(page);
   const row = page.locator('#sentence-list tbody tr').first();
   const sel = row.locator('select.fn-select');
   const was = await sel.inputValue();
   const to = was === 'attack' ? 'acclaim' : 'attack';
   await sel.selectOption(to);
-  await expect(row).toContainText('已手動修正');
   expect(await stats(page)).not.toEqual(before);
   await page.waitForTimeout(900); // 存檔有 0.5 秒延遲
   await page.reload();
   await expect(page.locator('#sentence-list tbody tr').first().locator('select.fn-select')).toHaveValue(to);
-  await expect(page.locator('#sentence-list tbody tr').first()).toContainText('已手動修正');
   // 篩選：只看攻擊
-  await page.selectOption('[data-filter="fn"]', 'attack');
+  await page.click('[data-filter-fn="attack"]');
   const fns = await page.locator('#sentence-list tbody select.fn-select').evaluateAll((els) => els.map((e) => (e as HTMLSelectElement).value));
   expect(fns.length).toBeGreaterThan(0);
   expect(new Set(fns)).toEqual(new Set(['attack']));
@@ -81,7 +85,8 @@ test('a manual category change updates the statistics, is saved and survives a r
 test('CSV and JSON exports download', async ({ page }) => {
   await openSample(page);
   await page.click('#analyze');
-  await expect(page.locator('#comp .comp-name')).toHaveCount(3, { timeout: 30000 });
+  await toResults(page);
+  await expect(page.locator('#comp .comp-name')).toHaveCount(3);
   const [csv] = await Promise.all([page.waitForEvent('download'), page.click('[data-export="csv"]')]);
   expect(csv.suggestedFilename()).toBe('debate-analysis.csv');
   const text = readFileSync(await csv.path(), 'utf8');

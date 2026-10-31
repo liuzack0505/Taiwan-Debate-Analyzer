@@ -20,6 +20,7 @@ import {
 } from '../shared/segment.ts';
 import { policyInputs, staleCandidates } from '../shared/policy.ts';
 import type { Candidate, Cue, Label, Mark, Progress, Run, Segment, Sentence, SummaryFile } from '../shared/types.ts';
+import { defaultStep, redoWarning, type StepId, stepStates, type StepState } from './util.ts';
 import { api, labeled, whoOf } from './util.ts';
 
 type Split = { state: 'idle' | 'running' | 'ok' | 'error'; error: string };
@@ -39,9 +40,9 @@ export interface SourceInfo {
 export class AppState {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   config = $state<any>(null);
-  modeText = $state('讀取設定中');
-  modeClass = $state('mode');
   runId = $state<string | null>(null); // 目前這筆分析在 data/<uuid>/ 的編號
+  view = $state<'home' | 'new' | 'run'>('home'); // 現在在首頁、新分析頁（/new）還是某一筆（/runs/<id>）
+  stepPick = $state<StepId | null>(null); // 網址（?step=）或使用者點的步驟；沒有就跟著「第一個還沒做完的步驟」走
   runs = $state<RunSummary[]>([]); // 伺服器上所有分析的摘要（分析紀錄清單）
   openError = $state(''); // 打不開這筆的原因（找不到、編號不對）
 
@@ -121,17 +122,58 @@ export class AppState {
   L = (kind: string, key: string): string => this.config?.labels?.[kind]?.[key] ?? key;
   eff = (id: string) => this.overrides.get(id) ?? this.labels.get(id)?.function;
   currentRun = $derived(this.runs.find((x) => x.id === this.runId));
+  // 現在看哪一步：新分析頁一定是第 1 步；一筆分析依網址或使用者點的，沒有就看第一個還沒做完的
+  step = $derived<StepId>(this.view === 'run' ? (this.stepPick ?? defaultStep(this.currentRun)) : 'source');
+  steps = $derived<StepState[]>(stepStates(this.view === 'run' ? this.currentRun : undefined, this.step));
+  #newUrl = '';
+
+  // 步驟列的「重做」：要先問的（見 redoWarning）先出確認列，確認後才開始；不用問的直接做
+  redoAsk = $state<{ step: StepId; text: string } | null>(null);
+  askRedo(id: StepId) {
+    const text = redoWarning(id, this.currentRun);
+    if (text) this.redoAsk = { step: id, text };
+    else this.#redo(id);
+  }
+  confirmRedo() {
+    const ask = this.redoAsk;
+    this.redoAsk = null;
+    if (ask) this.#redo(ask.step);
+  }
+  cancelRedo() {
+    this.redoAsk = null;
+  }
+  #redo(id: StepId) {
+    const r = this.currentRun;
+    if (id === 'source' && r) void this.transcribe({ runId: r.id });
+    else if (id === 'speakers') void this.runSplit();
+    else if (id === 'analysis') void this.startAnalysis('restart');
+    else if (id === 'summary') void this.startSummary('restart');
+  }
+
+  // 換步驟：記在網址的 ?step=（重新載入還是同一步），不離開這筆
+  async setStep(id: StepId) {
+    this.stepPick = id;
+    if (this.view === 'run') await goto(`?step=${id}`, { reset: false });
+  }
+
+  // 新分析頁（/new?url=）：不建立紀錄，打開時自己開始找候選人
+  startNew(url: string) {
+    this.closeRun();
+    this.view = 'new';
+    this.tab = 'src';
+    if (this.#newUrl === url && (this.finding || this.pre)) return; // 開發時 effect 會跑兩次：同一個網址不重複找
+    this.#newUrl = url;
+    this.setUrl(url);
+    this.pre = { url, rows: [], moderator: '' }; // 候選人的編輯區一開始就在（空的），找到了就換成找到的；找不到使用者也能自己加
+    void this.findCandidates();
+  }
 
   async init() {
     this.loadRuns();
     try {
       const c = await (await fetch('/api/config')).json();
       this.config = c;
-      this.modeText = c.mode === 'jev' ? `Jev 已連線：${c.model}` : '模擬模式（未設定 API 金鑰）';
-      this.modeClass = `mode ${c.mode === 'jev' ? 'live' : 'mock'}`;
-    } catch {
-      this.modeText = '連不到後端';
-    }
+    } catch {}
   }
 
   // ---------- 分析紀錄 ----------
@@ -192,7 +234,10 @@ export class AppState {
       this.pre = { url, rows: r.candidates.map((c: Candidate) => ({ name: c.name, number: c.number ?? '' })), moderator: r.moderator ?? '' };
       this.#status(r.warning || `找到 ${r.candidates.length} 位候選人${r.moderator ? '和主持人' : ''}，請確認後按「開始轉錄」。`);
     } catch (e) {
-      if (token === this.#loadToken) this.#status((e as Error).message, true);
+      if (token === this.#loadToken) {
+        this.pre ??= { url, rows: [], moderator: '' }; // 找候選人失敗：空的名單加上原因，使用者可以自己加或直接開始
+        this.#status((e as Error).message, true);
+      }
     } finally {
       if (token === this.#loadToken) this.finding = false;
     }
@@ -253,6 +298,9 @@ export class AppState {
   // 回到首頁：不顯示任何一筆
   closeRun() {
     this.#loadToken++;
+    this.view = 'home';
+    this.stepPick = null;
+    this.redoAsk = null;
     this.#stopPolls();
     this.runId = null;
     this.openError = '';
@@ -275,6 +323,7 @@ export class AppState {
     const token = ++this.#loadToken;
     this.#stopPolls();
     const { run, transcript, speakers, analysis } = g;
+    this.view = 'run';
     this.runId = id;
     this.openError = '';
     this.resetAnalysis();
@@ -334,7 +383,11 @@ export class AppState {
     this.summaryError = run.stages.summary?.status === 'failed' ? run.stages.summary.error || '' : '';
     if (run.stages.summary?.status === 'running') this.syncSummary(id);
     // 這個網頁看著轉錄做完：接著找候選人（和以前載入完逐字稿一樣）
-    if (watched && !speakers && run.stages.speakers?.status !== 'running') this.runSplit();
+    // 轉錄剛做完就接著看「發言者分段」：自動找完候選人之後，使用者還要標換人點，不要直接跳到下一個沒做的步驟
+    if (watched && !speakers && run.stages.speakers?.status !== 'running') {
+      this.runSplit();
+      void this.setStep('speakers');
+    }
   }
 
   // 輪詢轉錄的進度（只讀記憶體）；做完就重新打開這筆
@@ -763,7 +816,20 @@ export class AppState {
   }
   scrollToResults = $state(0);
   // 結果裡的時間按鈕：跳到影片該處（由有播放器的講者步驟設定）
-  seek: (t: number) => void = () => {};
+  // 影片時間：有播放器的畫面（發言者分段）會換成自己的；其他畫面（分析結果）就到發言者分段的那一句，由那裡跳影片
+  seek: (t: number) => void = (t) => this.openAt(t);
+  pendingSeek = $state<number | null>(null);
+  openAt(t: number) {
+    this.pendingSeek = t;
+    void this.setStep('speakers');
+  }
+
+  // 「發言者分段」畫面下面的「開始分析」：回到「第一個沒做完的步驟」（分析進行中就是逐句分類），做完自動換到結果
+  async analyzeFromHere() {
+    this.stepPick = null;
+    if (this.view === 'run') await goto(`/runs/${this.runId}`, { replace: true, reset: false });
+    await this.startAnalysis('restart');
+  }
 
   async startAnalysis(mode: 'restart' | 'continue') {
     if (!this.runId) return;
@@ -837,6 +903,7 @@ export class AppState {
     if (!this.runId) return;
     const runId = this.runId;
     this.summaryError = '';
+    if (this.view === 'run' && !this.stepPick) this.stepPick = 'summary'; // 摘要做完時留在政見摘要這一步，不要自己換到分析結果
     try {
       await this.flushSave();
       await this.flushOverrides(); // 摘要要用最新的類別

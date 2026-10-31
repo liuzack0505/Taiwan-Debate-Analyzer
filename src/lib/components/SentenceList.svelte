@@ -4,91 +4,99 @@
   import { FN, FN_VAR, type Who } from '../client/util.ts';
   import Badge from './Badge.svelte';
 
-  // 逐句清單：可以依候選人、類別、低信心篩選。editable 時每句可以手動改類別（onOverride）；唯讀時只顯示類別。不呼叫 API
+  // 逐句清單：可以依候選人、類別、低信心篩選，一次顯示一部分（顯示更多）。editable 時類別是下拉的小藥丸，可以手動改類別（onOverride）；
+  // 唯讀時只顯示類別。不呼叫 API
   let {
     sentences,
     labels,
     eff,
-    overrides,
-    links,
     cands,
     who,
     L,
     low = 0.5,
     editable = false,
     filter = $bindable({ cand: 'all', fn: 'all', low: false }),
+    pageSize = 20,
     onSeek = () => {},
     onOverride = () => {},
   }: {
     sentences: Sentence[];
     labels: Map<string, Label>;
     eff: (id: string) => string | undefined;
-    overrides: Map<string, string>;
-    links: Map<string, string>;
     cands: Who[];
     who: (id: string) => Who;
     L: (kind: string, key: string) => string;
     low?: number;
     editable?: boolean;
     filter?: { cand: string; fn: string; low: boolean };
+    pageSize?: number;
     onSeek?: (t: number) => void;
     onOverride?: (id: string, fn: string) => void;
   } = $props();
 
-  let sentById = $derived(new Map(sentences.map((s) => [s.id, s])));
+  let extra = $state(0); // 按了幾次「顯示更多」之後多顯示的句數
+  let shown = $derived(pageSize + extra);
   let rows = $derived(
     sentences
       .filter((s) => labels.has(s.id))
       .filter((s) => (filter.cand === 'all' || s.speaker === filter.cand) && (filter.fn === 'all' || eff(s.id) === filter.fn))
       .filter((s) => !filter.low || labels.get(s.id)!.functionConfidence < low)
   );
+  // 換了篩選就從頭顯示
+  $effect(() => {
+    void [filter.cand, filter.fn, filter.low];
+    extra = 0;
+  });
 </script>
 
-<h3>逐句清單</h3>
-<div class="filters">
-  <select data-filter="cand" aria-label="篩選候選人" bind:value={filter.cand}>
-    <option value="all">全部候選人</option>
-    {#each cands as c (c.id)}<option value={c.id}>{c.label}</option>{/each}
-  </select>
-  <select data-filter="fn" aria-label="篩選類別" bind:value={filter.fn}>
-    <option value="all">全部類別</option>
-    {#each FN as x (x)}<option value={x}>{L('function', x)}</option>{/each}
-  </select>
-  <label><input type="checkbox" data-filter="low" bind:checked={filter.low} /> 只看信心偏低</label>
-</div>
-<div class="scroll-x">
-  <table id="sentence-list">
-    <thead><tr><th>時間</th><th>講者</th><th>句子</th><th>類別</th><th>信心</th><th>主題</th><th>對象</th><th>防禦方式</th></tr></thead>
-    <tbody>
-      {#each rows as s (s.id)}
-        {@const l = labels.get(s.id)!}
-        {@const fn = eff(s.id) ?? 'other'}
-        {@const conf = l.functionConfidence}
-        {@const linked = links.get(s.id)}
-        <tr data-sentence={s.id}>
-          <td><button class="ts" type="button" data-seek={s.start} onclick={() => onSeek(s.start)}>{fmtTime(s.start)}</button></td>
-          <td><Badge who={who(s.speaker)} withName={false} /></td>
-          <td class="sent-text">{s.display ?? s.text}{#if linked && sentById.get(linked)}<div class="hint" style="margin:4px 0 0">回應：{sentById.get(linked)!.text}</div>{/if}</td>
-          <td>
-            {#if editable}
-              <select class="fn-select" data-override={s.id} style="--k:{FN_VAR[fn]}" aria-label="修正分類" value={fn} onchange={(e) => onOverride(s.id, e.currentTarget.value)}>
-                {#each FN as x (x)}<option value={x}>{L('function', x)}</option>{/each}
-              </select>
-            {:else}
-              <span class="fn-label" style="--k:{FN_VAR[fn]}">{L('function', fn)}</span>
-            {/if}
-            {#if overrides.has(s.id)}<div class="hint" style="margin:2px 0 0">已手動修正</div>{/if}
-          </td>
-          <td class="num" class:low={conf < low} title={conf < low ? '信心偏低，建議複查' : ''}>{Math.round(conf * 100)}%</td>
-          <td>{fn === 'other' ? '' : L('topic', l.topic)}</td>
-          <td>
-            {#if fn === 'attack' || fn === 'defense'}{#if l.target === 'other_actor'}非候選人{:else if l.target !== 'none'}<Badge who={who(l.target)} />{/if}{/if}
-          </td>
-          <td>{fn === 'defense' && l.defenseType !== 'not_defense' ? L('defense', l.defenseType) : ''}</td>
-        </tr>
-      {:else}
-        <tr><td colspan="8" class="empty">沒有符合條件的句子。</td></tr>
-      {/each}
-    </tbody>
-  </table>
-</div>
+<section class="sec" id="sentence-section" aria-labelledby="h-list">
+  <h2 id="h-list">逐句清單</h2>
+  <div class="list-card">
+    <div class="filters">
+      <div class="group">
+        <span>候選人</span>
+        <button class="fpill" type="button" data-filter-cand="all" aria-pressed={filter.cand === 'all'} onclick={() => (filter.cand = 'all')}>全部</button>
+        {#each cands as c (c.id)}<button class="fpill" type="button" data-filter-cand={c.id} aria-pressed={filter.cand === c.id} onclick={() => (filter.cand = c.id)}>{c.name || c.label}</button>{/each}
+      </div>
+      <div class="group">
+        <span>類別</span>
+        <button class="fpill" type="button" data-filter-fn="all" aria-pressed={filter.fn === 'all'} onclick={() => (filter.fn = 'all')}>全部</button>
+        {#each FN as x (x)}<button class="fpill" type="button" data-filter-fn={x} aria-pressed={filter.fn === x} onclick={() => (filter.fn = x)}>{L('function', x)}</button>{/each}
+      </div>
+      <label><input type="checkbox" data-filter="low" bind:checked={filter.low} />只看信心低於 {Math.round(low * 100)}% 的句子</label>
+    </div>
+    <div class="scroll-x">
+      <table class="sent-table" id="sentence-list">
+        <thead><tr><th scope="col">時間</th><th scope="col">講者</th><th scope="col">句子</th><th scope="col">類別</th><th scope="col">信心</th></tr></thead>
+        <tbody>
+          {#each rows.slice(0, shown) as s (s.id)}
+            {@const conf = labels.get(s.id)!.functionConfidence}
+            {@const fn = eff(s.id) ?? 'other'}
+            <tr data-sentence={s.id} class:low={conf < low}>
+              <td><button class="ts" type="button" data-seek={s.start} onclick={() => onSeek(s.start)}>{fmtTime(s.start)}</button></td>
+              <td class="who-cell"><Badge who={who(s.speaker)} variant="dot" /></td>
+              <td class="text-cell">{s.display ?? s.text}</td>
+              <td class="cat-cell">
+                <span class="fn-pill" style="--k:{FN_VAR[fn]}">
+                  <i></i>
+                  {#if editable}
+                    <select class="fn-select" data-override={s.id} aria-label="修正分類" value={fn} onchange={(e) => onOverride(s.id, e.currentTarget.value)}>
+                      {#each FN as x (x)}<option value={x}>{L('function', x)}</option>{/each}
+                    </select>
+                  {:else}{L('function', fn)}{/if}
+                </span>
+              </td>
+              <td class="conf"><b>{Math.round(conf * 100)}%</b>{#if conf < low}<small>建議複查</small>{/if}</td>
+            </tr>
+          {:else}
+            <tr><td colspan="5" class="empty">沒有符合條件的句子。</td></tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+    <div class="list-foot">
+      <span id="sentence-count">顯示 {Math.min(shown, rows.length)} / {rows.length} 句</span>
+      {#if shown < rows.length}<button class="btn small" id="sentence-more" type="button" onclick={() => (extra += pageSize)}>顯示更多</button>{/if}
+    </div>
+  </div>
+</section>

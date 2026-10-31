@@ -3,7 +3,7 @@
   import { fmtTime, MOD, OTHER, SKIP } from '../shared/segment.ts';
   import type { Who } from '../client/util.ts';
 
-  // 「換人」選單：選這一句開始是誰在說話（主持人、某位候選人、其他、略過）
+  // 「換人」選單：選這一句開始的發言者（主持人、某位候選人、其他、略過）
   let {
     at,
     start,
@@ -54,7 +54,7 @@
 
 {#if at}
   <div class="turn-menu" id="turn-menu" role="menu" bind:this={menu} style="top:{top}px;left:{left}px" data-cue={at.i}>
-    <div class="hint" style="margin:4px 8px">{at.i === 0 ? '一開始是誰在說話：' : `${fmtTime(start)} 這一句開始是：`}</div>
+    <div class="hint" style="margin:4px 8px">{at.i === 0 ? '一開始的發言者：' : `${fmtTime(start)} 這一句開始是：`}</div>
     {#each items as it (it.id)}
       <button type="button" role="menuitem" data-speaker={it.id} class:on={current === it.id} onclick={() => {
         const i = at!.i; // 關掉選單之後 at 就是 null 了

@@ -1,0 +1,85 @@
+<script lang="ts">
+  import { fmtTime } from '../shared/segment.ts';
+  import type { AttackItem } from '../shared/attacks.ts';
+  import type { Label } from '../shared/types.ts';
+  import type { Who } from '../client/util.ts';
+  import Badge from './Badge.svelte';
+
+  // 矩陣某一格的詳細內容：這一格的攻擊一次看一句，附上對方的回應。只依傳進來的資料畫，不呼叫 API；
+  // 時間按鈕只回報 onSeek，換上一句／下一句不會動影片
+  let {
+    attacker = null,
+    target = null,
+    items = [],
+    index = 0,
+    who,
+    labels,
+    L,
+    onIndex,
+    onSeek = () => {},
+  }: {
+    attacker?: Who | null;
+    target?: { label: string; who?: Who } | null;
+    items?: AttackItem[];
+    index?: number;
+    who: (id: string) => Who;
+    labels: ReadonlyMap<string, Label>;
+    L: (kind: string, key: string) => string;
+    onIndex: (i: number) => void;
+    onSeek?: (t: number) => void;
+  } = $props();
+
+  let item = $derived(items[index]);
+  const go = (i: number) => {
+    if (i >= 0 && i < items.length) onIndex(i);
+  };
+  const key = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowLeft') go(index - 1);
+    else if (e.key === 'ArrowRight') go(index + 1);
+    else return;
+    e.preventDefault();
+  };
+  const how = (id: string) => {
+    const t = labels.get(id)?.defenseType;
+    return t && t !== 'not_defense' ? L('defense', t) : '';
+  };
+</script>
+
+<!-- 左右鍵換上一句／下一句：鍵盤事件要掛在整個面板上（面板裡的按鈕才有焦點） -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<aside class="attack-panel" id="attack-details" aria-label="攻擊與回應的詳細內容" aria-live="polite" tabindex="-1" onkeydown={key}>
+  {#if !attacker || !target || !item}
+    <p class="empty" id="attack-empty">沒有找到任何攻擊。</p>
+  {:else}
+    <div class="ap-head">
+      <h3><Badge who={attacker} variant="dot" /> <span class="arrow" aria-hidden="true">→</span> {#if target.who}<Badge who={target.who} variant="dot" />{:else}{target.label}{/if}</h3>
+      <span class="ap-count">{items.length} 次攻擊</span>
+    </div>
+    <div class="ap-pager">
+      <button type="button" id="atk-prev" aria-label="上一組" disabled={index <= 0} onclick={() => go(index - 1)}>
+        <svg width="16" height="16" viewBox="0 0 14 14" aria-hidden="true"><path d="M9 3L5 7l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      </button>
+      <span id="atk-index">{index + 1} / {items.length}</span>
+      <button type="button" id="atk-next" aria-label="下一組" disabled={index >= items.length - 1} onclick={() => go(index + 1)}>
+        <svg width="16" height="16" viewBox="0 0 14 14" aria-hidden="true"><path d="M5 3l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      </button>
+    </div>
+    <div class="ap-pair">
+      <div class="ap-line">
+        <button class="ts" type="button" data-seek={item.attack.start} onclick={() => onSeek(item.attack.start)}>{fmtTime(item.attack.start)}</button>
+        <span class="sent attack">{item.attack.display ?? item.attack.text}</span>
+      </div>
+      {#each item.replies as d (d.id)}
+        <div class="ap-reply">
+          <span class="ap-who"><i></i>{who(d.speaker).name || who(d.speaker).label}的回應{#if how(d.id)}（{how(d.id)}）{/if}</span>
+          <div class="ap-line">
+            <button class="ts" type="button" data-seek={d.start} onclick={() => onSeek(d.start)}>{fmtTime(d.start)}</button>
+            <span class="sent defense">{d.display ?? d.text}</span>
+          </div>
+        </div>
+      {:else}
+        <p class="noreply" id="atk-noreply">沒有找到回應這句話的防禦。</p>
+      {/each}
+    </div>
+  {/if}
+</aside>

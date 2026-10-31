@@ -3,8 +3,8 @@
   import { page } from '$app/state';
   import { app } from '#lib/client/app.svelte.ts';
 
-  // 找不到或編號不對：不打開任何一筆，分析紀錄照樣列在下面
+  // 找不到或編號不對：不打開任何一筆，連回首頁
   $effect(() => untrack(() => app.closeRun()));
 </script>
 
-<p class="status error" role="alert" id="open-error">{page.error?.message ?? '發生錯誤'}。請從下面的分析紀錄選一筆。</p>
+<p class="status error" role="alert" id="open-error">{page.error?.message ?? '發生錯誤'}。<a href="/">回到首頁</a>選一筆分析，或重新開始。</p>

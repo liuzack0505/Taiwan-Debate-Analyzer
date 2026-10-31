@@ -1,0 +1,13 @@
+<script lang="ts">
+  import { app } from '../client/app.svelte.ts';
+
+  // 「改動發言者分段會讓已完成的分析作廢」的確認列（改候選人或換人點時，這一筆已經有分析才會出現）
+</script>
+
+{#if app.editConfirm}
+  <div class="confirm" id="edit-confirm">
+    <span>改動發言者分段會讓已完成的分析作廢，要繼續嗎？</span>
+    <button class="btn small primary" type="button" id="edit-ok" onclick={() => app.confirmEdit()}>繼續</button>
+    <button class="btn small" type="button" id="edit-no" onclick={() => app.cancelEdit()}>取消</button>
+  </div>
+{/if}
