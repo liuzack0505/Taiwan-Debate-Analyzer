@@ -60,6 +60,91 @@ test('home form opens the new analysis page, which finds the candidates by itsel
   expect(errors).toEqual([]);
 });
 
+test('new analysis page: numbers are filled in by themselves, a new row gets the next free number, and dragging a row by its circle changes the order', async ({ page }) => {
+  await start(page, site.url);
+  await expect(page.locator('#pre-cands')).toBeVisible();
+  const names = () => page.locator('#pre-rows .pre-name').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+  const nums = () => page.locator('#pre-rows .pre-num').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+  expect(await names()).toEqual(['林志明', '陳美玲', '張建國']);
+  expect(await nums()).toEqual(['1', '2', '3']);
+  await page.click('#pre-add');
+  expect(await nums()).toEqual(['1', '2', '3', '4']);
+  await page.locator('#pre-rows [data-del="1"]').click();
+  await page.click('#pre-add');
+  expect((await nums()).at(-1)).toBe('2'); // 補上被刪掉的那個號次
+
+  await page.locator('#pre-rows .pre-row').nth(1).locator('.cbadge').dragTo(page.locator('#pre-rows .pre-row').first());
+  expect((await names()).slice(0, 3)).toEqual(['張建國', '林志明', '']);
+  expect(await nums()).toEqual(['1', '2', '3', '4']);
+  await page.locator('#pre-rows .pre-row').first().locator('.cbadge').focus();
+  await page.keyboard.press('ArrowDown');
+  expect((await names()).slice(0, 2)).toEqual(['林志明', '張建國']);
+});
+
+test('redoing the transcription finds the candidates and the suggested turn points again', async ({ page }) => {
+  await start(page, site.url);
+  await expect(page.locator('#pre-cands')).toBeVisible();
+  await page.click('#load');
+  await expect(page).toHaveURL(/\/runs\//);
+  await expect(page.locator('#transcript .line').first()).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('#transcript .turn.suggested')).not.toHaveCount(0);
+  await page.click('[data-step="source"]');
+  await expect(page.locator('#saved-candidates')).toBeVisible();
+
+  fakes.audioDelay = 1500; // 重做的轉錄慢一點，才看得到進行中的畫面
+  await page.click('[data-redo="source"]');
+  await page.click('#redo-ok');
+  // 轉錄進行中：後面的步驟已經作廢，畫面不能還留著舊的結果
+  await expect(page.locator('#step-banner [data-step="source"] .bc[data-state="running"]')).toHaveCount(1);
+  await expect(page.locator('#step-banner .bc[data-state="done"]')).toHaveCount(0);
+  await expect(page.locator('#step-banner [data-redo]')).toHaveCount(0);
+  await page.click('[data-step="speakers"]');
+  await expect(page.locator('#transcript .line')).toHaveCount(0);
+  await expect(page.locator('#transcript .turn.suggested')).toHaveCount(0);
+  // 候選人卡片和對照逐字稿欄位還在，但轉錄進行中不能改
+  await page.click('[data-step="source"]');
+  await expect(page.locator('#saved-candidates')).toBeVisible();
+  await expect(page.locator('#cand-rows .pre-row[data-cand]')).toHaveCount(3);
+  expect(await page.locator('#cand-rows .pre-name, #cand-rows .pre-num').evaluateAll((els) => els.every((e) => (e as HTMLInputElement).disabled))).toBe(true);
+  await expect(page.locator('#add-candidate, #rediscover, #cand-rows [data-del]')).toHaveCount(0);
+  await expect(page.locator('#reference')).toBeVisible();
+  await expect(page.locator('#reference')).toBeDisabled();
+  await expect(page.locator('#step-banner [data-step="source"] .bc[data-state="done"]')).toHaveCount(1, { timeout: 30000 });
+  await page.click('[data-step="source"]'); // 轉錄做完會接著去「發言者分段」
+  await expect(page.locator('#reference')).toBeEnabled();
+  // 轉錄做完：候選人卡片又能改了
+  await expect(page.locator('#cand-rows .pre-name').first()).toBeEnabled();
+  await expect(page.locator('#add-candidate')).toBeVisible();
+  await page.click('[data-step="speakers"]');
+  await expect(page.locator('#transcript .line').first()).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('#transcript .turn.suggested')).not.toHaveCount(0);
+  await page.click('[data-step="source"]');
+  await expect(page.locator('#saved-candidates')).toBeVisible();
+  await expect(page.locator('#cand-rows .pre-row[data-cand]')).toHaveCount(3);
+});
+
+test('step 1 of a saved run shows the reference transcript that was given; redoing with another text uses it, and an empty field drops it', async ({ page }) => {
+  await start(page, site.url);
+  await expect(page.locator('#pre-cands')).toBeVisible();
+  await page.fill('#reference', '各位觀眾大家好，今天談預算。');
+  await page.click('#load');
+  await expect(page).toHaveURL(/\/runs\//);
+  await expect(page.locator('#step-banner [data-step="source"] .bc[data-state="done"]')).toHaveCount(1, { timeout: 30000 });
+  const id = page.url().split('/runs/')[1].split('?')[0];
+  const get = async () => (await (await fetch(`${site.url}/api/runs/${id}`)).json()).reference;
+  await page.goto(`${site.url}/runs/${id}?step=source`);
+  await expect(page.locator('#reference')).toHaveValue('各位觀眾大家好，今天談預算。');
+  expect(await get()).toBe('各位觀眾大家好，今天談預算。');
+
+  await page.fill('#reference', '');
+  await page.click('[data-redo="source"]');
+  await page.click('#redo-ok');
+  await expect(page.locator('#step-banner [data-step="source"] .bc[data-state="done"]')).toHaveCount(1, { timeout: 30000 });
+  expect(await get()).toBeNull();
+  await page.goto(`${site.url}/runs/${id}?step=source`);
+  await expect(page.locator('#reference')).toHaveValue('');
+});
+
 test('the start button waits for the search; the search can be run again', async ({ page }) => {
   fakes.chatDelay = 800;
   await start(page, site.url);
@@ -95,8 +180,9 @@ test('reload of the new analysis page shows the same URL and creates no run', as
   await expect(page.locator('#pre-cands')).toBeVisible();
   await page.reload();
   await expect(page).toHaveURL(/\/new\?url=/);
-  await expect(page.locator('.vc-title')).toHaveText(URL_OK.replace('https://www.', ''));
   await expect(page.locator('#pre-cands')).toBeVisible();
+  await expect(page.locator('.vc-url')).toHaveText(URL_OK.replace('https://www.', ''));
+  await expect(page.locator('.vc-title')).toHaveText('新港市長候選人政見發表會');
   expect(await count()).toBe(before);
 });
 
@@ -107,7 +193,12 @@ test('reload during a transcription shows the progress again, then the transcrip
   await page.click('#load');
   await expect(page).toHaveURL(/\/runs\//);
   await expect(page.locator('#source-status')).toContainText(/語音轉文字中 \d+ \/ 7 段/);
+  // 轉錄進行中：縮圖和標題都還在（標題是影片的標題，不是網址）
+  await expect(page.locator('.video-card .thumb img')).toBeVisible();
+  await expect(page.locator('.vc-title')).toHaveText('新港市長候選人政見發表會');
   await page.reload();
+  await expect(page.locator('.video-card .thumb img')).toBeVisible();
+  await expect(page.locator('.vc-title')).toHaveText('新港市長候選人政見發表會');
   await expect(page.locator('#source-status')).toContainText(/語音轉文字中 \d+ \/ 7 段/);
   await expect(page.locator('#step-banner [data-step="source"] .bc[data-state="running"]')).toHaveCount(1);
   await expect(page.locator('#transcript .line').first()).toBeVisible({ timeout: 30000 });

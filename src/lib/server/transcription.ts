@@ -6,6 +6,7 @@ import { badBody } from './http.ts';
 import * as runs from './runs.ts';
 import { buildTranscript } from './source.ts';
 import { state } from './state.ts';
+import { getVideoMeta } from './videometa.ts';
 import { parseVideoId } from './youtube.ts';
 
 const jobs = state.transcriptionJobs; // runId -> { abort }
@@ -48,8 +49,12 @@ export async function startTranscription(b: TranscriptRequest): Promise<{ runId:
   const candidates = b.candidates !== undefined ? confirmedCandidates(b.candidates) : (got?.run.candidates ?? []);
   const moderator = b.moderator !== undefined ? cleanModerator(b.moderator) : (got?.run.moderator ?? null);
   if (got && jobs.has(got.run.id)) throw new runs.RunError('這筆的轉錄正在進行中', 409);
-  const runId = got ? got.run.id : (await runs.createRun({ source: { kind: 'youtube', url: String(url) }, candidates, moderator })).id;
+  // 新的分析一開始就記下影片代號和標題（標題通常已經在找候選人時讀過，這裡用快取），轉錄進行中頁面才有縮圖和標題
+  const videoId = parseVideoId(url)!;
+  const meta = got ? null : await getVideoMeta(videoId);
+  const runId = got ? got.run.id : (await runs.createRun({ source: { kind: 'youtube', url: String(url), videoId, ...(meta?.title ? { title: meta.title } : {}) }, candidates, moderator })).id;
   if (reference.trim()) await runs.setReference(runId, reference);
+  else if (b.reference !== undefined && got) await runs.clearReference(runId); // 重做時把欄位清掉：不再用舊的對照逐字稿
   await runs.setStage(runId, 'transcript', { status: 'running' }); // 已在進行中會丟 409，不會開第二份工作
 
   const ac = new AbortController();
@@ -67,7 +72,7 @@ export async function startTranscription(b: TranscriptRequest): Promise<{ runId:
     const data = { videoId: r.videoId, title: r.title, lang: 'zh', auto: r.via === 'cloud', via: r.via, cues: r.cues };
     await runs.completeStage(runId, 'transcript', data, {
       // 和原本一樣：沒有標題時存 null
-      source: { videoId: r.videoId, title: r.title as string, confirmed: true, ...(r.reference ? { reference: r.reference } : {}) },
+      source: { videoId: r.videoId, title: r.title as string, confirmed: true, reference: r.reference ?? undefined },
       candidates,
       ...(moderator ? { moderator } : {}),
     });

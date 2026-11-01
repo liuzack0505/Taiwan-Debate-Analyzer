@@ -81,8 +81,11 @@ test('make the summary, check an idea against its sentences, see it go out of da
   // 重跑分析：摘要消失，步驟回到「還沒做」
   await page.click('[data-step="analysis"]');
   await page.click('#analyze');
-  await expect(page.locator('#progress')).toHaveCount(0, { timeout: 30000 });
+  // 分析一開始重跑，舊的摘要就要清掉，不用等分析做完
+  await page.click('[data-step="summary"]');
+  await expect(page.locator('.summary-cand')).toHaveCount(0);
   await page.click('[data-step="analysis"]');
+  await expect(page.locator('#progress')).toHaveCount(0, { timeout: 30000 });
   await expect(page.locator('#comp .comp-name')).toHaveCount(3);
   await page.click('[data-step="summary"]');
   await expect(page.locator('.summary-cand')).toHaveCount(0);

@@ -139,6 +139,13 @@ export function setReference(id: string, text: unknown): Promise<void> {
     await writeAtomic(runPath(id, 'reference.txt'), String(text));
   });
 }
+// 清空對照逐字稿（使用者把欄位清掉再重做）
+export function clearReference(id: string): Promise<void> {
+  return withLock(id, async () => {
+    await readRun(id);
+    await rm(runPath(id, 'reference.txt'), { force: true });
+  });
+}
 export async function getReference(id: string): Promise<string | null> {
   try {
     return await readFile(runPath(id, 'reference.txt'), 'utf8');
@@ -173,6 +180,7 @@ export interface FullRun {
   speakers: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   analysis: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   summary: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  reference: string | null; // 使用者給的對照逐字稿原文（沒有就是 null）
 }
 
 export async function getRun(id: string): Promise<FullRun> {
@@ -185,6 +193,7 @@ export async function getRun(id: string): Promise<FullRun> {
       out[s] = null;
     }
   }
+  out.reference = await getReference(run.id);
   return out;
 }
 

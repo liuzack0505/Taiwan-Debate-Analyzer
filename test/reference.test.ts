@@ -30,23 +30,28 @@ test('plain text has no times: cues is null and the text is joined', () => {
   assert.equal(r.text, '各位觀眾，大家好。今天談預算。');
 });
 
-test('speaker labels as a whole line and at the start of a line are removed in plain text', () => {
-  const r = parseReference('李進勇：\n各位觀眾，大家好。\n賴清德：我是賴清德。\n侯友宜: 大家好。');
-  assert.equal(r.text, '各位觀眾，大家好。我是賴清德。大家好。');
+const NAMES = new Set(['李進勇', '賴清德', '柯文哲', '侯友宜', '王主持']);
+const isName = (l: string) => NAMES.has(l.replace(/(先生|女士|候選人)$/, ''));
+
+test('speaker labels made of a known name are removed in plain text', () => {
+  const r = parseReference('李進勇：\n各位觀眾，大家好。\n賴清德：我是賴清德。\n侯友宜: 大家好。\n柯文哲 先生：謝謝。', isName);
+  assert.equal(r.text, '各位觀眾，大家好。我是賴清德。大家好。謝謝。');
 });
 
 test('speaker labels are removed from timed cues too', () => {
-  const r = parseReference('[00:01] 賴清德：各位好。\n[00:05] 柯文哲：我來說明。');
+  const r = parseReference('[00:01] 賴清德：各位好。\n[00:05] 柯文哲：我來說明。', isName);
   assert.deepEqual(r.cues!.map((c) => c.text), ['各位好。', '我來說明。']);
-  const srt = parseReference('1\n00:00:01,000 --> 00:00:02,000\n主持人：開始。\n');
+  const srt = parseReference('1\n00:00:01,000 --> 00:00:02,000\n王主持：開始。\n', isName);
   assert.equal(srt.cues![0].text, '開始。');
 });
 
-test('a colon that is not a speaker label stays', () => {
-  assert.equal(stripSpeakerLabel('好的，請說：我們開始'), '好的，請說：我們開始');
-  assert.equal(stripSpeakerLabel('2024：選舉年'), '2024：選舉年');
-  assert.equal(stripSpeakerLabel('他說了這麼長的一個名字根本不是標籤：內容'), '他說了這麼長的一個名字根本不是標籤：內容');
-  assert.equal(stripSpeakerLabel('賴清德：'), '');
+test('a colon that is not after a known name stays', () => {
+  assert.equal(stripSpeakerLabel('好的，請說：我們開始', isName), '好的，請說：我們開始');
+  assert.equal(stripSpeakerLabel('2024：選舉年', isName), '2024：選舉年');
+  assert.equal(stripSpeakerLabel('賴清德說：我們開始', isName), '賴清德說：我們開始');
+  assert.equal(stripSpeakerLabel('主持人：開始', isName), '主持人：開始'); // 不是候選人也不是主持人的名字
+  assert.equal(stripSpeakerLabel('賴清德：', isName), '');
+  assert.equal(stripSpeakerLabel('賴清德：好'), '賴清德：好'); // 沒有名單就不去掉
 });
 
 test('empty input', () => {

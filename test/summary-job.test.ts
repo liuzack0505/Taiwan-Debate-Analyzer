@@ -132,6 +132,19 @@ test('continue summarizes only the candidates without a result and keeps the fin
   assert.equal(calls.length, 2);
 });
 
+test('candidates are summarized at the same time: both requests are sent before either answers', async () => {
+  const id = await readyRun();
+  calls.length = 0;
+  const g1 = gate();
+  useChat(fakeChat([], g1.hold));
+  await startSummary(id);
+  await waitFor(id, () => g1.waiting() === 2, 'both requests waiting'); // c1 和 c3 有政見句子，c2 沒有
+  assert.equal(calls.length, 2);
+  g1.open();
+  const g = await waitFor(id, status('done'), 'done');
+  assert.deepEqual(g.summary.candidates.map((c: { id: string }) => c.id), ['c1', 'c2', 'c3']); // 不管誰先做完，存的順序還是候選人的順序
+});
+
 test('cancel stops further requests and keeps the candidates already saved', async () => {
   const id = await readyRun();
   calls.length = 0;
@@ -153,7 +166,7 @@ test('redoing an earlier step while the summary runs makes the job write nothing
   const g1 = gate();
   useChat(fakeChat([], g1.hold));
   await startSummary(id);
-  await waitFor(id, () => g1.waiting() === 1, 'first request sent');
+  await waitFor(id, () => g1.waiting() >= 1, 'first request sent');
   await runs.completeStage(id, 'speakers', speakers, { candidates }); // 前面的步驟重新做完：分析和摘要都被重設
   g1.open();
   await new Promise((r) => setTimeout(r, 200));
@@ -173,7 +186,7 @@ test('requests are refused when the analysis is not complete, while a summary ru
   const g1 = gate();
   useChat(fakeChat([], g1.hold));
   await startSummary(id);
-  await waitFor(id, () => g1.waiting() === 1, 'running');
+  await waitFor(id, () => g1.waiting() >= 1, 'running');
   await assert.rejects(startSummary(id), (e: { status?: number; message: string }) => e.status === 409 && /正在進行中/.test(e.message));
   await assert.rejects(startAnalysis(id), (e: { status?: number }) => e.status === 409); // 分析不能在摘要進行中重跑
   assert.equal((await runs.getRun(id)).run.stages.analysis.status, 'done');

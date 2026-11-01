@@ -94,7 +94,7 @@ test('the summary is made on request, reported as the fourth step, and returned 
 });
 
 test('while a summary runs: progress is reported, other changes are refused, and cancel stops it', async () => {
-  delay = 700;
+  delay = 2500; // 候選人同時做，所有請求一起等這麼久；要比下面這幾個請求加起來的時間長
   const id = await analysedRun();
   assert.equal((await api('POST', `/api/runs/${id}/summary`, {})).status, 202);
   const p = (await api('GET', `/api/runs/${id}/progress`)).body;

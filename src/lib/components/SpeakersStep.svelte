@@ -76,37 +76,6 @@
 
   let editable = $derived(app.canEditSpeakers);
   let spoke = $derived(new Set(app.speakers));
-  let nSug = $derived(app.turnMarks.filter((m) => m.suggested).length);
-
-  // ---- 候選人編輯 ----
-  let form = $state<{ id: string | null; name: string; number: string | number } | null>(null);
-  let nameInput = $state<HTMLInputElement>();
-  async function editCand(id: string | null) {
-    if (!editable) return;
-    const c = app.candidates.find((x) => x.id === id);
-    form = { id, name: c?.name ?? '', number: c?.number ?? '' };
-    await tick();
-    nameInput?.focus();
-  }
-  function saveCand(e: SubmitEvent) {
-    e.preventDefault();
-    if (!form) return;
-    const name = form.name.trim().slice(0, 40);
-    if (!name) return nameInput?.focus();
-    const n = Number(form.number);
-    const number = Number.isInteger(n) && n >= 1 && n <= 99 ? n : null;
-    const id = form.id;
-    form = null;
-    app.saveCandidate(id, name, number);
-  }
-  function delCand() {
-    const id = form?.id;
-    form = null;
-    if (id) app.deleteCandidate(id);
-  }
-  $effect(() => {
-    if (!editable) form = null;
-  });
 
   // ---- 換人選單 ----
   let menuAt = $state<{ i: number; anchor: HTMLElement } | null>(null);
@@ -122,7 +91,6 @@
       <span class="status ok" class:error={app.saveError} id="save-status" role="status">{app.saveStatus}</span>
       {#if editable}
         <button class="btn" id="suggest" type="button" title="讀影片說明裡的時間表，建議每位候選人從哪一句開始" onclick={() => app.suggest()}>從影片說明產生建議</button>
-        <button class="btn" id="rediscover" type="button" disabled={app.rediscovering} title="重新讀影片說明、重新找候選人並更新建議的換人點；你加的候選人和標的換人點都會保留" onclick={() => app.rediscover()}>重新找候選人</button>
       {/if}
     </div>
   </div>
@@ -137,27 +105,9 @@
   <section class="card speaker-card" aria-label="候選人與發言時間軸">
     <div class="chips" id="cand-chips">
       {#each app.cands as c (c.id)}
-        {#if editable}
-          <button type="button" class="chip" class:silent={!spoke.has(c.id)} data-cand={c.id} title="改名、號次或刪除" onclick={() => editCand(c.id)}>
-            <span class="b" style="--c:{c.color}">{c.short}</span>{c.name || c.label}<span class="t">{fmtTime(time[c.id] || 0)}</span>
-          </button>
-        {:else}
-          <span class="chip" class:silent={!spoke.has(c.id)}><span class="b" style="--c:{c.color}">{c.short}</span>{c.name || c.label}<span class="t">{fmtTime(time[c.id] || 0)}</span></span>
-        {/if}
+        <span class="chip" class:silent={!spoke.has(c.id)}><span class="b" style="--c:{c.color}">{c.short}</span>{c.name || c.label}<span class="t">{fmtTime(time[c.id] || 0)}</span></span>
       {/each}
-      {#if editable && app.candidates.length < 12}
-        <button type="button" class="chip add" data-cand="new" onclick={() => editCand(null)}>加入候選人</button>
-      {/if}
     </div>
-    {#if form}
-      <form class="cand-form" id="cand-form" onsubmit={saveCand}>
-        <label>姓名 <input id="cf-name" type="text" maxlength="40" autocomplete="off" bind:value={form.name} bind:this={nameInput} /></label>
-        <label>號次（可不填） <input id="cf-number" type="number" min="1" max="99" bind:value={form.number} /></label>
-        <button class="btn small primary" id="cf-save" type="submit">儲存</button>
-        {#if form.id}<button class="btn small" id="cf-del" type="button" onclick={delCand}>刪除這位候選人</button>{/if}
-        <button class="btn small" id="cf-cancel" type="button" onclick={() => (form = null)}>取消</button>
-      </form>
-    {/if}
     <div class="timeline" id="timeline" role="img" aria-label="發言時間軸">
       {#each ts as t (t.from)}
         {@const w = app.who(t.speaker)}
@@ -181,19 +131,6 @@
       {#if videoId}
         <div id="player-wrap">
           <Player bind:this={player} {videoId} {onTime} onReady={() => (hasPlayer = true)} onUnavailable={(why) => (unavailable = why)} />
-        </div>
-      {/if}
-      {#if editable}
-        <div class="side-card" id="sug-bar">
-          <h3>換人點</h3>
-          <ul>
-            <li><span class="solid"></span>實線：手動標記</li>
-            <li><span class="dash"></span>虛線：建議換人點</li>
-          </ul>
-          <div class="acts">
-            <button class="btn small primary" type="button" data-sug="confirm" disabled={!nSug} onclick={() => app.confirmSuggestions()}>全部確認</button>
-            <button class="btn small" type="button" data-sug="clear" disabled={!nSug} onclick={() => app.clearSuggestions()}>全部清除</button>
-          </div>
         </div>
       {/if}
     </aside>

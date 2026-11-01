@@ -33,9 +33,10 @@
   <div class="card" style="margin-top: 32px">
     <p id="analyze-info" style="margin: 0 0 20px">{app.analyzeInfo.text}</p>
     <div class="actions">
-      <button class="btn primary big" id="analyze" type="button" disabled={!app.analyzeInfo.items || app.split.state !== 'ok' || app.analyzing} onclick={() => app.startAnalysis('restart')}>開始分析</button>
       {#if app.analyzing}
-        <button class="btn small" id="cancel-analysis" type="button" onclick={() => app.cancelAnalysis()}>取消分析</button>
+        <button class="btn" id="cancel-analysis" type="button" onclick={() => app.cancelAnalysis()}>取消分析</button>
+      {:else}
+        <button class="btn primary big" id="analyze" type="button" disabled={!app.analyzeInfo.items || app.split.state !== 'ok'} onclick={() => app.startAnalysis('restart')}>開始分析</button>
       {/if}
       {#if app.analysisProgress}
         {@const p = app.analysisProgress}

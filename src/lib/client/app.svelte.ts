@@ -18,6 +18,7 @@ import {
   speakersFromMarks,
   trimmedFlags,
 } from '../shared/segment.ts';
+import { fillNumbers, moveCandidate, nextNumber } from '../shared/candidates.ts';
 import { policyInputs, staleCandidates } from '../shared/policy.ts';
 import type { Candidate, Cue, Label, Mark, Progress, Run, Segment, Sentence, SummaryFile } from '../shared/types.ts';
 import { defaultStep, redoWarning, type StepId, stepStates, type StepState } from './util.ts';
@@ -27,7 +28,7 @@ type Split = { state: 'idle' | 'running' | 'ok' | 'error'; error: string };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type RunSummary = { id: string; createdAt?: string; source?: any; candidates?: string[]; stages?: any; unreadable?: boolean; error?: string };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type FullRun = { run: Run; transcript: any; speakers: any; analysis: any; summary: any };
+export type FullRun = { run: Run; transcript: any; speakers: any; analysis: any; summary: any; reference?: string | null };
 
 export interface SourceInfo {
   videoId?: string;
@@ -50,6 +51,7 @@ export class AppState {
   tab = $state<'src' | 'sample'>('src');
   url = $state('');
   reference = $state('');
+  newTitle = $state<string | null>(null); // 新分析頁讀到的影片標題（開始轉錄後到分析頁載入前也要留著）
   pre = $state<{ url: string; rows: { name: string; number: number | string }[]; moderator: string } | null>(null);
   loadStatus = $state('');
   loadError = $state(false);
@@ -200,7 +202,7 @@ export class AppState {
   }
   #redo(id: StepId) {
     const r = this.currentRun;
-    if (id === 'source' && r) void this.transcribe({ runId: r.id });
+    if (id === 'source' && r) void this.transcribe({ runId: r.id, reference: this.reference });
     else if (id === 'speakers') void this.runSplit();
     else if (id === 'analysis') void this.startAnalysis('restart');
     else if (id === 'summary') void this.startSummary('restart');
@@ -219,6 +221,8 @@ export class AppState {
     this.tab = 'src';
     if (this.#newUrl === url && (this.finding || this.pre)) return; // 開發時 effect 會跑兩次：同一個網址不重複找
     this.#newUrl = url;
+    this.newTitle = null;
+    this.reference = '';
     this.setUrl(url);
     this.pre = { url, rows: [], moderator: '' }; // 候選人的編輯區一開始就在（空的），找到了就換成找到的；找不到使用者也能自己加
     void this.findCandidates();
@@ -244,6 +248,18 @@ export class AppState {
     const r = this.runs.find((x) => x.id === this.runId);
     if (r?.stages) r.stages[stage] = { ...r.stages[stage], status, error: status === 'failed' ? error : undefined };
   }
+  // 重做某一步（或改了它的內容）會讓後面的步驟作廢：伺服器已經清掉了，畫面也要馬上清掉，不能還留著舊的結果
+  #forgetAfter(step: 'transcript' | 'speakers' | 'analysis') {
+    const order = ['transcript', 'speakers', 'analysis', 'summary'];
+    for (const s of order.slice(order.indexOf(step) + 1)) this.localStage(s, 'pending');
+    if (step !== 'analysis') {
+      this.resetAnalysis();
+      this.showResults = false;
+      this.analyzeError = '';
+    }
+    this.summary = null;
+    this.summaryError = '';
+  }
   // 目前這筆還沒做完的下一步：失敗或沒做的步驟可以從那一步繼續（前面做完的不會重做）
   nextStage = (r: RunSummary | undefined) => (['transcript', 'speakers', 'analysis', 'summary'] as const).find((s) => r?.stages?.[s]?.status !== 'done');
 
@@ -252,7 +268,7 @@ export class AppState {
     const stage = this.nextStage(r);
     if (stage === 'transcript' && r) {
       this.tab = 'src';
-      await this.transcribe({ runId: r.id }); // 網址、對照逐字稿、候選人都用紀錄裡存的
+      await this.transcribe({ runId: r.id, reference: this.reference }); // 網址和候選人用紀錄裡存的；對照逐字稿用欄位現在的內容
     } else if (stage === 'speakers') this.runSplit();
     else if (stage === 'analysis') this.startAnalysis('restart');
     else if (stage === 'summary') this.startSummary(r?.stages?.summary?.status === 'failed' && this.summary ? 'continue' : 'restart');
@@ -270,6 +286,7 @@ export class AppState {
     // 換了網址：之前找到的候選人不算數，要重新找
     if (this.pre && this.pre.url !== url.trim()) {
       this.pre = null;
+      this.newTitle = null;
       this.loadStatus = '';
     }
   }
@@ -287,7 +304,8 @@ export class AppState {
     try {
       const r = await api('POST', '/api/candidates', { url });
       if (token !== this.#loadToken) return; // 已經改做別的事：這次的結果不顯示（伺服器照樣做完）
-      this.pre = { url, rows: r.candidates.map((c: Candidate) => ({ name: c.name, number: c.number ?? '' })), moderator: r.moderator ?? '' };
+      this.newTitle = r.title ?? null;
+      this.pre = { url, rows: fillNumbers(r.candidates.map((c: Candidate) => ({ name: c.name, number: c.number ?? null }))), moderator: r.moderator ?? '' };
       this.#status(r.warning || `找到 ${r.candidates.length} 位候選人${r.moderator ? '和主持人' : ''}，請確認後按「開始轉錄」。`);
     } catch (e) {
       if (token === this.#loadToken) {
@@ -322,6 +340,21 @@ export class AppState {
       this.#status('');
       this.transcribing = { runId: r.runId, progress: null };
       await this.loadRuns();
+      // 重做這一步（這筆已經開著）：網址不變，頁面不會重新載入，要自己看著轉錄做完；做完會接著找候選人和建議的換人點
+      if (this.view === 'run' && this.runId === r.runId) {
+        this.localStage('transcript', 'running');
+        this.#forgetAfter('transcript');
+        this.rawCues = this.cues = []; // 新的逐字稿還沒好：舊的逐字稿和換人點清掉（候選人和對照逐字稿留著，轉錄進行中只是不能改）
+        this.turnMarks = [];
+        this.segments = [];
+        this.speakers = [];
+        this.corrections = [];
+        this.warning = null;
+        this.split = { state: 'idle', error: '' };
+        this.showSteps = false;
+        if (this.#transcriptPoll) clearTimeout(this.#transcriptPoll);
+        this.#watchTranscript(r.runId, this.#loadToken);
+      }
       await goto(`/runs/${r.runId}`);
     } catch (e) {
       this.#status((e as Error).message, true);
@@ -385,6 +418,7 @@ export class AppState {
     this.view = 'run';
     this.runId = id;
     this.openError = '';
+    this.reference = g.reference ?? '';
     this.resetAnalysis();
     this.analyzeError = '';
     this.saveStatus = '';
@@ -393,7 +427,8 @@ export class AppState {
     if (!transcript) {
       // 逐字稿還沒好：轉錄在跑就顯示進度並輪詢；沒在跑就讓使用者按「從這一步繼續」
       this.rawCues = this.cues = [];
-      this.candidates = [];
+      this.candidates = (run.candidates ?? []).map((c: Candidate) => ({ id: c.id, number: c.number ?? null, name: c.name })); // 轉錄進行中，第 1 步的候選人卡片還在（不能改）
+      this.moderator = run.moderator ?? null;
       this.speakers = [];
       this.showSteps = false;
       this.showResults = false;
@@ -444,7 +479,7 @@ export class AppState {
     // 這個網頁看著轉錄做完：接著找候選人（和以前載入完逐字稿一樣）
     // 轉錄剛做完就接著看「發言者分段」：自動找完候選人之後，使用者還要標換人點，不要直接跳到下一個沒做的步驟
     if (watched && !speakers && run.stages.speakers?.status !== 'running') {
-      this.runSplit();
+      this.runSplit({ keepCandidates: true });
       void this.setStep('speakers');
     }
   }
@@ -531,7 +566,8 @@ export class AppState {
     return '';
   });
 
-  async runSplit() {
+  // keepCandidates：轉錄剛做完接著找講者時，使用者確認過的候選人留著（重做「發言者分段」才會丟掉）
+  async runSplit({ keepCandidates = false }: { keepCandidates?: boolean } = {}) {
     const token = this.#loadToken;
     if (this.#splitTimer) clearInterval(this.#splitTimer);
     if (this.#assignTimer) clearTimeout(this.#assignTimer);
@@ -540,10 +576,11 @@ export class AppState {
     this.localStage('speakers', 'running');
     this.turnMarks = [];
     this.corrections = [];
-    this.candidates = [];
+    if (!keepCandidates) this.candidates = [];
     this.warning = null;
     this.applyTurnMarks();
     this.markStale();
+    this.#forgetAfter('speakers');
     const t0 = Date.now();
     const tickText = () => (this.splitText = `正在從影片資訊找出候選人（已等待 ${Math.round((Date.now() - t0) / 1000)} 秒）`);
     tickText();
@@ -584,6 +621,7 @@ export class AppState {
       if (hasAnalysis && !flagsOnly) {
         this.resetAnalysis();
         this.showResults = false;
+        this.#forgetAfter('speakers');
       }
       this.scheduleSave();
     };
@@ -641,13 +679,6 @@ export class AppState {
   moveMark(from: number, to: number) {
     this.editAssignment(() => (this.turnMarks = moveTurnPoint(this.turnMarks, this.rawCues.length, from, to)));
   }
-  confirmSuggestions() {
-    this.editAssignment(() => (this.turnMarks = this.turnMarks.map(({ cue, speaker }) => ({ cue, speaker }))), { flagsOnly: true });
-  }
-  clearSuggestions() {
-    this.editAssignment(() => (this.turnMarks = this.turnMarks.filter((m) => !m.suggested)));
-  }
-
   // 需要先確認（分析會作廢）的伺服器動作：產生建議、重新找候選人
   #withConfirm(go: () => Promise<void>) {
     if (!this.canEditSpeakers) return;
@@ -722,11 +753,15 @@ export class AppState {
       if (id) this.candidates = this.candidates.map((c) => (c.id === id ? { ...c, name, number } : c));
       else {
         const next = Math.max(0, ...this.candidates.map((c) => Number(/^c(\d+)$/.exec(c.id)?.[1]) || 0)) + 1;
-        this.candidates = [...this.candidates, { id: `c${next}`, number, name }];
+        this.candidates = [...this.candidates, { id: `c${next}`, number: number ?? nextNumber(this.candidates.map((c) => c.number)), name }];
       }
     });
   }
-  // 這位候選人的標記改成主持人
+  // 拖曳換候選人的順序：順序換了，原本那一組號次照新的順序重新分配（有分析時和改名字一樣要先確認）
+  moveCandidate(from: number, to: number) {
+    this.editAssignment(() => (this.candidates = moveCandidate(this.candidates, from, to)));
+  }
+  // 刪掉候選人：他的換人點改成主持人
   deleteCandidate(id: string) {
     this.editAssignment(() => {
       this.candidates = this.candidates.filter((c) => c.id !== id);
@@ -900,6 +935,7 @@ export class AppState {
       if (mode === 'restart') {
         this.resetAnalysis();
         this.showResults = false;
+        this.#forgetAfter('analysis');
       }
       this.stale = false;
       await this.syncAnalysis(runId, { scroll: true });

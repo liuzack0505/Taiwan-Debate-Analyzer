@@ -36,7 +36,8 @@ test('start shows live progress; cancel keeps the partial result; continue and r
   await expect(page.locator('#analyze-info')).toContainText('候選人發言共');
   await page.click('#analyze');
   await expect(page.locator('#progress')).toContainText(/分類中 \d+ \/ \d+ 句/);
-  await expect(page.locator('#analyze')).toBeDisabled();
+  await expect(page.locator('#analyze')).toHaveCount(0); // 分析中只留「取消分析」
+  await expect(page.locator('#cancel-analysis')).toBeVisible();
   await expect(page.locator('#step-banner [data-step="analysis"] .bc[data-state="running"]')).toHaveCount(1);
   await page.click('#cancel-analysis');
   await expect(page.locator('#analyze-error')).toContainText('已取消');

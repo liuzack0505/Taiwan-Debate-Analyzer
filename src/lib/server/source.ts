@@ -13,6 +13,7 @@ import { buildKeywordHints, CloudAsrError, detectSilences, MARKS, planChunks, ST
 import { cuesFromChars, toTraditional, type AsrChar } from './cues.ts';
 import { getVideoMeta, type VideoMeta } from './videometa.ts';
 import { parseVideoId } from './youtube.ts';
+import { stripHonorific } from './speakers.ts';
 import { downloadAudio } from './ytdlp.ts';
 
 type OnProgress = (p: Progress) => void;
@@ -197,7 +198,8 @@ export async function buildTranscript({ url, reference = '', candidates = [], mo
   const videoId = parseVideoId(url);
   if (!videoId) throw Object.assign(new Error('看不出這是 YouTube 影片網址'), { status: 400 });
   const meta = await getMeta(videoId);
-  const parsed = String(reference ?? '').trim() ? parseReference(reference) : null;
+  const names = new Set([...candidates.map((c) => c.name), moderator].filter(Boolean).map((n) => stripHonorific(n)));
+  const parsed = String(reference ?? '').trim() ? parseReference(reference, (label) => names.has(stripHonorific(label))) : null;
   const ref = parsed?.text ? parsed : null;
   const punctuated = ref ? hasSentencePunctuation(ref.text) : false;
 

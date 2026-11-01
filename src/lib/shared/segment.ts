@@ -229,9 +229,14 @@ export function parseTranscriptText(raw: string): Cue[] {
 
 // ---- 對照逐字稿（來源表單裡選填的那一格）----
 
-// 行首的講者標籤：「賴清德：」，標籤前面不能有標點或空白、不能是數字（不要把「2024：」「好的，請說：」當成標籤）
-const SPEAKER_LABEL = /^[^\s：:，。？！、；\d]{1,10}[：:]\s*/;
-export const stripSpeakerLabel = (line: unknown): string => String(line).replace(SPEAKER_LABEL, '');
+// 行首的講者標籤：第一個冒號前面的字是已知的人名（候選人或主持人，可帶頭銜：「賴清德先生：」）才去掉。
+// isName 由呼叫的人給（比對名字的方式在伺服器那邊）；沒給就不去掉任何標籤
+export type IsName = (label: string) => boolean;
+export function stripSpeakerLabel(line: unknown, isName?: IsName): string {
+  const s = String(line);
+  const m = s.match(/^([^：:]{1,20})[：:]\s*/);
+  return m && isName?.(m[1].replace(/\s+/g, '')) ? s.slice(m[0].length) : s;
+}
 
 // 這段文字有沒有句子標點：平均每 100 字至少 1 個句號、問號或驚嘆號（人工逐字稿約 3 個）。只有逗號不算
 export function hasSentencePunctuation(text: unknown): boolean {
@@ -247,16 +252,16 @@ export interface ParsedReference {
 }
 
 // → { cues, text, hasTimestamps }：有時間（SRT/VTT、「[mm:ss] 文字」）時 cues 是帶時間的字幕；純文字時 cues 是 null。
-// 兩種都把講者標籤去掉。text 是所有文字接起來（中文不加空白）
-export function parseReference(raw: unknown): ParsedReference {
+// 兩種都把講者標籤（已知人名加冒號）去掉。text 是所有文字接起來（中文不加空白）
+export function parseReference(raw: unknown, isName?: IsName): ParsedReference {
   const text = String(raw ?? '').replace(/\r/g, '').trim();
   if (!text) return { cues: null, text: '', hasTimestamps: false };
   const timed = parseTimed(text);
   if (timed?.length) {
-    const cues = timed.map((c) => ({ ...c, text: stripSpeakerLabel(c.text.trim()) })).filter((c) => c.text);
+    const cues = timed.map((c) => ({ ...c, text: stripSpeakerLabel(c.text.trim(), isName) })).filter((c) => c.text);
     return { cues, text: cues.map((c) => c.text).join(''), hasTimestamps: true };
   }
-  const lines = text.split('\n').map((l) => stripSpeakerLabel(l.trim())).filter(Boolean);
+  const lines = text.split('\n').map((l) => stripSpeakerLabel(l.trim(), isName)).filter(Boolean);
   return { cues: null, text: lines.join(''), hasTimestamps: false };
 }
 

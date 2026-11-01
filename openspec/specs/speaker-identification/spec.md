@@ -161,7 +161,7 @@ The user SHALL be able to drag the banner of a turn that begins at a turn point 
 - **THEN** it cannot be dragged
 
 ### Requirement: Candidates can be added and corrected by the user
-The system SHALL let the user add a candidate with a name and an optional ballot number, rename a candidate, change its number, and remove it, so that every turn can be given to someone. Removing a candidate SHALL give its turns to the host.
+The system SHALL let the user add a candidate with a name and an optional ballot number, rename a candidate, change its number, and remove it, so that every turn can be given to someone. Removing a candidate SHALL give its turns to the host. The user SHALL do this on the candidate card of the video source step, as soon as the run has its transcript; the speaker segmentation step SHALL show the candidates but SHALL NOT edit them.
 
 #### Scenario: Discovery found nobody
 - **WHEN** no candidate was found automatically
@@ -170,6 +170,10 @@ The system SHALL let the user add a candidate with a name and an optional ballot
 #### Scenario: Removing a candidate
 - **WHEN** the user removes a candidate who has marked turns
 - **THEN** those turns belong to the host
+
+#### Scenario: Speaker step shows, not edits
+- **WHEN** the speaker segmentation step is open
+- **THEN** the candidates are shown as plain chips with their speaking time, with no control to add, rename or remove a candidate
 
 ### Requirement: The assignment is saved as it is made
 The system SHALL save the marks and candidates with the run when they change, in a form from which every cue's speaker and the list of turns (speaker, first and last cue, start and end time taken from the cues, and whether it is skipped) can be derived. Changing the marks of a run that has an analysis SHALL discard that analysis, after the user has been asked to confirm.
@@ -213,21 +217,6 @@ When a video's description contains timestamped lines that name the identified c
 - **WHEN** the description has no timestamped lines, or the source is not a YouTube video
 - **THEN** the run starts with no marks and no suggestions
 
-### Requirement: Suggestions are shown as suggested and never replace the user's marks
-The suggestions SHALL be the initial marks of a run that has none and SHALL be shown as suggested until the user confirms or changes them. The user SHALL be able to confirm all suggestions or clear all of them, and to ask for suggestions again at any time. A suggestion SHALL never replace a mark the user made.
-
-#### Scenario: Confirm or clear
-- **WHEN** the user confirms all suggestions or clears all suggestions
-- **THEN** the suggested marks become normal marks, or are removed, and the user's own marks are not touched
-
-#### Scenario: Asking again
-- **WHEN** the user asks for suggestions again on a run that has marks
-- **THEN** old suggested marks are replaced by new ones, the user's own marks are kept, and a suggestion on a cue that has a user mark is dropped
-
-#### Scenario: User marks are never replaced
-- **WHEN** a suggestion and a user mark fall on the same cue
-- **THEN** the user's mark stays
-
 ### Requirement: Skipped stretches are shown and not analyzed
 The system SHALL let the user mark stretches such as advertisements, music or off-topic parts as skipped, SHALL NOT delete any cue because of it, SHALL show the skipped stretches to the user, and SHALL leave them out of the analysis.
 
@@ -270,7 +259,7 @@ The system SHALL reject model output for the candidate identification that is no
 - **THEN** the system waits and retries before giving up
 
 ### Requirement: Candidates can be found again for an existing run
-The system SHALL let the user ask, from the speakers step of a run, to find the candidates and the suggested turn points again. It SHALL read the video's title and description again (YouTube sources) and run the same discovery as at the first load, then merge the result into the run's saved assignment without removing anything the user made.
+The system SHALL let the user ask, from the candidate card of the video source step of a run, to find the candidates and the suggested turn points again. It SHALL read the video's title and description again (YouTube sources) and run the same discovery as at the first load, then merge the result into the run's saved assignment without removing anything the user made.
 
 #### Scenario: Key set after the run was loaded
 - **WHEN** a run was loaded with no key configured, so it has no candidates, and the user asks again after the key is configured
@@ -317,3 +306,22 @@ When finding again changes the candidates or the marks of a run that has a finis
 #### Scenario: Built-in sample
 - **WHEN** the run is the built-in sample
 - **THEN** the button is not offered
+
+### Requirement: Suggested turn points are ordinary turn points with a tag
+The suggestions SHALL be the initial marks of a run that has none and SHALL be shown in the transcript as ordinary turn points with a "suggested" tag. The user SHALL remove or move a suggested turn point like any other; moving it or changing its speaker SHALL make it an ordinary turn point. The user SHALL be able to ask for suggestions again at any time. A suggestion SHALL never replace a mark the user made. The step SHALL NOT have a separate panel for confirming or clearing all suggestions.
+
+#### Scenario: Suggested points are in the transcript
+- **WHEN** a run starts with suggestions from the description
+- **THEN** each suggested turn point is in the transcript with the suggested tag and can be removed or moved by the user
+
+#### Scenario: Moving a suggestion
+- **WHEN** the user moves a suggested turn point or changes who it gives the turn to
+- **THEN** it is an ordinary turn point without the suggested tag
+
+#### Scenario: Asking again
+- **WHEN** the user asks for suggestions again on a run that has marks
+- **THEN** old suggested marks are replaced by new ones, the user's own marks are kept, and a suggestion on a cue that has a user mark is dropped
+
+#### Scenario: User marks are never replaced
+- **WHEN** a suggestion and a user mark fall on the same cue
+- **THEN** the user's mark stays

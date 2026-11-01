@@ -178,6 +178,8 @@ test('transcript: the start answers at once with the run id, before any audio is
   assert.ok(Date.now() - t0 < 1500, 'answered before the slow transcription request finished');
   assert.equal(run.id, runId);
   assert.equal(run.stages.transcript.status, 'running');
+  assert.equal(run.source.videoId, 'abcdefghijk'); // 轉錄還在進行時，頁面就有縮圖和標題可以顯示
+  assert.ok(run.source.title);
   // 已經在跑：同一筆再開始一次是 409，跑著的那份不受影響
   const again = await post(named, '/api/transcript', { runId });
   assert.equal(again.status, 409);

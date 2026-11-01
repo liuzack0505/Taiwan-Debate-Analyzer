@@ -20,6 +20,9 @@ const progressOf = (done: number, total: number) => ({ phase: 'summary', done, t
 const cancelled = () => Object.assign(new Error('已取消'), { cancelled: true });
 
 // mode: 'restart' 每位候選人都重做（丟掉舊結果）；'continue' 只做還沒有結果（失敗或沒做到）的候選人
+// 同時做幾位候選人的摘要（SUMMARY_CONCURRENCY 可以改；免費模型有流量限制時調小）
+const CONCURRENCY = Math.max(1, Math.min(12, Number(process.env.SUMMARY_CONCURRENCY) || 4));
+
 export async function startSummary(runId: string, { mode = 'restart' }: { mode?: string } = {}): Promise<runs.FullRun['run']> {
   if (!['restart', 'continue'].includes(mode)) throw new runs.RunError("mode 必須是 'restart' 或 'continue'", 400);
   if (jobs.has(runId)) throw new runs.RunError('這筆的政見摘要正在進行中', 409);
@@ -67,8 +70,9 @@ export async function startSummary(runId: string, { mode = 'restart' }: { mode?:
     if (mode === 'continue' && keep.length && !(await runs.updateStageFileWhileRunning(runId, 'summary', (cur: SummaryFile | null) => cur ?? { model, at: new Date().toISOString(), candidates: keep }))) return;
     const results = new Map(keep.map((c) => [c.id, c]));
     let done = keep.length;
-    for (const p of perCandidate) {
-      if (results.has(p.id)) continue;
+    let reset = false; // 步驟被重設了：其他候選人也不再寫任何東西
+    // 候選人同時做（最多 CONCURRENCY 位）：每位是獨立的一次請求，完成一位就存一位
+    const one = async (p: (typeof perCandidate)[number]) => {
       if (ac.signal.aborted) throw cancelled();
       let entry: SummaryCandidate;
       if (!p.inputs.length) entry = { id: p.id, inputIds: [], directions: [] }; // 沒有政見句子：不送請求
@@ -83,10 +87,25 @@ export async function startSummary(runId: string, { mode = 'restart' }: { mode?:
         }
       }
       if (ac.signal.aborted) throw cancelled();
-      if (!(await save(entry))) return; // 步驟已經被重設：不再寫任何東西
+      if (reset || !(await save(entry))) return void (reset = true); // 步驟已經被重設：不再寫任何東西
       results.set(p.id, entry);
       await runs.setProgress(runId, 'summary', progressOf(++done, total));
-    }
+    };
+    const queue = perCandidate.filter((p) => !results.has(p.id));
+    let cancelledErr: unknown;
+    await Promise.all(
+      Array.from({ length: Math.min(CONCURRENCY, queue.length) }, async () => {
+        for (let p = queue.shift(); p && !reset && !cancelledErr; p = queue.shift()) {
+          try {
+            await one(p);
+          } catch (e) {
+            cancelledErr ??= e; // 取消：其他位的請求也已經中止，等它們都結束再丟出去
+          }
+        }
+      })
+    );
+    if (cancelledErr) throw cancelledErr;
+    if (reset) return;
     const failed = [...results.values()].filter((c) => c.error);
     if (failed.length) await runs.setStageWhileRunning(runId, 'summary', { status: 'failed', error: `${failed.length} 位候選人沒有做成：${failed[0].error}` });
     else await runs.setStageWhileRunning(runId, 'summary', { status: 'done' });

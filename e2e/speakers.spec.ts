@@ -83,26 +83,13 @@ test('place, change, move and remove turn points; skipped lines are dimmed; a re
   expect(sp.marks).toEqual([{ cue: 0, speaker: 'other' }, { cue: 7, speaker: 'c3' }, { cue: 10, speaker: 'skip' }]);
 });
 
-test('candidates can be added, renamed and removed; a removed candidate turns back into the host', async ({ page }) => {
+test('after step 1 the candidates cannot be changed: the chips are plain text and there is no search again button', async ({ page }) => {
   const id = await newRun();
   await page.goto(`${site.url}/runs/${id}?step=speakers`);
-  await mark(page, 3, 'c2');
-  await page.click('#cand-chips [data-cand="c2"]');
-  await page.fill('#cf-name', '陳美鈴');
-  await page.fill('#cf-number', '5');
-  await page.click('#cf-save');
-  await expect(page.locator('#cand-chips')).toContainText('陳美鈴');
-  await page.click('#cand-chips [data-cand="new"]');
-  await page.fill('#cf-name', '新的人');
-  await page.click('#cf-save');
-  await expect(page.locator('#cand-chips .chip:not(.add)')).toHaveCount(4);
-  await page.click('#cand-chips [data-cand="c2"]');
-  await page.click('#cf-del');
-  await expect(page.locator('#cand-chips .chip:not(.add)')).toHaveCount(3);
-  expect(await heads(page)).toEqual(['0:主持']);
-  await saved(page);
-  const sp = (await post('GET', `/api/runs/${id}`)).speakers;
-  expect(sp.candidates.map((c: { name: string }) => c.name)).toEqual(['林志明', '張建國', '新的人']);
+  await expect(page.locator('#cand-chips .chip')).toHaveCount(3);
+  await expect(page.locator('#cand-chips button, #cand-form, #rediscover')).toHaveCount(0);
+  await page.locator('#cand-chips .chip').first().click();
+  await expect(page.locator('#cand-form')).toHaveCount(0);
 });
 
 test('changing the speakers of a run with an analysis asks first; cancel keeps everything', async ({ page }) => {
@@ -128,57 +115,69 @@ test('changing the speakers of a run with an analysis asks first; cancel keeps e
   expect((await post('GET', `/api/runs/${id}`)).run.stages.analysis.status).toBe('pending');
 });
 
-test('suggestions from the video description can be produced and confirmed', async ({ page }) => {
+test('suggestions from the video description can be produced; they stay in the transcript and the user removes or moves them', async ({ page }) => {
   const id = await newRun({ withDescription: true });
   await page.goto(`${site.url}/runs/${id}?step=speakers`);
   await page.click('#suggest');
   await expect(page.locator('#save-status')).toContainText(/已加入 \d+ 個建議/);
-  await expect(page.locator('#sug-bar [data-sug="confirm"]')).toBeEnabled();
-  await expect(page.locator('#transcript .turn.suggested')).not.toHaveCount(0);
-  await page.click('#sug-bar [data-sug="confirm"]');
-  await expect(page.locator('#sug-bar [data-sug="confirm"]')).toBeDisabled();
-  await expect(page.locator('#transcript .turn.suggested')).toHaveCount(0);
+  await expect(page.locator('#sug-bar')).toHaveCount(0); // 沒有另外一個換人點的面板
+  const suggested = page.locator('#transcript .turn.suggested');
+  await expect(suggested).not.toHaveCount(0);
+  const n = await suggested.count();
+  // 點標題取消一個建議的換人點：和其他換人點一樣
+  await suggested.first().locator('.turn-head').click();
+  await expect(suggested).toHaveCount(n - 1);
   await saved(page);
-  // 重新找候選人：名單沒變、建議也一樣
-  await page.click('#rediscover');
-  await expect(page.locator('#save-status')).toHaveText('沒有找到新的候選人，也沒有新的建議');
 });
 
-test('step 1 of a saved run shows the candidate card: rename, renumber, add and delete are saved like in speaker segmentation', async ({ page }) => {
+test('step 1 of a saved run: rename, renumber, add, delete, drag and find again are saved', async ({ page }) => {
   const id = await newRun();
   await page.goto(`${site.url}/runs/${id}?step=source`);
   await expect(page.locator('#saved-candidates')).toBeVisible();
   await expect(page.locator('#cand-rows .pre-row[data-cand]')).toHaveCount(3);
   await expect(page.locator('#cand-rows .pre-name').first()).toHaveValue('林志明');
   await expect(page.locator('#cand-rows .pre-mod')).toContainText('王大明');
-  const names = async () => (await post('GET', `/api/runs/${id}`)).speakers.candidates.map((c: { name: string; number: number | null }) => `${c.name}:${c.number}`);
+  await expect(page.locator('#rediscover')).toBeVisible();
+  const list = async () => (await post('GET', `/api/runs/${id}`)).speakers.candidates.map((c: { name: string; number: number | null }) => `${c.name}:${c.number}`);
 
-  // 改名和號次（離開欄位或按 Enter 就存）
   await page.locator('#cand-rows [data-cand="c1"] .pre-name').fill('林志明二世');
   await page.locator('#cand-rows [data-cand="c1"] .pre-name').press('Enter');
   await expect(page.locator('#cand-save-status')).toHaveText('已儲存');
   await page.locator('#cand-rows [data-cand="c2"] .pre-num').fill('7');
   await page.locator('#cand-rows [data-cand="c2"] .pre-num').press('Enter');
-  await expect.poll(names).toEqual(['林志明二世:1', '陳美玲:7', '張建國:3']);
+  await expect.poll(list).toEqual(['林志明二世:1', '陳美玲:7', '張建國:3']);
 
   // 姓名清空：還原，不存
   await page.locator('#cand-rows [data-cand="c3"] .pre-name').fill('');
   await page.locator('#cand-rows [data-cand="c3"] .pre-name').press('Enter');
   await expect(page.locator('#cand-rows [data-cand="c3"] .pre-name')).toHaveValue('張建國');
 
-  // 加入、刪除
+  // 加入（拿還沒有人用的最小號次）、刪除
   await page.click('#add-candidate');
   await page.locator('#draft-row .pre-name').fill('新的人');
   await page.locator('#draft-row .pre-name').press('Enter');
   await expect(page.locator('#cand-rows .pre-row[data-cand]')).toHaveCount(4);
   await page.click('#cand-rows [data-del="c2"]');
   await expect(page.locator('#cand-rows .pre-row[data-cand]')).toHaveCount(3);
-  await expect.poll(names).toEqual(['林志明二世:1', '張建國:3', '新的人:null']);
+  await expect.poll(list).toEqual(['林志明二世:1', '張建國:3', '新的人:2']);
 
-  // 和發言者分段是同一份名單
+  // 拖曳：順序換了，號次跟著順序走
+  await page.locator('#cand-rows [data-cand="c4"] .cbadge').dragTo(page.locator('#cand-rows [data-cand="c1"]'));
+  await expect.poll(list).toEqual(['新的人:1', '林志明二世:2', '張建國:3']);
+
+  // 發言者分段看到同一份名單，但那裡只能看
   await page.click('[data-step="speakers"]');
   await expect(page.locator('#cand-chips')).toContainText('新的人');
   await expect(page.locator('#cand-chips')).not.toContainText('陳美玲');
+  await expect(page.locator('#cand-chips button, #cand-form, #rediscover')).toHaveCount(0);
+});
+
+test('step 1 of a saved run: find again keeps the candidates and says that nothing is new', async ({ page }) => {
+  const id = await newRun({ withDescription: true });
+  await page.goto(`${site.url}/runs/${id}?step=source`);
+  await page.click('#rediscover');
+  await expect(page.locator('#cand-save-status')).toHaveText('沒有找到新的候選人，也沒有新的建議');
+  await expect(page.locator('#cand-rows .pre-row[data-cand]')).toHaveCount(3);
 });
 
 test('step 1 of a saved run: the sample\'s candidates cannot be edited', async ({ page }) => {
