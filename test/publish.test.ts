@@ -40,6 +40,13 @@ test('a manual correction becomes the category of the bundle', () => {
   expect(b.labels.s1.function).toBe('acclaim');
 });
 
+test('corrected details become the topic, target, defense method and evidence of the bundle', () => {
+  const b = buildBundle({ ...base, edits: { s2: { target: 'c2', topic: 'character', hasEvidence: true }, s3: { defenseType: 'apology' } } });
+  expect(b.labels.s2).toMatchObject({ function: 'attack', target: 'c2', topic: 'character', hasEvidence: true });
+  expect(b.labels.s3).toMatchObject({ defenseType: 'apology' });
+  expect(b.labels.s1.target).toBe('none'); // 沒改的句子不變
+});
+
 test('the summary keeps directions and ideas only; a candidate that failed is left out; no summary gives null', () => {
   const b = buildBundle({ ...base, summary });
   expect(b.summary).toEqual({ candidates: [{ id: 'c1', directions: [{ title: '交通', ideas: [{ text: '興建捷運', sentenceIds: ['s1'] }] }] }] });

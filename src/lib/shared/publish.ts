@@ -1,6 +1,7 @@
 // 公開網站用的資料包（bundle）：一筆分析裡，公開頁面會顯示的東西，其他都不放。
 // 不放：對照逐字稿、來源網址、影片說明、信心數字、模型的機率、模型名稱。類別是使用者手動修正過的（eff）。
 // 純函式：伺服器（發佈）和測試用同一支；句子由呼叫的人用分析同一支 buildSentences 建好再傳進來
+import { withEdits, type LabelEdits } from './label-edits.ts';
 import type { Candidate, Label, Sentence, SummaryFile } from './types.ts';
 
 export const BUNDLE_VERSION = 1;
@@ -45,6 +46,7 @@ export interface BundleInput {
   sentences: Sentence[]; // 句子（略過的內容不要放進來）
   labels: Iterable<[string, Label]>;
   overrides?: Iterable<[string, string]>;
+  edits?: LabelEdits | null; // 使用者改的細節（主題、攻擊對象、防禦方式、證據）
   links?: Iterable<[string, string]>;
   summary?: SummaryFile | null;
 }
@@ -56,7 +58,7 @@ const PROMISE = 0.6;
 export function buildBundle(input: BundleInput): Bundle {
   const overrides = new Map(input.overrides ?? []);
   const labels: Record<string, BundleLabel> = {};
-  for (const [id, l] of input.labels) {
+  for (const [id, l] of withEdits(input.labels, input.edits)) {
     labels[id] = { function: overrides.get(id) ?? l.function, topic: l.topic, target: l.target, defenseType: l.defenseType, hasEvidence: l.hasEvidence > EVIDENCE, isPromise: l.isPromise > PROMISE };
   }
   const links: Record<string, string> = {};

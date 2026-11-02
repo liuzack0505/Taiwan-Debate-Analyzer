@@ -79,3 +79,21 @@ test('a run whose analysis is not done has no publish control', async ({ page })
   await expect(page.locator('#step-analyze')).toBeVisible();
   await expect(page.locator('#publish-control')).toHaveCount(0);
 });
+
+test('correcting a detail in the sentence list also makes the published copy out of date, and the new bundle has it', async ({ page }) => {
+  await analysed(page);
+  const id = page.url().split('/runs/')[1].split('?')[0];
+  await page.click('#publish');
+  await page.click('#publish-ok');
+  await expect(page.locator('#publish-state')).toContainText('已發佈');
+  const row = page.locator('#sentence-list tbody tr:has(select[data-evidence])').first();
+  const sid = await row.getAttribute('data-sentence');
+  const ev = row.locator('select[data-evidence]');
+  const to = (await ev.inputValue()) === 'yes' ? 'no' : 'yes';
+  await ev.selectOption(to);
+  await expect(page.locator('#publish-state')).toContainText('不是最新', { timeout: 10000 });
+  await page.click('#publish');
+  await expect(page.locator('#publish-state')).not.toContainText('不是最新');
+  const bundle = JSON.parse(readFileSync(path.join(examples, `${id}.json`), 'utf8'));
+  expect(bundle.labels[sid!].hasEvidence).toBe(to === 'yes');
+});

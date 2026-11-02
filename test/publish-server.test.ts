@@ -88,6 +88,18 @@ test('the newest published analysis is first in the index', async () => {
   assert.ok(ids.indexOf(b) < ids.indexOf(a));
 });
 
+test('a detail correction makes the copy "changed" and reaches the bundle', async () => {
+  const id = await newRun('細節會被修正的');
+  await api('POST', `/api/runs/${id}/publish`);
+  const a = (await api('GET', `/api/runs/${id}`)).body.analysis;
+  const sid = a.labels.find(([, l]: [string, { function: string }]) => l.function === 'attack')?.[0] ?? a.labels[0][0];
+  assert.equal((await api('PUT', `/api/runs/${id}/overrides`, { edits: { [sid]: { defenseType: 'apology', topic: 'character' } } })).status, 200);
+  assert.equal((await api('GET', `/api/runs/${id}/publish`)).body.state, 'changed');
+  await api('POST', `/api/runs/${id}/publish`);
+  assert.deepEqual([bundleFile(id).labels[sid].defenseType, bundleFile(id).labels[sid].topic], ['apology', 'character']);
+  assert.equal((await api('GET', `/api/runs/${id}/publish`)).body.state, 'current');
+});
+
 test('a category correction makes the copy "changed"; publishing again replaces the bundle and keeps the first date; unpublish removes both', async () => {
   const id = await newRun('會被修正的');
   await api('POST', `/api/runs/${id}/publish`);

@@ -89,11 +89,12 @@ async function runJob(runId: string, { signal, cands, sents, items, fingerprint,
   const candPayload = cands.map(({ id, number, name: n, label }) => ({ id, number, name: n, label }));
   const ids = new Set(cands.map((c) => c.id));
   const meta: { mode: string; model: string | undefined; tokens: number; at: string | undefined } = { mode, model: undefined, tokens, at: undefined };
-  const body = (links: [string, string][], complete: boolean) => (cur: { overrides?: unknown[] } | null) => ({
+  const body = (links: [string, string][], complete: boolean) => (cur: { overrides?: unknown[]; edits?: unknown } | null) => ({
     candidates: candPayload,
     labels: [...labels.entries()],
     links,
     overrides: cur?.overrides ?? [], // 使用者中途改的類別不會被蓋掉
+    edits: cur?.edits ?? {}, // 改的細節也一樣
     meta: { ...meta, at: new Date().toISOString() },
     complete,
     fingerprint,

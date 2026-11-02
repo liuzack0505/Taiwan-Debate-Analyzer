@@ -30,11 +30,11 @@ const label = (id: string, fn: string, topic: string): Label => ({
 const labelsFor = (): [string, Label][] => built.items.map((it) => [it.id, label(it.id, it.speakerId === 'c2' ? 'attack' : 'acclaim', 'policy')]);
 
 // 一筆分析已完成、可以做摘要的分析（分析結果自己組，不需要 Jev）
-async function readyRun({ complete = true, overrides = [] as [string, string][] } = {}) {
+async function readyRun({ complete = true, overrides = [] as [string, string][], edits = {} as Record<string, unknown> } = {}) {
   const { id } = await runs.createRun({ source: { kind: 'sample' } });
   await runs.completeStage(id, 'transcript', transcript);
   await runs.completeStage(id, 'speakers', speakers, { candidates });
-  await runs.completeStage(id, 'analysis', { candidates, labels: labelsFor(), links: [], overrides, meta: { mode: 'jev', tokens: 1 }, complete, fingerprint: built.fingerprint, units: 3 });
+  await runs.completeStage(id, 'analysis', { candidates, labels: labelsFor(), links: [], overrides, edits, meta: { mode: 'jev', tokens: 1 }, complete, fingerprint: built.fingerprint, units: 3 });
   return id;
 }
 const waitFor = async (id: string, pred: (g: Awaited<ReturnType<typeof runs.getRun>>) => unknown, what: string) => {
@@ -192,6 +192,20 @@ test('requests are refused when the analysis is not complete, while a summary ru
   assert.equal((await runs.getRun(id)).run.stages.analysis.status, 'done');
   g1.open();
   await waitFor(id, status('done'), 'done');
+});
+
+test('a manual topic fix is respected: a character sentence corrected to policy is sent', async () => {
+  const labels = labelsFor().map(([id, l]): [string, Label] => [id, built.items.find((it) => it.id === id)!.speakerId === 'c1' ? { ...l, topic: 'character' } : l]);
+  const { id } = await runs.createRun({ source: { kind: 'sample' } });
+  await runs.completeStage(id, 'transcript', transcript);
+  await runs.completeStage(id, 'speakers', speakers, { candidates });
+  const c1First = built.items.find((it) => it.speakerId === 'c1')!.id;
+  await runs.completeStage(id, 'analysis', { candidates, labels, links: [], overrides: [], edits: { [c1First]: { topic: 'policy' } }, meta: { mode: 'jev', tokens: 1 }, complete: true, fingerprint: built.fingerprint, units: 3 });
+  calls.length = 0;
+  useChat(fakeChat());
+  await startSummary(id);
+  const g = await waitFor(id, status('done'), 'done');
+  assert.deepEqual(g.summary.candidates[0].inputIds, [c1First]); // c1 只有這一句的主題被改成政策
 });
 
 test('a manual category fix is respected: the sentences sent follow the effective category', async () => {

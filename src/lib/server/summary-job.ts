@@ -2,6 +2,7 @@
 // 一位候選人一位候選人做，每做完一位就存進 data/<uuid>/summary.json，所以取消、失敗或伺服器被停掉，已經做完的都還在。
 // 它只讀分析的結果（標記、類別、使用者手動改的類別），完全不改分析。
 import './env.ts';
+import { withEdits } from '../shared/label-edits.ts';
 import { policyInputs } from '../shared/policy.ts';
 import type { Label, SummaryCandidate, SummaryFile } from '../shared/types.ts';
 import { buildItems, candidateLabels } from './analysis.ts';
@@ -35,7 +36,7 @@ export async function startSummary(runId: string, { mode = 'restart' }: { mode?:
   const cands = candidateLabels(got.speakers.candidates || []);
   const perCandidate = policyInputs({
     sentences: built.sents,
-    labels: new Map<string, Label>(a.labels),
+    labels: withEdits(a.labels as [string, Label][], a.edits),
     overrides: new Map<string, string>(a.overrides ?? []),
     candidates: cands,
   });

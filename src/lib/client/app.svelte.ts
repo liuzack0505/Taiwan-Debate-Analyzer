@@ -19,6 +19,7 @@ import {
   trimmedFlags,
 } from '../shared/segment.ts';
 import { fillNumbers, moveCandidate, nextNumber } from '../shared/candidates.ts';
+import { hasEvidence, trimEdit, withEdits, type LabelEdit } from '../shared/label-edits.ts';
 import { policyInputs, staleCandidates } from '../shared/policy.ts';
 import type { Candidate, Cue, Label, Mark, Progress, Run, Segment, Sentence, SummaryFile } from '../shared/types.ts';
 import { defaultStep, redoWarning, type StepId, stepStates, type StepState } from './util.ts';
@@ -85,6 +86,9 @@ export class AppState {
   marks = $state<string[] | null>(null); // 第 2 版的每個 cue 後面 Jev 預測的標點（只給畫面看）
   labels = new SvelteMap<string, Label>();
   overrides = new SvelteMap<string, string>();
+  edits = new SvelteMap<string, LabelEdit>(); // 使用者改的細節（主題、攻擊對象、防禦方式、證據），模型原本的判斷在 labels
+  // 改過細節之後的標記：統計、攻擊面板、摘要、下載都用這個
+  viewLabels = $derived(withEdits(this.labels, this.edits));
   links = new SvelteMap<string, string>();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   meta = $state<any>(null);
@@ -103,7 +107,7 @@ export class AppState {
   summaryProgress = $state<{ done: number; total: number } | null>(null);
   summaryError = $state('');
   // 現在會送出的句子和做摘要時不一樣的候選人（手動改了類別）：摘要可能過時
-  summaryStale = $derived(staleCandidates(this.summary, policyInputs({ sentences: this.sentences, labels: this.labels, overrides: this.overrides, candidates: this.candidates })));
+  summaryStale = $derived(staleCandidates(this.summary, policyInputs({ sentences: this.sentences, labels: this.viewLabels, overrides: this.overrides, candidates: this.candidates })));
   #summaryPoll: ReturnType<typeof setInterval> | null = null;
 
   #loadToken = 0; // 每次打開／載入別筆就加一：舊的回應不再改畫面
@@ -824,6 +828,7 @@ export class AppState {
     this.marks = null;
     this.labels.clear();
     this.overrides.clear();
+    this.edits.clear();
     this.links.clear();
     this.meta = null;
     this.stale = false;
@@ -848,6 +853,8 @@ export class AppState {
     for (const [k, v] of a.links) this.links.set(k, v);
     this.overrides.clear();
     for (const [k, v] of a.overrides) this.overrides.set(k, v);
+    this.edits.clear();
+    for (const [k, v] of Object.entries(a.edits ?? {})) this.edits.set(k, v as LabelEdit);
     this.meta = a.meta;
     this.partial = a.complete === false; // 舊版網頁存的檔沒有 complete，視為完成
     this.units = a.units ?? 1;
@@ -1025,9 +1032,21 @@ export class AppState {
   setOverride(id: string, fn: string) {
     if (fn === this.labels.get(id)?.function) this.overrides.delete(id);
     else this.overrides.set(id, fn);
+    this.#queueCorrections();
+  }
+  // 改一句的細節：只留下和模型不一樣的欄位，改回模型的值就不留
+  setEdit(id: string, patch: LabelEdit) {
+    const edit = trimEdit({ ...this.edits.get(id), ...patch }, this.labels.get(id));
+    if (edit) this.edits.set(id, edit);
+    else this.edits.delete(id);
+    this.#queueCorrections();
+  }
+  // 這句現在的證據（改過的優先）
+  evidenceOf = (id: string) => this.edits.get(id)?.hasEvidence ?? (this.labels.get(id) ? hasEvidence(this.labels.get(id)!) : false);
+  #queueCorrections() {
     if (this.#overrideTimer) clearTimeout(this.#overrideTimer);
     const runId = this.runId;
-    if (runId && this.labels.size) this.#pendingOverrides = { runId, body: { overrides: [...this.overrides.entries()] } };
+    if (runId && this.labels.size) this.#pendingOverrides = { runId, body: { overrides: [...this.overrides.entries()], edits: Object.fromEntries(this.edits) } };
     this.#overrideTimer = setTimeout(() => void this.flushOverrides(), 500);
   }
   // 手動改的類別 0.5 秒後才存；要依它做事（例如政見摘要）之前先立刻存好

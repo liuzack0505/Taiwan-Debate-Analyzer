@@ -128,6 +128,15 @@ test('speakers step: success saves speakers.json and candidates; analysis is sav
   const after = JSON.parse(readFileSync(file(id, 'analysis.json'), 'utf8'));
   assert.deepEqual(after.overrides, [['s0', 'other']]);
   assert.deepEqual(after.labels, analysis.labels); // 改類別不動標記
+  // 改細節：只收已知的欄位和值，只存 edits，標記和 overrides 不動
+  for (const bad of [{ s0: { topic: 'weather' } }, { s0: { defenseType: 'lie' } }, { s0: { target: 'zz' } }, { s0: { hasEvidence: 'yes' } }, { s0: { function: 'attack' } }, [], 'x'])
+    assert.equal((await api('PUT', `/api/runs/${id}/overrides`, { edits: bad })).status, 400);
+  assert.equal((await api('PUT', `/api/runs/${id}/overrides`, {})).status, 400);
+  assert.equal((await api('PUT', `/api/runs/${id}/overrides`, { edits: { s0: { topic: 'character', target: 'c2', hasEvidence: true } } })).status, 200);
+  const edited = JSON.parse(readFileSync(file(id, 'analysis.json'), 'utf8'));
+  assert.deepEqual(edited.edits, { s0: { topic: 'character', target: 'c2', hasEvidence: true } });
+  assert.deepEqual(edited.overrides, [['s0', 'other']]);
+  assert.deepEqual(edited.labels, analysis.labels);
 
   const changed = await api('PUT', `/api/runs/${id}/speakers`, { candidates: saved.candidates, marks: marks.slice(1) }); // 改動標記
   assert.equal(changed.status, 200);

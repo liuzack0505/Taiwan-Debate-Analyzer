@@ -29,11 +29,11 @@
     </div>
   {/if}
 
-  <Stats sentences={app.sentences} labels={app.labels} eff={app.eff} links={app.links} cands={app.cands} who={app.who} L={app.L} onSeek={(t) => app.seek(t)} />
+  <Stats sentences={app.sentences} labels={app.viewLabels} eff={app.eff} links={app.links} cands={app.cands} who={app.who} L={app.L} onSeek={(t) => app.seek(t)} />
 
   <SentenceList
     sentences={app.sentences}
-    labels={app.labels}
+    labels={app.viewLabels}
     eff={app.eff}
     cands={app.cands}
     who={app.who}
@@ -43,5 +43,6 @@
     bind:filter={app.filter}
     onSeek={(t) => app.seek(t)}
     onOverride={(id, fn) => app.setOverride(id, fn)}
+    onEdit={(id, patch) => app.setEdit(id, patch)}
   />
 </div>

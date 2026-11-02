@@ -83,6 +83,43 @@ test('a manual category change updates the statistics, is saved and survives a r
   expect(new Set(fns)).toEqual(new Set(['attack']));
 });
 
+test('the sentence list shows and edits the details; the attack matrix follows and the edits survive a reload', async ({ page }) => {
+  await openSample(page);
+  await page.click('#analyze');
+  await toResults(page);
+  await expect(page.locator('#comp .comp-name')).toHaveCount(3);
+  await page.click('[data-filter-fn="attack"]');
+  const row = page.locator('#sentence-list tbody tr').first();
+  const id = await row.getAttribute('data-sentence');
+  const target = row.locator('select[data-detail="target"]');
+  await expect(target).toBeVisible();
+  const was = await target.inputValue();
+  const matrix = () => page.locator('table.matrix').innerText();
+  const before = await matrix();
+  // 攻擊對象改成「無」：這一句不再算進任何一格
+  const to = was === 'none' ? (await target.locator('option').evaluateAll((os) => (os as HTMLOptionElement[]).map((o) => o.value).find((v) => v !== 'none')))! : 'none';
+  await target.selectOption(to);
+  expect(await matrix()).not.toEqual(before);
+
+  // 具體證據
+  const ev = row.locator('select[data-evidence]');
+  const evWas = await ev.inputValue();
+  await ev.selectOption(evWas === 'yes' ? 'no' : 'yes');
+
+  await page.waitForTimeout(900); // 存檔有 0.5 秒延遲
+  await page.reload();
+  await page.click('[data-filter-fn="attack"]');
+  const again = page.locator(`#sentence-list tbody tr[data-sentence="${id}"]`);
+  await expect(again.locator('select[data-detail="target"]')).toHaveValue(to);
+  await expect(again.locator('select[data-evidence]')).toHaveValue(evWas === 'yes' ? 'no' : 'yes');
+
+  // 改類別：細項跟著換成防禦方式
+  await page.click('[data-filter-fn="all"]'); // 篩選是「攻擊」：改了類別這一列就不在裡面了，先看全部
+  const same = page.locator(`#sentence-list tbody tr[data-sentence="${id}"]`);
+  await same.locator('select.fn-select').selectOption('defense');
+  await expect(same.locator('select[data-detail]')).toHaveAttribute('data-detail', 'defenseType');
+});
+
 test('CSV and JSON exports download', async ({ page }) => {
   await openSample(page);
   await page.click('#analyze');

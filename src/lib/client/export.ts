@@ -3,19 +3,20 @@ import type { AppState } from './app.svelte.ts';
 
 export function exportRows(app: AppState) {
   return app.sentences.map((s) => {
-    const l = app.labels.get(s.id);
+    const l = app.viewLabels.get(s.id);
+    const model = app.labels.get(s.id);
     return {
       id: s.id,
       start: +s.start.toFixed(2),
       speaker: app.who(s.speaker).label,
       text: s.text,
       function: app.eff(s.id) ?? '',
-      function_model: l?.function ?? '',
+      function_model: model?.function ?? '',
       confidence: l?.functionConfidence != null ? +l.functionConfidence.toFixed(3) : '',
       topic: l?.topic ?? '',
       target: l?.target ? (l.target.startsWith('c') ? app.who(l.target).label : l.target) : '',
       defense_type: l?.defenseType ?? '',
-      has_evidence: l?.hasEvidence != null ? +l.hasEvidence.toFixed(3) : '',
+      has_evidence: app.edits.get(s.id)?.hasEvidence !== undefined ? (app.edits.get(s.id)!.hasEvidence ? 1 : 0) : l?.hasEvidence != null ? +l.hasEvidence.toFixed(3) : '',
       is_promise: l?.isPromise != null ? +l.isPromise.toFixed(3) : '',
       responds_to: app.links.get(s.id) ?? '',
     };

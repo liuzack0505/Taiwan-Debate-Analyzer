@@ -363,6 +363,12 @@ textarea { width: 100%; padding: 14px 16px; font-size: 16px; line-height: 1.6; r
 .sent-table th:nth-child(2) { width: 120px; }
 .sent-table th:nth-child(4) { width: 160px; }
 .sent-table th:last-child, .sent-table td:last-child { padding-right: 24px; width: 130px; }
+.detail-cell { white-space: nowrap; }
+.mini-select[data-evidence] { width: 88px; }
+.sent-table .fn-pill { box-sizing: border-box; width: 112px; }
+.none-mark { color: var(--muted); }
+.mini-select { appearance: none; box-sizing: border-box; width: 128px; text-overflow: ellipsis; min-height: 34px; padding: 0 36px 0 14px; border: 1px solid var(--rule); border-radius: 999px; color: var(--ink); font-size: 14px; cursor: pointer;
+  background: var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a8e98' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 16px center; }
 .sent-table tbody tr { border-top: 1px solid var(--line); }
 .sent-table tbody tr.low { background: var(--defense-tint); }
 .sent-table td { padding: 14px 12px; vertical-align: top; }

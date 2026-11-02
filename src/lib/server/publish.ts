@@ -64,6 +64,7 @@ export async function bundleOf(id: string): Promise<Bundle> {
     sentences: built.sents.filter((s) => s.speaker !== 'trimmed'),
     labels: a.labels as [string, Label][],
     overrides: a.overrides,
+    edits: a.edits,
     links: a.links,
     summary: got.run.stages.summary?.status === 'done' ? got.summary : null,
   });
