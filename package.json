@@ -17,7 +17,8 @@
     "test": "vitest run",
     "sample": "node scripts/make-sample.js",
     "test:e2e": "playwright test",
-    "build:public": "node scripts/build-public.mjs"
+    "build:public": "node scripts/build-public.mjs",
+    "preview:public": "node scripts/build-public.mjs && node scripts/preview-public.mjs"
   },
   "author": "",
   "license": "ISC",

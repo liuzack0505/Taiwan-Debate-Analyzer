@@ -33,7 +33,7 @@ npm start
 
 分析完成後，「逐句分類」頁面最上面有「發布」按鈕。按下去（第一次會先確認內容可以公開），這次分析會複製到 `examples/` 資料夾（可用 `EXAMPLES_DIR` 換地方）；之後改了類別，按鈕會顯示「已過時」，可以再發布一次，也可以取消發布。發布的內容只有標題、影片、句子、分類、政見摘要，不含對照逐字稿、影片網址說明和信心分數。
 
-`npm run build:public` 用 `examples/` 的資料建出純靜態網站，放在 `build-public/`，只有兩個頁面：所有分析，和一場分析的結果（影片旁邊有跟著播放捲動的句子）。把這個資料夾放到任何靜態主機就能用，不需要伺服器或金鑰。網站不在網域根目錄時，用 `PUBLIC_BASE=/子路徑 npm run build:public`。
+`npm run build:public` 用 `examples/` 的資料建出純靜態網站，放在 `build-public/`，只有兩個頁面：所有分析，和一場分析的結果（影片旁邊有跟著播放捲動的句子）。把這個資料夾放到任何靜態主機就能用，不需要伺服器或金鑰。網站不在網域根目錄時，用 `PUBLIC_BASE=/子路徑 npm run build:public`。 想在本機看看建好的網站，執行 `npm run preview:public`（先建置再開 <http://localhost:4173>，`PORT` 可以換連接埠）。
 
 ## 流程
 

@@ -33,7 +33,7 @@ Then open <http://localhost:3000> in your browser. For development, use `npm run
 
 When the analysis is done, the sentence classification page has a publish button at the top. Press it (the first time it asks you to confirm that the content can be public) and the analysis is copied to the `examples/` folder (`EXAMPLES_DIR` changes the place). If you change a category later, the button shows that the copy is out of date, and you can publish again or take it away. The bundle holds only the title, the video, the sentences, the categories and the policy summary; it does not hold the reference transcript, the video address and description, or the confidence numbers.
 
-`npm run build:public` builds a plain static site from `examples/` into `build-public/`. It has two pages: all analyses, and the result of one analysis (the sentences scroll in step with the video). Put the folder on any static host; it needs no server and no key. If the site is not at the root of its domain, use `PUBLIC_BASE=/subpath npm run build:public`.
+`npm run build:public` builds a plain static site from `examples/` into `build-public/`. It has two pages: all analyses, and the result of one analysis (the sentences scroll in step with the video). Put the folder on any static host; it needs no server and no key. If the site is not at the root of its domain, use `PUBLIC_BASE=/subpath npm run build:public`. To look at the built site on your computer, run `npm run preview:public` (it builds, then serves <http://localhost:4173>; `PORT` changes the port).
 
 ## Pipeline
 

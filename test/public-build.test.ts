@@ -43,3 +43,47 @@ test('nothing of the local app is in the build: no API address, no server code, 
     assert.ok(!text.includes('OPENROUTER'), `${f} mentions a key`);
   }
 });
+
+// ---- npm run preview:public 的伺服器 ----
+test('the preview server serves pages like a static host: files, folders, the 404 page with status 404, and a base path', async () => {
+  const { createPreview } = await import('../scripts/preview-public.mjs');
+  const run = async (base: string, fn: (url: string) => Promise<void>) => {
+    const server = createPreview(out, base);
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+    try {
+      await fn(`http://127.0.0.1:${(server.address() as { port: number }).port}`);
+    } finally {
+      server.close();
+    }
+  };
+  await run('', async (u) => {
+    const home = await fetch(u + '/');
+    assert.equal(home.status, 200);
+    assert.match(home.headers.get('content-type') ?? '', /text\/html/);
+    assert.equal((await fetch(`${u}/a/${FIXTURE_IDS[0]}/`)).status, 200);
+    const json = await fetch(`${u}/examples/index.json`);
+    assert.match(json.headers.get('content-type') ?? '', /application\/json/);
+    assert.equal(Array.isArray(await json.json()), true);
+    const missing = await fetch(`${u}/a/00000000-0000-4000-8000-000000000000/`);
+    assert.equal(missing.status, 404);
+    assert.match(await missing.text(), /<html/);
+    assert.equal((await fetch(`${u}/../../etc/passwd`)).status, 404); // 資料夾外面的檔案不給
+  });
+  await run('/debate', async (u) => {
+    assert.equal((await fetch(`${u}/debate/`)).status, 200);
+    assert.equal((await fetch(`${u}/debate/examples/index.json`)).status, 200);
+  });
+});
+
+// ---- 沒有 examples 資料夾（或沒有任何發佈的分析）時也要建得起來，網站只顯示空的清單 ----
+test('the build works without an examples folder or without any analysis, and the list is empty', () => {
+  const emptyDir = mkdtempSync(path.join(tmpdir(), 'debate-public-empty-'));
+  for (const dir of [path.join(emptyDir, 'missing'), emptyDir]) {
+    const site = path.join(mkdtempSync(path.join(tmpdir(), 'debate-public-out-')), 'site');
+    execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'build-public.mjs')], { cwd: ROOT, env: { ...process.env, EXAMPLES_DIR: dir, PUBLIC_OUT: site }, stdio: 'pipe' });
+    assert.ok(existsSync(path.join(site, 'index.html')));
+    assert.ok(existsSync(path.join(site, '404.html')));
+    assert.equal(readFileSync(path.join(site, 'examples', 'index.json'), 'utf8').trim(), '[]');
+    assert.ok(!existsSync(path.join(site, 'a')));
+  }
+}, 180000);

@@ -30,7 +30,8 @@ export default defineConfig({
       files: { routes: 'src/public/routes', assets: 'src/public/static', hooks: { server: 'src/public/hooks.server', client: 'src/public/hooks.client', universal: 'src/public/hooks' } },
       outDir: '.svelte-kit-public',
       paths: { base: base as '' | `/${string}` },
-      prerender: { entries: ['/', ...ids.map((id) => `/a/${id}/` as const)] },
+      // 沒有任何發佈的分析（或沒有 examples/）時 /a/[id] 一頁都不會產生，這不是錯誤：網站只顯示空的清單
+      prerender: { entries: ['/', ...ids.map((id) => `/a/${id}/` as const)], handleUnseenRoutes: 'ignore' },
     }),
   ],
 });

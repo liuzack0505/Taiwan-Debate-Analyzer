@@ -27,6 +27,7 @@ npm run check      # svelte-check (TypeScript)
 npm test           # Vitest: server/API tests (Node) and component tests (jsdom); builds once first, SKIP_BUILD=1 skips
 npm run test:e2e   # Playwright page tests (e2e/, uses the installed Chrome); builds once first
 npm run build:public # build the static public site into build-public/ from examples/ (EXAMPLES_DIR, PUBLIC_OUT, PUBLIC_BASE override)
+npm run preview:public # build:public, then serve build-public/ at http://localhost:4173 (PORT overrides; scripts/preview-public.mjs, a small static server with the 404 page)
 npm run sample     # regenerate static/sample.json and scripts/sample-truth.json
 ```
 
