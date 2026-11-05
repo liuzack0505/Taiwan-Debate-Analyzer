@@ -32,7 +32,7 @@ export async function startSummary(runId: string, { mode = 'restart' }: { mode?:
   if (got.run.stages.analysis?.status !== 'done' || !a || a.complete === false || !got.transcript || !got.speakers) throw new runs.RunError('請先完成分析', 409);
 
   // 和網頁看到的一樣：從存好的檔案重建句子，再依標記、類別和使用者改過的類別選出每位候選人的政見句子
-  const built = buildItems({ transcript: got.transcript, speakers: got.speakers, units: a.units ?? 1, ends: a.ends, marks: a.marks });
+  const built = buildItems({ transcript: got.transcript, speakers: got.speakers, units: a.units ?? 1, ends: a.ends, marks: a.marks, groups: a.groups });
   const cands = candidateLabels(got.speakers.candidates || []);
   const perCandidate = policyInputs({
     sentences: built.sents,

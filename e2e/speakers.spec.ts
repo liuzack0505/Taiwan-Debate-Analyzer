@@ -189,3 +189,43 @@ test('step 1 of a saved run: the sample\'s candidates cannot be edited', async (
   await expect(page.locator('#cand-rows .pre-name').first()).toBeDisabled();
   await expect(page.locator('#add-candidate, #rediscover, #cand-rows [data-del]')).toHaveCount(0);
 });
+
+test('sections: every turn starts unclassified, the user classifies and splits turns, kinds and splits are saved with the speakers; the next analysis reads them', async ({ page }) => {
+  const id = await newRun();
+  await page.goto(`${site.url}/runs/${id}?step=speakers`);
+  await mark(page, 5, 'c1');
+  await mark(page, 10, 'c2');
+  await mark(page, 15, 'c1');
+  await saved(page);
+  // 一輪一行，程式不猜：都還沒分類
+  await expect(page.locator('#sections .sb-list li')).toHaveCount(4);
+  await expect(page.locator('#sections-count')).toContainText('已分類 0 / 4');
+  for (const sel of await page.locator('[data-turn-kind]').all()) await expect(sel).toHaveValue('');
+  await page.locator('[data-turn-kind="5"]').selectOption('cross');
+  await saved(page);
+  await page.locator('[data-turn-kind="10"]').selectOption('cross');
+  await saved(page);
+  await page.reload();
+  await expect(page.locator('[data-turn-kind="10"]')).toHaveValue('cross');
+  await expect(page.locator('[data-turn-kind="0"]')).toHaveValue('');
+  expect((await post('GET', `/api/runs/${id}`)).speakers.sections).toEqual([{ from: 5, to: 14, kind: 'cross' }]);
+  // 一輪發言從中間分開：沒分類也存著，重新載入還在，可以併回
+  await page.locator('[data-turn-split="15"]').selectOption('20');
+  await saved(page);
+  await page.reload();
+  await expect(page.locator('#sections .sb-list li')).toHaveCount(5);
+  await expect(page.locator('[data-turn-kind="20"]')).toHaveValue('');
+  expect((await post('GET', `/api/runs/${id}`)).speakers.breaks).toEqual([20]);
+  await page.click('[data-turn-merge="20"]');
+  await saved(page);
+  await expect(page.locator('#sections .sb-list li')).toHaveCount(4);
+  await page.locator('[data-turn-split="15"]').selectOption('20');
+  await saved(page);
+  await page.click('[data-step="analysis"]');
+  await page.click('#analyze');
+  await expect.poll(async () => (await post('GET', `/api/runs/${id}`)).run.stages.analysis.status, { timeout: 30000 }).toBe('done');
+  await expect(page.locator('#exchanges')).toBeVisible(); // 交鋒出現在結果裡
+  const g = await post('GET', `/api/runs/${id}`);
+  expect(g.analysis.units).toBe(4);
+  expect(Array.isArray(g.analysis.replies)).toBe(true);
+});

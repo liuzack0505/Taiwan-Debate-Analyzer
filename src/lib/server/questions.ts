@@ -8,7 +8,11 @@ export const CONTEXT_BEFORE = 4; // 每句附上前面幾句作為上下文
 export const CONTEXT_AFTER = 2; // 也附上後面幾句：一句可能只是一段話的一部分
 export const MAX_LINK_CANDIDATES = 30; // 配對時最多提供幾句先前的攻擊作為選項
 
-export { DEFENSE_LABELS, FUNCTION_LABELS, TOPIC_LABELS } from '../shared/labels.ts';
+export const REPLY_RECENT = 6; // 找「回應哪一個單位」時，提供最近幾個別人的單位
+export const REPLY_QA = 24; // 再加上最近幾個別人的提問或攻擊
+export const TURN_CHARS = 1200; // 判斷回答時，一輪發言最多送這麼多字（留頭和尾）
+
+export { ANSWERED_LABELS, DEFENSE_LABELS, FOLLOW_UP_LABELS, FUNCTION_LABELS, NON_REPLY_LABELS, SECTION_LABELS, SPEECH_ACT_LABELS, TOPIC_LABELS } from '../shared/labels.ts';
 
 // 每句話一次問完所有問題（Jev 會平行回答，多問幾題幾乎不增加時間）
 export interface Question {
@@ -72,14 +76,86 @@ export function buildClassifyQuestions(speakerId: string, candidates: { id: stri
         not_defense: '`sentence` does not answer criticism',
       },
     },
-    has_evidence: {
-      type: 'noul',
+    speech_act: {
+      type: 'choice',
       instructions:
-        'Does `sentence` support its claim with a specific number, date, named source, or named past event?',
+        'Is `sentence` a question? Judge what `sentence` does, not only its punctuation: a rhetorical or loaded question that attacks is still a question.',
+      criteria: {
+        question: '`sentence` asks someone something: it can be a real question, a rhetorical question, or a demand to answer',
+        assertion: '`sentence` states a claim, a fact, a plan, a record or an opinion',
+        other: 'Greetings, thanks, procedural remarks, or anything that is neither a question nor a claim',
+      },
     },
-    is_promise: {
-      type: 'noul',
-      instructions: 'Does `sentence` commit `speaker` to a specific action if elected?',
+  };
+}
+
+// 第三階段：一個候選人的單位在回應哪一個先前的單位（別人說的）
+export function buildReplyQuestion(options: { speakerLabel?: string; text: string }[]): Record<string, Question> {
+  const criteria: Record<string, string> = {};
+  options.forEach((o, i) => {
+    criteria[`u${i}`] = `${o.speakerLabel}: ${o.text}`;
+  });
+  criteria.none = '`sentence` does not reply to any of these';
+  return {
+    replies_to: {
+      type: 'choice',
+      instructions:
+        'This is a Taiwanese election debate. `speaker` says `sentence`. Which earlier statement listed in the options does `sentence` reply to: does it answer that question, answer or rebut that attack, or comment on that answer? Choose none if `sentence` replies to none of them.',
+      criteria,
+    },
+  };
+}
+
+// 第四階段：一個問題，某位候選人有沒有回答；沒有回答時是哪一種不回答（Bull 和 Mayer 1993 的類型）。
+// 依 Bull 和 Mayer：回答＝給了問題要的資訊；隱含回答＝沒有明說但立場很清楚；只給了一部分或完全沒給都算沒有回答。
+// 一個沒有回答可能同時用了好幾種方式，這裡只問最主要的一種
+export function buildAnswerQuestions(): Record<string, Question> {
+  return {
+    answered: {
+      type: 'choice',
+      instructions:
+        'This is a Taiwanese election debate. `question` was asked, and `reply` is what `speaker` said next. Does `reply` give the information that `question` asks for?',
+      criteria: {
+        reply: '`reply` gives the information that `question` asks for, explicitly',
+        implicit: '`reply` does not state it, but makes the view of `speaker` on `question` clear by implication',
+        none: '`reply` gives only part of the information or none of it',
+      },
+    },
+    non_reply_type: {
+      type: 'choice',
+      instructions:
+        'If `reply` does not give the information that `question` asks for, which way of not replying does it use most? (Bull and Mayer\'s typology of non-replies.) In a cross-examination the person who asked is the rival candidate.',
+      criteria: {
+        ignore_question: 'Ignores the question: makes no attempt to answer it and does not acknowledge it',
+        acknowledge_only: 'Acknowledges the question but does not answer it',
+        question_the_question: 'Questions the question: asks for clarification or asks the question back',
+        attack_question: 'Attacks the question: says it is hypothetical, based on a false premise, inaccurate or unfair',
+        attack_questioner: 'Attacks the person who asked, instead of the question; in a cross-examination an attack on the rival candidate who asked counts here, not as a political point',
+        decline: 'Declines to answer: says it cannot or will not answer',
+        political_point: 'Makes a political point instead: attacks an opponent other than the person who asked, presents or justifies policy, gives reassurance, offers political analysis, justifies itself or talks up its own side',
+        incomplete_reply: 'Gives an incomplete answer: answers only part of the question or one half of a two-part question, starts but does not finish, or says only what will not be done',
+        repeat_previous: 'Repeats an answer given to an earlier question',
+        already_answered: 'States or implies that the question has already been answered',
+        apologise: 'Apologizes',
+        literalism: 'Literalism: answers the literal words of a question that was not meant literally (a later addition to the typology)',
+      },
+    },
+  };
+}
+
+// 第五階段：提問的人聽完自己的問題的回答之後，這個單位怎麼反應
+export function buildFollowUpQuestion(): Record<string, Question> {
+  return {
+    follow_up: {
+      type: 'choice',
+      instructions:
+        'This is a Taiwanese election debate. `speaker` asked `question`, the rival replied with `reply`, and then `speaker` says `sentence`. What does `sentence` do with the reply?',
+      criteria: {
+        accepts: 'Accepts the reply or agrees with it',
+        challenges: 'Challenges the reply: says it is wrong, empty, evasive or not an answer',
+        re_asks: 'Asks the same question again, or presses for a direct answer',
+        moves_on: 'Moves on to another topic or a new question',
+      },
     },
   };
 }

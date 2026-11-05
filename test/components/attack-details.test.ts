@@ -11,7 +11,7 @@ const cands = labeled(candidates);
 const who = (id: string) => whoOf(candidates, id);
 const L = (_k: string, key: string) => key;
 const sent = (id: string, idx: number, speaker: string, start: number, text: string): Sentence => ({ id, idx, speaker, start, end: start + 3, text, cue: idx });
-const lab = (id: string, fn: string, target = 'none'): [string, Label] => [id, { id, function: fn, functionConfidence: 0.9, functionProbs: {}, topic: 'policy', topicConfidence: 0.9, target, targetConfidence: 0.9, defenseType: fn === 'defense' ? 'denial' : 'not_defense', defenseConfidence: 0.9, hasEvidence: 0, isPromise: 0 }];
+const lab = (id: string, fn: string, target = 'none'): [string, Label] => [id, { id, function: fn, functionConfidence: 0.9, functionProbs: {}, topic: 'policy', topicConfidence: 0.9, target, targetConfidence: 0.9, defenseType: fn === 'defense' ? 'denial' : 'not_defense', defenseConfidence: 0.9 }];
 
 // 乙攻擊甲兩次（a1 有兩句回應，a2 沒有）、攻擊非候選人一次；丙只有自我宣揚
 const sentences = [

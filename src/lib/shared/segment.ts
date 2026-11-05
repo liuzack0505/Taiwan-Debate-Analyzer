@@ -41,7 +41,7 @@ const join = (a: string, b: string) => (a && isAscii(a.at(-1)) && isAscii(b[0]) 
 export const END_P = 0.7; // 這個 cue 後面是句尾的機率至少這麼高才切
 export const UNIT_MIN = 40; // 一個單位至少這麼多字才可以切
 export const UNIT_CAP = 70; // 超過這麼多字就一定要切（切在先前機率最高的 cue）
-export const CURRENT_UNITS = 3;
+export const CURRENT_UNITS = 4;
 
 // 第 3 版斷句：只在強標點（。？！）或換講者的地方切，沒有長度上限、不在逗號切；太短的單位併進同一位講者的鄰居。
 // 文字本身就帶標點（來源是對照逐字稿或雲端辨識），所以不需要句尾機率。可以在這裡一次調整最短長度
@@ -76,7 +76,11 @@ function buildUnitsV3(cues: Cue[], speakers: SpeakerId[]): Unit[] {
     if (STRONG_END.test(text)) emit();
   }
   emit();
-  // 太短的併進「下一個同一位講者的單位」；後面沒有同一位講者的單位就併進前一個；單獨一個短單位（前後都是別人）就留著
+  return mergeShort(raw);
+}
+
+// 太短的併進「下一個同一位講者的單位」；後面沒有同一位講者的單位就併進前一個；單獨一個短單位（前後都是別人）就留著
+function mergeShort(raw: Unit[]): Unit[] {
   const join2 = (a: Unit, b: Unit): Unit => ({ speaker: a.speaker, start: a.start, end: b.end, text: join(a.text, b.text), cue: a.cue });
   const out: Unit[] = [];
   let carry: Unit | null = null;
@@ -96,6 +100,32 @@ function buildUnitsV3(cues: Cue[], speakers: SpeakerId[]): Unit[] {
   }
   return out;
 }
+
+// 第 4 版：一個單位只做一件事（一個問題、一個主張或一個回答），可以跨好幾句，也可以是一句的一部分。
+// 每一輪發言先用第 3 版切成句子，再由語言模型分組（伺服器的 unit-split），分組存成 groups：每個單位開頭的 cue 編號。
+// 這裡只依 groups 和換講者切，再併太短的單位；沒有 groups 就和第 3 版一樣（一句一個單位）
+function buildUnitsV4(cues: Cue[], speakers: SpeakerId[], groups: number[] | undefined): Unit[] {
+  if (!groups) return buildUnitsV3(cues, speakers);
+  const starts = new Set(groups);
+  const raw: Unit[] = [];
+  let parts: Part[] = [];
+  const emit = () => {
+    if (!parts.length) return;
+    raw.push({ speaker: parts[0].speaker, start: parts[0].start, end: parts.at(-1)!.end, text: parts.reduce((t, p) => join(t, p.text), ''), cue: parts[0].i });
+    parts = [];
+  };
+  for (let i = 0; i < cues.length; i++) {
+    const text = cues[i].text.trim();
+    if (!text) continue;
+    if (parts.length && (parts[0].speaker !== speakers[i] || starts.has(i))) emit();
+    parts.push({ i, text, start: cues[i].start, end: cues[i].end, speaker: speakers[i] });
+  }
+  emit();
+  return mergeShort(raw);
+}
+
+/** 每個單位開頭的 cue 編號（第 4 版存的 groups 就是這個） */
+export const unitStarts = (units: Pick<Sentence, 'cue'>[]): number[] => units.map((u) => u.cue);
 
 // 第 2 版：依 Jev 對每個 cue 的「句尾機率」（ends[i]）切；不看標點。換講者一定切；每個 cue 的文字只出現在一個單位裡
 function buildUnits(cues: Cue[], speakers: SpeakerId[], ends: number[] | undefined, marks: string[] | undefined): Unit[] {
@@ -136,10 +166,13 @@ export interface BuildOptions {
   version?: number;
   ends?: number[];
   marks?: string[];
+  groups?: number[];
 }
 
-// 斷句。version 1：有標點就依標點；自動字幕通常沒有標點，就依停頓與長度切。version 2：依 ends（Jev 的句尾機率）切；version 3：強標點
-export function buildSentences(cues: Cue[], speakers: SpeakerId[], { gap = 0.9, soft = 70, hard = 100, version = 1, ends, marks }: BuildOptions = {}): Sentence[] {
+// 斷句。version 1：有標點就依標點；自動字幕通常沒有標點，就依停頓與長度切。version 2：依 ends（Jev 的句尾機率）切；version 3：強標點；
+// version 4：一件事一個單位（依 groups）
+export function buildSentences(cues: Cue[], speakers: SpeakerId[], { gap = 0.9, soft = 70, hard = 100, version = 1, ends, marks, groups }: BuildOptions = {}): Sentence[] {
+  if (version === 4) return buildUnitsV4(cues, speakers, groups).map((s, idx) => ({ ...s, id: `s${idx}`, idx }));
   if (version === 3) return buildUnitsV3(cues, speakers).map((s, idx) => ({ ...s, id: `s${idx}`, idx }));
   if (version === 2) return buildUnits(cues, speakers, ends, marks).map((s, idx) => ({ ...s, id: `s${idx}`, idx }));
   const out: Unit[] = [];

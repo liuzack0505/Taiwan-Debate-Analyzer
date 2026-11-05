@@ -103,7 +103,7 @@ test('scrolling by hand stops following; the follow button returns', async () =>
   expect(q('#follow')!.getAttribute('aria-pressed')).toBe('true');
 });
 
-test('the floating card for an attack sentence: category, time, speaker, topic, target and evidence', async () => {
+test('the floating card for an attack sentence: category, time, speaker, topic and target, and no evidence', async () => {
   await show();
   expect(q('#hover-card')).toBeNull();
   q('[data-sentence="s3"]')!.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
@@ -115,8 +115,7 @@ test('the floating card for an attack sentence: category, time, speaker, topic, 
   expect(t).toContain('政策');
   expect(t).toContain('攻擊對象');
   expect(t).toContain('林志明');
-  expect(t).toContain('具體證據');
-  expect(t).toContain('沒有');
+  expect(t).not.toContain('具體證據');
   expect(t).not.toContain('防禦方式');
   expect(q('#hc-play')!.textContent).toBe('從這一句開始播放');
   q('#hc-play')!.click();

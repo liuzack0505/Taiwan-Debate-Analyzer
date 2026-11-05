@@ -64,14 +64,16 @@ test('publish writes the bundle and the index; the bundle has the public fields 
   assert.equal(r.status, 200);
   assert.equal(r.body.state, 'current');
   const b = bundleFile(id);
-  assert.equal(b.version, 1);
+  assert.equal(b.version, 2);
   assert.equal(b.title, '新港市長候選人');
   assert.equal(b.videoId, 'Uu0abOLw5bs');
   assert.equal(b.candidates.length, 3);
   assert.ok(b.sentences.length > 20);
   assert.ok(Object.keys(b.labels).length > 10);
-  assert.deepEqual(Object.keys(b).sort(), ['candidates', 'duration', 'id', 'labels', 'links', 'sentences', 'summary', 'title', 'version', 'videoId']);
+  // 新的分析（第 4 版）有交鋒：段落和判斷也在裡面
+  assert.deepEqual(Object.keys(b).sort(), ['candidates', 'duration', 'id', 'judgments', 'labels', 'links', 'sections', 'sentences', 'summary', 'title', 'version', 'videoId']);
   assert.ok(!JSON.stringify(b).includes('secret reference'));
+  assert.ok(!/hasEvidence|isPromise|onfidence/.test(JSON.stringify(b)));
   const e = indexFile()[0];
   assert.deepEqual(Object.keys(e).sort(), ['candidates', 'duration', 'hash', 'id', 'publishedAt', 'title', 'videoId']);
   assert.equal(e.id, id);

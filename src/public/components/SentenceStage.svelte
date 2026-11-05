@@ -5,8 +5,9 @@
   import { fmtTime } from '#lib/shared/segment.ts';
   import type { View } from '../lib/adapt.ts';
 
-  // 逐句分類（公開頁）：全寬的影片、整部影片的類別分布條和圖例、像提詞機一樣跟著影片捲動的句子（依類別上色），
-  // 滑鼠移到（或鍵盤選到）一句會跳出詳細資料的浮動卡片。只讀，沒有任何修改的控制項
+  // 逐句分類（公開頁）：全寬的影片、整部影片的類別分布條和圖例、像提詞機一樣跟著影片捲動的單位（依類別上色），
+  // 滑鼠移到（鍵盤選到、手機點一下）一個單位會跳出詳細資料的浮動卡片；單位在回應鏈裡時，卡片列出整條鏈（從第一個到最後一個），
+  // 每一步都可以從那裡開始播放，看得到的鏈上單位也會標出來。只讀，沒有任何修改的控制項
   let { view, videoId = null }: { view: View; videoId?: string | null } = $props();
 
   let sentences = $derived(view.sentences);
@@ -109,12 +110,36 @@
       if (l.topic && l.topic !== 'none') out.push({ k: '主題', v: view.L('topic', l.topic) });
       if ((l.function === 'attack' || l.function === 'defense') && l.target && l.target !== 'none') out.push({ k: l.function === 'attack' ? '攻擊對象' : '回應對象', v: nameOf(l.target) });
       if (l.function === 'defense' && l.defenseType && l.defenseType !== 'not_defense') out.push({ k: '防禦方式', v: view.L('defense', l.defenseType) });
-      out.push({ k: '具體證據', v: l.hasEvidence ? '有' : '沒有' });
     }
+    if (l?.speechAct === 'question' || (!l && view.hasExchanges && /[？?]/.test(hs.text))) out.push({ k: '句型', v: '提問' });
+    for (const j of answersOf(hs.id)) out.push({ k: `${j.name}的回答`, v: j.text });
     return out;
   });
+  // 一個問題對每位候選人的判斷：「有回答」「隱含回答」或「沒有回答・方式」
+  function answersOf(id: string): { name: string; text: string }[] {
+    return view.judgmentKeys
+      .filter((k) => k.startsWith(`${id}:`))
+      .map((k) => {
+        const j = view.judgmentOf(k)!;
+        return { name: nameOf(k.split(':')[1]), text: `${view.L('answered', j.answered)}${j.nonReply ? `・${view.L('nonReply', j.nonReply)}` : ''}` };
+      });
+  }
+  // 卡片上的回應鏈（整條）；鏈上的單位在提詞機裡標出來
+  let hchain = $derived(hs ? view.chainOf(hs.id) : null);
+  let inChain = $derived(new Set(hchain?.ids ?? []));
+  const byId = $derived(new Map(sentences.map((s) => [s.id, s])));
+  const short = (t: string, n = 60) => (t.length > n ? `${t.slice(0, n)}…` : t);
+  // 手機：點一下打開卡片，點卡片和單位以外的地方關掉
+  function outside(e: PointerEvent) {
+    if (!hover) return;
+    const t = e.target as HTMLElement | null;
+    if (t?.closest('#hover-card') || t?.closest('.psent')) return;
+    close();
+  }
   const fade = (i: number) => (current < 0 ? 'd1' : `d${Math.min(Math.abs(i - current), 3)}`);
 </script>
+
+<svelte:window onpointerdown={outside} />
 
 <section class="sec" id="sentence-stage" aria-labelledby="h-stage" bind:this={stage}>
   <h2 id="h-stage">逐句分類</h2>
@@ -141,7 +166,7 @@
     <div class="pscroll" id="prompter" bind:this={box} onwheel={userScroll} ontouchmove={userScroll}>
       {#each sentences as s, i (s.id)}
         {@const k = kind(s.id)}
-        <div class="prow {fade(i)}" class:current={i === current} data-row={i} data-kind={k}>
+        <div class="prow {fade(i)}" class:current={i === current} class:in-chain={inChain.has(s.id)} data-row={i} data-kind={k}>
           <span class="pwho"><i class="dot" style="--c:{view.who(s.speaker).color}"></i>{s.speaker === 'mod' ? '主持人' : view.who(s.speaker).name || view.who(s.speaker).label}</span>
           <button class="ts" type="button" data-seek={s.start} onclick={() => playAt(s.start)}>{fmtTime(s.start)}</button>
           <button
@@ -150,6 +175,7 @@
             data-sentence={s.id}
             onclick={() => playAt(s.start)}
             onmouseenter={(e) => open(i, e.currentTarget)}
+            onpointerup={(e) => e.pointerType === 'touch' && open(i, e.currentTarget)}
             onfocus={(e) => open(i, e.currentTarget)}
             onblur={(e) => !card?.contains(e.relatedTarget as Node | null) && close()}>{s.display ?? s.text}</button
           >
@@ -165,6 +191,24 @@
         </div>
         <dl>{#each facts as f (f.k)}<dt>{f.k}</dt><dd>{f.v}</dd>{/each}</dl>
         <button class="link" type="button" id="hc-play" onclick={() => playAt(hs.start)}>從這一句開始播放</button>
+        {#if hchain}
+          <div class="hc-chain" id="hc-chain">
+            <p class="hc-chain-title">回應鏈（{hchain.ids.length} 段）</p>
+            <ol>
+              {#each hchain.ids as id (id)}
+                {@const u = byId.get(id)!}
+                {@const fu = view.followUpOf(id)}
+                <li data-step={id} aria-current={id === hs.id ? 'true' : undefined}>
+                  <span class="hc-who">{nameOf(u.speaker)}</span>
+                  <button class="ts" type="button" data-chain-seek={u.start} onclick={() => playAt(u.start)}>{fmtTime(u.start)}</button>
+                  <span class="hc-step-text">{short(u.text)}</span>
+                  {#each answersOf(id) as a (a.name)}<small class="hc-step-tag">{a.name}：{a.text}</small>{/each}
+                  {#if fu}<small class="hc-step-tag">追問：{view.L('followUp', fu)}</small>{/if}
+                </li>
+              {/each}
+            </ol>
+          </div>
+        {/if}
       </div>
     {/if}
   </div>

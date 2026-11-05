@@ -21,6 +21,9 @@
   --accent-tint: #e3e9f1;
   --on-accent: #ffffff;
   --focus: #4f719c;
+  --sec-statement: #b9bcc4;
+  --sec-question: #7f9cc0;
+  --sec-cross: #b58aa6;
   --radius: 24px;
   --radius-s: 14px;
   --shadow: 0 1px 2px rgba(59, 62, 69, 0.06), 0 10px 30px rgba(59, 62, 69, 0.07);
@@ -51,6 +54,9 @@
     --accent-tint: #2a3646;
     --on-accent: #ffffff;
     --focus: #8fb0d6;
+    --sec-statement: #5d616b;
+    --sec-question: #6b8ab0;
+    --sec-cross: #9c7590;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.25);
     --shadow-s: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.22);
     color-scheme: dark;
@@ -364,7 +370,6 @@ textarea { width: 100%; padding: 14px 16px; font-size: 16px; line-height: 1.6; r
 .sent-table th:nth-child(4) { width: 160px; }
 .sent-table th:last-child, .sent-table td:last-child { padding-right: 24px; width: 130px; }
 .detail-cell { white-space: nowrap; }
-.mini-select[data-evidence] { width: 88px; }
 .sent-table .fn-pill { box-sizing: border-box; width: 112px; }
 .none-mark { color: var(--muted); }
 .mini-select { appearance: none; box-sizing: border-box; width: 128px; text-overflow: ellipsis; min-height: 34px; padding: 0 36px 0 14px; border: 1px solid var(--rule); border-radius: 999px; color: var(--ink); font-size: 14px; cursor: pointer;
@@ -463,3 +468,46 @@ a.tile { text-decoration: none; }
 .pchips { margin-top: 20px; display: flex; gap: 10px; flex-wrap: wrap; }
 .pchip { display: inline-flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 18px 0 5px; border-radius: 999px; background: var(--pill); font-size: 15px; }
 .pchip .b { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--c); background: var(--surface); font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+
+/* 段落帶（發言者分段）：每一輪發言由使用者分成申論、提問、交叉詰問 */
+.section-band { margin-top: 16px; display: grid; gap: 8px; }
+.section-band .sb-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-weight: 600; }
+.section-band .sb-head small { font-weight: 400; }
+.section-band .sb-bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; gap: 2px; }
+.sb-seg.k-statement { background: var(--sec-statement); }
+.sb-seg.k-question { background: var(--sec-question); }
+.sb-seg.k-cross { background: var(--sec-cross); }
+.sb-seg.k-none { background: repeating-linear-gradient(135deg, var(--line) 0 4px, transparent 4px 8px); }
+.section-band .sb-list { list-style: none; margin: 0; padding: 0 4px 0 0; display: grid; gap: 6px; max-height: 360px; overflow-y: auto; }
+.section-band .sb-list li { display: grid; grid-template-columns: 52px max-content minmax(0, 1fr) max-content minmax(150px, max-content); grid-template-areas: 'time who text kind act'; align-items: center; gap: 8px; }
+.section-band .sb-time { grid-area: time; font: inherit; font-variant-numeric: tabular-nums; color: var(--muted); background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+.section-band span.sb-time { cursor: default; }
+.section-band .sb-who { grid-area: who; padding-left: 8px; border-left: 3px solid var(--c); font-weight: 600; }
+.section-band .sb-text { grid-area: text; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.section-band .sb-kind { grid-area: kind; }
+.section-band .sb-act { grid-area: act; display: flex; gap: 6px; }
+.section-band .sb-act > select { flex: 1; max-width: 160px; }
+.section-band .sb-list li.sb-split .sb-who { border-left-style: dashed; }
+@media (max-width: 640px) {
+  .section-band .sb-list li { grid-template-columns: 44px minmax(0, 1fr) max-content; grid-template-areas: 'time who kind' 'text text act'; row-gap: 2px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  .section-band .sb-act { justify-content: flex-end; }
+  .section-band .sb-act > select { flex: none; max-width: 120px; }
+}
+
+/* 交鋒：每位候選人被問的問題有沒有回答（回應鏈的畫面之後再決定） */
+.ex-table { width: 100%; border-collapse: collapse; }
+.ex-table th, .ex-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.ex-table .ex-type { display: block; color: var(--muted); }
+
+/* 公開頁：卡片上的回應鏈；提詞機裡標出鏈上的單位 */
+.hovercard { max-height: min(70vh, 560px); overflow-y: auto; max-width: calc(100vw - 32px); }
+.hc-chain { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.hc-chain-title { margin: 0 0 6px; font-weight: 600; font-size: 14px; }
+.hc-chain ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.hc-chain li { display: grid; grid-template-columns: auto auto 1fr; gap: 2px 8px; align-items: baseline; font-size: 14px; }
+.hc-chain li[aria-current='true'] .hc-step-text { font-weight: 600; }
+.hc-chain .hc-who { color: var(--muted); white-space: nowrap; }
+.hc-chain .hc-step-text { overflow-wrap: anywhere; }
+.hc-chain .hc-step-tag { grid-column: 3; color: var(--muted); }
+.prow.in-chain { opacity: 1; }
+.prow.in-chain .psent { box-shadow: inset 3px 0 0 var(--accent); }

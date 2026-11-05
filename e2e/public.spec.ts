@@ -57,7 +57,7 @@ test('home: the cards come newest first, and a card opens its analysis page', as
   const urls = await watch(page);
   await page.goto(base + '/');
   await expect(page.locator('h1')).toHaveText('政見發表會逐句分析');
-  await expect(page.locator('#runs-count')).toHaveText('共 2 場');
+  await expect(page.locator('#runs-count')).toHaveText('共 3 場');
   expect(await page.locator('a.tile').evaluateAll((els) => els.map((e) => e.getAttribute('data-id')))).toEqual(FIXTURE_IDS);
   await expect(page.locator('a.tile').first()).toContainText('新港市長候選人電視政見發表會');
   await expect(page.locator('a.tile').first()).toContainText('2026/10/29 發布');
@@ -144,7 +144,7 @@ test('an id that is not published: the page says so and links home', async ({ pa
   await expect(page.locator('#not-found')).toContainText('找不到這筆分析');
   await page.click('#not-found a');
   await expect(page).toHaveURL(base + '/');
-  await expect(page.locator('a.tile')).toHaveCount(2);
+  await expect(page.locator('a.tile')).toHaveCount(FIXTURE_IDS.length);
 });
 
 test('at 375 px neither page scrolls sideways', async ({ page }) => {
@@ -156,4 +156,29 @@ test('at 375 px neither page scrolls sideways', async ({ page }) => {
     const w = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
     expect(w.sw).toBeLessThanOrEqual(w.cw);
   }
+});
+
+test.describe('touch', () => {
+test.use({ hasTouch: true });
+test('phone width: a debate with exchanges shows them; tapping a question shows its whole chain and a tap elsewhere closes it; an old bundle opens', async ({ page }) => {
+  await watch(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${base}/a/${FIXTURE_IDS[2]}/`);
+  expect(await page.locator('main h2').allTextContents()).toEqual(['發言組成', '攻擊誰', '交鋒', '逐句分類']);
+  await expect(page.locator('#exchanges select')).toHaveCount(0);
+  const q = page.locator('[data-sentence="s3"]');
+  await q.scrollIntoViewIfNeeded();
+  await q.tap();
+  await expect(page.locator('#hc-chain')).toBeVisible();
+  expect(await page.locator('#hc-chain [data-step]').evaluateAll((els) => els.map((e) => e.getAttribute('data-step')))).toEqual(['s3', 's4', 's5', 's7', 's8', 's9']);
+  const box = await page.locator('#hover-card').boundingBox();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(390 + 1); // 卡片不會超出手機畫面
+  await page.locator('h1').tap();
+  await expect(page.locator('#hover-card')).toHaveCount(0);
+  // 第 1 版的舊資料包照樣打開
+  await page.goto(`${base}/a/${FIXTURE_IDS[1]}/`);
+  await expect(page.locator('h1')).toHaveText('鄉長補選政見發表會');
+  await expect(page.locator('#exchanges')).toHaveCount(0);
+});
 });

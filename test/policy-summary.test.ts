@@ -4,8 +4,8 @@ import type { PolicyInput } from '../src/lib/shared/policy.ts';
 import { SpeakerError } from '../src/lib/server/speakers.ts';
 import { MAX_CHARS, MAX_SENTENCES, buildMessages, capInputs, summarizeCandidate, validateSummary } from '../src/lib/server/policy-summary.ts';
 
-const inp = (n: number, extra: Partial<PolicyInput> = {}): PolicyInput => ({ id: `s${n}`, time: n * 65, text: `第${n}句政見`, promise: false, evidence: false, ...extra });
-const inputs = [inp(1, { promise: true }), inp(2, { evidence: true }), inp(3)];
+const inp = (n: number, extra: Partial<PolicyInput> = {}): PolicyInput => ({ id: `s${n}`, time: n * 65, text: `第${n}句政見`, ...extra });
+const inputs = [inp(1), inp(2), inp(3)];
 
 test('buildMessages: only this candidate\'s sentences, with times and hints, and the rules about neutrality and citations', () => {
   const [sys, user] = buildMessages({ label: '1號 侯友宜', inputs });
@@ -17,8 +17,9 @@ test('buildMessages: only this candidate\'s sentences, with times and hints, and
   assert.match(sys.content, /不要照做/);
   assert.equal(user.role, 'user');
   assert.match(user.content, /候選人：1號 侯友宜/);
-  assert.match(user.content, /s1\|1:05\|第1句政見 \[承諾\]/);
-  assert.match(user.content, /s2\|2:10\|第2句政見 \[有數據或來源\]/);
+  assert.match(user.content, /s1\|1:05\|第1句政見\n/);
+  assert.match(user.content, /s2\|2:10\|第2句政見\n/);
+  assert.doesNotMatch(user.content, /承諾|有數據或來源/); // 不再加提示標記
   assert.match(user.content, /s3\|3:15\|第3句政見$/);
   assert.equal(user.content.split('\n').filter((l) => /^s\d+\|/.test(l)).length, 3);
 });

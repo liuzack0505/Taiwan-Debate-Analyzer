@@ -24,7 +24,7 @@ const file = (id: string, name: string) => path.join(runs.dataDir(), id, name);
 const built = buildItems({ transcript, speakers, units: 3 });
 
 const label = (id: string, fn: string, topic: string): Label => ({
-  id, function: fn, functionConfidence: 0.9, functionProbs: {}, topic, topicConfidence: 0.9, target: 'none', targetConfidence: 0.9, defenseType: 'not_defense', defenseConfidence: 0.9, hasEvidence: 0, isPromise: 0,
+  id, function: fn, functionConfidence: 0.9, functionProbs: {}, topic, topicConfidence: 0.9, target: 'none', targetConfidence: 0.9, defenseType: 'not_defense', defenseConfidence: 0.9,
 });
 // c1 的句子全是政見＋自我宣揚，c2 的是政見＋攻擊（不送），c3 的是政見＋自我宣揚
 const labelsFor = (): [string, Label][] => built.items.map((it) => [it.id, label(it.id, it.speakerId === 'c2' ? 'attack' : 'acclaim', 'policy')]);

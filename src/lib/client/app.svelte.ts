@@ -19,7 +19,8 @@ import {
   trimmedFlags,
 } from '../shared/segment.ts';
 import { fillNumbers, moveCandidate, nextNumber } from '../shared/candidates.ts';
-import { hasEvidence, trimEdit, withEdits, type LabelEdit } from '../shared/label-edits.ts';
+import { effFollowUp, effJudgment, effParent, trimEdit, trimJudgment, withEdits, type JudgmentValue, type LabelEdit } from '../shared/label-edits.ts';
+import type { Section } from '../shared/exchanges.ts';
 import { policyInputs, staleCandidates } from '../shared/policy.ts';
 import type { Candidate, Cue, Label, Mark, Progress, Run, Segment, Sentence, SummaryFile } from '../shared/types.ts';
 import { defaultStep, redoWarning, type StepId, stepStates, type StepState } from './util.ts';
@@ -83,13 +84,27 @@ export class AppState {
   sentences = $state<Sentence[]>([]);
   units = $state<number | null>(null); // 這份分析的句子單位版本（還沒有分析是 null）
   ends = $state<number[] | null>(null);
+  groups = $state<number[] | null>(null); // 第 4 版：每個單位開頭的 cue 編號
+  sections = $state<Section[] | null>(null); // 使用者給每一輪發言分的段落；沒分類的地方不存（分析時當成申論）
+  sectionBreaks = $state<number[]>([]); // 使用者把一輪發言分開的地方（cue 編號）；沒分類也存著
   marks = $state<string[] | null>(null); // 第 2 版的每個 cue 後面 Jev 預測的標點（只給畫面看）
   labels = new SvelteMap<string, Label>();
   overrides = new SvelteMap<string, string>();
-  edits = new SvelteMap<string, LabelEdit>(); // 使用者改的細節（主題、攻擊對象、防禦方式、證據），模型原本的判斷在 labels
+  edits = new SvelteMap<string, LabelEdit>(); // 使用者改的細節，模型原本的判斷在 labels、replies、judgments、followUps
   // 改過細節之後的標記：統計、攻擊面板、摘要、下載都用這個
   viewLabels = $derived(withEdits(this.labels, this.edits));
   links = new SvelteMap<string, string>();
+  // 第 4 版：每個候選人的單位回應哪一個單位（null 是沒有）、問題對每位候選人的判斷（鍵是「問題:候選人」）、追問的反應
+  replies = new SvelteMap<string, string | null>();
+  judgments = new SvelteMap<string, JudgmentValue & { confidence?: number }>();
+  followUps = new SvelteMap<string, { kind: string; confidence?: number }>();
+  /** 有沒有分析過提問與交叉詰問（第 4 版以前的分析沒有） */
+  hasExchanges = $derived(this.replies.size > 0);
+  parentOf = (id: string) => effParent(id, this.replies, this.edits);
+  judgmentOf = (key: string) => effJudgment(key, this.judgments, this.edits);
+  followUpOf = (id: string) => effFollowUp(id, this.followUps, this.edits);
+  /** 有判斷的「問題:候選人」（模型的，加上使用者自己判斷的） */
+  judgmentKeys = $derived([...new Set([...this.judgments.keys(), ...[...this.edits.keys()].filter((k) => k.includes(':'))])]);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   meta = $state<any>(null);
   stale = $state(false);
@@ -453,12 +468,16 @@ export class AppState {
       this.corrections = speakers.corrections || [];
       // 舊的紀錄（模型切分）沒有 marks：從每個 cue 的講者與略過算出換人點，第一次改動時存下來
       this.turnMarks = this.fixedSpeakers ? [] : (speakers.marks ?? marksFromSpeakers(speakers.speakers, trimmedFlags(speakers.segments, speakers.speakers.length)));
+      this.sections = speakers.sections ?? null;
+      this.sectionBreaks = speakers.breaks ?? [];
       this.warning = null;
       this.cues = markTrimmed(applyCorrections(this.rawCues, this.corrections), this.segments);
       this.split = { state: 'ok', error: '' };
     } else {
       this.candidates = [];
       this.turnMarks = [];
+      this.sections = null;
+      this.sectionBreaks = [];
       this.warning = null;
       this.moderator = null;
       this.segments = [];
@@ -648,7 +667,7 @@ export class AppState {
   scheduleSave() {
     if (this.#assignTimer) clearTimeout(this.#assignTimer);
     const runId = this.runId!;
-    const body = { candidates: this.candidates.map(({ id, number, name }) => ({ id, number, name })), marks: $state.snapshot(this.turnMarks) };
+    const body = { candidates: this.candidates.map(({ id, number, name }) => ({ id, number, name })), marks: $state.snapshot(this.turnMarks), ...(this.sections ? { sections: $state.snapshot(this.sections) } : {}), breaks: $state.snapshot(this.sectionBreaks) };
     this.setSaveStatus('儲存中…');
     const seq = ++this.#saveSeq;
     this.#pendingSave = { runId, body };
@@ -670,6 +689,18 @@ export class AppState {
     const { runId, body } = this.#pendingSave;
     this.#pendingSave = null;
     await api('PUT', `/api/runs/${runId}/speakers`, body);
+  }
+
+  // 段落清單：選種類、分開或併回一輪發言。改種類等於重做講者這一步（已完成的分析要確認後作廢）；只改分開點不影響分析，不用確認
+  setSectionLayout({ sections, breaks }: { sections: Section[]; breaks: number[] }) {
+    const kindsChanged = JSON.stringify(sections) !== JSON.stringify($state.snapshot(this.sections) ?? []);
+    this.editAssignment(
+      () => {
+        this.sections = sections;
+        this.sectionBreaks = breaks;
+      },
+      { flagsOnly: !kindsChanged }
+    );
   }
 
   // 換人點：第 i 句開始是 speaker，前面的句子不變，到下一個換人點為止都是 speaker；已經是換人點就改那個點的講者
@@ -786,6 +817,7 @@ export class AppState {
   // 這份分析用的句子單位：存檔裡的版本與句尾機率（舊檔沒有 units，是第 1 版）；還沒有分析時，逐字稿有標點就用第 3 版估算，沒有就用第 1 版
   unitOpts() {
     if (this.units === 2 && this.ends) return { version: 2, ends: this.ends, marks: this.marks ?? undefined };
+    if (this.units === 4) return { version: 4, groups: this.groups ?? undefined };
     if (this.units === 3 || (this.units === null && this.transcriptHasPunctuation())) return { version: 3 };
     return {};
   }
@@ -825,11 +857,15 @@ export class AppState {
     this.sentences = [];
     this.units = null;
     this.ends = null;
+    this.groups = null;
     this.marks = null;
     this.labels.clear();
     this.overrides.clear();
     this.edits.clear();
     this.links.clear();
+    this.replies.clear();
+    this.judgments.clear();
+    this.followUps.clear();
     this.meta = null;
     this.stale = false;
   }
@@ -855,10 +891,17 @@ export class AppState {
     for (const [k, v] of a.overrides) this.overrides.set(k, v);
     this.edits.clear();
     for (const [k, v] of Object.entries(a.edits ?? {})) this.edits.set(k, v as LabelEdit);
+    this.replies.clear();
+    for (const [k, v] of a.replies ?? []) this.replies.set(k, v);
+    this.judgments.clear();
+    for (const [k, v] of a.judgments ?? []) this.judgments.set(k, v);
+    this.followUps.clear();
+    for (const [k, v] of a.followUps ?? []) this.followUps.set(k, v);
     this.meta = a.meta;
     this.partial = a.complete === false; // 舊版網頁存的檔沒有 complete，視為完成
     this.units = a.units ?? 1;
     this.ends = a.ends ?? null;
+    this.groups = a.groups ?? null;
     this.marks = a.marks ?? null;
     this.sentences = this.currentSentences();
     if (!this.cands.some((c) => c.id === this.activeCand)) this.activeCand = this.cands[0]?.id ?? null;
@@ -867,7 +910,7 @@ export class AppState {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   showAnalysisProgress(p: any) {
     if (!p?.total) this.analysisProgress = { done: 0, total: 1, text: '分析開始中…' };
-    else this.analysisProgress = { done: p.done, total: p.total, text: p.phase === 'link' ? `配對質疑與回應 ${p.done} / ${p.total}` : `分類中 ${p.done} / ${p.total} 句（可以關掉網頁，伺服器會繼續跑）` };
+    else this.analysisProgress = { done: p.done, total: p.total, text: p.phase === 'split' ? `切分單位 ${p.done} / ${p.total} 輪發言（可以關掉網頁，伺服器會繼續跑）` : p.phase === 'link' ? `配對質疑與回應 ${p.done} / ${p.total}` : p.phase === 'reply' ? `找出每個單位在回應誰 ${p.done} / ${p.total}` : p.phase === 'answer' ? `判斷問題有沒有被回答 ${p.done} / ${p.total}` : p.phase === 'followup' ? `判斷追問 ${p.done} / ${p.total}` : `分類中 ${p.done} / ${p.total} 句（可以關掉網頁，伺服器會繼續跑）` };
   }
 
   // 讀這一筆目前的狀態並顯示；還在跑就繼續定時讀
@@ -1029,6 +1072,13 @@ export class AppState {
   // ---------- 步驟 4：結果 ----------
 
   // 分析本身由伺服器跑並存檔；網頁只會存「手動改的類別」
+  // 改一個問題對某位候選人的判斷（鍵是「問題:候選人」）
+  setJudgment(key: string, patch: LabelEdit) {
+    const edit = trimJudgment({ ...this.edits.get(key), ...patch }, this.judgments.get(key));
+    if (edit) this.edits.set(key, edit);
+    else this.edits.delete(key);
+    this.#queueCorrections();
+  }
   setOverride(id: string, fn: string) {
     if (fn === this.labels.get(id)?.function) this.overrides.delete(id);
     else this.overrides.set(id, fn);
@@ -1036,13 +1086,11 @@ export class AppState {
   }
   // 改一句的細節：只留下和模型不一樣的欄位，改回模型的值就不留
   setEdit(id: string, patch: LabelEdit) {
-    const edit = trimEdit({ ...this.edits.get(id), ...patch }, this.labels.get(id));
+    const edit = trimEdit({ ...this.edits.get(id), ...patch }, this.labels.get(id), { parent: this.replies.get(id) ?? null, followUp: this.followUps.get(id)?.kind ?? null });
     if (edit) this.edits.set(id, edit);
     else this.edits.delete(id);
     this.#queueCorrections();
   }
-  // 這句現在的證據（改過的優先）
-  evidenceOf = (id: string) => this.edits.get(id)?.hasEvidence ?? (this.labels.get(id) ? hasEvidence(this.labels.get(id)!) : false);
   #queueCorrections() {
     if (this.#overrideTimer) clearTimeout(this.#overrideTimer);
     const runId = this.runId;

@@ -101,17 +101,18 @@ test('the sentence list shows and edits the details; the attack matrix follows a
   await target.selectOption(to);
   expect(await matrix()).not.toEqual(before);
 
-  // 具體證據
-  const ev = row.locator('select[data-evidence]');
-  const evWas = await ev.inputValue();
-  await ev.selectOption(evWas === 'yes' ? 'no' : 'yes');
+  // 提問或陳述
+  const act = row.locator('select[data-speech-act]');
+  const actWas = await act.inputValue();
+  const actTo = actWas === 'question' ? 'assertion' : 'question';
+  await act.selectOption(actTo);
 
   await page.waitForTimeout(900); // 存檔有 0.5 秒延遲
   await page.reload();
   await page.click('[data-filter-fn="attack"]');
   const again = page.locator(`#sentence-list tbody tr[data-sentence="${id}"]`);
   await expect(again.locator('select[data-detail="target"]')).toHaveValue(to);
-  await expect(again.locator('select[data-evidence]')).toHaveValue(evWas === 'yes' ? 'no' : 'yes');
+  await expect(again.locator('select[data-speech-act]')).toHaveValue(actTo);
 
   // 改類別：細項跟著換成防禦方式
   await page.click('[data-filter-fn="all"]'); // 篩選是「攻擊」：改了類別這一列就不在裡面了，先看全部

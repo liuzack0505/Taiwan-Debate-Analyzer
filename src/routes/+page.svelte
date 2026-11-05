@@ -17,4 +17,4 @@
 <HomeForm />
 <HowSteps />
 <RunTiles />
-<p class="home-note">分析結果只存在這台電腦的 data 資料夾。轉錄、找候選人和政見摘要會把必要的文字或音訊送到 OpenRouter。</p>
+<p class="home-note">分析結果只存在這台電腦的 data 資料夾。轉錄、找候選人、把每一輪發言切成單位和政見摘要會把必要的文字或音訊送到 OpenRouter。</p>

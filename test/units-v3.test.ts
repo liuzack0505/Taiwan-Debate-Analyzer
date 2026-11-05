@@ -8,8 +8,8 @@ const build = (texts: string[], speakers: string[] = texts.map(() => 'c1')) =>
   buildSentences(texts.map((text, i) => ({ text, start: i, end: i + 1 })), speakers, { version: 3 });
 const textsOf = (units: Sentence[]) => units.map((u) => u.text);
 
-test('current units version is 3 and the minimum length is 10 characters', () => {
-  assert.equal(CURRENT_UNITS, 3);
+test('version 3 is now the starting sentences of version 4, and the minimum length is 10 characters', () => {
+  assert.equal(CURRENT_UNITS, 4);
   assert.equal(MIN_UNIT_CHARS, 10);
 });
 

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { app } from '../client/app.svelte.ts';
+  import Exchanges from './Exchanges.svelte';
   import SentenceList from './SentenceList.svelte';
   import Stats from './Stats.svelte';
 
@@ -24,12 +25,14 @@
   {/if}
   {#if lowCount}
     <div class="notice" id="low-notice">
-      <p>有 <strong>{lowCount} 句</strong>信心低於 {Math.round(low * 100)}%，建議到逐句清單複查。</p>
+      <p>有 <strong>{lowCount} 句</strong>信心低於 {Math.round(low * 100)}%，建議到發言清單複查。</p>
       <button class="btn" id="only-low" type="button" onclick={onlyLow}>只看這 {lowCount} 句</button>
     </div>
   {/if}
 
-  <Stats sentences={app.sentences} labels={app.viewLabels} eff={app.eff} links={app.links} cands={app.cands} who={app.who} L={app.L} onSeek={(t) => app.seek(t)} />
+  <Stats sentences={app.sentences} labels={app.viewLabels} eff={app.eff} links={app.links} cands={app.cands} who={app.who} L={app.L} sections={app.sections} onSeek={(t) => app.seek(t)} />
+
+  <Exchanges units={app.sentences} judgmentKeys={app.judgmentKeys} judgmentOf={app.judgmentOf} sections={app.sections} cands={app.cands} L={app.L} analyzed={app.hasExchanges} />
 
   <SentenceList
     sentences={app.sentences}

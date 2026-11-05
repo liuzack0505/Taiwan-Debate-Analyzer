@@ -40,7 +40,7 @@ async function waitFor(id: string, pred: (g: FullRun) => unknown, what: string) 
 }
 const failed = (g: FullRun) => g.run.stages.analysis.status === 'failed';
 const done = (g: FullRun) => g.run.stages.analysis.status === 'done';
-const total = buildItems({ transcript, speakers, units: 3 }).items.length; // 新的分析用第 3 版句子單位（在強標點切）
+const total = buildItems({ transcript, speakers, units: 3 }).items.length; // 新的分析用第 4 版；模擬模式退回一句一個單位，所以和第 3 版一樣多
 
 test('buildItems: sentences come from the saved files and only candidate sentences are items', () => {
   const { items, sents } = buildItems({ transcript, speakers });
@@ -58,7 +58,7 @@ test('a complete analysis is saved as done with every candidate sentence labelle
   assert.equal(run.stages.analysis.status, 'running');
   const g = await waitFor(id, done, 'done');
   assert.equal(g.analysis.complete, true);
-  assert.equal(g.analysis.units, 3); // 新的分析用第 3 版句子單位，模擬模式也一樣
+  assert.equal(g.analysis.units, 4); // 新的分析用第 4 版單位，模擬模式也一樣（退回一句一個單位）
   assert.equal(g.analysis.ends, undefined);
   assert.equal(g.analysis.labels.length, total);
   assert.equal(g.analysis.candidates.length, 3);

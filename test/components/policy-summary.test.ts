@@ -141,7 +141,7 @@ test('starting the summary first saves a category fix that is still waiting to b
   );
   const app = new AppState();
   app.runId = 'r1';
-  app.labels.set('s0', { id: 's0', function: 'acclaim', functionConfidence: 1, functionProbs: {}, topic: 'policy', topicConfidence: 1, target: 'none', targetConfidence: 1, defenseType: 'not_defense', defenseConfidence: 1, hasEvidence: 0, isPromise: 0 });
+  app.labels.set('s0', { id: 's0', function: 'acclaim', functionConfidence: 1, functionProbs: {}, topic: 'policy', topicConfidence: 1, target: 'none', targetConfidence: 1, defenseType: 'not_defense', defenseConfidence: 1 });
   app.setOverride('s0', 'attack');
   await app.startSummary('restart');
   const put = calls.indexOf('PUT /api/runs/r1/overrides');

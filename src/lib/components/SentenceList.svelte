@@ -2,11 +2,12 @@
   import { fmtTime } from '../shared/segment.ts';
   import type { Label, Sentence } from '../shared/types.ts';
   import { FN, FN_VAR, type Who } from '../client/util.ts';
-  import { DEFENSE_OPTIONS, HOST, NO_TARGET, OTHER_ACTOR, TOPIC_OPTIONS, type LabelEdit } from '../shared/label-edits.ts';
+  import { DEFENSE_OPTIONS, HOST, NO_TARGET, OTHER_ACTOR, SPEECH_ACT_OPTIONS, TOPIC_OPTIONS, type LabelEdit } from '../shared/label-edits.ts';
   import Badge from './Badge.svelte';
 
-  // 逐句清單：可以依候選人、類別、低信心篩選，一次顯示一部分（顯示更多）。每句有類別、依類別而定的細項
-  // （自我宣揚＝主題、攻擊＝攻擊對象、防禦＝防禦方式、其他＝空）和有沒有具體證據。editable 時這些都是下拉選單，
+  // 發言清單：一列是一個單位（第 4 版以前的分析是一句）。可以依候選人、類別、低信心篩選，一次顯示一部分（顯示更多）。
+  // 每列有類別、依類別而定的細項（自我宣揚＝主題、攻擊＝攻擊對象、防禦＝防禦方式、其他＝空）和言語行為（提問、陳述、其他；
+  // 舊的分析沒有，顯示未分析）。editable 時這些都是下拉選單，
   // 可以手動修改（類別 onOverride、其他 onEdit）；唯讀時只顯示。不呼叫 API
   let {
     sentences,
@@ -79,7 +80,7 @@
 </script>
 
 <section class="sec" id="sentence-section" aria-labelledby="h-list">
-  <h2 id="h-list">逐句清單</h2>
+  <h2 id="h-list">發言清單</h2>
   <div class="list-card">
     <div class="filters">
       <div class="group">
@@ -96,13 +97,13 @@
     </div>
     <div class="scroll-x">
       <table class="sent-table" id="sentence-list">
-        <thead><tr><th scope="col">時間</th><th scope="col">講者</th><th scope="col">句子</th><th scope="col">類別</th><th scope="col">細項</th><th scope="col">具體證據</th><th scope="col">信心</th></tr></thead>
+        <thead><tr><th scope="col">時間</th><th scope="col">講者</th><th scope="col">發言</th><th scope="col">類別</th><th scope="col">細項</th><th scope="col">提問／陳述</th><th scope="col">信心</th></tr></thead>
         <tbody>
           {#each rows.slice(0, shown) as s (s.id)}
             {@const conf = labels.get(s.id)!.functionConfidence}
             {@const fn = eff(s.id) ?? 'other'}
             {@const d = detail(s.id, fn)}
-            {@const ev = labels.get(s.id)!.hasEvidence > 0.5}
+            {@const act = labels.get(s.id)!.speechAct ?? ''}
             <tr data-sentence={s.id} class:low={conf < low}>
               <td><button class="ts" type="button" data-seek={s.start} onclick={() => onSeek(s.start)}>{fmtTime(s.start)}</button></td>
               <td class="who-cell"><Badge who={who(s.speaker)} variant="dot" /></td>
@@ -127,12 +128,12 @@
                 {:else}{d.options.find((o) => o.value === d.value)?.label ?? '未選'}{/if}
               </td>
               <td class="detail-cell">
-                {#if fn === 'other'}<span class="none-mark">—</span>
-                {:else if editable}
-                  <select class="mini-select" data-evidence={s.id} aria-label="具體證據" value={ev ? 'yes' : 'no'} onchange={(e) => onEdit(s.id, { hasEvidence: e.currentTarget.value === 'yes' })}>
-                    <option value="yes">是</option><option value="no">否</option>
+                {#if editable}
+                  <select class="mini-select" data-speech-act={s.id} aria-label="提問或陳述" value={act} onchange={(e) => onEdit(s.id, { speechAct: e.currentTarget.value })}>
+                    {#if !act}<option value="" disabled hidden>未分析</option>{/if}
+                    {#each SPEECH_ACT_OPTIONS as x (x)}<option value={x}>{L('speechAct', x)}</option>{/each}
                   </select>
-                {:else}{ev ? '是' : '否'}{/if}
+                {:else}{act ? L('speechAct', act) : '未分析'}{/if}
               </td>
               <td class="conf"><b>{Math.round(conf * 100)}%</b>{#if conf < low}<small>建議複查</small>{/if}</td>
             </tr>

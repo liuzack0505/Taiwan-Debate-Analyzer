@@ -20,7 +20,7 @@ const labels = new Map<string, Label>(
     .filter((s) => s.speaker.startsWith('c'))
     .map((s, k) => [
       s.id,
-      { id: s.id, function: fns[k % 4], functionConfidence: k % 5 === 0 ? 0.4 : 0.9, functionProbs: {}, topic: 'policy', topicConfidence: 0.9, target: k % 4 === 1 ? 'c2' : 'none', targetConfidence: 0.9, defenseType: k % 4 === 2 ? 'denial' : 'not_defense', defenseConfidence: 0.9, hasEvidence: 0.2, isPromise: 0.1 },
+      { id: s.id, function: fns[k % 4], functionConfidence: k % 5 === 0 ? 0.4 : 0.9, functionProbs: {}, topic: 'policy', topicConfidence: 0.9, target: k % 4 === 1 ? 'c2' : 'none', targetConfidence: 0.9, defenseType: k % 4 === 2 ? 'denial' : 'not_defense', defenseConfidence: 0.9 },
     ])
 );
 const overrides = new Map([[sentences.find((s) => labels.has(s.id))!.id, 'other']]);

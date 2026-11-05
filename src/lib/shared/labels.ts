@@ -17,3 +17,31 @@ export const DEFENSE_LABELS: Record<string, string> = {
   counter_attack: '反擊',
   not_defense: '—',
 };
+
+// 句子的言語行為：是不是一個問題
+export const SPEECH_ACT_LABELS: Record<string, string> = { question: '提問', assertion: '陳述', other: '其他' };
+
+// 一個問題，某位候選人有沒有回答（Bull 和 Mayer 1993：回答、隱含回答、沒有回答；只答了一部分算沒有回答，方式是「回答不完整」）
+export const ANSWERED_LABELS: Record<string, string> = { reply: '有回答', implicit: '隱含回答', none: '沒有回答' };
+
+// 沒有回答時的方式（Bull 和 Mayer 1993 的 11 種；literalism 是後來加進去的）
+export const NON_REPLY_LABELS: Record<string, string> = {
+  ignore_question: '忽略問題',
+  acknowledge_only: '承認問題但不回答',
+  question_the_question: '質疑問題',
+  attack_question: '攻擊問題',
+  attack_questioner: '攻擊提問者',
+  decline: '拒絕回答',
+  political_point: '轉而談自己的政治論點',
+  incomplete_reply: '回答不完整',
+  repeat_previous: '重複之前的回答',
+  already_answered: '說已經回答過了',
+  apologise: '道歉',
+  literalism: '只照字面回答',
+};
+
+// 提問的人聽完回答之後的反應
+export const FOLLOW_UP_LABELS: Record<string, string> = { accepts: '接受回答', challenges: '質疑回答', re_asks: '再問一次', moves_on: '換下一個話題' };
+
+// 辯論的段落
+export const SECTION_LABELS: Record<string, string> = { statement: '申論', question: '提問', cross: '交叉詰問' };

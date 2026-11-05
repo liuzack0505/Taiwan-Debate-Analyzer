@@ -8,7 +8,7 @@ import { afterAll as after, test } from 'vitest';
 
 // 假的 Jev：數「句尾」問題有沒有被問（不該有）；分類問題每題回第一個選項
 let endCalls = 0;
-let classifyBodies: { context_after: string[] }[] = [];
+let classifyBodies: { context_after: string[]; context_before?: string[] }[] = [];
 const fake = createServer((req, res) => {
   let body = '';
   req.on('data', (d) => (body += d));
@@ -57,7 +57,9 @@ async function waitFor(id: string, pred: (g: FullRun) => unknown, what: string) 
   throw new Error(`等不到：${what}`);
 }
 const status = (s: string) => (g: FullRun) => g.run.stages.analysis.status === s;
-const label = (it: { id: string }) => [it.id, { id: it.id, function: 'acclaim', functionConfidence: 0.9, functionProbs: {}, topic: 'policy', topicConfidence: 0.9, target: 'none', targetConfidence: 0.9, defenseType: 'not_defense', defenseConfidence: 0.9, hasEvidence: 0.1, isPromise: 0.1 }];
+const label = (it: { id: string }) => [it.id, { id: it.id, function: 'acclaim', functionConfidence: 0.9, functionProbs: {}, topic: 'policy', topicConfidence: 0.9, target: 'none', targetConfidence: 0.9, defenseType: 'not_defense', defenseConfidence: 0.9 }];
+// 舊版存的標記還有「具體證據」和「承諾」兩個數字
+const legacyLabel = (it: { id: string }) => [it.id, { ...(label(it)[1] as object), hasEvidence: 0.8, isPromise: 0.2 }];
 // 存一份「做到一半」的舊分析
 async function savePartial(id: string, analysis: Record<string, unknown>) {
   await runs.setStage(id, 'analysis', { status: 'running' });
@@ -65,44 +67,52 @@ async function savePartial(id: string, analysis: Record<string, unknown>) {
   await runs.setStage(id, 'analysis', { status: 'failed', error: 'x' });
 }
 
-test('a new analysis uses units 3 and never asks Jev where sentences end', async () => {
+test('a new analysis uses units 4, saves the grouping, and never asks Jev where sentences end', async () => {
   endCalls = 0;
   classifyBodies = [];
   const id = await readyRun();
   await startAnalysis(id);
   const g = await waitFor(id, status('done'), 'done');
   assert.equal(endCalls, 0);
-  assert.equal(g.analysis.units, 3);
+  assert.equal(g.analysis.units, 4);
   assert.equal(g.analysis.ends, undefined);
   assert.equal(g.analysis.marks, undefined);
-  const again = buildItems({ transcript, speakers, units: 3 });
+  // 沒有 OpenRouter 金鑰：每一輪都退回一句一個單位，記下來
+  assert.ok(Array.isArray(g.analysis.groups) && g.analysis.groups.length > 0);
+  assert.equal(g.analysis.split.model, null);
+  assert.equal(g.analysis.split.fallback, g.analysis.split.turns);
+  const again = buildItems({ transcript, speakers, units: 4, groups: g.analysis.groups });
   assert.equal(g.analysis.labels.length, again.items.length);
   assert.equal(g.analysis.fingerprint, again.fingerprint);
   // 重建兩次（瀏覽器和伺服器各一次）得到一樣的單位，分類請求帶著前後的單位
-  assert.deepEqual(buildItems({ transcript, speakers, units: 3 }).sents.map((s) => [s.id, s.text]), again.sents.map((s) => [s.id, s.text]));
-  assert.ok(classifyBodies.every((b) => Array.isArray(b.context_after) && b.context_after.length <= 2));
-  assert.ok(classifyBodies.some((b) => b.context_after.length === 2));
+  assert.deepEqual(buildItems({ transcript, speakers, units: 4, groups: g.analysis.groups }).sents.map((s) => [s.id, s.text]), again.sents.map((s) => [s.id, s.text]));
+  assert.deepEqual(again.sents.map((s) => s.text), buildItems({ transcript, speakers, units: 3 }).sents.map((s) => s.text)); // 退回時和句子一樣
+  const classifyOnly = classifyBodies.filter((b) => 'context_before' in b); // 後面幾個階段的請求沒有前後文
+  assert.ok(classifyOnly.length > 0);
+  assert.ok(classifyOnly.every((b) => Array.isArray(b.context_after) && b.context_after.length <= 2));
+  assert.ok(classifyOnly.some((b) => b.context_after.length === 2));
   assert.equal(g.run.stages.analysis.progress, undefined);
   // 每個單位都在強標點結束（沒有標點的最後一個除外）或換講者
   assert.ok(again.sents.slice(0, -1).every((s, i) => /[。？！]$/.test(s.text) || again.sents[i + 1].speaker !== s.speaker));
 });
 
-test('continuing a cancelled units-3 analysis keeps units 3 and the same sentences', async () => {
+test('continuing a cancelled units-4 analysis keeps units 4 and the same units', async () => {
   const id = await readyRun();
   await startAnalysis(id);
   await waitFor(id, (g) => g.run.stages.analysis.progress?.phase === 'classify' && g.run.stages.analysis.progress!.done! > 0, 'first batch');
   cancelAnalysis(id);
   const mid = await waitFor(id, status('failed'), 'cancelled');
   assert.equal(mid.analysis.complete, false);
-  assert.equal(mid.analysis.units, 3);
+  assert.equal(mid.analysis.units, 4);
   await startAnalysis(id, { mode: 'continue' });
   const g = await waitFor(id, status('done'), 'done after continue');
-  assert.equal(g.analysis.units, 3);
-  assert.equal(g.analysis.labels.length, buildItems({ transcript, speakers, units: 3 }).items.length);
+  assert.equal(g.analysis.units, 4);
+  assert.deepEqual(g.analysis.groups, mid.analysis.groups);
+  assert.equal(g.analysis.labels.length, buildItems({ transcript, speakers, units: 4, groups: g.analysis.groups }).items.length);
   assert.equal(endCalls, 0);
 });
 
-test('an analysis saved with units 2 continues with its saved probabilities, makes no sentence-end request, and a restart moves to units 3', async () => {
+test('an analysis saved with units 2 continues with its saved probabilities, makes no sentence-end request, and a restart moves to units 4', async () => {
   const id = await readyRun();
   const ends = sample.cues.map((_: Cue, i: number) => (i % 3 === 0 ? 0.9 : 0.3));
   const marks = sample.cues.map((_: Cue, i: number) => (i % 3 === 0 ? '。' : ''));
@@ -119,7 +129,7 @@ test('an analysis saved with units 2 continues with its saved probabilities, mak
   assert.deepEqual(g.analysis.labels.slice(0, 10).map(([i]: [string]) => i), v2.items.slice(0, 10).map((i) => i.id));
   await startAnalysis(id);
   const g2 = await waitFor(id, status('done'), 'restart done');
-  assert.equal(g2.analysis.units, 3);
+  assert.equal(g2.analysis.units, 4);
   assert.equal(g2.analysis.ends, undefined);
 });
 
@@ -130,7 +140,7 @@ test('a units-2 analysis without its probabilities cannot be continued', async (
   await assert.rejects(startAnalysis(id, { mode: 'continue' }), /缺少句尾資料/);
 });
 
-test('an analysis saved without units is read as version 1: it continues keeping its labels on the same text, and a restart uses units 3', async () => {
+test('an analysis saved without units is read as version 1: it continues keeping its labels on the same text, and a restart uses units 4', async () => {
   const id = await readyRun();
   const v1 = buildItems({ transcript, speakers });
   const some = v1.items.slice(0, 10);
@@ -145,7 +155,7 @@ test('an analysis saved without units is read as version 1: it continues keeping
   assert.deepEqual(g.analysis.labels.slice(0, 10).map(([i]: [string]) => i), some.map((i) => i.id));
   await startAnalysis(id);
   const g2 = await waitFor(id, status('done'), 'restart done');
-  assert.equal(g2.analysis.units, 3);
+  assert.equal(g2.analysis.units, 4);
 });
 
 test('a transcript without sentence punctuation cannot start a new analysis, but its older analysis can still be continued', async () => {
@@ -160,3 +170,56 @@ test('a transcript without sentence punctuation cannot start a new analysis, but
   assert.equal(g.analysis.units, 1);
   assert.equal(g.analysis.labels.length, v1.items.length);
 });
+
+test('an old analysis with evidence and promise numbers and an old evidence correction opens, takes a new correction, and continues', async () => {
+  const { PUT } = await import('../src/routes/api/runs/[id]/overrides/+server.ts');
+  const id = await readyRun();
+  const v3 = buildItems({ transcript, speakers, units: 3 });
+  const first = v3.items[0].id;
+  await savePartial(id, { labels: v3.items.slice(0, 10).map(legacyLabel), fingerprint: v3.fingerprint, units: 3, edits: { [first]: { hasEvidence: true, topic: 'character' } } });
+  const g0 = await runs.getRun(id);
+  assert.equal(g0.analysis.labels.length, 10);
+  // 存修正：舊的證據欄位丟掉，其他照存
+  const put = (body: unknown) => PUT({ params: { id }, request: new Request('http://x/', { method: 'PUT', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }) } as never) as Promise<Response>;
+  assert.equal((await put({ edits: { [first]: { topic: 'character', hasEvidence: true } } })).status, 200);
+  assert.deepEqual((await runs.getRun(id)).analysis.edits, { [first]: { topic: 'character' } });
+  await startAnalysis(id, { mode: 'continue' });
+  const g = await waitFor(id, status('done'), 'done');
+  assert.equal(g.analysis.labels.length, v3.items.length);
+});
+
+test('with a language model, turns are split once; a continued analysis reuses the saved grouping and asks no more', async () => {
+  const split = await import('../src/lib/server/unit-split.ts');
+  const real = split.deps.chatFn;
+  let calls = 0;
+  // 假的模型：每兩段一個單位（和句子切法不一樣，才看得出來用的是模型的分組）
+  split.deps.chatFn = async (messages) => {
+    calls++;
+    const ids = [...messages[1].content.matchAll(/^(\d+)\|/gm)].map((m) => Number(m[1]));
+    const units: number[][] = [];
+    for (let k = 0; k < ids.length; k += 2) units.push([ids[k], ids[Math.min(k + 1, ids.length - 1)]]);
+    return JSON.stringify({ units });
+  };
+  process.env.OPENROUTER_API_KEY = 'test';
+  try {
+    const id = await readyRun();
+    await startAnalysis(id);
+    await waitFor(id, (g) => g.run.stages.analysis.progress?.phase === 'classify' && g.run.stages.analysis.progress!.done! > 0, 'first batch');
+    cancelAnalysis(id);
+    const mid = await waitFor(id, status('failed'), 'cancelled');
+    const asked = calls;
+    assert.ok(asked > 0);
+    assert.equal(mid.analysis.split.fallback, 0);
+    const units = buildItems({ transcript, speakers, units: 4, groups: mid.analysis.groups });
+    assert.notDeepEqual(units.sents.map((s) => s.text), buildItems({ transcript, speakers, units: 3 }).sents.map((s) => s.text)); // 用的是模型的分組，不是句子
+    await startAnalysis(id, { mode: 'continue' });
+    const g = await waitFor(id, status('done'), 'done after continue');
+    assert.equal(calls, asked); // 接續不再切
+    assert.deepEqual(g.analysis.groups, mid.analysis.groups);
+    assert.equal(g.analysis.labels.length, units.items.length);
+  } finally {
+    split.deps.chatFn = real;
+    delete process.env.OPENROUTER_API_KEY;
+  }
+});
+

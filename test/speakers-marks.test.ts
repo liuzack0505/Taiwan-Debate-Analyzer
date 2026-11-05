@@ -130,3 +130,23 @@ test('saving the same turns again (only the suggested flags changed) keeps a fin
   assert.equal(g.run.stages.analysis.status, 'done');
   assert.deepEqual(g.speakers.marks, confirmed);
 });
+
+test('split points of the section list are saved even with no kind, are checked, and changing only them keeps a finished analysis', async () => {
+  const id = await newRun();
+  const marks = [{ cue: 3, speaker: 'c1' }, { cue: 10, speaker: 'mod' }];
+  await call('PUT', `/api/runs/${id}/speakers`, { candidates: cands, marks });
+  await runs.completeStage(id, 'analysis', { labels: [], complete: true });
+  assert.equal((await call('PUT', `/api/runs/${id}/speakers`, { candidates: cands, marks, breaks: [7, 5, 7] })).status, 200);
+  let g = await get(id);
+  assert.deepEqual(g.speakers.breaks, [5, 7]); // 排好、不重複；沒有段落也存著
+  assert.equal(g.speakers.sections, undefined);
+  assert.equal(g.run.stages.analysis.status, 'done'); // 只改分開點：分析還在
+  // 沒送 breaks：保留原本的
+  await call('PUT', `/api/runs/${id}/speakers`, { candidates: cands, marks });
+  assert.deepEqual((await get(id)).speakers.breaks, [5, 7]);
+  for (const bad of [[0], [40], [1.5], 'x']) assert.equal((await call('PUT', `/api/runs/${id}/speakers`, { candidates: cands, marks, breaks: bad })).status, 400, JSON.stringify(bad));
+  // 送空的：拿掉
+  await call('PUT', `/api/runs/${id}/speakers`, { candidates: cands, marks, breaks: [] });
+  g = await get(id);
+  assert.equal(g.speakers.breaks, undefined);
+});

@@ -44,10 +44,8 @@ export function buildSystemPrompt(): string {
 {"directions":[{"title":"方向標題","ideas":[{"text":"一項具體主張","sentenceIds":["s12","s40"]}]}]}`;
 }
 
-const mark = (i: PolicyInput) => `${i.promise ? ' [承諾]' : ''}${i.evidence ? ' [有數據或來源]' : ''}`;
-
 export function buildUserPrompt({ label, inputs }: { label: string; inputs: PolicyInput[] }): string {
-  return `候選人：${label}\n\n他的政見句子（格式：編號|時間|文字），共 ${inputs.length} 句：\n${inputs.map((i) => `${i.id}|${fmtTime(i.time)}|${i.text}${mark(i)}`).join('\n')}`;
+  return `候選人：${label}\n\n他的政見句子（格式：編號|時間|文字），共 ${inputs.length} 句：\n${inputs.map((i) => `${i.id}|${fmtTime(i.time)}|${i.text}`).join('\n')}`;
 }
 
 export function buildMessages({ label, inputs }: { label: string; inputs: PolicyInput[] }): ChatMessage[] {

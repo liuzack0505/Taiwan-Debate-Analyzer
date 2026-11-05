@@ -63,8 +63,9 @@ export interface Label {
   targetConfidence: number;
   defenseType: string;
   defenseConfidence: number;
-  hasEvidence: number;
-  isPromise: number;
+  /** 提問、陳述或其他；第 4 版以前的分析沒有 */
+  speechAct?: string;
+  speechActConfidence?: number;
 }
 
 export type StageName = 'transcript' | 'speakers' | 'analysis' | 'summary';

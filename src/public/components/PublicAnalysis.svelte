@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Bundle } from '#lib/shared/publish.ts';
+  import Exchanges from '#lib/components/Exchanges.svelte';
   import Stats from '#lib/components/Stats.svelte';
   import { href } from '../lib/paths.ts';
   import { toView } from '../lib/adapt.ts';
@@ -14,6 +15,8 @@
   let stage = $state<SentenceStage>();
   const day = (t: string) => `${new Date(t).toLocaleDateString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit' }).replaceAll('-', '/')} 發布`;
   const play = (t: number) => stage?.playAt(t);
+  // 有回應鏈才顯示交鋒（舊的資料包、沒有互相回應的發言都不顯示空的區塊）
+  let hasChains = $derived(Boolean(view?.hasExchanges && view.sentences.some((s) => view!.chainOf(s.id))));
 </script>
 
 <svelte:head><title>{bundle ? `${bundle.title} · Debate Analyzer` : '找不到這筆分析 · Debate Analyzer'}</title></svelte:head>
@@ -33,7 +36,10 @@
     </header>
 
     <PublicSummary summary={bundle.summary} cands={view.cands} {starts} onSeek={play} />
-    <Stats sentences={view.sentences} labels={view.labels} eff={view.eff} links={view.links} cands={view.cands} who={view.who} L={view.L} onSeek={play} intro="每位候選人的句子，分成自我宣揚、攻擊、防禦和其他。" />
+    <Stats sentences={view.sentences} labels={view.labels} eff={view.eff} links={view.links} cands={view.cands} who={view.who} L={view.L} sections={view.sections} onSeek={play} intro="每位候選人的發言，分成自我宣揚、攻擊、防禦和其他。" />
+    {#if hasChains}
+      <Exchanges units={view.sentences} judgmentKeys={view.judgmentKeys} judgmentOf={view.judgmentOf} sections={view.sections} cands={view.cands} L={view.L} analyzed />
+    {/if}
     <SentenceStage bind:this={stage} {view} videoId={bundle.videoId} />
   {/if}
 </div>

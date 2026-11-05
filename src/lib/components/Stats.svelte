@@ -1,5 +1,6 @@
 <script lang="ts">
   import { attackPairs } from '../shared/attacks.ts';
+  import { SECTION_KINDS, sectionAt, type Section, type SectionKind } from '../shared/exchanges.ts';
   import type { Label, Sentence } from '../shared/types.ts';
   import { FN, FN_VAR, type Who } from '../client/util.ts';
   import AttackDetails from './AttackDetails.svelte';
@@ -17,6 +18,7 @@
     L,
     onSeek = () => {},
     intro = '',
+    sections = null,
   }: {
     sentences: Sentence[];
     labels: Map<string, Label>;
@@ -27,17 +29,20 @@
     L: (kind: string, key: string) => string;
     onSeek?: (t: number) => void;
     intro?: string; // 「發言組成」標題下的一行說明（公開頁用）
+    sections?: Section[] | null; // 段落（申論、提問、交叉詰問）；有的話可以只看某一種段落
   } = $props();
+
+  // 只看某一種段落的單位（預設全部）
+  let only = $state<SectionKind | 'all'>('all');
+  let inView = $derived(only === 'all' ? sentences : sentences.filter((s) => sectionAt(sections, s.cue) === only));
 
   const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 
   function stats(cid: string) {
-    const mine = sentences.filter((s) => s.speaker === cid && labels.has(s.id));
+    const mine = inView.filter((s) => s.speaker === cid && labels.has(s.id));
     const n: Record<string, number> = Object.fromEntries(FN.map((f) => [f, 0]));
     let policy = 0;
     let character = 0;
-    let evidence = 0;
-    let promises = 0;
     for (const s of mine) {
       const l = labels.get(s.id)!;
       const f = eff(s.id)!;
@@ -45,15 +50,13 @@
       if (f !== 'other') {
         if (l.topic === 'policy') policy++;
         if (l.topic === 'character') character++;
-        if (l.hasEvidence > 0.5) evidence++;
       }
-      if (l.isPromise > 0.6) promises++;
     }
-    return { total: mine.length, n, policy, character, evidence, promises, substantive: mine.length - n.other };
+    return { total: mine.length, n, policy, character, substantive: mine.length - n.other };
   }
 
   let targets = $derived([...cands.map((c) => c.id), 'other_actor']);
-  const pairsOf = (a: string, t: string) => attackPairs({ sentences, labels, eff, links, attacker: a, target: t });
+  const pairsOf = (a: string, t: string) => attackPairs({ sentences: inView, labels, eff, links, attacker: a, target: t });
   const attackCount = (a: string, t: string) => pairsOf(a, t).length;
 
   // 選到的格子（攻擊者、對象）。沒選、或那一格已經沒有攻擊（手動改了類別）就用第一個有攻擊的格子；一格也沒有就是 null
@@ -76,11 +79,20 @@
 <section class="sec" aria-labelledby="h-overview">
   <h2 id="h-overview">發言組成</h2>
   {#if intro}<p class="intro">{intro}</p>{/if}
+  {#if sections?.length}
+    <div class="filters section-filter" id="section-filter">
+      <div class="group">
+        <span>段落</span>
+        <button class="fpill" type="button" data-section-filter="all" aria-pressed={only === 'all'} onclick={() => (only = 'all')}>全部</button>
+        {#each SECTION_KINDS as k (k)}<button class="fpill" type="button" data-section-filter={k} aria-pressed={only === k} onclick={() => (only = k)}>{L('section', k)}</button>{/each}
+      </div>
+    </div>
+  {/if}
   <div class="comp" id="comp">
     {#each cands as c (c.id)}
       {@const st = stats(c.id)}
       <article class="comp-card">
-        <div class="comp-name"><Badge who={who(c.id)} /><span class="comp-total">共 {st.total} 句</span></div>
+        <div class="comp-name"><Badge who={who(c.id)} /><span class="comp-total">共 {st.total} 段</span></div>
         <div class="stack" role="img" aria-label="{c.label}：{FN.map((f) => `${L('function', f)} ${st.n[f]} 句`).join('，')}">
           {#each FN.filter((f) => st.n[f]) as f (f)}
             <span style="--k:{FN_VAR[f]};flex:{st.n[f]}" title="{L('function', f)} {st.n[f]} 句"></span>
@@ -93,8 +105,6 @@
         </div>
         <div class="comp-meta">
           <div><span>實質發言中談政策的比例</span><b>{pct(st.policy, st.substantive)}%</b></div>
-          <div><span>附具體證據的句子</span><b>{pct(st.evidence, st.substantive)}%</b></div>
-          <div><span>承諾</span><b>{st.promises} 項</b></div>
         </div>
       </article>
     {/each}

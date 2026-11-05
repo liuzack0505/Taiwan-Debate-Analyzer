@@ -4,7 +4,7 @@ import { AppState } from '../../src/lib/client/app.svelte.ts';
 import { exportPayload, exportRows } from '../../src/lib/client/export.ts';
 import type { Label, Sentence, SummaryFile } from '../../src/lib/shared/types.ts';
 
-const label = (id: string): Label => ({ id, function: 'acclaim', functionConfidence: 0.9, functionProbs: {}, topic: 'policy', topicConfidence: 0.9, target: 'none', targetConfidence: 0.9, defenseType: 'not_defense', defenseConfidence: 0.9, hasEvidence: 0, isPromise: 0 });
+const label = (id: string): Label => ({ id, function: 'acclaim', functionConfidence: 0.9, functionProbs: {}, topic: 'policy', topicConfidence: 0.9, target: 'none', targetConfidence: 0.9, defenseType: 'not_defense', defenseConfidence: 0.9 });
 function appWith(summary: SummaryFile | null) {
   const app = new AppState();
   app.candidates = [{ id: 'c1', number: 1, name: '甲' }];
@@ -27,4 +27,26 @@ test('the CSV rows are the same with or without a summary', () => {
   const summary: SummaryFile = { model: 'm', at: 't', candidates: [{ id: 'c1', inputIds: ['s0'], directions: [] }] };
   expect(exportRows(appWith(summary))).toEqual(exportRows(appWith(null)));
   expect(Object.keys(exportRows(appWith(summary))[0])).not.toContain('summary');
+});
+
+test('the rows carry the speech act, the parent, the follow-up and the answers of a question (corrections applied); the JSON lists the judgments', () => {
+  const app = new AppState();
+  app.candidates = [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: 2, name: '乙' }];
+  const s = (id: string, idx: number, speaker: string, text: string): Sentence => ({ id, idx, speaker, start: idx, end: idx + 1, text, cue: idx });
+  app.sentences = [s('s0', 0, 'c1', '你知道原因嗎？'), s('s1', 1, 'c2', '我來談政績。'), s('s2', 2, 'c1', '你沒回答。')];
+  for (const id of ['s0', 's1', 's2']) app.labels.set(id, { ...label(id), speechAct: id === 's0' ? 'question' : 'assertion' });
+  app.replies.set('s1', 's0');
+  app.replies.set('s2', 's1');
+  app.followUps.set('s2', { kind: 'challenges' });
+  app.judgments.set('s0:c2', { answered: 'none', nonReply: 'ignore_question' });
+  app.edits.set('s0:c2', { nonReply: 'political_point' });
+  app.edits.set('s1', { speechAct: 'other' });
+  const rows = exportRows(app);
+  expect(rows.map((r) => [r.speech_act, r.replies_to, r.follow_up, r.answers])).toEqual([
+    ['question', '', '', '2號 乙=none/political_point'],
+    ['other', 's0', '', ''],
+    ['assertion', 's1', 'challenges', ''],
+  ]);
+  expect(exportPayload(app).judgments).toEqual([{ question: 's0', candidate: 'c2', answered: 'none', non_reply: 'political_point' }]);
+  expect(rows[0]).not.toHaveProperty('has_evidence');
 });

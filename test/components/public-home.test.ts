@@ -28,7 +28,7 @@ test('the title, the subtitle, the count and one card for each analysis in the g
   expect(target.querySelector('#runs-count')!.textContent).toBe('共 2 場');
   expect([...target.querySelectorAll('a.tile')].map((a) => a.getAttribute('data-id'))).toEqual(['a', 'b']);
   expect(target.querySelector('#h-runs')!.textContent).toBe('所有分析');
-  expect(target.textContent).toContain('每一句話的分類由 Jev 模型判斷');
+  expect(target.textContent!.replace(/\s+/g, ' ')).toContain('每一句話的分類由 Jev 模型判斷'); // 原始碼裡換了行：比對時把空白併成一個
 });
 
 test('a card shows the thumbnail with the length, the title, the candidates and the publish date, and links to the analysis', () => {

@@ -3,6 +3,7 @@
   import { app } from '../client/app.svelte.ts';
   import { findCueIndex, fmtTime, turns } from '../shared/segment.ts';
   import EditConfirm from './EditConfirm.svelte';
+  import SectionBand from './SectionBand.svelte';
   import Player from './Player.svelte';
   import Transcript from './Transcript.svelte';
   import TurnMenu from './TurnMenu.svelte';
@@ -75,6 +76,12 @@
   }
 
   let editable = $derived(app.canEditSpeakers);
+  // 段落：每一輪有內容、沒略過的發言，讓使用者分類
+  let sectionTurns = $derived(
+    ts
+      .filter((t) => !t.trimmed && app.cues.slice(t.from, t.to + 1).some((c) => c.text.trim()))
+      .map((t) => ({ from: t.from, to: t.to, label: app.who(t.speaker).label, color: app.who(t.speaker).color }))
+  );
   let spoke = $derived(new Set(app.speakers));
 
   // ---- 換人選單 ----
@@ -124,6 +131,9 @@
       {/each}
     </div>
     <div class="axis" aria-hidden="true">{#each [0, 1, 2, 3, 4, 5, 6] as k (k)}<span>{fmtTime((total * k) / 6)}</span>{/each}</div>
+    {#if app.cues.length}
+      <SectionBand cues={app.cues} turns={sectionTurns} saved={app.sections} breaks={app.sectionBreaks} {total} {editable} onChange={(next) => app.setSectionLayout(next)} onJump={jumpToTurn} />
+    {/if}
   </section>
 
   <div class="speaker-cols">

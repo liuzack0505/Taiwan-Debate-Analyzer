@@ -25,7 +25,7 @@ function analysisFor(cues: Cue[], speakers: string[], extra: Record<string, unkn
   const fns = ['acclaim', 'attack', 'defense', 'other'];
   const labels = sents
     .filter((s) => s.speaker.startsWith('c'))
-    .map((s, k) => [s.id, { id: s.id, function: fns[k % 4], functionConfidence: 0.8, functionProbs: {}, topic: 'policy', topicConfidence: 0.8, target: k % 4 === 1 ? 'c2' : 'none', targetConfidence: 0.8, defenseType: k % 4 === 2 ? 'denial' : 'not_defense', defenseConfidence: 0.8, hasEvidence: 0.3, isPromise: 0.2 }]);
+    .map((s, k) => [s.id, { id: s.id, function: fns[k % 4], functionConfidence: 0.8, functionProbs: {}, topic: 'policy', topicConfidence: 0.8, target: k % 4 === 1 ? 'c2' : 'none', targetConfidence: 0.8, defenseType: k % 4 === 2 ? 'denial' : 'not_defense', defenseConfidence: 0.8, hasEvidence: 0.3, isPromise: 0.1 }]); // 舊版的兩個數字：讀的時候不用
   return { candidates, labels, links: [], overrides: [], meta: { mode: 'jev', model: 'jev-1.14.0', tokens: 1000, at: t0 }, complete: true, fingerprint: 'old', ...extra, n: labels.length };
 }
 
@@ -68,8 +68,9 @@ export function writeOldRuns(dataDir: string): Record<string, number> {
     speakers: manual(noPunct),
   });
 
-  // 4. 雲端辨識，第 3 版句子單位
-  const a3 = analysisFor(sample.cues, sample.speakers, { units: 3 }, 3);
+  // 4. 雲端辨識，第 3 版句子單位；有一筆舊版的「具體證據」修正（讀的時候丟掉）
+  const firstCand = buildSentences(sample.cues, sample.speakers, { version: 3 }).find((s) => s.speaker.startsWith('c'))!.id;
+  const a3 = analysisFor(sample.cues, sample.speakers, { units: 3, edits: { [firstCand]: { hasEvidence: true, topic: 'character' } } }, 3);
   expected.cloud = a3.n;
   write(dataDir, ID.cloud, { source: { kind: 'youtube', videoId: 'abcdefghijk', title: '雲端辨識的發表會', confirmed: true }, candidates, stages: { transcript: done, speakers: done, analysis: done } }, {
     transcript: { videoId: 'abcdefghijk', title: '雲端辨識的發表會', lang: 'zh', auto: true, via: 'cloud', cues: sample.cues },

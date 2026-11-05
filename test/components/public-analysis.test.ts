@@ -68,7 +68,7 @@ test('the parts come in this order: summary, composition, attack table with pane
   nodes.forEach((n, i) => expect(n, ids[i]).not.toBeNull());
   for (let i = 1; i < nodes.length; i++) expect(nodes[i - 1].compareDocumentPosition(nodes[i]) & Node.DOCUMENT_POSITION_FOLLOWING, `${ids[i - 1]} before ${ids[i]}`).toBeTruthy();
   expect(q('#published')).toBeNull(); // 沒有發佈日期就不顯示
-  expect(q('#h-overview ~ .intro')!.textContent).toContain('每位候選人的句子，分成');
+  expect(q('#h-overview ~ .intro')!.textContent).toContain('每位候選人的發言，分成');
 });
 
 test('summary cards: one for each candidate with its directions and one time for each idea', async () => {

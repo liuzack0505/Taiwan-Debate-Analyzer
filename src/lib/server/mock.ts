@@ -44,8 +44,8 @@ export function mockClassify(item: { id: string; text: string; speakerId: string
     targetConfidence: 0.7,
     defenseType: fn === 'defense' ? (/造謠|不實|根本沒有|不是事實/.test(t) ? 'denial' : 'minimize') : 'not_defense',
     defenseConfidence: 0.6,
-    hasEvidence: /\d|億|萬|百分之|年/.test(t) ? 0.8 : 0.15,
-    isPromise: /我會|我將|承諾|當選後|上任後/.test(t) ? 0.85 : 0.1,
+    speechAct: /[？?]|請問|是不是|為什麼|怎麼/.test(t) ? 'question' : RULES.other.test(t) && t.length < 20 ? 'other' : 'assertion',
+    speechActConfidence: 0.7,
   };
 }
 
@@ -89,3 +89,65 @@ export function mockLink(defense: DefenseItem): LinkResult {
     ? { id: defense.id, attackId: best.id, confidence: Math.min(0.95, 0.4 + bestScore * 0.08) }
     : { id: defense.id, attackId: null, confidence: 0.2 };
 }
+
+// ---- 提問與交叉詰問（第 4 版） ----
+
+export interface ReplyItem {
+  id: string;
+  speakerId: string;
+  text: string;
+  options: LinkOption[];
+}
+export interface ReplyResult {
+  id: string;
+  parentId: string | null;
+  confidence: number;
+}
+// 模擬：選字最像的選項；都不像就選最後一個問題；沒有問題就不選
+export function mockReply(item: ReplyItem): ReplyResult {
+  if (!item.options.length) return { id: item.id, parentId: null, confidence: 0 };
+  const best = mockLink({ id: item.id, text: item.text, options: item.options });
+  if (best.attackId) return { id: item.id, parentId: best.attackId, confidence: best.confidence };
+  const q = [...item.options].reverse().find((o) => /[？?]/.test(o.text));
+  return q ? { id: item.id, parentId: q.id, confidence: 0.5 } : { id: item.id, parentId: null, confidence: 0.2 };
+}
+
+export interface AnswerItem {
+  key: string;
+  speakerId: string;
+  question: string;
+  reply: string;
+}
+export interface AnswerResult {
+  key: string;
+  answered: string;
+  nonReply: string | null;
+  confidence: number;
+}
+// 模擬：問題和回答的字重疊越多，越算有回答（重疊一些算隱含回答）；沒有回答一律算「轉而談自己的政治論點」
+export function mockAnswer(item: AnswerItem): AnswerResult {
+  const q = bigrams(item.question);
+  let n = 0;
+  for (const b of bigrams(item.reply)) if (q.has(b)) n++;
+  const answered = n >= 6 ? 'reply' : n >= 2 ? 'implicit' : 'none';
+  return { key: item.key, answered, nonReply: answered === 'none' ? 'political_point' : null, confidence: 0.6 };
+}
+
+export interface FollowUpItem {
+  id: string;
+  speakerId: string;
+  question: string;
+  reply: string;
+  text: string;
+}
+export interface FollowUpResult {
+  id: string;
+  kind: string;
+  confidence: number;
+}
+export function mockFollowUp(item: FollowUpItem): FollowUpResult {
+  const t = item.text;
+  const kind = /不對|沒有回答|錯|不了解|不清楚/.test(t) ? 'challenges' : /[？?]/.test(t) ? 're_asks' : /謝謝|同意|沒錯/.test(t) ? 'accepts' : 'moves_on';
+  return { id: item.id, kind, confidence: 0.6 };
+}
+
