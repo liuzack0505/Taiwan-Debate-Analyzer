@@ -1,19 +1,19 @@
 // 講者模型：每個說話段的講者和段落種類。模型呼叫換成假的；沒有金鑰或模擬模式不送請求
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'vitest';
-import { SpeakerError, type ChatMessage } from '../src/lib/server/speakers.ts';
-import { buildTurnMessages, DEFAULT_TURN_MODEL, nameTurns, suggestTurns, TURN_BATCH, turnModel, validateNames } from '../src/lib/server/turn-names.ts';
+import { DEFAULT_MODEL, modelName, SpeakerError, type ChatMessage } from '../src/lib/server/speakers.ts';
+import { buildTurnMessages, nameTurns, suggestTurns, TURN_BATCH, validateNames } from '../src/lib/server/turn-names.ts';
 import { voiceTurns, type VoiceTurn } from '../src/lib/server/voices.ts';
 import { tvbs } from './helpers/debate.ts';
 
 const cands = [{ id: 'c1', name: '沈伯洋' }, { id: 'c2', name: '蔣萬安' }];
 const vt = (k: number, text: string, piece = 0, voice = k % 2): VoiceTurn => ({ piece, voice, start: k * 10, end: k * 10 + 9, text });
-const keys = ['MOCK', 'TYPESAFE_API_KEY', 'OPENROUTER_API_KEY', 'TURN_MODEL'] as const;
+const keys = ['MOCK', 'TYPESAFE_API_KEY', 'OPENROUTER_API_KEY', 'OPENROUTER_MODEL'] as const;
 let saved: Record<string, string | undefined>;
 beforeEach(() => {
   saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   delete process.env.MOCK;
-  delete process.env.TURN_MODEL;
+  delete process.env.OPENROUTER_MODEL;
   process.env.TYPESAFE_API_KEY = 'x';
   process.env.OPENROUTER_API_KEY = 'x';
 });
@@ -46,7 +46,8 @@ test('every voice turn is asked once, in batches; a bad answer is asked again; a
   const calls: ChatMessage[][] = [];
   const chatFn = async (messages: ChatMessage[], { model }: { model?: string }) => {
     calls.push(messages);
-    assert.equal(model, DEFAULT_TURN_MODEL);
+    assert.equal(model, DEFAULT_MODEL);
+    assert.equal(model, 'anthropic/claude-haiku-5.5');
     const nums = [...messages[1].content.split('要判斷的說話段')[1].matchAll(/^(\d+)\|/gm)].map((m) => Number(m[1]));
     if (nums[0] === 0) return messages.length === 2 ? 'not json' : JSON.stringify({ turns: nums.map((n) => ({ n, speaker: n % 2 ? 'c1' : 'mod', kind: 'statement' })) });
     throw new SpeakerError('連不上 OpenRouter');
@@ -62,7 +63,7 @@ test('every voice turn is asked once, in batches; a bad answer is asked again; a
   assert.deepEqual(progress.at(-1), '2/2');
 });
 
-test('with no key, or in mock mode, nothing is sent and every turn is unknown; TURN_MODEL picks the model', async () => {
+test('with no key, or in mock mode, nothing is sent and every turn is unknown; OPENROUTER_MODEL picks the model', async () => {
   const turns = [vt(0, '各位好。'), vt(1, '我是沈伯洋。')];
   const chatFn = async () => assert.fail('no request');
   delete process.env.OPENROUTER_API_KEY;
@@ -70,8 +71,8 @@ test('with no key, or in mock mode, nothing is sent and every turn is unknown; T
   process.env.OPENROUTER_API_KEY = 'x';
   process.env.MOCK = '1';
   assert.equal((await nameTurns({ turns, candidates: cands, moderator: null, chatFn })).model, null);
-  process.env.TURN_MODEL = 'x/y';
-  assert.equal(turnModel(), 'x/y');
+  process.env.OPENROUTER_MODEL = 'x/y';
+  assert.equal(modelName(), 'x/y');
 });
 
 test('suggestions on the TVBS voices with no key: every voice turn is an unknown turn point; no voices give nothing', async () => {

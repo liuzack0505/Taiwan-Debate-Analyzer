@@ -29,7 +29,7 @@ test('keys in .env after a build: not mock mode, and the speaker search is avail
   const c = await config(app);
   expect(c.mode).toBe('jev');
   expect(c.model).toBe('jev-from-file');
-  expect(c.speakers).toEqual({ available: true, model: 'nvidia/nemotron-3-ultra-550b-a55b:free', turnModel: 'anthropic/claude-haiku-5.5' });
+  expect(c.speakers).toEqual({ available: true, model: 'anthropic/claude-haiku-5.5' });
 });
 
 test('no Jev key: mock mode, as before', async () => {

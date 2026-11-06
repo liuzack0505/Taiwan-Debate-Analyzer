@@ -30,7 +30,7 @@ let app: RunningApp;
 before(async () => {
   await new Promise<void>((r) => fake.listen(0, r));
   const url = `http://127.0.0.1:${(fake.address() as AddressInfo).port}/v1/chat/completions`;
-  app = await startApp({ OPENROUTER_API_KEY: 'test', OPENROUTER_ENDPOINT: url, TYPESAFE_API_KEY: 'test', MOCK: undefined, TURN_MODEL: 'fake/turns' });
+  app = await startApp({ OPENROUTER_API_KEY: 'test', OPENROUTER_ENDPOINT: url, TYPESAFE_API_KEY: 'test', MOCK: undefined, OPENROUTER_MODEL: 'fake/turns' });
 });
 after(async () => {
   await app?.stop();

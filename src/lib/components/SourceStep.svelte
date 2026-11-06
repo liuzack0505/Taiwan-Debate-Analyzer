@@ -129,17 +129,14 @@
             <h2 id="h-ref">
               對照逐字稿<span class="opt">（可不填）</span>
             </h2>
-            <p class="sub">
-              支援SRT、VTT、「[mm:ss] 文字」及純文字；改了要按步驟列的「重做」才會用到
-            </p>
+            <p class="sub">支援SRT、VTT、「[mm:ss] 文字」及純文字</p>
             <textarea
               id="reference"
               aria-label="對照逐字稿"
               rows="4"
               placeholder="輸入逐字稿..."
               disabled={locked}
-              bind:value={app.reference}
-            ></textarea>
+              bind:value={app.reference}></textarea>
           </section>
         {/if}
         <section class="card">

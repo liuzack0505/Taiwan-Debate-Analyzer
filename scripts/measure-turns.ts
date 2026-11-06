@@ -3,10 +3,11 @@
 // 會呼叫 OpenRouter（要 OPENROUTER_API_KEY 和 TYPESAFE_API_KEY，不能是模擬模式）。
 // 用法：node --experimental-strip-types scripts/measure-turns.ts [模型]
 import { debate, tvbs } from '../test/helpers/debate.ts';
-import { canName, nameTurns, turnModel } from '../src/lib/server/turn-names.ts';
+import { modelName } from '../src/lib/server/speakers.ts';
+import { canName, nameTurns } from '../src/lib/server/turn-names.ts';
 import { marksFromTurns, voiceTurns } from '../src/lib/server/voices.ts';
 
-if (process.argv[2]) process.env.TURN_MODEL = process.argv[2];
+if (process.argv[2]) process.env.OPENROUTER_MODEL = process.argv[2];
 if (!canName()) throw new Error('沒有金鑰或在模擬模式：講者模型不會被呼叫');
 
 // 記下 OpenRouter 回報的花費
@@ -68,7 +69,7 @@ for (const t of turns) {
 const extra = marks.filter((m) => !turns.some((t) => Math.abs(m.cue - t.start) <= TOL));
 const unknownNames = names.filter((n) => n.speaker === null).length;
 
-console.log(`模型 ${turnModel()}：${vts.length} 個說話段，${requests} 個請求（${failed} 批沒有答案），${seconds.toFixed(0)} 秒，US$${cost.toFixed(4)}`);
+console.log(`模型 ${modelName()}：${vts.length} 個說話段，${requests} 個請求（${failed} 批沒有答案），${seconds.toFixed(0)} 秒，US$${cost.toFixed(4)}`);
 console.log(`ETtoday 輪次 ${turns.length}：附近 ${TOL} 秒內有建議 ${found}（名字對 ${rightName}、不知道是誰 ${unknownAtTurn}、名字錯 ${found - rightName - unknownAtTurn}），沒有 ${missed.length}`);
 if (missed.length) console.log('  沒有建議的輪次：', missed.join('；'));
 if (wrong.length) console.log('  名字錯的輪次：', wrong.join('；'));

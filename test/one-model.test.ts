@@ -1,0 +1,47 @@
+// 找候選人、講者模型和政見摘要用同一個模型：OPENROUTER_MODEL 改一次，三步都換；沒設就是 Claude Haiku 5.5
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, test } from 'vitest';
+import { summarizeCandidate } from '../src/lib/server/policy-summary.ts';
+import { chat, identifyCandidates, type ChatMessage, type FetchLike } from '../src/lib/server/speakers.ts';
+import { nameTurns } from '../src/lib/server/turn-names.ts';
+
+const keys = ['MOCK', 'TYPESAFE_API_KEY', 'OPENROUTER_API_KEY', 'OPENROUTER_MODEL'] as const;
+let saved: Record<string, string | undefined>;
+beforeEach(() => {
+  saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  delete process.env.MOCK;
+  delete process.env.OPENROUTER_MODEL;
+  process.env.TYPESAFE_API_KEY = 'x';
+  process.env.OPENROUTER_API_KEY = 'x';
+});
+afterEach(() => {
+  for (const k of keys) if (saved[k] === undefined) delete process.env[k];
+  else process.env[k] = saved[k];
+});
+
+// 真的 chat()，只換掉網路：記下每個請求送出的模型，依步驟回一個能用的答案
+async function modelsSent(): Promise<Record<string, string>> {
+  const sent: Record<string, string> = {};
+  const via = (step: string, answer: string) => (messages: ChatMessage[], opts: { signal?: AbortSignal; model?: string }) =>
+    chat(messages, {
+      ...opts,
+      fetchImpl: (async (_url, init) => {
+        sent[step] = JSON.parse(init.body).model;
+        return { ok: true, json: async () => ({ choices: [{ message: { content: answer } }] }) };
+      }) as FetchLike,
+    });
+  await identifyCandidates({ meta: { title: '沈伯洋 蔣萬安 辯論會' }, chatFn: via('candidates', JSON.stringify({ candidates: [{ name: '沈伯洋' }] })) });
+  await nameTurns({ turns: [{ piece: 0, voice: 0, start: 0, end: 9, text: '我是沈伯洋。' }], candidates: [{ id: 'c1', name: '沈伯洋' }], moderator: null, chatFn: via('turns', JSON.stringify({ turns: [{ n: 0, speaker: 'c1', kind: 'statement' }] })) });
+  await summarizeCandidate({ label: '沈伯洋', inputs: [{ id: 's0', time: 0, text: '蓋社會住宅' }], chatFn: via('summary', JSON.stringify({ directions: [{ title: '住宅', ideas: [{ text: '蓋社會住宅', sentenceIds: ['s0'] }] }] })) });
+  return sent;
+}
+
+test('with no OPENROUTER_MODEL, finding candidates, the turn model and the summary all use Claude Haiku 5.5', async () => {
+  const m = 'anthropic/claude-haiku-5.5';
+  assert.deepEqual(await modelsSent(), { candidates: m, turns: m, summary: m });
+});
+
+test('setting OPENROUTER_MODEL once changes the model of all three steps', async () => {
+  process.env.OPENROUTER_MODEL = 'test/one-model';
+  assert.deepEqual(await modelsSent(), { candidates: 'test/one-model', turns: 'test/one-model', summary: 'test/one-model' });
+});

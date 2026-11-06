@@ -14,8 +14,6 @@ export const IDEA_MAX = 60;
 export const MAX_SENTENCES = 600; // 一位候選人最多送這麼多句（前面的）
 export const MAX_CHARS = 40000;
 
-// 摘要用的模型：SUMMARY_MODEL，沒有就和找候選人用同一個
-export const summaryModel = (): string => process.env.SUMMARY_MODEL || modelName();
 
 // 送出去的句子太多時只留前面的：回傳實際送出的句子，和有沒有被截掉
 export function capInputs(inputs: PolicyInput[]): { inputs: PolicyInput[]; truncated: boolean } {
@@ -102,7 +100,7 @@ export async function summarizeCandidate({
   for (let attempt = 0; attempt <= retries; attempt++) {
     if (signal?.aborted) throw new SpeakerError('已取消');
     try {
-      const directions = validateSummary(parseJsonLoose(await chatFn(messages, { signal, model: summaryModel() })), sent);
+      const directions = validateSummary(parseJsonLoose(await chatFn(messages, { signal, model: modelName() })), sent);
       return { directions, truncated, inputIds: sent.map((i) => i.id) };
     } catch (e) {
       if (e instanceof SpeakerError) throw e;

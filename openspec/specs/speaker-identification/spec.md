@@ -63,7 +63,7 @@ While the candidates are being found, the system SHALL show that this is running
 - **THEN** the first search finishes on the server, its result does not appear in the new load, and if it belongs to a run it is saved to that run
 
 ### Requirement: Configuration and missing key
-The system SHALL use a model configured through the environment on OpenRouter only for finding the candidates. A missing key SHALL NOT block the speaker step or the analysis.
+The system SHALL use one model on OpenRouter, set through the environment variable `OPENROUTER_MODEL`, for finding the candidates, for the turn model and for the policy summary. The default model SHALL be Claude Haiku 5.5 (`anthropic/claude-haiku-5.5`). There SHALL be no separate setting for the turn model or the summary. A missing key SHALL NOT block the speaker step or the analysis.
 
 #### Scenario: No key
 - **WHEN** a transcript is loaded and no API key is configured
@@ -73,12 +73,13 @@ The system SHALL use a model configured through the environment on OpenRouter on
 - **WHEN** the user loads the built-in sample
 - **THEN** its stored candidates and speaker labels are used and no key is needed
 
-### Requirement: Disclosure of external processing
-The system SHALL tell the user that the video title, the description and the opening of the transcript are sent to an external service to find the candidates, that the text of the voice turns and the description are sent to the turn model to suggest the speakers and turn types, and that the model provider may retain them.
+#### Scenario: Default model
+- **WHEN** a key is configured and `OPENROUTER_MODEL` is not set
+- **THEN** the candidates, the speaker suggestions and the summary are made with Claude Haiku 5.5, and the settings report that model
 
-#### Scenario: Notice shown
-- **WHEN** the user views the speaker step
-- **THEN** a notice states what is sent to OpenRouter and its model provider to find the candidates and to suggest the speakers and turn types
+#### Scenario: One change applies to all three
+- **WHEN** `OPENROUTER_MODEL` names another OpenRouter model
+- **THEN** finding the candidates, the speaker suggestions and the summary all use that model
 
 ### Requirement: Speakers are assigned by turn points
 The system SHALL let the user assign speakers by placing turn points on sentences, and SHALL NOT call any model to assign speakers. Before any turn point every cue SHALL belong to the host. A turn point SHALL give the chosen speaker (the host, an identified candidate, other, or skip) to its sentence and to every following sentence up to the next turn point, and SHALL leave the sentences before it with the speaker they had. The user SHALL be able to place, change and remove turn points.
@@ -323,7 +324,7 @@ When the transcript has voice segments, the system SHALL make a turn point at ea
 - **THEN** no turn point is suggested and the user places them by hand
 
 ### Requirement: Suggested speakers and turn types come from the turn model
-The system SHALL send the text of the voice turns, with their times, pieces and voice labels, the candidates, the moderator and the video description, to the turn model (`TURN_MODEL`, Claude Haiku 5.5 by default). For each voice turn the model SHALL give a speaker (a candidate, the host or other) and a turn type (statement, question round or cross-examination). This SHALL happen when the speaker step makes its first suggestions and when the user asks for suggestions again.
+The system SHALL send the text of the voice turns, with their times, pieces and voice labels, the candidates, the moderator and the video description, to the turn model (the model set by `OPENROUTER_MODEL`, Claude Haiku 5.5 by default). For each voice turn the model SHALL give a speaker (a candidate, the host or other) and a turn type (statement, question round or cross-examination). This SHALL happen when the speaker step makes its first suggestions and when the user asks for suggestions again.
 
 #### Scenario: Handover names the next speaker
 - **WHEN** the host says 「好，接下來請沈伯洋先生回答，時間一分半，請開始。」 and another voice speaks next

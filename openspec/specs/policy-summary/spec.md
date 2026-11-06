@@ -6,7 +6,7 @@ Let the user ask for a summary of what each candidate said about policy, made by
 ## Requirements
 
 ### Requirement: A summary of each candidate's policies is made on request
-A run SHALL have a summary step after the analysis. When the analysis step is done, the system SHALL let the user start the summary step, and SHALL make a summary only when the user starts it. The summary SHALL be made by a language model through OpenRouter from the candidate's own sentences, one request per candidate.
+A run SHALL have a summary step after the analysis. When the analysis step is done, the system SHALL let the user start the summary step, and SHALL make a summary only when the user starts it. The summary SHALL be made by a language model through OpenRouter from the candidate's own sentences, one request per candidate. The model SHALL be the one model that also finds the candidates and suggests the speakers (`OPENROUTER_MODEL`, Claude Haiku 5.5 by default).
 
 #### Scenario: The user asks
 - **WHEN** the user presses the summary button on a complete analysis
@@ -23,6 +23,10 @@ A run SHALL have a summary step after the analysis. When the analysis step is do
 #### Scenario: Run saved before this step existed
 - **WHEN** the user opens a run saved with three steps
 - **THEN** its summary step is shown as pending and the run opens as before
+
+#### Scenario: Same model as the other steps
+- **WHEN** `OPENROUTER_MODEL` is not set
+- **THEN** the summary is made with Claude Haiku 5.5 and the saved summary records that model
 
 ### Requirement: Only a candidate's own policy sentences are summarized
 For each candidate the system SHALL send only the sentences that the candidate said, whose topic is policy and whose effective category is self-promotion or defense. The effective category and the effective topic SHALL include the user's manual fixes. Attacks on others, character sentences and sentences of other speakers SHALL NOT be sent.

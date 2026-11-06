@@ -6,9 +6,9 @@ import { withEdits } from '../shared/label-edits.ts';
 import { policyInputs } from '../shared/policy.ts';
 import type { Label, SummaryCandidate, SummaryFile } from '../shared/types.ts';
 import { buildItems, candidateLabels } from './analysis.ts';
-import { summarizeCandidate, summaryModel, type SummaryChatFn } from './policy-summary.ts';
+import { summarizeCandidate, type SummaryChatFn } from './policy-summary.ts';
 import * as runs from './runs.ts';
-import { chat, SpeakerError } from './speakers.ts';
+import { chat, modelName, SpeakerError } from './speakers.ts';
 import { state } from './state.ts';
 
 const jobs = state.summaryJobs; // runId -> { abort }
@@ -21,7 +21,7 @@ const progressOf = (done: number, total: number) => ({ phase: 'summary', done, t
 const cancelled = () => Object.assign(new Error('已取消'), { cancelled: true });
 
 // mode: 'restart' 每位候選人都重做（丟掉舊結果）；'continue' 只做還沒有結果（失敗或沒做到）的候選人
-// 同時做幾位候選人的摘要（SUMMARY_CONCURRENCY 可以改；免費模型有流量限制時調小）
+// 同時做幾位候選人的摘要（SUMMARY_CONCURRENCY 可以改；模型有流量限制時調小）
 const CONCURRENCY = Math.max(1, Math.min(12, Number(process.env.SUMMARY_CONCURRENCY) || 4));
 
 export async function startSummary(runId: string, { mode = 'restart' }: { mode?: string } = {}): Promise<runs.FullRun['run']> {
@@ -57,7 +57,7 @@ export async function startSummary(runId: string, { mode = 'restart' }: { mode?:
     throw e;
   }
 
-  const model = summaryModel();
+  const model = modelName(); // 和找候選人、講者模型同一個
   // 存一位候選人的結果（換掉同一位候選人舊的）；步驟已經不在跑（前面的步驟被重做）就什麼都不寫，回傳 false
   const save = async (entry: SummaryCandidate): Promise<boolean> =>
     (await runs.updateStageFileWhileRunning(runId, 'summary', (cur: SummaryFile | null) => {

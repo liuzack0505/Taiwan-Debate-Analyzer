@@ -238,8 +238,9 @@ const sleep = (ms: number, signal?: AbortSignal): Promise<void> =>
 export function hasKey(): boolean {
   return Boolean(process.env.OPENROUTER_API_KEY);
 }
-// 免費版 Nemotron 3 Ultra（OpenRouter 的模型清單查得到的 id；免費版不列 response_format 參數）
-export const DEFAULT_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b:free';
+// 文字模型：找候選人、講者模型（turn-names.ts）和政見摘要都用這一個（OPENROUTER_MODEL，沒設就用 Claude Haiku 5.5）。
+// 切分單位另外用 SPLIT_MODEL
+export const DEFAULT_MODEL = 'anthropic/claude-haiku-5.5';
 export const modelName = (): string => process.env.OPENROUTER_MODEL || DEFAULT_MODEL;
 
 // 模型有時會包 ```json 或前後加文字，取第一個完整的 JSON 物件
@@ -262,7 +263,7 @@ export async function chat(messages: ChatMessage[], { signal, model: modelOption
   const key = process.env.OPENROUTER_API_KEY;
   const model = modelOption || modelName();
   if (!key) throw new SpeakerError('缺少 OPENROUTER_API_KEY：請在 .env 設定後重啟伺服器', 503);
-  // 只有明確開啟才送 response_format：有些模型（含預設的免費版）不支援，提示詞已要求只輸出 JSON，回應也會寬鬆解析
+  // 只有明確開啟才送 response_format：有些模型不支援，提示詞已要求只輸出 JSON，回應也會寬鬆解析
   const body = JSON.stringify({
     model,
     messages,

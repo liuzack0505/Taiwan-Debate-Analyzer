@@ -7,13 +7,11 @@ import { fmtTime, MOD, OTHER } from '../shared/segment.ts';
 import type { Candidate, Cue, Mark, VoiceSegment } from '../shared/types.ts';
 import { isMock, mapPool } from './jev.ts';
 import type { SummaryChatFn } from './policy-summary.ts';
-import { chat, parseJsonLoose, SpeakerError, type ChatMessage } from './speakers.ts';
+import { chat, modelName, parseJsonLoose, SpeakerError, type ChatMessage } from './speakers.ts';
 import { SPLIT_CONCURRENCY } from './unit-split.ts';
 import { marksFromTurns, voiceTurns, type TurnName, type VoiceTurn } from './voices.ts';
 
-// 講者模型：TURN_MODEL，沒設就用 Claude Haiku 5.5
-export const DEFAULT_TURN_MODEL = 'anthropic/claude-haiku-5.5';
-export const turnModel = (): string => process.env.TURN_MODEL || DEFAULT_TURN_MODEL;
+// 講者模型和找候選人、政見摘要是同一個模型：modelName()（OPENROUTER_MODEL）
 /** 一次請求的說話段數；前一批的最後幾段一起送，當作上下文 */
 export const TURN_BATCH = 40;
 export const TURN_CONTEXT = 5;
@@ -94,7 +92,7 @@ export async function nameTurns({ turns, candidates, moderator, description, sig
       for (let attempt = 0; attempt <= retries && !out; attempt++) {
         if (signal?.aborted) break;
         try {
-          out = validateNames(parseJsonLoose(await chatFn(messages, { signal, model: turnModel() })), numbers, ids);
+          out = validateNames(parseJsonLoose(await chatFn(messages, { signal, model: modelName() })), numbers, ids);
         } catch (e) {
           if (signal?.aborted || e instanceof SpeakerError) break; // 網路、金鑰這類問題：不重問
           messages.push({ role: 'user', content: `上一個回應無法使用：${(e as Error).message}。請依格式重新輸出完整 JSON。` });
@@ -106,7 +104,7 @@ export async function nameTurns({ turns, candidates, moderator, description, sig
     },
     signal
   );
-  return { names: results.flatMap((r, b) => r ?? nothing(turns.slice(starts[b], starts[b] + TURN_BATCH).length)), model: turnModel(), failed };
+  return { names: results.flatMap((r, b) => r ?? nothing(turns.slice(starts[b], starts[b] + TURN_BATCH).length)), model: modelName(), failed };
 }
 
 /** 建議的換人點，和每一輪開頭的段落種類（cue → 種類） */

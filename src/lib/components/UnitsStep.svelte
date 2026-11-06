@@ -50,8 +50,7 @@
   <div class="card units-bar" style="margin-top: 32px">
     <p id="units-count" style="margin: 0 0 12px">
       {#if !turns.length}還沒有可以切分的發言，先在「發言者分段」標好講者。
-      {:else}共 {turns.length} 輪發言：已切 {unitCount} 個單位{#if missing}，{missing}
-          輪還沒切{/if}{#if fallbacks}，{fallbacks} 輪沒有切成功、改成一句一個單位{/if}。{/if}
+      {:else}共 {turns.length} 輪發言：已切 {unitCount} 個單位{#if missing}，{missing} 輪還沒切{/if}{#if fallbacks}，{fallbacks} 輪沒有切成功、改成一句一個單位{/if}。{/if}
     </p>
     {#if app.unknownMarks}
       <p class="status error" id="units-unknown" role="status">

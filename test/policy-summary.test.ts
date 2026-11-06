@@ -95,11 +95,12 @@ test('capInputs keeps only the first sentences when there are too many or too lo
   assert.deepEqual(capInputs(inputs), { inputs, truncated: false });
 });
 
-test('summarizeCandidate sends the capped sentences and reports them, and uses SUMMARY_MODEL', async () => {
+test('summarizeCandidate sends the capped sentences and reports them, and uses OPENROUTER_MODEL', async () => {
   const many = Array.from({ length: MAX_SENTENCES + 5 }, (_, i) => inp(i));
   let model: string | undefined;
   let sentLines = 0;
-  process.env.SUMMARY_MODEL = 'test/summary-model';
+  const kept = process.env.OPENROUTER_MODEL;
+  process.env.OPENROUTER_MODEL = 'test/summary-model';
   try {
     const r = await summarizeCandidate({
       label: 'A',
@@ -115,7 +116,8 @@ test('summarizeCandidate sends the capped sentences and reports them, and uses S
     assert.equal(r.truncated, true);
     assert.equal(r.inputIds.length, MAX_SENTENCES);
   } finally {
-    delete process.env.SUMMARY_MODEL;
+    if (kept === undefined) delete process.env.OPENROUTER_MODEL;
+    else process.env.OPENROUTER_MODEL = kept;
   }
 });
 

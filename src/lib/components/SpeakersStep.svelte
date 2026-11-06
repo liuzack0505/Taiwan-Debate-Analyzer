@@ -166,6 +166,11 @@
       {app.splitStatus}
     </p>
   {/if}
+  <p class="muted" id="speakers-note" style="margin: 12px 0 0; font-size: 13px">
+    {#if app.config?.speakers?.model}模型（{app.config.speakers
+        .model}）將進行發言者標示及段落分類。
+    {:else}無提供 OPENROUTER_API_KEY，需手動進行發言者標示及段落分類{/if}
+  </p>
   <EditConfirm />
 
   <section class="card speaker-card" aria-label="候選人與發言時間軸">

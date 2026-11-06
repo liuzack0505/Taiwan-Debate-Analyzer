@@ -127,14 +127,14 @@ test('mock mode or no key: every turn uses the fallback, and the count says so',
   }
 });
 
-test('the splitter asks Claude Haiku 5.5 unless SPLIT_MODEL says otherwise; the summary model does not change it', async () => {
+test('the splitter asks Claude Haiku 5.5 unless SPLIT_MODEL says otherwise; the text model (OPENROUTER_MODEL) does not change it', async () => {
   const cues = toCues('第一個重點講得很清楚。第二個重點也講得很清楚。');
   const used: (string | undefined)[] = [];
   const chatFn = async (_: unknown, o: { model?: string }) => (used.push(o.model), '{"units":[[0,1]]}');
-  const saved = { split: process.env.SPLIT_MODEL, summary: process.env.SUMMARY_MODEL };
+  const saved = { split: process.env.SPLIT_MODEL, text: process.env.OPENROUTER_MODEL };
   try {
     delete process.env.SPLIT_MODEL;
-    process.env.SUMMARY_MODEL = 'test/summary-model';
+    process.env.OPENROUTER_MODEL = 'test/text-model';
     assert.equal(DEFAULT_SPLIT_MODEL, 'anthropic/claude-haiku-5.5');
     assert.equal(splitModel(), 'anthropic/claude-haiku-5.5');
     await splitTurn(one(cues), cues, '甲', { chatFn });
@@ -142,6 +142,6 @@ test('the splitter asks Claude Haiku 5.5 unless SPLIT_MODEL says otherwise; the 
     await splitTurn(one(cues), cues, '甲', { chatFn });
     assert.deepEqual(used, ['anthropic/claude-haiku-5.5', 'test/split-model']);
   } finally {
-    for (const [k, v] of [['SPLIT_MODEL', saved.split], ['SUMMARY_MODEL', saved.summary]] as const) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    for (const [k, v] of [['SPLIT_MODEL', saved.split], ['OPENROUTER_MODEL', saved.text]] as const) if (v === undefined) delete process.env[k]; else process.env[k] = v;
   }
 });
