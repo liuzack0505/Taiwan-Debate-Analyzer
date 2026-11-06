@@ -22,7 +22,8 @@ import { fillNumbers, moveCandidate, nextNumber } from '../shared/candidates.ts'
 import { effFollowUp, effJudgment, effParent, trimEdit, trimJudgment, withEdits, type JudgmentValue, type LabelEdit } from '../shared/label-edits.ts';
 import type { Section } from '../shared/exchanges.ts';
 import { splitTurns, unitsOf, type UnitsFile } from '../shared/units.ts';
-import { policyInputs, staleCandidates } from '../shared/policy.ts';
+import { capInputs, policyInputs, staleCandidates } from '../shared/policy.ts';
+import { classifyEstimate, formatEstimate, summaryEstimate, turnModelEstimate } from '../shared/estimates.ts';
 import type { Candidate, Cue, Label, Mark, Progress, Run, Segment, Sentence, SummaryFile } from '../shared/types.ts';
 import { defaultStep, redoWarning, type StepId, stepStates, type StepState } from './util.ts';
 import { api, labeled, whoOf } from './util.ts';
@@ -228,8 +229,8 @@ export class AppState {
   #redo(id: StepId) {
     const r = this.currentRun;
     if (id === 'source' && r) void this.transcribe({ runId: r.id, reference: this.reference });
-    else if (id === 'speakers') void this.runSplit();
-    else if (id === 'units') void this.startUnits();
+    else if (id === 'speakers') void this.#suggestNow(); // 第 2 步重做只跑講者模型，保留使用者標的
+    else if (id === 'units') void this.startUnits('all');
     else if (id === 'analysis') void this.startAnalysis('restart');
     else if (id === 'summary') void this.startSummary('restart');
   }
@@ -513,7 +514,7 @@ export class AppState {
     this.summaryError = run.stages.summary?.status === 'failed' ? run.stages.summary.error || '' : '';
     if (run.stages.summary?.status === 'running') this.syncSummary(id);
     // 這個網頁看著轉錄做完：接著找候選人（和以前載入完逐字稿一樣）
-    // 轉錄剛做完就接著看「發言者分段」：自動找完候選人之後，使用者還要標換人點，不要直接跳到下一個沒做的步驟
+    // 轉錄剛做完就接著看「講者與段落」：自動找完候選人之後，使用者還要標換人點，不要直接跳到下一個沒做的步驟
     if (watched && !speakers && run.stages.speakers?.status !== 'running') {
       this.runSplit({ keepCandidates: true });
       void this.setStep('speakers');
@@ -602,7 +603,7 @@ export class AppState {
     return '';
   });
 
-  // keepCandidates：轉錄剛做完接著找講者時，使用者確認過的候選人留著（重做「發言者分段」才會丟掉）
+  // keepCandidates：轉錄剛做完接著找講者時，使用者確認過的候選人留著（重做「講者與段落」才會丟掉）
   async runSplit({ keepCandidates = false }: { keepCandidates?: boolean } = {}) {
     const token = this.#loadToken;
     if (this.#splitTimer) clearInterval(this.#splitTimer);
@@ -623,8 +624,10 @@ export class AppState {
     const timer = setInterval(tickText, 1000);
     this.#splitTimer = timer;
     const runId = this.runId;
+    const ac = new AbortController();
+    this.#suggestAbort = ac;
     try {
-      const r = await api('POST', '/api/speakers', { runId, videoId: this.source?.videoId, cues: this.rawCues.map(({ text, start }) => ({ text, start })) });
+      const r = await api('POST', '/api/speakers', { runId, videoId: this.source?.videoId, cues: this.rawCues.map(({ text, start }) => ({ text, start })) }, ac.signal);
       if (token !== this.#loadToken) return; // 已經看別筆：結果伺服器已經存好，這裡不動畫面
       this.candidates = r.candidates.map((c: Candidate) => ({ id: c.id, number: c.number ?? null, name: c.name }));
       this.moderator = r.moderator ?? null;
@@ -635,10 +638,18 @@ export class AppState {
       this.split = { state: 'ok', error: '' };
     } catch (e) {
       if (token !== this.#loadToken) return;
-      this.split = { state: 'error', error: `找候選人失敗：${(e as Error).message}` };
-      this.localStage('speakers', 'failed', (e as Error).message);
+      if (ac.signal.aborted) {
+        // 使用者取消：這一步沒有完成，可以再按「開始建議」
+        this.split = { state: 'idle', error: '' };
+        this.localStage('speakers', 'pending');
+        this.splitText = '已取消';
+      } else {
+        this.split = { state: 'error', error: `找候選人失敗：${(e as Error).message}` };
+        this.localStage('speakers', 'failed', (e as Error).message);
+      }
     } finally {
       clearInterval(timer);
+      if (this.#suggestAbort === ac) this.#suggestAbort = null;
     }
     this.loadRuns();
     this.resetAnalysis();
@@ -732,26 +743,45 @@ export class AppState {
     } else go();
   }
 
+  // 「重新建議」：只跑講者模型（每一輪的講者和段落種類）；使用者標的換人點和選的種類留著，不重新找候選人。
+  // 換人點的位置來自第 1 步的說話者辨識，這裡不會自己分段
+  suggesting = $state(false);
+  #suggestAbort: AbortController | null = null;
   suggest() {
+    this.#withConfirm(() => this.#suggestNow());
+  }
+  async #suggestNow() {
     const hasAnalysis = this.labels.size > 0 || this.partial || this.analysisStatus() === 'done';
-    this.#withConfirm(async () => {
-      if (this.#assignTimer) clearTimeout(this.#assignTimer);
-      this.setSaveStatus('講者模型建議中…');
-      try {
-        const r = await api('POST', `/api/runs/${this.runId}/speakers/suggest`);
-        this.turnMarks = r.speakers.marks;
-        this.sections = r.speakers.sections ?? null;
-        this.applyTurnMarks();
-        if (hasAnalysis) {
-          this.resetAnalysis();
-          this.showResults = false;
-        }
-        this.loadRuns();
-        this.setSaveStatus(r.suggested ? `已加入 ${r.suggested} 個建議` : '這份逐字稿沒有說話者辨識的結果，所以沒有建議');
-      } catch (err) {
-        this.setSaveStatus(`產生建議失敗：${(err as Error).message}`, true);
+    if (this.#assignTimer) clearTimeout(this.#assignTimer);
+    await this.flushSave();
+    const ac = new AbortController();
+    this.#suggestAbort = ac;
+    this.suggesting = true;
+    this.setSaveStatus('講者模型建議中…');
+    try {
+      const r = await api('POST', `/api/runs/${this.runId}/speakers/suggest`, undefined, ac.signal);
+      this.turnMarks = r.speakers.marks;
+      this.sections = r.speakers.sections ?? null;
+      this.applyTurnMarks();
+      if (hasAnalysis) {
+        this.resetAnalysis();
+        this.showResults = false;
       }
-    });
+      this.loadRuns();
+      this.setSaveStatus(r.suggested ? `已加入 ${r.suggested} 個建議` : '這份逐字稿沒有說話者辨識的結果，所以沒有建議');
+    } catch (err) {
+      if (ac.signal.aborted) this.setSaveStatus('已取消，換人點沒有改');
+      else this.setSaveStatus(`產生建議失敗：${(err as Error).message}`, true);
+    } finally {
+      if (this.#suggestAbort === ac) this.#suggestAbort = null;
+      this.suggesting = false;
+    }
+  }
+  // 「取消」：請伺服器停掉講者模型（第一次的建議或重新建議）、不存結果，頁面也不再等；換人點不變
+  cancelSuggest() {
+    if (!this.#suggestAbort || !this.runId) return;
+    void api('POST', `/api/runs/${this.runId}/speakers/cancel`).catch(() => {}); // 伺服器停掉講者模型、不存結果（網頁關掉不會停）
+    this.#suggestAbort.abort();
   }
 
   rediscovering = $state(false);
@@ -835,21 +865,39 @@ export class AppState {
     return this.currentSentences().filter((s) => ids.has(s.speaker)).length;
   }
 
+  // 說明的花費前面都放它對應的按鈕名稱（開始分析／重新分析…），由畫面加
   analyzeInfo = $derived.by(() => {
-    if (this.split.state !== 'ok') return { text: this.split.state === 'running' ? '講者切分完成後才能分析。' : '需要先成功切分講者才能分析。', items: 0 };
+    if (this.split.state !== 'ok') {
+      const text = this.split.state === 'running' ? '講者切分完成後才能分析。' : '需要先成功切分講者才能分析。';
+      return { text, counts: text, estimate: '', items: 0 };
+    }
     const sents = buildSentences(this.cues, this.analysisSpeakers(), this.unitOpts());
     const ids = new Set(this.cands.map((c) => c.id));
     const items = sents.filter((s) => ids.has(s.speaker));
     const k = this.config?.contextBefore ?? 4;
     const ctx = (s: Sentence) => sents.slice(Math.max(0, s.idx - k), s.idx).map((p) => `${this.who(p.speaker).label}：${p.text}`);
     const chars = items.reduce((n, s) => n + s.text.length + ctx(s).join('').length, 0);
-    const tokens = Math.round(chars * 1.3 + items.length * 520);
-    const usd = (tokens / 1e6) * 0.042;
     const skipped = sents.filter((s) => s.speaker === 'trimmed').length;
-    return {
-      text: `候選人發言共 ${items.length} 句，主持人等其他 ${sents.length - items.length - skipped} 句不分析${skipped ? `，略過的內容 ${skipped} 句也不分析` : ''}。粗估約 ${(tokens / 1e4).toFixed(1)} 萬 token，約 US$${usd < 0.01 ? '0.01 以下' : usd.toFixed(2)}。`,
-      items: items.length,
-    };
+    const counts = `候選人發言共 ${items.length} 句，主持人等其他 ${sents.length - items.length - skipped} 句不分析${skipped ? `，略過的內容 ${skipped} 句也不分析` : ''}。`;
+    const estimate = formatEstimate(classifyEstimate(chars, items.length));
+    return { text: counts + estimate, counts, estimate, items: items.length };
+  });
+
+  // 第 2 步的說明：換人點和輪次，加上講者模型的粗估（送整份逐字稿的文字）
+  speakersInfo = $derived.by(() => {
+    const chars = this.cues.reduce((n, c) => n + c.text.length, 0);
+    const est = formatEstimate(turnModelEstimate(chars, this.config?.speakers?.model));
+    const turns = this.unitTurns.length;
+    return `${this.turnMarks.length} 個換人點、${turns} 輪發言。重新建議${est}`; // 這一行只在建議做完之後出現，所以是「重新建議」
+  });
+
+  // 第 5 步的說明：每位候選人送出去的政見句子（和伺服器一樣截掉太多的），加上粗估
+  summaryInfo = $derived.by(() => {
+    const per = policyInputs({ sentences: this.sentences, labels: this.viewLabels, overrides: this.overrides, candidates: this.candidates }).filter((p) => p.inputs.length);
+    const sent = per.map((p) => capInputs(p.inputs).inputs);
+    const n = sent.reduce((k, x) => k + x.length, 0);
+    const chars = sent.reduce((k, x) => k + x.reduce((m, i) => m + i.text.length, 0), 0);
+    return { counts: `${per.length} 位候選人共 ${n} 句政見句子。`, estimate: formatEstimate(summaryEstimate(chars, per.length, this.config?.speakers?.model)) };
   });
 
   resetAnalysis() {
@@ -968,7 +1016,7 @@ export class AppState {
   }
   scrollToResults = $state(0);
   // 結果裡的時間按鈕：跳到影片該處（由有播放器的講者步驟設定）
-  // 影片時間：有播放器的畫面（發言者分段）會換成自己的；其他畫面（分析結果）就到發言者分段的那一句，由那裡跳影片
+  // 影片時間：有播放器的畫面（講者與段落）會換成自己的；其他畫面（分析結果）就到講者與段落的那一句，由那裡跳影片
   seek: (t: number) => void = (t) => this.openAt(t);
   pendingSeek = $state<number | null>(null);
   openAt(t: number) {
@@ -976,7 +1024,7 @@ export class AppState {
     void this.setStep('speakers');
   }
 
-  // 「發言者分段」畫面下面的「下一步」：存好講者，到「切分單位」
+  // 「講者與段落」畫面下面的「下一步」：存好講者，到「切分單位」
   async toUnits() {
     await this.flushSave();
     await this.setStep('units');
@@ -1032,13 +1080,14 @@ export class AppState {
     this.#unitsPoll = null;
   }
 
-  async startUnits() {
+  // changed：只切還沒有單位的輪次（第 2 步改到的或從沒切過的）；all：丟掉存好的單位，每一輪都重切
+  async startUnits(mode: 'changed' | 'all' = 'changed') {
     if (!this.runId) return;
     const runId = this.runId;
     this.unitsError = '';
     try {
       await this.flushSave();
-      await api('POST', `/api/runs/${runId}/units`);
+      await api('POST', `/api/runs/${runId}/units`, { mode });
       this.#forgetAfter('units');
       this.localStage('units', 'running');
       await this.syncUnits(runId);

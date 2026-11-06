@@ -15,7 +15,7 @@
 
 <div class="results" id="step-results">
   {#if app.stale}
-    <div class="notice stale"><p>發言者分段在分析後有更動，下面是舊的結果。</p><button class="btn small" type="button" data-rerun onclick={() => app.startAnalysis('restart')}>重新分析</button></div>
+    <div class="notice stale"><p>講者與段落在分析後有更動，下面是舊的結果。</p><button class="btn small" type="button" data-rerun onclick={() => app.startAnalysis('restart')}>重新分析</button></div>
   {/if}
   {#if app.partial}
     <div class="notice stale">

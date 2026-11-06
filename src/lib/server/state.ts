@@ -25,6 +25,8 @@ export interface ServerState {
   unitJobs: Map<string, Job>;
   /** 進行中的轉錄（transcription.ts） */
   transcriptionJobs: Map<string, Job>;
+  /** 進行中的講者模型建議（speaker-jobs.ts）：只有按「取消」才停，網頁關掉不停 */
+  speakerJobs: Map<string, Job>;
   /** 影片標題與說明（videometa.ts） */
   metaCache: Map<string, { at: number; meta: { title: string; description: string } }>;
   /** 啟動時把中斷的步驟標成失敗，每個行程只做一次 */
@@ -40,6 +42,7 @@ const fresh = (): ServerState => ({
   summaryJobs: new Map(),
   unitJobs: new Map(),
   transcriptionJobs: new Map(),
+  speakerJobs: new Map(),
   metaCache: new Map(),
   recovered: false,
 });

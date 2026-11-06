@@ -71,6 +71,22 @@ test('the unit step splits every turn, saves the units and is done; a second sta
   assert.equal((await settle(id)).run.stages.units.status, 'done');
 });
 
+test('mode all discards the saved units and cuts every turn again; mode changed sends nothing when every turn has units', async () => {
+  const id = await newRun();
+  await startUnits(id);
+  await settle(id);
+  calls = 0;
+  await startUnits(id, { mode: 'changed' });
+  assert.equal((await settle(id)).run.stages.units.status, 'done');
+  assert.equal(calls, 0);
+  await startUnits(id, { mode: 'all' });
+  const g = await settle(id);
+  assert.equal(g.run.stages.units.status, 'done');
+  assert.equal(calls, 4, 'every turn is sent again');
+  assert.equal(g.units.turns.length, 4);
+  await assert.rejects(startUnits(id, { mode: 'x' as never }), /mode/);
+});
+
 test('a cancel keeps the finished turns, and the next start splits only the others', async () => {
   const id = await newRun();
   slowAfterFirst = true;

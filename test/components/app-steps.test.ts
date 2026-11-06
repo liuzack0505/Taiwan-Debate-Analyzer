@@ -95,13 +95,35 @@ test('redo of the video source always asks, and says the audio is sent again', (
   expect(calls).toEqual(['transcribe']);
 });
 
-test('redo of speaker segmentation asks even when nothing is later, and says the marks are dropped', () => {
+test('redo of speaker segmentation only asks the turn model again: no question when nothing is later, the marks stay, and the candidates are not found again', async () => {
   const { app, calls } = redoApp(done('transcript', 'speakers'));
+  const posted: string[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: { method: string }) => {
+    posted.push(`${init.method} ${url}`);
+    return new Response(JSON.stringify({ speakers: { marks: [{ cue: 3, speaker: 'c1' }] }, suggested: 0 }), { status: 200 });
+  }));
+  app.turnMarks = [{ cue: 3, speaker: 'c1' }];
   app.askRedo('speakers');
-  expect(app.redoAsk?.text).toContain('候選人和換人點會被丟掉');
-  expect(app.redoAsk?.text).not.toContain('作廢');
-  app.confirmRedo();
-  expect(calls).toEqual(['split']);
+  expect(app.redoAsk).toBeNull();
+  await vi.waitFor(() => expect(posted).toContain('POST /api/runs/r1/speakers/suggest'));
+  expect(calls).toEqual([]); // 沒有 runSplit：不重新找候選人、不丟掉換人點
+  expect(posted.some((p) => p.includes('/api/speakers'))).toBe(false);
+  await vi.waitFor(() => expect(app.suggesting).toBe(false));
+  expect(app.turnMarks).toEqual([{ cue: 3, speaker: 'c1' }]);
+  vi.unstubAllGlobals();
+});
+
+test('cancel stops the speaker suggestions and keeps the marks', async () => {
+  const { app } = redoApp(done('transcript', 'speakers'));
+  vi.stubGlobal('fetch', vi.fn((_url: string, init: { signal: AbortSignal }) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))))));
+  app.turnMarks = [{ cue: 3, speaker: 'c1' }];
+  app.askRedo('speakers');
+  await vi.waitFor(() => expect(app.suggesting).toBe(true));
+  app.cancelSuggest();
+  await vi.waitFor(() => expect(app.suggesting).toBe(false));
+  expect(app.turnMarks).toEqual([{ cue: 3, speaker: 'c1' }]);
+  expect(app.saveStatus).toContain('已取消');
+  vi.unstubAllGlobals();
 });
 
 test('redo of the analysis with nothing later done starts at once', () => {

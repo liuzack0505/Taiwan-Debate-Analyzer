@@ -149,13 +149,6 @@ The system SHALL remember which sentences each candidate's summary was made from
 - **WHEN** the user presses the button on an out-of-date summary
 - **THEN** a new summary replaces the old one
 
-### Requirement: Disclosure of external processing
-The page SHALL tell the user, next to the button, that each candidate's policy sentences are sent to OpenRouter and its model provider, which may retain them.
-
-#### Scenario: Notice shown
-- **WHEN** the user views the summary section
-- **THEN** a notice states what is sent and to whom
-
 ### Requirement: Candidates are summarized at the same time
 The summary SHALL be made for several candidates at the same time, at most four by default; the environment variable `SUMMARY_CONCURRENCY` SHALL change the number (1 to 12). Each result SHALL be saved when it is ready and kept in the order of the candidates. A failure of one candidate SHALL NOT stop the others. Cancel SHALL stop every running request and keep what is saved.
 

@@ -3,6 +3,7 @@
   import { app } from "../client/app.svelte.ts";
   import { findCueIndex, fmtTime, turns } from "../shared/segment.ts";
   import EditConfirm from "./EditConfirm.svelte";
+  import StepHead from "./StepHead.svelte";
   import SectionBand from "./SectionBand.svelte";
   import Player from "./Player.svelte";
   import Transcript from "./Transcript.svelte";
@@ -100,6 +101,8 @@
   }
 
   let editable = $derived(app.canEditSpeakers);
+  // 講者模型在跑：第一次的建議（找候選人和建議講者）或「重新建議」
+  let running = $derived(app.split.state === "running" || app.suggesting);
   // 段落：每一輪有內容、沒略過的發言，讓使用者分類
   let sectionTurns = $derived(
     ts
@@ -122,56 +125,49 @@
 </script>
 
 <section class="step" id="step-speakers">
-  <div class="step-head">
-    <div>
-      <p class="crumb" id="source-meta">{app.source?.title || ""}</p>
-      <h1>發言者分段</h1>
-    </div>
-    <div class="row">
-      <span
-        class="status ok"
-        class:error={app.saveError}
-        id="save-status"
-        role="status">{app.saveStatus}</span
-      >
-      {#if editable}
-        <button
-          class="btn"
-          id="suggest"
-          type="button"
-          title="用說話者辨識和講者模型，重新建議換人點、講者和段落種類；你標的換人點和選的種類都留著"
-          onclick={() => app.suggest()}>重新建議講者</button
-        >
+  <StepHead title={app.source?.title} name="講者與段落">
+    {#snippet info()}
+      {#if app.split.state === "ok"}
+        <p id="speakers-info">{app.speakersInfo}</p>
+        {#if app.unknownMarks}
+          <p id="unknown-marks" class="status error" role="status">還有 {app.unknownMarks} 個換人點不知道是誰（標著「選擇講者」），選好講者才能切分單位。</p>
+        {/if}
       {/if}
-    </div>
-  </div>
-  {#if app.split.state === "idle" || app.split.state === "error"}
-    <div class="actions" style="margin-top: 20px">
-      <button
-        class="btn primary"
-        id="resume"
-        type="button"
-        onclick={() => app.resume()}>從這一步繼續</button
-      >
-    </div>
-  {/if}
-  {#if app.split.state === "running" || app.split.state === "error" || app.warning}
-    <p
-      class="pill-note"
-      class:error={app.split.state === "error"}
-      class:busy={app.split.state === "running"}
-      id="split-status"
-      role="status"
-    >
-      {app.splitStatus}
-    </p>
-  {/if}
-  <p class="muted" id="speakers-note" style="margin: 12px 0 0; font-size: 13px">
-    {#if app.config?.speakers?.model}模型（{app.config.speakers
-        .model}）將進行發言者標示及段落分類。
-    {:else}無提供 OPENROUTER_API_KEY，需手動進行發言者標示及段落分類{/if}
-  </p>
-  <EditConfirm />
+    {/snippet}
+    {#snippet actions()}
+      {#if running}
+        <span class="busy" id="split-status" role="status">{app.split.state === "running" ? app.splitStatus : "講者模型建議中…"}</span>
+        <button class="btn" id="cancel-speakers" type="button" onclick={() => app.cancelSuggest()}>取消</button>
+      {:else if app.split.state !== "ok"}
+        <button class="btn primary" id="start-speakers" type="button" onclick={() => app.resume()}>開始建議</button>
+      {:else}
+        <button
+          class="btn primary next"
+          id="to-units"
+          type="button"
+          disabled={!app.analyzeInfo.items || app.unknownMarks > 0}
+          onclick={() => app.toUnits()}>下一步</button
+        >
+        {#if editable}
+          <button
+            class="btn"
+            id="suggest"
+            type="button"
+            title="只請講者模型重新建議每一輪的講者和段落種類；你標的換人點和選的種類都留著"
+            disabled={app.analyzing || app.summaryRunning || app.unitsRunning}
+            onclick={() => app.askRedo("speakers")}>重新建議</button
+          >
+        {/if}
+      {/if}
+    {/snippet}
+    {#snippet notes()}
+      {#if !running && (app.split.state === "error" || app.warning || app.splitText === "已取消")}
+        <p class="pill-note" class:error={app.split.state === "error"} id="split-status" role="status">{app.split.state === "idle" ? app.splitText : app.splitStatus}</p>
+      {/if}
+      <p class="status ok" class:error={app.saveError} id="save-status" role="status">{app.saveStatus}</p>
+      <EditConfirm />
+    {/snippet}
+  </StepHead>
 
   <section class="card speaker-card" aria-label="候選人與發言時間軸">
     <div class="chips" id="cand-chips">
@@ -273,24 +269,6 @@
     </section>
   </div>
 
-  <div class="step-foot">
-    {#if app.unknownMarks}
-      <p id="unknown-marks" class="status error" role="status">
-        還有 {app.unknownMarks} 個換人點不知道是誰（標著「選擇講者」），選好講者才能切分單位。
-      </p>
-    {:else}
-      <p id="analyze-info">{app.analyzeInfo.text}</p>
-    {/if}
-    <button
-      class="btn primary big"
-      id="to-units"
-      type="button"
-      disabled={!app.analyzeInfo.items ||
-        app.split.state !== "ok" ||
-        app.unknownMarks > 0}
-      onclick={() => app.toUnits()}>下一步：切分單位</button
-    >
-  </div>
 </section>
 
 <TurnMenu

@@ -7,9 +7,9 @@ const done = (...k: string[]) => Object.fromEntries(k.map((x) => [x, 'done']));
 const view = (r: ReturnType<typeof run> | undefined, open: Parameters<typeof stepStates>[1] = null) => stepStates(r, open).map((s) => `${s.id}:${s.open ? 'open' : s.done ? 'done' : 'todo'}${s.overlay ? `/${s.overlay}` : ''}`);
 
 test('five steps in order with the new names', () => {
-  expect(stepStates(undefined).map((s) => s.label)).toEqual(['影片來源', '發言者分段', '切分單位', '逐句分類', '政見摘要']);
-  expect(STEP_LABEL.speakers).toBe('發言者分段');
-  expect(STAGE_LABEL.speakers).toBe('發言者分段');
+  expect(stepStates(undefined).map((s) => s.label)).toEqual(['影片來源', '講者與段落', '切分單位', '逐句分類', '政見摘要']);
+  expect(STEP_LABEL.speakers).toBe('講者與段落');
+  expect(STAGE_LABEL.speakers).toBe('講者與段落');
   expect(STEP_LABEL.units).toBe('切分單位');
   expect(STAGE_LABEL.units).toBe('切分單位');
   expect(JSON.stringify([STEP_LABEL, STAGE_LABEL])).not.toContain('誰在說話');
@@ -32,10 +32,13 @@ test('a running or failed step has an overlay', () => {
   expect(view(run({ ...done('transcript', 'speakers', 'units', 'analysis'), summary: 'running' }))[4]).toBe('summary:todo/running');
 });
 
-test('redo is offered for done steps only, and never for the unit step', () => {
-  expect(stepStates(run(done('transcript', 'speakers', 'units', 'analysis', 'summary'))).map((s) => s.redo)).toEqual([true, true, false, true, true]);
-  expect(stepStates(run(done('transcript'))).map((s) => s.redo)).toEqual([true, false, false, false, false]);
-  expect(stepStates(run({})).some((s) => s.redo)).toBe(false);
+test('the step states have no redo flag: redo is in each step card, not in the banner', () => {
+  expect(stepStates(run(done('transcript', 'speakers', 'units', 'analysis', 'summary'))).some((s) => 'redo' in s)).toBe(false);
+});
+
+test('redo of the video source always asks; redo of 講者與段落 asks only when a later step is done', () => {
+  expect(redoWarning('source', run(done('transcript')))).toContain('音訊會再送一次');
+  expect(redoWarning('speakers', run(done('transcript', 'speakers')))).toBeNull();
 });
 
 test('redoing a step names the later done steps that are discarded, the unit step among them', () => {

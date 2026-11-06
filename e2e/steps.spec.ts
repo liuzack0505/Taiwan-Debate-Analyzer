@@ -39,7 +39,7 @@ test('the banner shows a circle for each step and no state words; steps can be c
   await sample(page);
   expect(await states(page)).toEqual(['done', 'done', 'done', 'open', 'todo']);
   await expect(page.locator('#step-banner')).not.toContainText(/進行中|尚未開始|已完成|失敗/);
-  await expect(page.locator('#step-banner .blabel')).toHaveText(['影片來源', '發言者分段', '切分單位', '逐句分類', '政見摘要']);
+  await expect(page.locator('#step-banner .blabel')).toHaveText(['影片來源', '講者與段落', '切分單位', '逐句分類', '政見摘要']);
   await page.click('[data-step="source"]');
   await expect(page).toHaveURL(/\?step=source$/);
   await expect(page.locator('#step-source #next-speakers')).toBeVisible();
@@ -73,10 +73,10 @@ test('the policy summary is its own step after the analysis; redo asks only when
   await analysed(page);
   // 分析做完，看的是政見摘要這一步（最後一步）；分析結果在第 4 步
   await expect(page.locator('#step-banner [aria-current="step"]')).toHaveAttribute('data-step', 'summary');
-  await expect(page.locator('#policy-summary')).toBeVisible();
+  await expect(page.locator('#step-summary-head h1')).toHaveText('政見摘要');
   // 第 4 步：控制項和結果在同一頁，沒有政見摘要
   await page.click('[data-step="analysis"]');
-  await expect(page.locator('#analyze')).toBeVisible();
+  await expect(page.locator('#redo-analysis')).toBeVisible();
   await expect(page.locator('#comp .comp-name')).toHaveCount(3);
   await expect(page.locator('#sentence-list')).toBeVisible();
   await expect(page.locator('#policy-summary')).toHaveCount(0);
@@ -85,30 +85,31 @@ test('the policy summary is its own step after the analysis; redo asks only when
   await page.click('#start-summary');
   await expect(page.locator('.summary-cand').first()).toBeVisible({ timeout: 30000 });
   // 摘要做完了：重做分析要先問，取消就什麼都不變
-  await page.click('[data-redo="analysis"]');
+  await page.click('[data-step="analysis"]');
+  await page.click('#redo-analysis');
   await expect(page.locator('#redo-ask')).toContainText('政見摘要');
   await page.click('#redo-no');
   await expect(page.locator('#redo-ask')).toHaveCount(0);
-  expect(await states(page)).toEqual(['done', 'done', 'done', 'done', 'open']); // 摘要做完，還停在政見摘要這一步
-  // 影片來源：一定要問（音訊會再送出）
-  await page.click('[data-redo="source"]');
-  await expect(page.locator('#redo-ask')).toContainText('音訊會再送一次');
-  await page.click('#redo-no');
-  // 發言者分段：一定要問（會丟掉使用者標的）
-  await page.click('[data-redo="speakers"]');
-  await expect(page.locator('#redo-ask')).toContainText('候選人和換人點會被丟掉');
-  await page.click('#redo-no');
+  expect(await states(page)).toEqual(['done', 'done', 'done', 'open', 'done']); // 摘要做完，現在看的是逐句分類
+  // 範例資料沒有影片：影片來源沒有「重新轉錄」（YouTube 的重新轉錄要先問，見 source.spec.ts）
+  await page.click('[data-step="source"]');
+  await expect(page.locator('#redo-source')).toHaveCount(0);
+  // 範例資料的講者不能改：講者與段落沒有「重新建議」（要先問的規則見 test/components/app-steps.test.ts）
+  await page.click('[data-step="speakers"]');
+  await expect(page.locator('#suggest')).toHaveCount(0);
   // 政見摘要：不用問，直接重做
   fakes.summaryDelay = 500;
-  await page.click('[data-redo="summary"]');
+  await page.click('[data-step="summary"]');
+  await page.click('#redo-summary');
   await expect(page.locator('#redo-ask')).toHaveCount(0);
   await expect(page.locator('#summary-progress')).toBeVisible();
   await expect(page.locator('#summary-progress')).toHaveCount(0, { timeout: 30000 });
   // 確認之後才重做分析，摘要跟著作廢
-  await page.click('[data-redo="analysis"]');
+  await page.click('[data-step="analysis"]');
+  await page.click('#redo-analysis');
   await page.click('#redo-ok');
   await expect(page.locator('#progress')).toHaveCount(0, { timeout: 30000 });
-  await expect(page.locator('#step-banner [aria-current="step"]')).toHaveAttribute('data-step', 'summary'); // 摘要作廢，下一步又是政見摘要
+  await page.click('[data-step="summary"]'); // 摘要作廢
   await expect(page.locator('.summary-cand')).toHaveCount(0);
 });
 
@@ -129,7 +130,7 @@ test('the unit step lists every turn, splits on request, and shows the units rea
   await expect(page.locator('#units-list .u-turn.unsplit')).toHaveCount(0);
   expect(await page.locator('#units-list .u-unit').count()).toBeGreaterThan(0);
   await expect(page.locator('#units-list select, #units-list button, #units-list input')).toHaveCount(0); // 只能看，不能改
-  await expect(page.locator('[data-redo="units"]')).toHaveCount(0); // 沒有重做
+  await expect(page.locator('#redo-units-all')).toHaveText('全部重新切分'); // 重做在卡片裡
   await page.click('#to-analysis');
   await expect(page.locator('#analyze')).toBeEnabled();
   expect(errors).toEqual([]);
@@ -174,7 +175,7 @@ test('a time in the attack panel opens the speaker segmentation step at that sen
     await page.click('#atk-prev');
   }
   await expect(page).not.toHaveURL(/step=speakers/); // 換上一組／下一組不離開分析結果
-  // 時間：換到發言者分段，影片跳到那一句
+  // 時間：換到講者與段落，影片跳到那一句
   await page.locator('#attack-details .ap-line .ts').first().click();
   await expect(page).toHaveURL(/step=speakers$/);
   await expect(page.locator('.fake-player').first()).toBeVisible();

@@ -16,9 +16,10 @@ const requests: string[] = [];
 const fake = createServer((req, res) => {
   let body = '';
   req.on('data', (d) => (body += d));
-  req.on('end', () => {
+  req.on('end', async () => {
     const { model, messages } = JSON.parse(body);
     requests.push(model);
+    if (String(messages[1].content).includes('慢慢說')) await new Promise((r) => setTimeout(r, 1500)); // 給取消的測試：模型很慢
     const asked = String(messages[1].content).split('要判斷的說話段')[1] ?? '';
     const turns = [...asked.matchAll(/^(\d+)\|[^|]*\|[^|]*\|(.*)$/gm)].map(([, n, text]) => ({ n: Number(n), speaker: text.startsWith('主持人') ? 'mod' : text.startsWith('賴') ? 'c2' : text.startsWith('侯') ? 'c1' : null, kind: 'cross' }));
     res.setHeader('content-type', 'application/json');
@@ -88,4 +89,24 @@ test('a run without voice segments gets no suggestions and no kinds, and nothing
   assert.deepEqual(s.marks, [{ cue: 5, speaker: 'c1' }]);
   assert.equal(s.sections, undefined);
   assert.equal(requests.length, before);
+});
+
+test('cancel stops the suggestions on the server and saves nothing; a closed page alone does not stop them', async () => {
+  const voices = [v(0, 0, 99, '主持人：慢慢說，請賴清德先生回答。'), v(1, 101, 149, '賴：我覺得這個問題很重要。')];
+  // 按「取消」：伺服器停掉，什麼都不存
+  const id = await runWith(voices, { marks: [{ cue: 30, speaker: 'c1' }] });
+  const req = call('POST', `/api/runs/${id}/speakers/suggest`);
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal((await call('POST', `/api/runs/${id}/speakers/cancel`)).json.cancelled, true);
+  assert.equal((await req).status, 409);
+  // 網頁關掉（請求斷了）但沒有按取消：伺服器做完，照樣存
+  const id2 = await runWith(voices, { marks: [{ cue: 30, speaker: 'c1' }] });
+  const ac = new AbortController();
+  const gone = fetch(`${app.url}/api/runs/${id2}/speakers/suggest`, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: ac.signal }).catch((e) => e);
+  await new Promise((r) => setTimeout(r, 300));
+  ac.abort();
+  await gone;
+  await new Promise((r) => setTimeout(r, 2000)); // 等模型回答之後：伺服器也不能存
+  assert.deepEqual((await call('GET', `/api/runs/${id}`)).json.speakers.marks, [{ cue: 30, speaker: 'c1' }]);
+  assert.ok((await call('GET', `/api/runs/${id2}`)).json.speakers.marks.some((m: { suggested?: boolean }) => m.suggested), 'the closed page still got its suggestions');
 });

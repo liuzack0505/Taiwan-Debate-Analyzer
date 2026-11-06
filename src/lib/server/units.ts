@@ -37,19 +37,24 @@ export async function refreshUnitsStage(runId: string): Promise<void> {
 const progressOf = (done: number, total: number) => ({ phase: 'split', done, total });
 const cancelled = () => Object.assign(new Error('已取消'), { cancelled: true });
 
-export async function startUnits(runId: string): Promise<runs.FullRun['run']> {
+/** changed：只切還沒有單位的輪次（包括第 2 步改到的輪次）；all：丟掉存好的單位，每一輪都重切 */
+export type UnitsMode = 'changed' | 'all';
+export const UNIT_MODES: UnitsMode[] = ['changed', 'all'];
+
+export async function startUnits(runId: string, { mode = 'changed' }: { mode?: UnitsMode } = {}): Promise<runs.FullRun['run']> {
+  if (!UNIT_MODES.includes(mode)) throw new runs.RunError("mode 必須是 'changed' 或 'all'", 400);
   if (jobs.has(runId)) throw new runs.RunError('這筆正在切分單位', 409);
   const got = await runs.getRun(runId);
   const st = got.run.stages;
   if (st.transcript?.status !== 'done' || st.speakers?.status !== 'done' || !got.transcript || !got.speakers) throw new runs.RunError('請先完成抓字幕和切分講者', 409);
   const unknown = unknownMarks(got.speakers);
-  if (unknown) throw new runs.RunError(`還有 ${unknown} 個換人點不知道是誰，請先在「發言者分段」選講者`, 409);
+  if (unknown) throw new runs.RunError(`還有 ${unknown} 個換人點不知道是誰，請先在「講者與段落」選講者`, 409);
   if (st.analysis?.status === 'running') throw new runs.RunError('分析進行中，請先取消分析', 409);
   if (st.summary?.status === 'running') throw new runs.RunError('政見摘要進行中，請先取消摘要', 409);
   const source = { transcript: got.transcript, speakers: got.speakers };
   const { turns, cues, name } = currentTurns(source);
   if (!turns.length) throw new runs.RunError('沒有發言可以切分', 409);
-  const have = unitsOf(got.units, turns);
+  const have = mode === 'all' ? turns.map(() => null) : unitsOf(got.units, turns);
   const todo = turns.filter((_, k) => !have[k]);
   // 每一輪都已經有單位：不送任何請求
   if (!todo.length) {

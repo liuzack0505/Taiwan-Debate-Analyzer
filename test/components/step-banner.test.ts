@@ -18,14 +18,14 @@ afterEach(() => {
 const stages = (s: Record<string, string>) => ({ stages: Object.fromEntries(Object.entries(s).map(([k, v]) => [k, { status: v }])) });
 const done = (...k: string[]) => Object.fromEntries(k.map((x) => [x, 'done']));
 const show = (run: ReturnType<typeof stages> | undefined, open: StepId | null, props: Record<string, unknown> = {}) => {
-  comp = mount(StepBanner, { target, props: { steps: stepStates(run, open), onPick: () => {}, onRedo: () => {}, ...props } });
+  comp = mount(StepBanner, { target, props: { steps: stepStates(run, open), onPick: () => {}, ...props } });
   flushSync();
 };
 const circles = () => [...target.querySelectorAll('.bc')].map((c) => c.getAttribute('data-state'));
 
 test('five steps in order, each with a circle in front', () => {
   show(undefined, 'source');
-  expect([...target.querySelectorAll('.blabel')].map((l) => l.textContent)).toEqual(['影片來源', '發言者分段', '切分單位', '逐句分類', '政見摘要']);
+  expect([...target.querySelectorAll('.blabel')].map((l) => l.textContent)).toEqual(['影片來源', '講者與段落', '切分單位', '逐句分類', '政見摘要']);
   expect(target.querySelectorAll('.bc').length).toBe(5);
 });
 
@@ -67,24 +67,18 @@ test('no state words are shown', () => {
   expect(target.textContent).not.toMatch(/進行中|尚未開始|還沒做|已完成|失敗|完成 ·|待處理/);
 });
 
-test('redo buttons on done steps and none on steps that are not done', () => {
+test('the banner has no redo button: each step redoes from its own card', () => {
   show(stages(done('transcript', 'speakers', 'units', 'analysis', 'summary')), 'summary');
-  expect([...target.querySelectorAll('[data-redo]')].map((b) => b.getAttribute('data-redo'))).toEqual(['source', 'speakers', 'analysis', 'summary']); // 切分單位沒有重做
-  unmount(comp!);
-  show(stages(done('transcript')), null);
-  expect([...target.querySelectorAll('[data-redo]')].map((b) => b.getAttribute('data-redo'))).toEqual(['source']);
+  expect(target.querySelectorAll('[data-redo], .bredo').length).toBe(0);
+  expect(target.textContent).not.toContain('重做');
 });
 
 test('clicks report the step; without handlers the banner is read-only', () => {
   const picked: string[] = [];
-  const redone: string[] = [];
-  show(stages(done('transcript', 'speakers')), 'speakers', { onPick: (id: string) => picked.push(id), onRedo: (id: string) => redone.push(id) });
+  show(stages(done('transcript', 'speakers')), 'speakers', { onPick: (id: string) => picked.push(id) });
   (target.querySelector('[data-step="analysis"]') as HTMLElement).click();
-  (target.querySelector('[data-redo="source"]') as HTMLElement).click();
   expect(picked).toEqual(['analysis']);
-  expect(redone).toEqual(['source']);
   unmount(comp!);
-  show(stages(done('transcript')), 'source', { onPick: undefined, onRedo: undefined });
+  show(stages(done('transcript')), 'source', { onPick: undefined });
   expect([...target.querySelectorAll<HTMLButtonElement>('.bbtn')].every((b) => b.disabled)).toBe(true);
-  expect(target.querySelectorAll('[data-redo]').length).toBe(0);
 });

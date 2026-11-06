@@ -2,8 +2,8 @@
   import type { StepId, StepState } from '../client/util.ts';
 
   // 五個步驟的列：每步前面一個圓形表示狀態（打勾＝做完、實心＝現在看的、灰色＝還沒做），沒有狀態文字。
-  // 只依傳進來的狀態畫，不呼叫 API；onPick 沒給就不能點（新分析頁），onRedo 沒給就沒有重做
-  let { steps, onPick, onRedo }: { steps: StepState[]; onPick?: (id: StepId) => void; onRedo?: (id: StepId) => void } = $props();
+  // 只依傳進來的狀態畫，不呼叫 API；onPick 沒給就不能點（新分析頁）。重做的按鈕在每一步自己的卡片裡，步驟列沒有
+  let { steps, onPick }: { steps: StepState[]; onPick?: (id: StepId) => void } = $props();
 
   // 給讀螢幕的人的狀態（畫面上不顯示文字）
   const speak = (st: StepState) => (st.overlay === 'failed' ? '失敗' : st.overlay === 'running' ? '進行中' : st.done ? '已完成' : st.open ? '現在這一步' : '還沒做');
@@ -26,9 +26,7 @@
         {/if}
         <span class="blabel">{st.label}</span>
       </button>
-      {#if st.redo && onRedo}
-        <button type="button" class="bredo" data-redo={st.id} aria-label="重做{st.label}" onclick={() => onRedo(st.id)}>重做</button>
-      {/if}
+
     </div>
   {/each}
 </nav>

@@ -40,7 +40,8 @@ test('make the summary, check an idea against its sentences, see it go out of da
   await expect(page.locator('#summary-progress')).toContainText(/第 \d \/ 3 位候選人/);
   await expect(page.locator('#step-banner [data-step="summary"] .bc[data-state="running"]')).toHaveCount(1);
   await expect(page.locator('.summary-cand').first()).toBeVisible({ timeout: 30000 });
-  await expect(page.locator('#start-summary')).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('#redo-summary')).toHaveText('重新產生', { timeout: 30000 });
+  await expect(page.locator('#start-summary')).toHaveCount(0); // 做完了：只剩重新產生
   await expect(page.locator('#step-banner .bc[data-state="done"]')).toHaveCount(4); // 前四步都做完了（打勾），現在看的是第 5 步政見摘要
 
   const directions = page.locator('.direction');
@@ -72,15 +73,16 @@ test('make the summary, check an idea against its sentences, see it go out of da
   await expect(page.locator('.direction').first()).toBeVisible(); // 舊的摘要還在
 
   // 重新產生：不再過時
-  await page.click('#start-summary');
+  await page.click('#redo-summary');
   await expect(page.locator('#summary-progress')).toBeVisible(); // 先看到進度，再等它做完
   await expect(page.locator('#summary-progress')).toHaveCount(0, { timeout: 30000 });
-  await expect(page.locator('#start-summary')).toBeVisible();
+  await expect(page.locator('#redo-summary')).toBeVisible();
   await expect(page.locator('[data-stale]')).toHaveCount(0);
 
   // 重跑分析：摘要消失，步驟回到「還沒做」
   await page.click('[data-step="analysis"]');
-  await page.click('#analyze');
+  await page.click('#redo-analysis');
+  await page.click('#redo-ok'); // 政見摘要做完了：要先問
   // 分析一開始重跑，舊的摘要就要清掉，不用等分析做完
   await page.click('[data-step="summary"]');
   await expect(page.locator('.summary-cand')).toHaveCount(0);
@@ -102,12 +104,12 @@ test('cancelling a running summary leaves the analysis as it was and the step ca
   await page.click('#start-summary');
   await expect(page.locator('#summary-progress')).toBeVisible();
   await page.click('#cancel-summary');
-  await expect(page.locator('#start-summary, #retry-summary').first()).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('#start-summary, #redo-summary').first()).toBeVisible({ timeout: 30000 });
   await expect(page.locator('#summary-error')).toContainText('已取消');
   await page.click('[data-step="analysis"]');
   expect(await page.locator('#comp .comp-meta').allTextContents()).toEqual(before); // 統計沒有變
   await page.click('[data-step="summary"]');
   fakes.summaryDelay = 0;
-  await page.click('#start-summary, #restart-summary');
+  await page.click('#start-summary');
   await expect(page.locator('.direction').first()).toBeVisible({ timeout: 30000 });
 });

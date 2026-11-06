@@ -42,10 +42,10 @@ test('start shows live progress; cancel keeps the partial result; continue and r
   await page.click('#cancel-analysis');
   await expect(page.locator('#analyze-error')).toContainText('已取消');
   await expect(page.locator('#analysis-interrupted')).toContainText('分類中斷');
-  await expect(page.locator('#continue-analysis')).toBeVisible();
-  await expect(page.locator('#restart-analysis')).toBeVisible();
+  await expect(page.locator('#analyze')).toHaveText('開始分析'); // 接著做沒做完的
+  await expect(page.locator('#redo-analysis')).toHaveText('重新分析'); // 從第 1 批重跑
 
-  await page.click('#continue-analysis');
+  await page.click('#analyze');
   await expect(page.locator('#progress')).toBeVisible();
   await toResults(page);
   await expect(page.locator('#step-results .stale')).toHaveCount(0);
@@ -54,7 +54,8 @@ test('start shows live progress; cancel keeps the partial result; continue and r
   await expect(page.locator('#sentence-list tbody tr').first()).toBeVisible();
 
   // 重跑：結果先清掉，再重新出現
-  await page.click('#analyze'); // 結果就在這一頁，重跑的按鈕也是
+  await expect(page.locator('#to-summary')).toHaveText('下一步'); // 做完了：下一步和重新分析
+  await page.click('#redo-analysis'); // 結果就在這一頁，重跑的按鈕也是
   await expect(page.locator('#progress')).toBeVisible();
   await expect(page.locator('#progress')).toHaveCount(0, { timeout: 30000 });
   await expect(page.locator('#comp .comp-name')).toHaveCount(3);

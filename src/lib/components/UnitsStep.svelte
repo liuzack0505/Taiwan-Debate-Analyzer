@@ -1,6 +1,8 @@
 <script lang="ts">
   import { app } from "../client/app.svelte.ts";
   import { buildSentences, fmtTime } from "../shared/segment.ts";
+  import { formatEstimate, unitSplitEstimate } from "../shared/estimates.ts";
+  import StepHead from "./StepHead.svelte";
 
   // 第 3 步「切分單位」：使用者按了才把每一輪發言送給語言模型切成單位（一個問題、一個主張或一個回答）。
   // 只看不改：每一輪一個標題，下面一行一個單位（行前面的線就是單位的開頭）；還沒切的輪次照句子顯示、標「還沒切」
@@ -31,6 +33,10 @@
   let fallbacks = $derived(
     rows.filter((r) => r.split && r.fallback && r.turn.cues.length > 1).length,
   );
+  // 粗估：還沒切的輪次，和全部重切
+  const charsOf = (list: typeof rows) => list.reduce((n, r) => n + r.turn.cues.reduce((m, c) => m + (app.cues[c]?.text.length ?? 0), 0), 0);
+  let missingEst = $derived(unitSplitEstimate(charsOf(rows.filter((r) => !r.split)), missing, app.config?.units?.model));
+  let allEst = $derived(unitSplitEstimate(charsOf(rows), rows.length, app.config?.units?.model));
   let canStart = $derived(
     !app.unitsRunning &&
       !app.analyzing &&
@@ -41,72 +47,41 @@
 </script>
 
 <section class="step" id="step-units">
-  <div class="step-head">
-    <div>
-      <p class="crumb">{app.source?.title || ""}</p>
-      <h1>切分單位</h1>
-    </div>
-  </div>
-  <div class="card units-bar" style="margin-top: 32px">
-    <p id="units-count" style="margin: 0 0 12px">
-      {#if !turns.length}還沒有可以切分的發言，先在「發言者分段」標好講者。
-      {:else}共 {turns.length} 輪發言：已切 {unitCount} 個單位{#if missing}，{missing} 輪還沒切{/if}{#if fallbacks}，{fallbacks} 輪沒有切成功、改成一句一個單位{/if}。{/if}
-    </p>
-    {#if app.unknownMarks}
-      <p class="status error" id="units-unknown" role="status">
-        還有 {app.unknownMarks} 個換人點不知道是誰，先到「發言者分段」選講者。<button
-          class="btn small"
-          type="button"
-          onclick={() => app.setStep("speakers")}>前往發言者分段</button
-        >
+  <StepHead title={app.source?.title} name="切分單位">
+    {#snippet info()}
+      <p id="units-count">
+        {#if !turns.length}還沒有可以切分的發言，先在「講者與段落」標好講者。
+        {:else}共 {turns.length} 輪發言：已切 {unitCount} 個單位{#if missing}，{missing} 輪還沒切{/if}{#if fallbacks}，{fallbacks} 輪沒有切成功、改成一句一個單位{/if}。{/if}{#if turns.length && !app.unitsRunning}<span id="units-estimate">{!have.some(Boolean) ? '開始切分' : missing ? `切分變動的 ${missing} 輪` : '全部重新切分'}{formatEstimate(missing ? missingEst : allEst)}</span>{/if}
       </p>
-    {/if}
-    <div class="actions">
+    {/snippet}
+    {#snippet actions()}
       {#if app.unitsRunning}
-        <button
-          class="btn"
-          id="cancel-units"
-          type="button"
-          onclick={() => app.cancelUnits()}>取消</button
-        >
         <div class="progress" id="units-progress">
-          <div class="bar">
-            <i
-              style="width:{app.unitsProgress?.total
-                ? (app.unitsProgress.done / app.unitsProgress.total) * 100
-                : 0}%"
-            ></i>
-          </div>
-          <span
-            >切分中{app.unitsProgress
-              ? ` ${app.unitsProgress.done} / ${app.unitsProgress.total} 輪`
-              : "…"}</span
-          >
+          <div class="bar"><i style="width:{app.unitsProgress?.total ? (app.unitsProgress.done / app.unitsProgress.total) * 100 : 0}%"></i></div>
+          <span>切分中{app.unitsProgress ? ` ${app.unitsProgress.done} / ${app.unitsProgress.total} 輪` : '…'}</span>
         </div>
-      {:else if missing || st?.status !== "done"}
-        <button
-          class="btn primary big"
-          id="start-units"
-          type="button"
-          disabled={!canStart}
-          onclick={() => app.startUnits()}
-          >{missing && missing < turns.length
-            ? `切分還沒切的 ${missing} 輪`
-            : "開始切分"}</button
-        >
+        <button class="btn" id="cancel-units" type="button" onclick={() => app.cancelUnits()}>取消</button>
+      {:else if st?.status !== 'done' && !have.some(Boolean)}
+        <button class="btn primary" id="start-units" type="button" disabled={!canStart} onclick={() => app.startUnits('changed')}>開始切分</button>
       {:else}
-        <button
-          class="btn primary big"
-          id="to-analysis"
-          type="button"
-          onclick={() => app.setStep("analysis")}>下一步：逐句分類</button
-        >
+        {#if st?.status === 'done' && !missing}
+          <button class="btn primary next" id="to-analysis" type="button" onclick={() => app.setStep('analysis')}>下一步</button>
+        {/if}
+        {#if missing}
+          <button class="btn primary" id="redo-units-changed" type="button" disabled={!canStart} onclick={() => app.startUnits('changed')}>切分變動的 {missing} 輪</button>
+        {/if}
+        <button class="btn" id="redo-units-all" type="button" disabled={!canStart} onclick={() => app.askRedo('units')}>全部重新切分</button>
       {/if}
-    </div>
-    {#if app.unitsError}<p class="status error" id="units-error" role="alert">
-        {app.unitsError}
-      </p>{/if}
-  </div>
+    {/snippet}
+    {#snippet notes()}
+      {#if app.unknownMarks}
+        <p class="status error" id="units-unknown" role="status">
+          還有 {app.unknownMarks} 個換人點不知道是誰，先到「講者與段落」選講者。<button class="btn small" type="button" onclick={() => app.setStep('speakers')}>前往講者與段落</button>
+        </p>
+      {/if}
+      {#if app.unitsError}<p class="status error" id="units-error" role="alert">{app.unitsError}</p>{/if}
+    {/snippet}
+  </StepHead>
 
   <div class="units-list" id="units-list">
     {#each rows as r (r.turn.cues[0])}

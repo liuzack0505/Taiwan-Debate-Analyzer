@@ -121,5 +121,5 @@ test('the home page shows the five steps as cards', async () => {
   const { default: HowSteps } = await import('../../src/lib/components/HowSteps.svelte');
   comp = mount(HowSteps, { target });
   flushSync();
-  expect([...target.querySelectorAll('.how li p')].map((p) => p.textContent)).toEqual(['影片來源', '發言者分段', '切分單位', '逐句分類', '政見摘要']);
+  expect([...target.querySelectorAll('.how li p')].map((p) => p.textContent)).toEqual(['影片來源', '講者與段落', '切分單位', '逐句分類', '政見摘要']);
 });

@@ -8,8 +8,8 @@ export const FN = ['acclaim', 'attack', 'defense', 'other'] as const;
 export const FN_VAR: Record<string, string> = { acclaim: 'var(--acclaim)', attack: 'var(--attack)', defense: 'var(--defense)', other: 'var(--other)' };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function api(method: string, url: string, body?: unknown): Promise<any> {
-  const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+export async function api(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<any> {
+  const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || `伺服器回傳 ${r.status}`);
   return j;
@@ -48,7 +48,7 @@ export function whoOf(candidates: Candidate[], id: string): Who {
   return labeled(candidates).find((x) => x.id === id) || { id, label: '未知', short: '?', color: '#9a9ea8', mod: true };
 }
 
-export const STAGE_LABEL: Record<string, string> = { transcript: '影片來源', speakers: '發言者分段', units: '切分單位', analysis: '逐句分類', summary: '政見摘要' };
+export const STAGE_LABEL: Record<string, string> = { transcript: '影片來源', speakers: '講者與段落', units: '切分單位', analysis: '逐句分類', summary: '政見摘要' };
 export const STATE_LABEL: Record<string, string> = { pending: '待處理', running: '進行中', done: '完成', failed: '失敗' };
 export const KIND_LABEL: Record<string, string> = { youtube: 'YouTube', paste: '貼上的逐字稿', sample: '範例資料' };
 export const STAGES = ['transcript', 'speakers', 'units', 'analysis', 'summary'] as const;
@@ -76,7 +76,7 @@ export const VIA_LABEL: Record<string, string> = {
 // 影片來源 = transcript；逐句分類 = analysis，分析結果在逐句分類這一頁的下面
 export const STEP_IDS = ['source', 'speakers', 'units', 'analysis', 'summary'] as const;
 export type StepId = (typeof STEP_IDS)[number];
-export const STEP_LABEL: Record<StepId, string> = { source: '影片來源', speakers: '發言者分段', units: '切分單位', analysis: '逐句分類', summary: '政見摘要' };
+export const STEP_LABEL: Record<StepId, string> = { source: '影片來源', speakers: '講者與段落', units: '切分單位', analysis: '逐句分類', summary: '政見摘要' };
 const STEP_STAGE: Record<StepId, (typeof STAGES)[number]> = { source: 'transcript', speakers: 'speakers', units: 'units', analysis: 'analysis', summary: 'summary' };
 
 type StageStatus = 'pending' | 'running' | 'done' | 'failed';
@@ -86,7 +86,6 @@ export interface StepState {
   done: boolean; // 這一步做完了
   open: boolean; // 現在看的是這一步
   overlay: 'running' | 'failed' | null;
-  redo: boolean; // 做完的步驟可以重做
 }
 export interface RunLike {
   stages?: Record<string, { status?: string } | undefined>;
@@ -104,7 +103,6 @@ export function stepStates(run: RunLike | undefined, open: StepId | null = null)
       done: status === 'done',
       open: id === open,
       overlay: status === 'running' ? 'running' : status === 'failed' ? 'failed' : null,
-      redo: status === 'done' && id !== 'units', // 切分單位只切還沒切的輪次，都切好了重做也不會變，所以不給重做
     };
   });
 }
@@ -131,7 +129,7 @@ export function tileStatus(steps: StepState[]): { text: string; tone: 'done' | '
   return { text: `已完成 ${n} / ${steps.length} 步`, tone: n ? 'done' : 'todo' };
 }
 
-// 重做某一步之前要不要先問：後面有做完的步驟（會作廢）、影片來源（音訊會再送出）、發言者分段（會丟掉使用者標的候選人和換人點）。不用問就回 null
+// 重做某一步之前要不要先問：後面有做完的步驟（會作廢）、影片來源（音訊會再送出）、講者與段落（會丟掉使用者標的候選人和換人點）。不用問就回 null
 const LATER_STAGES: Record<string, readonly (typeof STAGES)[number][]> = {
   source: ['speakers', 'units', 'analysis', 'summary'],
   speakers: ['units', 'analysis', 'summary'],
@@ -142,7 +140,6 @@ const LATER_STAGES: Record<string, readonly (typeof STAGES)[number][]> = {
 export function redoWarning(id: StepId, run: RunLike | undefined): string | null {
   const parts: string[] = [];
   if (id === 'source') parts.push('影片的音訊會再送一次到語音辨識服務');
-  if (id === 'speakers') parts.push('目前的候選人和換人點會被丟掉');
   const later = (LATER_STAGES[id] ?? []).filter((st) => statusOf(run, st) === 'done');
   if (later.length) parts.push(`後面已完成的步驟（${later.map((st) => STAGE_LABEL[st]).join('、')}）會作廢`);
   return parts.length ? `${parts.join('，')}，要繼續嗎？` : null;

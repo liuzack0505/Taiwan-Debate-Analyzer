@@ -2,7 +2,8 @@
 // 每個方向底下有幾項更具體的主張，每項主張都要引用它依據的句子。這個檔案是提示詞、驗證和單一候選人的呼叫；
 // 背景工作（一位一位做、存檔、取消）在 summary-job.ts。
 import './env.ts';
-import type { PolicyInput } from '../shared/policy.ts';
+import { capInputs, type PolicyInput } from '../shared/policy.ts';
+export { capInputs, MAX_CHARS, MAX_SENTENCES } from '../shared/policy.ts';
 import { fmtTime } from '../shared/segment.ts';
 import type { SummaryDirection } from '../shared/types.ts';
 import { chat, modelName, parseJsonLoose, SpeakerError, type ChatMessage } from './speakers.ts';
@@ -11,21 +12,7 @@ export const MAX_DIRECTIONS = 3;
 export const MAX_IDEAS = 5;
 export const TITLE_MAX = 14;
 export const IDEA_MAX = 60;
-export const MAX_SENTENCES = 600; // 一位候選人最多送這麼多句（前面的）
-export const MAX_CHARS = 40000;
 
-
-// 送出去的句子太多時只留前面的：回傳實際送出的句子，和有沒有被截掉
-export function capInputs(inputs: PolicyInput[]): { inputs: PolicyInput[]; truncated: boolean } {
-  const out: PolicyInput[] = [];
-  let chars = 0;
-  for (const i of inputs) {
-    if (out.length >= MAX_SENTENCES || chars + i.text.length > MAX_CHARS) return { inputs: out, truncated: true };
-    out.push(i);
-    chars += i.text.length;
-  }
-  return { inputs: out, truncated: false };
-}
 
 export function buildSystemPrompt(): string {
   return `你要整理一位候選人在政見發表會上說的政見，讓讀的人快速知道他的主要政策方向。

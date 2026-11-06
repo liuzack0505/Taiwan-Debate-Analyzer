@@ -15,14 +15,7 @@
 </script>
 
 {#if app.view !== 'home'}
-  <StepBanner steps={app.steps} onPick={isRun ? (id) => app.setStep(id) : undefined} onRedo={isRun ? (id) => app.askRedo(id) : undefined} />
-  {#if app.redoAsk}
-    <div class="confirm" id="redo-ask" role="alertdialog" aria-label="重做這一步">
-      <span>{app.redoAsk.text}</span>
-      <button class="btn primary small" id="redo-ok" type="button" onclick={() => app.confirmRedo()}>繼續</button>
-      <button class="btn small" id="redo-no" type="button" onclick={() => app.cancelRedo()}>取消</button>
-    </div>
-  {/if}
+  <StepBanner steps={app.steps} onPick={isRun ? (id) => app.setStep(id) : undefined} />
 
   {#snippet gate(text: string, to: 'source' | 'speakers' | 'units' | 'analysis', label: string)}
     <section class="step" id="step-gate">

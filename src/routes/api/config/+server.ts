@@ -3,11 +3,13 @@ import { json } from '@sveltejs/kit';
 import { isMock, MODEL } from '#lib/server/jev.ts';
 import { ANSWERED_LABELS, CONTEXT_BEFORE, DEFENSE_LABELS, FOLLOW_UP_LABELS, FUNCTION_LABELS, LOW_CONFIDENCE, MAX_LINK_CANDIDATES, NON_REPLY_LABELS, SECTION_LABELS, SPEECH_ACT_LABELS, TOPIC_LABELS } from '#lib/server/questions.ts';
 import { hasKey, modelName } from '#lib/server/speakers.ts';
+import { canSplit, splitModel } from '#lib/server/unit-split.ts';
 
 export const GET: RequestHandler = () =>
   json({
     mode: isMock() ? 'mock' : 'jev',
     speakers: { available: hasKey(), model: hasKey() ? modelName() : null },
+    units: { model: canSplit() ? splitModel() : null },
     model: isMock() ? null : MODEL,
     lowConfidence: LOW_CONFIDENCE,
     contextBefore: CONTEXT_BEFORE,

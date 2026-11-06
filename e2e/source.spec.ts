@@ -93,12 +93,12 @@ test('redoing the transcription finds the candidates and the suggested turn poin
   await expect(page.locator('#saved-candidates')).toBeVisible();
 
   fakes.audioDelay = 1500; // 重做的轉錄慢一點，才看得到進行中的畫面
-  await page.click('[data-redo="source"]');
+  await page.click('#redo-source');
   await page.click('#redo-ok');
   // 轉錄進行中：後面的步驟已經作廢，畫面不能還留著舊的結果
   await expect(page.locator('#step-banner [data-step="source"] .bc[data-state="running"]')).toHaveCount(1);
   await expect(page.locator('#step-banner .bc[data-state="done"]')).toHaveCount(0);
-  await expect(page.locator('#step-banner [data-redo]')).toHaveCount(0);
+  await expect(page.locator('#redo-source')).toHaveCount(0); // 進行中只有「取消」
   await page.click('[data-step="speakers"]');
   await expect(page.locator('#transcript .line')).toHaveCount(0);
   await expect(page.locator('#transcript .turn.suggested')).toHaveCount(0);
@@ -111,7 +111,7 @@ test('redoing the transcription finds the candidates and the suggested turn poin
   await expect(page.locator('#reference')).toBeVisible();
   await expect(page.locator('#reference')).toBeDisabled();
   await expect(page.locator('#step-banner [data-step="source"] .bc[data-state="done"]')).toHaveCount(1, { timeout: 30000 });
-  await page.click('[data-step="source"]'); // 轉錄做完會接著去「發言者分段」
+  await page.click('[data-step="source"]'); // 轉錄做完會接著去「講者與段落」
   await expect(page.locator('#reference')).toBeEnabled();
   // 轉錄做完：候選人卡片又能改了
   await expect(page.locator('#cand-rows .pre-name').first()).toBeEnabled();
@@ -138,7 +138,7 @@ test('step 1 of a saved run shows the reference transcript that was given; redoi
   expect(await get()).toBe('各位觀眾大家好，今天談預算。');
 
   await page.fill('#reference', '');
-  await page.click('[data-redo="source"]');
+  await page.click('#redo-source');
   await page.click('#redo-ok');
   await expect(page.locator('#step-banner [data-step="source"] .bc[data-state="done"]')).toHaveCount(1, { timeout: 30000 });
   expect(await get()).toBeNull();

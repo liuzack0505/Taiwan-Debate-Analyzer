@@ -6,9 +6,12 @@
   import EditConfirm from "./EditConfirm.svelte";
   import SavedCandidates from "./SavedCandidates.svelte";
   import Thumb from "./Thumb.svelte";
+  import StepHead from "./StepHead.svelte";
+  import { fmtTime } from "../shared/segment.ts";
+  import { formatUsd, TRANSCRIBE_USD_PER_HOUR, transcriptionCost } from "../shared/estimates.ts";
 
   // 第 1 步「影片來源」。新分析頁（還沒有紀錄）：確認候選人、貼對照逐字稿、開始轉錄；
-  // 一筆分析：唯讀的來源資料，加上轉錄的進度、失敗原因和「從這一步繼續」
+  // 一筆分析：唯讀的來源資料；最上面的卡片是轉錄的狀態和按鈕（開始轉錄／取消／下一步／重新轉錄）
   let isNew = $derived(app.view === "new");
   let run = $derived(app.currentRun);
   let st = $derived(run?.stages?.transcript);
@@ -26,34 +29,48 @@
   let locked = $derived(
     st?.status === "running" || Boolean(app.transcribing) || app.loading,
   );
+  // 轉錄好的長度（最後一段的結束時間）和雲端語音辨識的花費（只有用雲端辨識時才算）
+  let length = $derived(app.cues.at(-1)?.end ?? 0);
+  let cost = $derived(app.source?.via?.startsWith("cloud") && length ? transcriptionCost(length) : null);
   const shortUrl = (u: string) => u.replace(/^https?:\/\/(www\.)?/, "");
 </script>
 
 <section class="step" id="step-source">
-  <a class="back" href="/"
-    ><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"
-      ><path
-        d="M9 3L5 7l4 4"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.8"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      /></svg
-    >回到首頁</a
-  >
-  <h1 style="margin-top: 12px">影片來源</h1>
-  {#if isNew && status}
-    <p
-      class="pill-note"
-      class:error={app.loadError && !app.transcribing}
-      class:busy
-      id="load-status"
-      role="status"
-    >
-      {status}
-    </p>
-  {/if}
+  <StepHead title={isNew ? app.newTitle || shortUrl(app.url) : run?.source?.title || run?.source?.url} name="影片來源">
+    {#snippet info()}
+      {#if isNew}
+        {#if status}
+          <p class="pill-note" class:error={app.loadError && !app.transcribing} class:busy id="load-status" role="status">{status}</p>
+        {:else}
+          <p id="source-status">確認候選人後開始轉錄。開始轉錄約 {formatUsd(TRANSCRIBE_USD_PER_HOUR)}／音訊小時。</p>
+        {/if}
+      {:else if st?.status === "running" || app.transcribing}
+        <p id="source-status">{progressText(app.transcribing?.progress)}</p>
+      {:else if st?.status === "failed"}
+        <p class="status error" id="source-status">轉錄失敗：{st.error || ""}</p>
+      {:else if st?.status === "done"}
+        <p id="source-meta">{[via, `${app.cues.length} 段`, length ? `長 ${fmtTime(length)}` : ""].filter(Boolean).join("，")}。{#if cost !== null && run?.source?.kind === "youtube"}重新轉錄約 {formatUsd(cost)}。{/if}</p>
+      {:else}
+        <p id="source-status">還沒轉錄。開始轉錄約 {formatUsd(TRANSCRIBE_USD_PER_HOUR)}／音訊小時。</p>
+      {/if}
+    {/snippet}
+    {#snippet actions()}
+      {#if isNew}
+        {#if app.transcribing}
+          <button class="btn" id="cancel-transcribe" type="button" onclick={() => app.cancelTranscription()}>取消</button>
+        {:else}
+          <button class="btn primary" id="load" type="button" hidden={!app.pre || app.finding} disabled={app.loading} onclick={() => app.load()}>開始轉錄</button>
+        {/if}
+      {:else if st?.status === "running" || app.transcribing}
+        <button class="btn" id="cancel-transcribe" type="button" onclick={() => app.cancelTranscription()}>取消</button>
+      {:else if st?.status === "done"}
+        <button class="btn primary next" id="next-speakers" type="button" onclick={() => app.setStep("speakers")}>下一步</button>
+        {#if run?.source?.kind === "youtube"}<button class="btn" id="redo-source" type="button" disabled={app.analyzing || app.summaryRunning || app.unitsRunning} onclick={() => app.askRedo("source")}>重新轉錄</button>{/if}
+      {:else if run?.source?.kind === "youtube"}
+        <button class="btn primary" id="resume" type="button" onclick={() => app.resume()}>開始轉錄</button>
+      {/if}
+    {/snippet}
+  </StepHead>
 
   <div class="src-layout">
     <aside class="video-card">
@@ -99,24 +116,6 @@
             placeholder="輸入逐字稿..."
             bind:value={app.reference}></textarea>
         </section>
-        <div class="actions">
-          <button
-            class="btn primary big"
-            id="load"
-            type="button"
-            hidden={!app.pre || app.finding}
-            disabled={app.loading || Boolean(app.transcribing)}
-            onclick={() => app.load()}>開始轉錄</button
-          >
-          {#if app.transcribing}
-            <button
-              class="btn small"
-              id="cancel-transcribe"
-              type="button"
-              onclick={() => app.cancelTranscription()}>取消轉錄</button
-            >
-          {/if}
-        </div>
       </div>
     {:else}
       <div class="src-fields">
@@ -139,62 +138,6 @@
               bind:value={app.reference}></textarea>
           </section>
         {/if}
-        <section class="card">
-          {#if st?.status === "running" || app.transcribing}
-            <p id="source-status">{progressText(app.transcribing?.progress)}</p>
-            <div class="actions">
-              <button
-                class="btn small"
-                id="cancel-transcribe"
-                type="button"
-                onclick={() => app.cancelTranscription()}>取消轉錄</button
-              >
-            </div>
-          {:else if st?.status === "failed"}
-            <p class="status error" id="source-status">
-              轉錄失敗：{st.error || ""}
-            </p>
-            {#if run?.source?.kind === "youtube"}<div
-                class="actions"
-                style="margin-top: 16px"
-              >
-                <button
-                  class="btn primary"
-                  id="resume"
-                  type="button"
-                  onclick={() => app.resume()}>從這一步繼續</button
-                >
-              </div>{/if}
-          {:else if st?.status === "done"}
-            <p id="source-meta" class="muted">
-              {[app.source?.title, via, `${app.cues.length} 段`]
-                .filter(Boolean)
-                .join("，")}
-            </p>
-            <div class="actions" style="margin-top: 16px">
-              <button
-                class="btn primary"
-                id="next-speakers"
-                type="button"
-                onclick={() => app.setStep("speakers")}
-                >下一步：發言者分段</button
-              >
-            </div>
-          {:else}
-            <p id="source-status">還沒轉錄。</p>
-            {#if run?.source?.kind === "youtube"}<div
-                class="actions"
-                style="margin-top: 16px"
-              >
-                <button
-                  class="btn primary"
-                  id="resume"
-                  type="button"
-                  onclick={() => app.resume()}>從這一步繼續</button
-                >
-              </div>{/if}
-          {/if}
-        </section>
       </div>
     {/if}
   </div>

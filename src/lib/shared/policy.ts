@@ -50,3 +50,18 @@ export function staleCandidates(summary: SummaryFile | null | undefined, current
     })
     .map((c) => c.id);
 }
+
+export const MAX_SENTENCES = 600; // 一位候選人最多送這麼多句（前面的）
+export const MAX_CHARS = 40000;
+
+// 送出去的句子太多時只留前面的：回傳實際送出的句子，和有沒有被截掉
+export function capInputs(inputs: PolicyInput[]): { inputs: PolicyInput[]; truncated: boolean } {
+  const out: PolicyInput[] = [];
+  let chars = 0;
+  for (const i of inputs) {
+    if (out.length >= MAX_SENTENCES || chars + i.text.length > MAX_CHARS) return { inputs: out, truncated: true };
+    out.push(i);
+    chars += i.text.length;
+  }
+  return { inputs: out, truncated: false };
+}

@@ -115,10 +115,10 @@ test('changing the speakers of a run with an analysis asks first; cancel keeps e
   expect((await post('GET', `/api/runs/${id}`)).run.stages.analysis.status).toBe('pending');
 });
 
-test('the speaker step names the turn model; the description schedule makes no suggestion; suggestions from voices can be removed like any turn point', async ({ page }) => {
+test('the speaker step shows the cost of 重新建議; the description schedule makes no suggestion; suggestions from voices can be removed like any turn point', async ({ page }) => {
   const id = await newRun({ withDescription: true }); // 說明裡有「0:02 林志明」的時間表
   await page.goto(`${site.url}/runs/${id}?step=speakers`);
-  await expect(page.locator('#speakers-note')).toContainText('講者模型');
+  await expect(page.locator('#speakers-info')).toContainText('重新建議粗估約');
   await expect(page.locator('#transcript .turn.suggested')).toHaveCount(0); // 時間表不再產生建議
   await page.click('#suggest');
   await expect(page.locator('#save-status')).toHaveText('這份逐字稿沒有說話者辨識的結果，所以沒有建議');
@@ -168,7 +168,7 @@ test('step 1 of a saved run: rename, renumber, add, delete, drag and find again 
   await page.locator('#cand-rows [data-cand="c4"] .cbadge').dragTo(page.locator('#cand-rows [data-cand="c1"]'));
   await expect.poll(list).toEqual(['新的人:1', '林志明二世:2', '張建國:3']);
 
-  // 發言者分段看到同一份名單，但那裡只能看
+  // 講者與段落看到同一份名單，但那裡只能看
   await page.click('[data-step="speakers"]');
   await expect(page.locator('#cand-chips')).toContainText('新的人');
   await expect(page.locator('#cand-chips')).not.toContainText('陳美玲');

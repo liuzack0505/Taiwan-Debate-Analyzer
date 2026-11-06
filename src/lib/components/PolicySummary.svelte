@@ -18,6 +18,7 @@
     failed = false,
     editable = true,
     page = false,
+    headless = false,
     onStart = () => {},
     onCancel = () => {},
     onSeek = () => {},
@@ -33,6 +34,7 @@
     failed?: boolean; // 摘要這個步驟失敗（有候選人沒做成、被取消或被中斷）
     editable?: boolean;
     page?: boolean; // 當作一整頁（第 5 步）：標題是頁面的大標題
+    headless?: boolean; // 第 5 步的頁面自己畫標題、說明和按鈕（StepHead）：這裡只畫每位候選人的結果
     onStart?: (mode: 'restart' | 'continue') => void;
     onCancel?: () => void;
     onSeek?: (t: number) => void;
@@ -48,7 +50,8 @@
   };
 </script>
 
-<section class="sec policy-summary" class:page id="policy-summary" aria-labelledby="h-policy">
+<section class="sec policy-summary" class:page id="policy-summary" aria-labelledby={headless ? undefined : "h-policy"} aria-label={headless ? "政見摘要" : undefined}>
+  {#if !headless}
   <div class="summary-head">
     {#if page}<h1 id="h-policy">政見摘要</h1>{:else}<h2 id="h-policy">政見摘要</h2>{/if}
     {#if editable}
@@ -66,6 +69,7 @@
     {/if}
   </div>
   {#if error && !running}<p class="status error" id="summary-error">{error}</p>{/if}
+  {/if}
 
   {#if hasResult}
     <div class="summary-cands">

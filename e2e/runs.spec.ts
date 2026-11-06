@@ -38,7 +38,7 @@ test('home lists a tile for each run, newest first; a tile opens the run at its 
   await page.click('[data-step="speakers"]');
   await expect(page).toHaveURL(`${site.url}/runs/${ids[0]}?step=speakers`);
   await expect(page.locator('#transcript .line')).toHaveCount(122);
-  await expect(page.locator('#source-meta')).toContainText('第一場');
+  await expect(page.locator('.step-head .crumb')).toContainText('第一場');
   await page.goBack();
   await expect(page).toHaveURL(`${site.url}/runs/${ids[0]}`);
   await page.goBack();
@@ -46,18 +46,18 @@ test('home lists a tile for each run, newest first; a tile opens the run at its 
   await expect(page.locator('#step-banner')).toHaveCount(0);
   await page.click(`[data-run="${ids[1]}"]`);
   await page.click('[data-step="speakers"]');
-  await expect(page.locator('#source-meta')).toContainText('第二場');
+  await expect(page.locator('.step-head .crumb')).toContainText('第二場');
   expect(errors).toEqual([]);
 });
 
 test('loading the address directly opens the run, and a reload keeps the step', async ({ page }) => {
   await page.goto(`${site.url}/runs/${ids[1]}?step=speakers`);
   await expect(page.locator('#transcript .line')).toHaveCount(122);
-  await expect(page.locator('#source-meta')).toContainText('第二場');
+  await expect(page.locator('.step-head .crumb')).toContainText('第二場');
   await page.reload();
   await expect(page).toHaveURL(`${site.url}/runs/${ids[1]}?step=speakers`);
   await expect(page.locator('#transcript .line')).toHaveCount(122);
-  await expect(page.locator('#source-meta')).toContainText('第二場');
+  await expect(page.locator('.step-head .crumb')).toContainText('第二場');
   await expect(page.locator('#step-banner [aria-current="step"]')).toHaveAttribute('data-step', 'speakers');
 });
 
