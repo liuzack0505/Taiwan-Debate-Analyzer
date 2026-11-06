@@ -1,6 +1,6 @@
 import '#lib/server/env.ts';
 import type { ServerInit } from '@sveltejs/kit/hooks';
-import { isMock, MODEL } from '#lib/server/jev.ts';
+import { isMock, jevModel } from '#lib/server/jev.ts';
 import { recoverInterrupted } from '#lib/server/runs.ts';
 import { state } from '#lib/server/state.ts';
 
@@ -11,5 +11,5 @@ export const init: ServerInit = async () => {
   state.recovered = true;
   const recovered = await recoverInterrupted();
   if (recovered) console.log(`上次中斷的步驟 ${recovered} 個，已標成失敗，可以重新開始`);
-  console.log(isMock() ? '目前為模擬模式（未設定 TYPESAFE_API_KEY）' : `使用 Jev 模型 ${MODEL}`);
+  console.log(isMock() ? '目前為模擬模式（未設定 TYPESAFE_API_KEY）' : `使用 Jev 模型 ${jevModel()}`);
 };

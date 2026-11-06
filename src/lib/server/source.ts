@@ -9,7 +9,8 @@ import path from 'node:path';
 import { hasSentencePunctuation, parseReference, type ParsedReference } from '../shared/segment.ts';
 import type { Candidate, Cue, Progress, VoiceSegment } from '../shared/types.ts';
 import { alignChars } from './align.ts';
-import { buildKeywordHints, CloudAsrError, detectSilences, MARKS, planChunks, STRONG_MARKS, toWav, transcribeAudio, wavSeconds, type AudioOptions } from './cloud-asr.ts';
+import { buildKeywordHints, CloudAsrError, detectSilences, MARKS, planChunks, STRONG_MARKS, toWav, transcribeAudio, transcribeModel, wavSeconds, type AudioOptions } from './cloud-asr.ts';
+import { settingNum } from './settings.ts';
 import { cuesFromChars, toTraditional, type AsrChar } from './cues.ts';
 import { getVideoMeta, type VideoMeta } from './videometa.ts';
 import { parseVideoId } from './youtube.ts';
@@ -216,9 +217,10 @@ export async function buildTranscript({ url, reference = '', candidates = [], mo
       const wav = await readFile(wavFile);
       const silences = await detectSilences(wavFile, { signal }).catch(() => []); // 找不到安靜的地方就用固定長度切
       if (signal?.aborted) throw new CloudAsrError('已取消');
-      const chunks = planChunks(silences, wavSeconds(wav));
+      // 轉錄開始時讀設定（設定頁存的值）：每段多長、關鍵字最多幾個、用哪個模型；轉到一半改了也不換
+      const chunks = planChunks(silences, wavSeconds(wav), { target: settingNum('CHUNK_SECONDS') });
       onProgress({ stage: 'chunks', done: 0, total: chunks.length });
-      const r = await transcribeAudio(wav, chunks, { phrases: buildKeywordHints({ candidates, moderator }), onProgress, onWarn, signal, ...(request ? { request } : {}) });
+      const r = await transcribeAudio(wav, chunks, { phrases: buildKeywordHints({ candidates, moderator, max: settingNum('ASR_KEYWORD_MAX') }), model: transcribeModel(), onProgress, onWarn, signal, ...(request ? { request } : {}) });
       cloud = { chars: r.chars, breaks: r.breaks };
       voices = r.voices.map((v) => ({ ...v, text: toTraditional(v.text) })); // 說話者辨識的文字也轉成繁體（對照逐字稿時也留著）
       cost = r.cost;

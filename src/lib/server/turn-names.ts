@@ -8,10 +8,10 @@ import type { Candidate, Cue, Mark, VoiceSegment } from '../shared/types.ts';
 import { isMock, mapPool } from './jev.ts';
 import type { SummaryChatFn } from './policy-summary.ts';
 import { chat, modelName, parseJsonLoose, SpeakerError, type ChatMessage } from './speakers.ts';
-import { SPLIT_CONCURRENCY } from './unit-split.ts';
+import { splitConcurrency } from './unit-split.ts';
 import { marksFromTurns, voiceTurns, type TurnName, type VoiceTurn } from './voices.ts';
 
-// 講者模型和找候選人、政見摘要是同一個模型：modelName()（OPENROUTER_MODEL）
+// 講者模型和找候選人、政見摘要是同一個模型：modelName()（OPENROUTER_MODEL，設定頁可以改）
 /** 一次請求的說話段數；前一批的最後幾段一起送，當作上下文 */
 export const TURN_BATCH = 40;
 export const TURN_CONTEXT = 5;
@@ -76,6 +76,9 @@ export interface NamedTurns {
 
 export async function nameTurns({ turns, candidates, moderator, description, signal, onProgress, chatFn = deps.chatFn, retries = 1 }: { turns: VoiceTurn[]; candidates: Named[]; moderator: string | null; description?: string | null; signal?: AbortSignal; onProgress?: (done: number, total: number) => void | Promise<void>; chatFn?: SummaryChatFn; retries?: number }): Promise<NamedTurns> {
   if (!turns.length || !canName()) return { names: nothing(turns.length), model: null, failed: 0 };
+  // 開始時讀設定：每一批都用同一個模型和同一個同時請求數
+  const model = modelName();
+  const concurrency = splitConcurrency();
   const starts = Array.from({ length: Math.ceil(turns.length / TURN_BATCH) }, (_, b) => b * TURN_BATCH);
   const ids = candidates.map((c) => c.id);
   let done = 0;
@@ -83,7 +86,7 @@ export async function nameTurns({ turns, candidates, moderator, description, sig
   await onProgress?.(0, starts.length);
   const results = await mapPool(
     starts,
-    SPLIT_CONCURRENCY,
+    concurrency,
     async (from) => {
       const batch = turns.slice(from, from + TURN_BATCH);
       const numbers = batch.map((_, k) => from + k);
@@ -92,7 +95,7 @@ export async function nameTurns({ turns, candidates, moderator, description, sig
       for (let attempt = 0; attempt <= retries && !out; attempt++) {
         if (signal?.aborted) break;
         try {
-          out = validateNames(parseJsonLoose(await chatFn(messages, { signal, model: modelName() })), numbers, ids);
+          out = validateNames(parseJsonLoose(await chatFn(messages, { signal, model })), numbers, ids);
         } catch (e) {
           if (signal?.aborted || e instanceof SpeakerError) break; // 網路、金鑰這類問題：不重問
           messages.push({ role: 'user', content: `上一個回應無法使用：${(e as Error).message}。請依格式重新輸出完整 JSON。` });
@@ -104,7 +107,7 @@ export async function nameTurns({ turns, candidates, moderator, description, sig
     },
     signal
   );
-  return { names: results.flatMap((r, b) => r ?? nothing(turns.slice(starts[b], starts[b] + TURN_BATCH).length)), model: modelName(), failed };
+  return { names: results.flatMap((r, b) => r ?? nothing(turns.slice(starts[b], starts[b] + TURN_BATCH).length)), model, failed };
 }
 
 /** 建議的換人點，和每一輪開頭的段落種類（cue → 種類） */

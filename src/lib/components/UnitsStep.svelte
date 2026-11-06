@@ -15,7 +15,7 @@
   );
   let built = $derived(
     turns.length
-      ? buildSentences(app.cues, app.analysisSpeakers(), { version: 4, groups })
+      ? buildSentences(app.cues, app.analysisSpeakers(), { version: 4, groups, minChars: app.unitsFile?.minUnitChars ?? app.config?.minUnitChars })
       : [],
   );
   let rows = $derived(

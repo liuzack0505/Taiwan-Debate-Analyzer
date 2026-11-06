@@ -14,7 +14,7 @@
   let hasResults = $derived(app.showResults && app.labels.size > 0);
 </script>
 
-{#if app.view !== 'home'}
+{#if app.view === 'new' || app.view === 'run'}
   <StepBanner steps={app.steps} onPick={isRun ? (id) => app.setStep(id) : undefined} />
 
   {#snippet gate(text: string, to: 'source' | 'speakers' | 'units' | 'analysis', label: string)}

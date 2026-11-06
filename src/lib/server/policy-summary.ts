@@ -74,12 +74,15 @@ export async function summarizeCandidate({
   signal,
   chatFn = chat,
   retries = 2,
+  model = modelName(),
 }: {
   label: string;
   inputs: PolicyInput[];
   signal?: AbortSignal;
   chatFn?: SummaryChatFn;
   retries?: number;
+  /** 摘要這一步開始時讀的模型（一次摘要的每位候選人都用同一個） */
+  model?: string;
 }): Promise<{ directions: SummaryDirection[]; truncated: boolean; inputIds: string[] }> {
   const { inputs: sent, truncated } = capInputs(inputs);
   const messages = buildMessages({ label, inputs: sent });
@@ -87,7 +90,7 @@ export async function summarizeCandidate({
   for (let attempt = 0; attempt <= retries; attempt++) {
     if (signal?.aborted) throw new SpeakerError('已取消');
     try {
-      const directions = validateSummary(parseJsonLoose(await chatFn(messages, { signal, model: modelName() })), sent);
+      const directions = validateSummary(parseJsonLoose(await chatFn(messages, { signal, model })), sent);
       return { directions, truncated, inputIds: sent.map((i) => i.id) };
     } catch (e) {
       if (e instanceof SpeakerError) throw e;

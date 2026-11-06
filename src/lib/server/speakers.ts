@@ -2,6 +2,7 @@
 // 以及用 LLM 找候選人（OpenRouter）。純函式與 OpenRouter 呼叫分開，方便測試。
 
 import './env.ts'; // 這個模組載入時就讀設定，要先讀 .env
+import { settingText } from './settings.ts';
 import { MOD, OTHER, SKIP, marksFromSpeakers, trimmedFlags } from '../shared/segment.ts';
 import type { Candidate, Cue, Mark, Progress, Segment, SpeakerId } from '../shared/types.ts';
 
@@ -241,7 +242,7 @@ export function hasKey(): boolean {
 // 文字模型：找候選人、講者模型（turn-names.ts）和政見摘要都用這一個（OPENROUTER_MODEL，沒設就用 Claude Haiku 5.5）。
 // 切分單位另外用 SPLIT_MODEL
 export const DEFAULT_MODEL = 'anthropic/claude-haiku-5.5';
-export const modelName = (): string => process.env.OPENROUTER_MODEL || DEFAULT_MODEL;
+export const modelName = (): string => settingText('OPENROUTER_MODEL'); // 設定頁存的值，每次呼叫都重新讀
 
 // 模型有時會包 ```json 或前後加文字，取第一個完整的 JSON 物件
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

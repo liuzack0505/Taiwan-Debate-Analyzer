@@ -4,10 +4,11 @@
 import './env.ts'; // 這個模組載入時就讀設定，要先讀 .env
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { applyCorrections, buildSentences, CURRENT_UNITS, hasSentencePunctuation, markTrimmed } from '../shared/segment.ts';
+import { applyCorrections, buildSentences, CURRENT_UNITS, hasSentencePunctuation, markTrimmed, MIN_UNIT_CHARS } from '../shared/segment.ts';
 import type { Candidate, Cue, Label, Run, Sentence } from '../shared/types.ts';
 import { followUpTargets, judgmentKey, questionsToJudge, replyWindows, isQuestion, type Section } from '../shared/exchanges.ts';
-import { classify, judgeAnswers, judgeFollowUps, link, replyParents, type ClassifyItem } from './jev.ts';
+import { classify, jevModel, judgeAnswers, judgeFollowUps, link, replyParents, type ClassifyItem } from './jev.ts';
+import { settingNum } from './settings.ts';
 import type { DefenseItem, ReplyItem } from './mock.ts';
 import { CONTEXT_AFTER, CONTEXT_BEFORE, MAX_LINK_CANDIDATES, REPLY_QA, REPLY_RECENT } from './questions.ts';
 import * as runs from './runs.ts';
@@ -15,7 +16,6 @@ import { state } from './state.ts';
 import type { SplitResult } from './unit-split.ts';
 import { currentTurns, groupsFrom, unitsOf } from './units.ts';
 
-const BATCH = Number(process.env.ANALYSIS_BATCH || 20);
 const BATCH_DELAY_MS = Number(process.env.ANALYSIS_BATCH_DELAY_MS || 0); // 只給測試用：讓批次慢下來才能在中途取消
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
@@ -49,6 +49,10 @@ export interface BuildInput {
   ends?: number[];
   marks?: string[];
   groups?: number[];
+  /** 這份分析用的設定（短句字數、前後文句數）；沒給就用預設值 */
+  minChars?: number;
+  contextBefore?: number;
+  contextAfter?: number;
 }
 export interface Built {
   cands: (Candidate & { label: string })[];
@@ -60,11 +64,11 @@ export interface Built {
   who: string[];
 }
 
-export function buildItems({ transcript, speakers, units = 1, ends, marks, groups }: BuildInput): Built {
+export function buildItems({ transcript, speakers, units = 1, ends, marks, groups, minChars, contextBefore = CONTEXT_BEFORE, contextAfter = CONTEXT_AFTER }: BuildInput): Built {
   const cands = candidateLabels(speakers.candidates || []);
   const cues = markTrimmed(applyCorrections(transcript.cues, speakers.corrections || []), speakers.segments || []);
   const who = speakers.speakers.map((sp, i) => (cues[i]?.trimmed ? 'trimmed' : sp));
-  const sents = buildSentences(cues, who, { version: units, ends, marks, groups });
+  const sents = buildSentences(cues, who, { version: units, ends, marks, groups, minChars });
   const ids = new Set(cands.map((c) => c.id));
   const name = (id: string): string => ({ mod: '主持人', other: '其他', trimmed: '略過內容' } as Record<string, string>)[id] ?? cands.find((c) => c.id === id)?.label ?? '未知';
   const items = sents
@@ -73,8 +77,8 @@ export function buildItems({ transcript, speakers, units = 1, ends, marks, group
       id: s.id,
       speakerId: s.speaker,
       text: s.text,
-      context: sents.slice(Math.max(0, s.idx - CONTEXT_BEFORE), s.idx).map((p) => `${name(p.speaker)}：${p.text}`),
-      contextAfter: sents.slice(s.idx + 1, s.idx + 1 + CONTEXT_AFTER).map((p) => `${name(p.speaker)}：${p.text}`),
+      context: sents.slice(Math.max(0, s.idx - contextBefore), s.idx).map((p) => `${name(p.speaker)}：${p.text}`),
+      contextAfter: sents.slice(s.idx + 1, s.idx + 1 + contextAfter).map((p) => `${name(p.speaker)}：${p.text}`),
     }));
   const fingerprint = createHash('sha1').update(JSON.stringify(items.map((i) => [i.id, i.speakerId, i.text]))).digest('hex');
   return { cands, sents, items, fingerprint, name, cues, who };
@@ -82,8 +86,21 @@ export function buildItems({ transcript, speakers, units = 1, ends, marks, group
 
 const progressOf = (phase: string, done: number, total: number) => ({ phase, done, total });
 
+/** 一次分析用的設定：開始時從設定頁讀一次、存在 analysis.json，做到一半（或接續時）都用同一份 */
+export interface AnalysisSettings {
+  jevModel: string;
+  concurrency: number;
+  batch: number;
+  contextBefore: number;
+  contextAfter: number;
+  minUnitChars: number;
+}
+/** 用存好的分析重建單位和前後文（摘要、發佈、改類別都用這個，單位才和分析時一樣） */
+export const savedBuild = (a: { settings?: AnalysisSettings } | null | undefined) => ({ minChars: a?.settings?.minUnitChars, contextBefore: a?.settings?.contextBefore, contextAfter: a?.settings?.contextAfter });
+
 interface JobInput {
   signal: AbortSignal;
+  cfg: AnalysisSettings;
   labels: Map<string, Label>;
   tokens: number;
   mode: string;
@@ -108,11 +125,13 @@ export interface FollowUp {
   confidence: number;
 }
 
-async function runJob(runId: string, { signal, labels, tokens, mode, units, ends, marks, groups: savedGroups, split: savedSplit, source, done }: JobInput): Promise<void> {
+async function runJob(runId: string, { signal, cfg, labels, tokens, mode, units, ends, marks, groups: savedGroups, split: savedSplit, source, done }: JobInput): Promise<void> {
   // 第 4 版的單位在「切分單位」那一步就切好了（startAnalysis 從 units.json 拿分組）；分析只依單位分類
   const groups = savedGroups;
   const split = savedSplit;
-  const { cands, sents, items, fingerprint, name } = buildItems({ ...source, units, ends, marks, groups });
+  const { cands, sents, items, fingerprint, name } = buildItems({ ...source, units, ends, marks, groups, minChars: cfg.minUnitChars, contextBefore: cfg.contextBefore, contextAfter: cfg.contextAfter });
+  const BATCH = cfg.batch;
+  const jev = { signal, model: cfg.jevModel, concurrency: cfg.concurrency };
   const candPayload = cands.map(({ id, number, name: n, label }) => ({ id, number, name: n, label }));
   const ids = new Set(cands.map((c) => c.id));
   const meta: { mode: string; model: string | undefined; tokens: number; at: string | undefined } = { mode, model: undefined, tokens, at: undefined };
@@ -130,6 +149,7 @@ async function runJob(runId: string, { signal, labels, tokens, mode, units, ends
     complete,
     fingerprint,
     units,
+    settings: cfg,
     ...(ends ? { ends } : {}),
     ...(marks ? { marks } : {}),
     ...(groups ? { groups } : {}),
@@ -145,7 +165,7 @@ async function runJob(runId: string, { signal, labels, tokens, mode, units, ends
   for (let i = 0; i < todo.length; i += BATCH) {
     if (signal.aborted) throw cancelled();
     if (BATCH_DELAY_MS) await sleep(BATCH_DELAY_MS);
-    const r = await classify(todo.slice(i, i + BATCH), candPayload, { signal });
+    const r = await classify(todo.slice(i, i + BATCH), candPayload, jev);
     for (const x of r.results) if (x) labels.set(x.id, x);
     meta.tokens += r.inputTokens || 0;
     meta.mode = r.mode;
@@ -174,7 +194,7 @@ async function runJob(runId: string, { signal, labels, tokens, mode, units, ends
   for (let i = 0; i < defenses.length; i += BATCH) {
     if (signal.aborted) throw cancelled();
     await runs.setProgress(runId, 'analysis', progressOf('link', i, defenses.length));
-    const r = await link(defenses.slice(i, i + BATCH), candPayload, { signal });
+    const r = await link(defenses.slice(i, i + BATCH), candPayload, jev);
     for (const x of r.results) if (x?.attackId) links.set(x.id, x.attackId);
     meta.tokens += r.inputTokens || 0;
     if (signal.aborted) throw cancelled();
@@ -209,14 +229,14 @@ async function runJob(runId: string, { signal, labels, tokens, mode, units, ends
         return { id: s.id, speakerId: s.speaker, text: s.text, options: opts.map((p) => ({ id: p.id, speakerLabel: name(p.speaker), text: p.text })) };
       });
     for (const it of replyItems) if (!it.options.length) replies.set(it.id, null);
-    await step('reply', replyItems.filter((it) => it.options.length), (b) => replyParents(b, candPayload, { signal }), (x) => replies.set(x.id, x.parentId));
+    await step('reply', replyItems.filter((it) => it.options.length), (b) => replyParents(b, candPayload, jev), (x) => replies.set(x.id, x.parentId));
 
     // 第四階段：每個問題，每位回答的候選人：有沒有回答、沒有回答時的方式
     const byId = new Map(sents.map((s) => [s.id, s]));
     const textOf = (ids2: string[]) => ids2.map((id) => byId.get(id)!.text).join('');
     const windows = replyWindows(sents, questionsToJudge(sents, source.speakers.sections, speechActOf, parentOf), [...ids], parentOf);
     const answerItems = windows.filter((w) => !judgments.has(judgmentKey(w.question, w.candidate))).map((w) => ({ key: judgmentKey(w.question, w.candidate), speakerId: w.candidate, question: byId.get(w.question)!.text, reply: textOf(w.units) }));
-    await step('answer', answerItems, (b) => judgeAnswers(b, candPayload, { signal }), (x) => judgments.set(x.key, { answered: x.answered, nonReply: x.nonReply, confidence: x.confidence }));
+    await step('answer', answerItems, (b) => judgeAnswers(b, candPayload, jev), (x) => judgments.set(x.key, { answered: x.answered, nonReply: x.nonReply, confidence: x.confidence }));
 
     // 第五階段：提問的人聽完回答之後的反應
     const windowOf = new Map(windows.map((w) => [judgmentKey(w.question, w.candidate), w]));
@@ -226,7 +246,7 @@ async function runJob(runId: string, { signal, labels, tokens, mode, units, ends
         const w = windowOf.get(judgmentKey(f.question, byId.get(f.reply)!.speaker));
         return { id: f.unit, speakerId: byId.get(f.unit)!.speaker, question: byId.get(f.question)!.text, reply: w ? textOf(w.units) : byId.get(f.reply)!.text, text: byId.get(f.unit)!.text };
       });
-    await step('followup', followItems, (b) => judgeFollowUps(b, candPayload, { signal }), (x) => followUps.set(x.id, { kind: x.kind, confidence: x.confidence }));
+    await step('followup', followItems, (b) => judgeFollowUps(b, candPayload, jev), (x) => followUps.set(x.id, { kind: x.kind, confidence: x.confidence }));
   }
   await runs.completeStage(runId, 'analysis', body([...links.entries()], true));
 }
@@ -252,9 +272,14 @@ export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?
   }
   if (units === 2 && !ends) throw new runs.RunError('這份分析缺少句尾資料，請重跑', 409);
   const source: BuildInput = { transcript: got.transcript, speakers: got.speakers };
+  // 這次分析的設定：接續時用原本那份（單位和前後文才一樣），重跑時從設定頁讀；短句字數跟著切分單位那一步
+  const cfg: AnalysisSettings =
+    mode === 'continue' && a?.settings
+      ? a.settings
+      : { jevModel: jevModel(), concurrency: settingNum('JEV_CONCURRENCY'), batch: settingNum('ANALYSIS_BATCH'), contextBefore: settingNum('CONTEXT_BEFORE'), contextAfter: settingNum('CONTEXT_AFTER'), minUnitChars: got.units?.minUnitChars ?? MIN_UNIT_CHARS };
   // 第 4 版：分組來自「切分單位」這一步（每一輪都要有單位）；接續時用這份分析存好的分組，指紋才對得上
   if (units === 4 && !groups) {
-    const { turns } = currentTurns(source);
+    const { turns } = currentTurns(source, cfg.minUnitChars);
     const fromStep = st.units?.status === 'done' ? groupsFrom(got.units, turns) : null;
     if (!fromStep) {
       // 舊紀錄的「切分單位」標成做完、但其實沒有單位：改回還沒做，網頁會帶使用者去那一步
@@ -265,7 +290,7 @@ export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?
     const asked = turns.filter((t) => t.cues.length > 1);
     split = { turns: asked.length, fallback: unitsOf(got.units, turns).filter((u, k) => turns[k].cues.length > 1 && u!.fallback).length, model: got.units?.model ?? null };
   }
-  const built = buildItems({ ...source, units, ends, marks, groups });
+  const built = buildItems({ ...source, units, ends, marks, groups, minChars: cfg.minUnitChars, contextBefore: cfg.contextBefore, contextAfter: cfg.contextAfter });
   if (!built.items.length) throw new runs.RunError('沒有候選人的發言可以分析', 409);
 
   const labels = new Map<string, Label>();
@@ -290,7 +315,7 @@ export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?
   }
 
   const done = mode === 'continue' && a ? { replies: a.replies, judgments: a.judgments, followUps: a.followUps } : undefined;
-  const job = () => runJob(runId, { signal: ac.signal, labels, tokens, mode, units, ends, marks, groups, split, source, done });
+  const job = () => runJob(runId, { signal: ac.signal, cfg, labels, tokens, mode, units, ends, marks, groups, split, source, done });
   job()
     .catch((e: Error & { cancelled?: boolean }) => {
       const counts = `已標記 ${labels.size} / 預期 ${built.items.length} 句`;

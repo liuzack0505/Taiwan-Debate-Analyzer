@@ -45,7 +45,7 @@ export const CURRENT_UNITS = 4;
 
 // 第 3 版斷句：只在強標點（。？！）或換講者的地方切，沒有長度上限、不在逗號切；太短的單位併進同一位講者的鄰居。
 // 文字本身就帶標點（來源是對照逐字稿或雲端辨識），所以不需要句尾機率。可以在這裡一次調整最短長度
-export const MIN_UNIT_CHARS = 10; // 不含標點，少於這麼多字的單位要併起來
+export const MIN_UNIT_CHARS = 10; // 預設：不含標點，少於這麼多字的單位要併起來（設定頁的「短句併入鄰句的字數」；切分單位那一步把用到的值存在 units.json）
 const STRONG_END = /[。？！!?]["”’」』）)]*$/;
 const contentLen = (text: string) => [...text].filter((c) => !/[\s，。？！、；：,.?!;:]/.test(c)).length;
 
@@ -59,7 +59,7 @@ interface Part {
   speaker: SpeakerId;
 }
 
-function buildUnitsV3(cues: Cue[], speakers: SpeakerId[]): Unit[] {
+function buildUnitsV3(cues: Cue[], speakers: SpeakerId[], minChars = MIN_UNIT_CHARS): Unit[] {
   const raw: Unit[] = [];
   let parts: Part[] = [];
   const emit = () => {
@@ -76,11 +76,11 @@ function buildUnitsV3(cues: Cue[], speakers: SpeakerId[]): Unit[] {
     if (STRONG_END.test(text)) emit();
   }
   emit();
-  return mergeShort(raw);
+  return mergeShort(raw, minChars);
 }
 
 // 太短的併進「下一個同一位講者的單位」；後面沒有同一位講者的單位就併進前一個；單獨一個短單位（前後都是別人）就留著
-function mergeShort(raw: Unit[]): Unit[] {
+function mergeShort(raw: Unit[], minChars: number): Unit[] {
   const join2 = (a: Unit, b: Unit): Unit => ({ speaker: a.speaker, start: a.start, end: b.end, text: join(a.text, b.text), cue: a.cue });
   const out: Unit[] = [];
   let carry: Unit | null = null;
@@ -91,7 +91,7 @@ function mergeShort(raw: Unit[]): Unit[] {
       else out.push(carry);
       carry = null;
     }
-    if (contentLen(u.text) < MIN_UNIT_CHARS) carry = u;
+    if (contentLen(u.text) < minChars) carry = u;
     else out.push(u);
   }
   if (carry) {
@@ -104,8 +104,8 @@ function mergeShort(raw: Unit[]): Unit[] {
 // 第 4 版：一個單位只做一件事（一個問題、一個主張或一個回答），可以跨好幾句，也可以是一句的一部分。
 // 每一輪發言先用第 3 版切成句子，再由語言模型分組（伺服器的 unit-split），分組存成 groups：每個單位開頭的 cue 編號。
 // 這裡只依 groups 和換講者切，再併太短的單位；沒有 groups 就和第 3 版一樣（一句一個單位）
-function buildUnitsV4(cues: Cue[], speakers: SpeakerId[], groups: number[] | undefined): Unit[] {
-  if (!groups) return buildUnitsV3(cues, speakers);
+function buildUnitsV4(cues: Cue[], speakers: SpeakerId[], groups: number[] | undefined, minChars = MIN_UNIT_CHARS): Unit[] {
+  if (!groups) return buildUnitsV3(cues, speakers, minChars);
   const starts = new Set(groups);
   const raw: Unit[] = [];
   let parts: Part[] = [];
@@ -121,7 +121,7 @@ function buildUnitsV4(cues: Cue[], speakers: SpeakerId[], groups: number[] | und
     parts.push({ i, text, start: cues[i].start, end: cues[i].end, speaker: speakers[i] });
   }
   emit();
-  return mergeShort(raw);
+  return mergeShort(raw, minChars);
 }
 
 /** 每個單位開頭的 cue 編號（第 4 版存的 groups 就是這個） */
@@ -167,13 +167,15 @@ export interface BuildOptions {
   ends?: number[];
   marks?: string[];
   groups?: number[];
+  /** 第 3、4 版：少於這麼多字的單位併進鄰近的單位（預設 MIN_UNIT_CHARS） */
+  minChars?: number;
 }
 
 // 斷句。version 1：有標點就依標點；自動字幕通常沒有標點，就依停頓與長度切。version 2：依 ends（Jev 的句尾機率）切；version 3：強標點；
 // version 4：一件事一個單位（依 groups）
-export function buildSentences(cues: Cue[], speakers: SpeakerId[], { gap = 0.9, soft = 70, hard = 100, version = 1, ends, marks, groups }: BuildOptions = {}): Sentence[] {
-  if (version === 4) return buildUnitsV4(cues, speakers, groups).map((s, idx) => ({ ...s, id: `s${idx}`, idx }));
-  if (version === 3) return buildUnitsV3(cues, speakers).map((s, idx) => ({ ...s, id: `s${idx}`, idx }));
+export function buildSentences(cues: Cue[], speakers: SpeakerId[], { gap = 0.9, soft = 70, hard = 100, version = 1, ends, marks, groups, minChars = MIN_UNIT_CHARS }: BuildOptions = {}): Sentence[] {
+  if (version === 4) return buildUnitsV4(cues, speakers, groups, minChars).map((s, idx) => ({ ...s, id: `s${idx}`, idx }));
+  if (version === 3) return buildUnitsV3(cues, speakers, minChars).map((s, idx) => ({ ...s, id: `s${idx}`, idx }));
   if (version === 2) return buildUnits(cues, speakers, ends, marks).map((s, idx) => ({ ...s, id: `s${idx}`, idx }));
   const out: Unit[] = [];
   let buf: Unit | null = null;

@@ -8,7 +8,9 @@ import { isMock, mapPool } from './jev.ts';
 import * as runs from './runs.ts';
 import { state } from './state.ts';
 import { groupsFrom, splitTurns, turnKey as keyOf, unitsOf, type SplitTurn, type UnitsFile, type UnitTurn } from '../shared/units.ts';
-import { canSplit, SPLIT_CONCURRENCY, splitModel, splitTurn } from './unit-split.ts';
+import { canSplit, splitConcurrency, splitModel, splitTurn } from './unit-split.ts';
+import { settingNum } from './settings.ts';
+import { MIN_UNIT_CHARS } from '../shared/segment.ts';
 
 export { groupsFrom, unitsOf, type UnitsFile, type UnitTurn };
 
@@ -16,9 +18,9 @@ const jobs = state.unitJobs;
 export const isSplittingUnits = (runId: string) => jobs.has(runId);
 
 /** 目前講者分段下要切的輪次（和分析用的一樣：同一位講者連續、有文字、沒略過的 cue） */
-export function currentTurns(source: BuildInput): { turns: SplitTurn[]; cues: Cue[]; name: (id: SpeakerId) => string } {
-  const pre = buildItems({ ...source, units: 3 });
-  return { turns: splitTurns(pre.cues, pre.who), cues: pre.cues, name: pre.name };
+export function currentTurns(source: BuildInput, minChars?: number): { turns: SplitTurn[]; cues: Cue[]; name: (id: SpeakerId) => string } {
+  const pre = buildItems({ ...source, units: 3, minChars });
+  return { turns: splitTurns(pre.cues, pre.who, minChars), cues: pre.cues, name: pre.name };
 }
 
 /** 有幾輪「需要使用者選講者」的換人點（說話者辨識建議、規則找不到是誰的） */
@@ -28,7 +30,7 @@ export const unknownMarks = (speakers: { marks?: { unknown?: boolean }[] } | nul
 export async function refreshUnitsStage(runId: string): Promise<void> {
   const got = await runs.getRun(runId);
   if (got.run.stages.speakers?.status !== 'done' || !got.transcript || !got.speakers || jobs.has(runId)) return;
-  const { turns } = currentTurns({ transcript: got.transcript, speakers: got.speakers });
+  const { turns } = currentTurns({ transcript: got.transcript, speakers: got.speakers }, got.units?.minUnitChars);
   const complete = turns.length > 0 && groupsFrom(got.units, turns) !== null;
   const status = got.run.stages.units?.status;
   if (complete && status !== 'done') await runs.setStage(runId, 'units', { status: 'done' });
@@ -52,7 +54,10 @@ export async function startUnits(runId: string, { mode = 'changed' }: { mode?: U
   if (st.analysis?.status === 'running') throw new runs.RunError('分析進行中，請先取消分析', 409);
   if (st.summary?.status === 'running') throw new runs.RunError('政見摘要進行中，請先取消摘要', 409);
   const source = { transcript: got.transcript, speakers: got.speakers };
-  const { turns, cues, name } = currentTurns(source);
+  // 短句併入鄰句的字數：接著切（changed）時用已經切好的單位當時的值，單位才會一致；全部重切或第一次切時用現在的設定
+  const keepOld = mode !== 'all' && Boolean(got.units?.turns?.length);
+  const minChars = keepOld ? (got.units!.minUnitChars ?? MIN_UNIT_CHARS) : settingNum('MIN_UNIT_CHARS');
+  const { turns, cues, name } = currentTurns(source, minChars);
   if (!turns.length) throw new runs.RunError('沒有發言可以切分', 409);
   const have = mode === 'all' ? turns.map(() => null) : unitsOf(got.units, turns);
   const todo = turns.filter((_, k) => !have[k]);
@@ -65,28 +70,30 @@ export async function startUnits(runId: string, { mode = 'changed' }: { mode?: U
   await runs.setStage(runId, 'units', { status: 'running' });
   const ac = new AbortController();
   jobs.set(runId, { abort: ac });
+  // 這一步開始時讀設定：模型、同時切幾輪；做到一半改了設定也不換
   const model = canSplit() ? splitModel() : null;
+  const concurrency = splitConcurrency();
   // 只留對得上目前輪次的單位，新切好的一輪一輪加進去
   const kept: UnitTurn[] = turns.flatMap((t, k) => (have[k] ? [have[k]!] : []));
   const save = async (entry: UnitTurn): Promise<boolean> =>
     (await runs.updateStageFileWhileRunning(runId, 'units', (cur: UnitsFile | null) => {
       const list = [...(cur?.turns ?? kept).filter((u) => keyOf(u) !== keyOf(entry)), entry];
       const order = new Map(turns.map((t, k) => [keyOf(t), k]));
-      return { model: model ?? cur?.model ?? null, turns: list.filter((u) => order.has(keyOf(u))).sort((a, b) => order.get(keyOf(a))! - order.get(keyOf(b))!) } satisfies UnitsFile;
+      return { model: model ?? cur?.model ?? null, minUnitChars: minChars, turns: list.filter((u) => order.has(keyOf(u))).sort((a, b) => order.get(keyOf(a))! - order.get(keyOf(b))!) } satisfies UnitsFile;
     })) !== null;
 
   const job = async () => {
-    if (!(await runs.updateStageFileWhileRunning(runId, 'units', () => ({ model, turns: kept }) satisfies UnitsFile))) return;
+    if (!(await runs.updateStageFileWhileRunning(runId, 'units', () => ({ model, minUnitChars: minChars, turns: kept }) satisfies UnitsFile))) return;
     let done = turns.length - todo.length;
     await runs.setProgress(runId, 'units', progressOf(done, turns.length));
     let reset = false;
     await mapPool(
       todo,
-      SPLIT_CONCURRENCY,
+      concurrency,
       async (t) => {
         if (reset) return;
         // 模擬模式或沒有金鑰：一句一個單位
-        const r = canSplit() && !isMock() ? await splitTurn(t, cues, name(t.speaker), { signal: ac.signal }) : { starts: t.sentenceStarts, fallback: t.cues.length > 1 };
+        const r = canSplit() && !isMock() ? await splitTurn(t, cues, name(t.speaker), { signal: ac.signal, model: model ?? undefined }) : { starts: t.sentenceStarts, fallback: t.cues.length > 1 };
         if (ac.signal.aborted) throw cancelled();
         if (!(await save({ speaker: t.speaker, from: t.cues[0], to: t.cues.at(-1)!, starts: r.starts, fallback: r.fallback }))) return void (reset = true);
         await runs.setProgress(runId, 'units', progressOf(++done, turns.length));

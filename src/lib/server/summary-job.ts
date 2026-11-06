@@ -5,9 +5,10 @@ import './env.ts';
 import { withEdits } from '../shared/label-edits.ts';
 import { policyInputs } from '../shared/policy.ts';
 import type { Label, SummaryCandidate, SummaryFile } from '../shared/types.ts';
-import { buildItems, candidateLabels } from './analysis.ts';
+import { buildItems, savedBuild, candidateLabels } from './analysis.ts';
 import { summarizeCandidate, type SummaryChatFn } from './policy-summary.ts';
 import * as runs from './runs.ts';
+import { settingNum } from './settings.ts';
 import { chat, modelName, SpeakerError } from './speakers.ts';
 import { state } from './state.ts';
 
@@ -21,8 +22,6 @@ const progressOf = (done: number, total: number) => ({ phase: 'summary', done, t
 const cancelled = () => Object.assign(new Error('已取消'), { cancelled: true });
 
 // mode: 'restart' 每位候選人都重做（丟掉舊結果）；'continue' 只做還沒有結果（失敗或沒做到）的候選人
-// 同時做幾位候選人的摘要（SUMMARY_CONCURRENCY 可以改；模型有流量限制時調小）
-const CONCURRENCY = Math.max(1, Math.min(12, Number(process.env.SUMMARY_CONCURRENCY) || 4));
 
 export async function startSummary(runId: string, { mode = 'restart' }: { mode?: string } = {}): Promise<runs.FullRun['run']> {
   if (!['restart', 'continue'].includes(mode)) throw new runs.RunError("mode 必須是 'restart' 或 'continue'", 400);
@@ -32,7 +31,7 @@ export async function startSummary(runId: string, { mode = 'restart' }: { mode?:
   if (got.run.stages.analysis?.status !== 'done' || !a || a.complete === false || !got.transcript || !got.speakers) throw new runs.RunError('請先完成分析', 409);
 
   // 和網頁看到的一樣：從存好的檔案重建句子，再依標記、類別和使用者改過的類別選出每位候選人的政見句子
-  const built = buildItems({ transcript: got.transcript, speakers: got.speakers, units: a.units ?? 1, ends: a.ends, marks: a.marks, groups: a.groups });
+  const built = buildItems({ transcript: got.transcript, speakers: got.speakers, units: a.units ?? 1, ends: a.ends, marks: a.marks, groups: a.groups, ...savedBuild(a) });
   const cands = candidateLabels(got.speakers.candidates || []);
   const perCandidate = policyInputs({
     sentences: built.sents,
@@ -57,7 +56,9 @@ export async function startSummary(runId: string, { mode = 'restart' }: { mode?:
     throw e;
   }
 
+  // 這一步開始時讀設定（設定頁存的值）：模型和同時做幾位候選人；做到一半改了設定也不換
   const model = modelName(); // 和找候選人、講者模型同一個
+  const concurrency = settingNum('SUMMARY_CONCURRENCY');
   // 存一位候選人的結果（換掉同一位候選人舊的）；步驟已經不在跑（前面的步驟被重做）就什麼都不寫，回傳 false
   const save = async (entry: SummaryCandidate): Promise<boolean> =>
     (await runs.updateStageFileWhileRunning(runId, 'summary', (cur: SummaryFile | null) => {
@@ -72,14 +73,14 @@ export async function startSummary(runId: string, { mode = 'restart' }: { mode?:
     const results = new Map(keep.map((c) => [c.id, c]));
     let done = keep.length;
     let reset = false; // 步驟被重設了：其他候選人也不再寫任何東西
-    // 候選人同時做（最多 CONCURRENCY 位）：每位是獨立的一次請求，完成一位就存一位
+    // 候選人同時做（最多 concurrency 位）：每位是獨立的一次請求，完成一位就存一位
     const one = async (p: (typeof perCandidate)[number]) => {
       if (ac.signal.aborted) throw cancelled();
       let entry: SummaryCandidate;
       if (!p.inputs.length) entry = { id: p.id, inputIds: [], directions: [] }; // 沒有政見句子：不送請求
       else {
         try {
-          const r = await summarizeCandidate({ label: labelOf.get(p.id) || p.id, inputs: p.inputs, signal: ac.signal, chatFn: deps.chatFn });
+          const r = await summarizeCandidate({ label: labelOf.get(p.id) || p.id, inputs: p.inputs, signal: ac.signal, chatFn: deps.chatFn, model });
           entry = { id: p.id, inputIds: r.inputIds, ...(r.truncated ? { truncated: true as const } : {}), directions: r.directions };
         } catch (e) {
           if (ac.signal.aborted) throw cancelled();
@@ -95,7 +96,7 @@ export async function startSummary(runId: string, { mode = 'restart' }: { mode?:
     const queue = perCandidate.filter((p) => !results.has(p.id));
     let cancelledErr: unknown;
     await Promise.all(
-      Array.from({ length: Math.min(CONCURRENCY, queue.length) }, async () => {
+      Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
         for (let p = queue.shift(); p && !reset && !cancelledErr; p = queue.shift()) {
           try {
             await one(p);

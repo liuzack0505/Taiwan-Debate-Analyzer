@@ -13,8 +13,8 @@ export interface SplitTurn {
   sentenceStarts: number[];
 }
 
-export function splitTurns(cues: Cue[], who: SpeakerId[]): SplitTurn[] {
-  const sentenceStarts = new Set(unitStarts(buildSentences(cues, who, { version: 3 })));
+export function splitTurns(cues: Cue[], who: SpeakerId[], minChars?: number): SplitTurn[] {
+  const sentenceStarts = new Set(unitStarts(buildSentences(cues, who, { version: 3, minChars })));
   const out: SplitTurn[] = [];
   for (let i = 0; i < cues.length; i++) {
     if (!cues[i].text.trim()) continue;
@@ -42,6 +42,8 @@ export interface UnitTurn {
 export interface UnitsFile {
   model: string | null;
   turns: UnitTurn[];
+  /** 切的時候用的「短句併入鄰句的字數」：之後重建這一筆的單位都用這個值（沒有就是預設 10） */
+  minUnitChars?: number;
 }
 
 export const turnKey = (t: { speaker: SpeakerId; cues?: number[]; from?: number; to?: number }) => (t.cues ? `${t.speaker}:${t.cues[0]}:${t.cues.at(-1)}` : `${t.speaker}:${t.from}:${t.to}`);

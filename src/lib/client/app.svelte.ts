@@ -7,6 +7,7 @@ import {
   buildSentences,
   hasSentencePunctuation,
   markTrimmed,
+  MIN_UNIT_CHARS,
   marksFromSpeakers,
   MOD,
   moveTurnPoint,
@@ -46,7 +47,7 @@ export class AppState {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   config = $state<any>(null);
   runId = $state<string | null>(null); // 目前這筆分析在 data/<uuid>/ 的編號
-  view = $state<'home' | 'new' | 'run'>('home'); // 現在在首頁、新分析頁（/new）還是某一筆（/runs/<id>）
+  view = $state<'home' | 'new' | 'run' | 'settings'>('home'); // 現在在首頁、新分析頁（/new）、某一筆（/runs/<id>）還是設定頁（/settings）
   stepPick = $state<StepId | null>(null); // 網址（?step=）或使用者點的步驟；沒有就跟著「第一個還沒做完的步驟」走
   runs = $state<RunSummary[]>([]); // 伺服器上所有分析的摘要（分析紀錄清單）
   openError = $state(''); // 打不開這筆的原因（找不到、編號不對）
@@ -87,6 +88,7 @@ export class AppState {
   units = $state<number | null>(null); // 這份分析的句子單位版本（還沒有分析是 null）
   ends = $state<number[] | null>(null);
   groups = $state<number[] | null>(null); // 第 4 版：每個單位開頭的 cue 編號
+  analysisMinChars = $state<number | null>(null); // 這份分析用的「短句併入鄰句的字數」（存在 analysis.json 的 settings）
   sections = $state<Section[] | null>(null); // 使用者給每一輪發言分的段落；沒分類的地方不存（分析時當成申論）
   marks = $state<string[] | null>(null); // 第 2 版的每個 cue 後面 Jev 預測的標點（只給畫面看）
   labels = new SvelteMap<string, Label>();
@@ -257,6 +259,10 @@ export class AppState {
 
   async init() {
     this.loadRuns();
+    await this.loadConfig();
+  }
+  // 設定頁存了之後也重讀一次（信心門檻、前文句數、短句字數都跟著設定）
+  async loadConfig() {
     try {
       const c = await (await fetch('/api/config')).json();
       this.config = c;
@@ -855,8 +861,8 @@ export class AppState {
   // 這份分析用的句子單位：存檔裡的版本與句尾機率（舊檔沒有 units，是第 1 版）；還沒有分析時，逐字稿有標點就用第 3 版估算，沒有就用第 1 版
   unitOpts() {
     if (this.units === 2 && this.ends) return { version: 2, ends: this.ends, marks: this.marks ?? undefined };
-    if (this.units === 4) return { version: 4, groups: this.groups ?? undefined };
-    if (this.units === 3 || (this.units === null && this.transcriptHasPunctuation())) return { version: 3 };
+    if (this.units === 4) return { version: 4, groups: this.groups ?? undefined, minChars: this.unitMinChars };
+    if (this.units === 3 || (this.units === null && this.transcriptHasPunctuation())) return { version: 3, minChars: this.unitMinChars };
     return {};
   }
   currentSentences = () => buildSentences(this.cues, this.analysisSpeakers(), this.unitOpts());
@@ -914,6 +920,7 @@ export class AppState {
     this.units = null;
     this.ends = null;
     this.groups = null;
+    this.analysisMinChars = null;
     this.marks = null;
     this.labels.clear();
     this.overrides.clear();
@@ -958,6 +965,7 @@ export class AppState {
     this.units = a.units ?? 1;
     this.ends = a.ends ?? null;
     this.groups = a.groups ?? null;
+    this.analysisMinChars = a.settings?.minUnitChars ?? null;
     this.marks = a.marks ?? null;
     this.sentences = this.currentSentences();
     if (!this.cands.some((c) => c.id === this.activeCand)) this.activeCand = this.cands[0]?.id ?? null;
@@ -1033,7 +1041,11 @@ export class AppState {
   // ---------- 切分單位 ----------
 
   // 目前講者分段下要切的輪次、每一輪對上的單位（講者改了之後，改到的輪次就沒有單位）
-  unitTurns = $derived(this.showSteps ? splitTurns(this.cues, this.analysisSpeakers()) : []);
+  // 短句併入鄰句的字數：有分析就用分析存的，再來是切分單位存的，都沒有就用設定頁現在的值
+  get unitMinChars(): number {
+    return this.analysisMinChars ?? this.unitsFile?.minUnitChars ?? this.config?.minUnitChars ?? MIN_UNIT_CHARS;
+  }
+  unitTurns = $derived(this.showSteps ? splitTurns(this.cues, this.analysisSpeakers(), this.unitsFile?.minUnitChars ?? this.config?.minUnitChars) : []);
   unitsHave = $derived(unitsOf(this.unitsFile, this.unitTurns));
   /** 需要使用者選講者的換人點（說話者辨識建議、但不知道是誰） */
   unknownMarks = $derived(this.turnMarks.filter((m) => m.unknown).length);

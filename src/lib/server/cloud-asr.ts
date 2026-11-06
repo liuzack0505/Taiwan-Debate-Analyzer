@@ -1,5 +1,6 @@
 // 雲端語音辨識（OpenRouter 的 /audio/transcriptions）：把音訊切成約 2 分鐘的段落（切在安靜的地方），
 // 每段送去辨識，拿回帶標點的文字和每個字的時間。這個檔案同時有純函式（切段、切 wav、關鍵字清單），方便測試。
+import { settingText } from './settings.ts';
 import { spawn } from 'node:child_process';
 import type { VoiceSegment } from '../shared/types.ts';
 import ffmpegPath from 'ffmpeg-static';
@@ -11,7 +12,7 @@ export interface Span {
   end: number;
 }
 
-export const CHUNK_TARGET = 120; // 每段目標長度（秒）；端點每個請求有 60 秒的處理上限，2 分鐘的音訊實測 2–4 秒
+export const CHUNK_TARGET = 120; // 預設的每段目標長度（秒，設定頁的「音訊切段長度」）；端點每個請求有 60 秒的處理上限，2 分鐘的音訊實測 2–4 秒
 export const CHUNK_WINDOW = 20; // 在目標前後各 20 秒內找安靜的地方切
 
 // ---- 切段 ----
@@ -141,7 +142,7 @@ export async function detectSilences(wavFile: string, opts?: RunOpts): Promise<S
 
 export const MARKS = '，。？！、；：'; // 辨識結果裡的標點（全形）；強標點是句子結尾
 export const STRONG_MARKS = '。？！';
-export const MAX_HINTS = 30; // 關鍵字清單最多幾個（實測 200 個可以、500 個會被拒絕，太多不相干的詞反而會聽錯）
+export const MAX_HINTS = 30; // 預設：關鍵字清單最多幾個（設定頁的「關鍵字上限」）（實測 200 個可以、500 個會被拒絕，太多不相干的詞反而會聽錯）
 
 export class CloudAsrError extends Error {
   status: number;
@@ -151,19 +152,19 @@ export class CloudAsrError extends Error {
   }
 }
 
-export const transcribeModel = (): string => process.env.TRANSCRIBE_MODEL || 'microsoft/mai-transcribe-2';
+export const transcribeModel = (): string => settingText('TRANSCRIBE_MODEL');
 const audioEndpoint = () => process.env.OPENROUTER_AUDIO_ENDPOINT || 'https://openrouter.ai/api/v1/audio/transcriptions';
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const retryBase = () => Number(process.env.CLOUD_ASR_RETRY_MS || 2000); // 重試等待的基準（毫秒）；只給測試用
 
 // 候選人和主持人的名字 → 關鍵字清單（去空白、去重、最多 MAX_HINTS 個，只放名字）
-export function buildKeywordHints({ candidates = [], moderator = null }: { candidates?: ({ name?: string } | null | undefined)[]; moderator?: string | null } = {}): string[] {
+export function buildKeywordHints({ candidates = [], moderator = null, max = MAX_HINTS }: { candidates?: ({ name?: string } | null | undefined)[]; moderator?: string | null; max?: number } = {}): string[] {
   const out: string[] = [];
   for (const raw of [...candidates.map((c) => c?.name), moderator]) {
     const name = String(raw ?? '').replace(/\s+/g, '');
     if (name.length >= 2 && !out.includes(name)) out.push(name);
   }
-  return out.slice(0, MAX_HINTS);
+  return out.slice(0, max);
 }
 
 // 一個 wav 段落 → { text, words, segments, cost, seconds }。每一段都要求說話者辨識（segments 帶 speaker）。
@@ -190,20 +191,22 @@ export interface ChunkResult {
 export interface ChunkOptions {
   phrases?: string[];
   signal?: AbortSignal;
+  /** 轉錄開始時讀的模型：同一部影片的每一段都用同一個 */
+  model?: string;
   fetchImpl?: typeof fetch;
   sleepImpl?: (ms: number) => Promise<unknown>;
   retries?: number;
   timeoutMs?: number;
 }
 
-export async function transcribeChunk(wav: Buffer, { phrases = [], signal, fetchImpl = fetch, sleepImpl = sleep, retries = 4, timeoutMs = 100000 }: ChunkOptions = {}): Promise<ChunkResult> {
+export async function transcribeChunk(wav: Buffer, { phrases = [], signal, model = transcribeModel(), fetchImpl = fetch, sleepImpl = sleep, retries = 4, timeoutMs = 100000 }: ChunkOptions = {}): Promise<ChunkResult> {
   const data = wav.toString('base64');
   // 服務回傳的 JSON 形狀不固定
   type Sent = { status: number; j: any; error?: CloudAsrError }; // eslint-disable-line @typescript-eslint/no-explicit-any
   const send = async (withHints: boolean, withVoices: boolean): Promise<Sent> => {
     const azure = { ...(withHints && phrases.length ? { phraseList: { phrases } } : {}), ...(withVoices ? { diarization: { enabled: true } } : {}) };
     const body = {
-      model: transcribeModel(),
+      model,
       input_audio: { data, format: 'wav' },
       language: 'zh',
       response_format: 'verbose_json',
@@ -294,10 +297,11 @@ export interface AudioOptions {
   onProgress?: (p: Progress) => void;
   onWarn?: (message: string) => void;
   signal?: AbortSignal;
-  request?: (wav: Buffer, opts: { phrases: string[]; signal?: AbortSignal }) => Promise<ChunkLike>;
+  model?: string;
+  request?: (wav: Buffer, opts: { phrases: string[]; signal?: AbortSignal; model?: string }) => Promise<ChunkLike>;
 }
 
-export async function transcribeAudio(wav: Buffer, chunks: Span[], { phrases = [], concurrency = 3, onProgress = () => {}, onWarn = () => {}, signal, request = transcribeChunk }: AudioOptions = {}): Promise<{ chars: AsrChar[]; breaks: Set<number>; voices: VoiceSegment[]; cost: number }> {
+export async function transcribeAudio(wav: Buffer, chunks: Span[], { phrases = [], concurrency = 3, onProgress = () => {}, onWarn = () => {}, signal, model, request = transcribeChunk }: AudioOptions = {}): Promise<{ chars: AsrChar[]; breaks: Set<number>; voices: VoiceSegment[]; cost: number }> {
   const results: ChunkLike[] = new Array(chunks.length);
   let next = 0;
   let done = 0;
@@ -307,7 +311,7 @@ export async function transcribeAudio(wav: Buffer, chunks: Span[], { phrases = [
       const i = next++;
       const { start, end } = chunks[i];
       try {
-        results[i] = await request(wavSlice(wav, start, end), { phrases, signal });
+        results[i] = await request(wavSlice(wav, start, end), { phrases, signal, model });
       } catch (e) {
         if (signal?.aborted) throw new CloudAsrError('已取消');
         const err = e as Error & { status?: number };

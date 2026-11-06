@@ -51,11 +51,15 @@ The home form SHALL require a YouTube video URL. When the user submits a valid U
 - **THEN** the same URL is shown again and no run exists
 
 ### Requirement: The header is slim and shows no connection status
-Every page SHALL show a header with the name "Debate Analyzer" that links to `/`. The header SHALL NOT show the status of the Jev connection or the running mode.
+Every page SHALL show a header with the name "Debate Analyzer" that links to `/`, and links to 「首頁」 (`/`) and 「設定」 (`/settings`); the link of the open page SHALL be marked as current. The header SHALL NOT show the status of the Jev connection or the running mode.
 
 #### Scenario: Header on every page
 - **WHEN** the user opens the home page, the new analysis page or any run
 - **THEN** the header shows "Debate Analyzer" and a click on it opens `/`
+
+#### Scenario: Settings link
+- **WHEN** the user clicks 「設定」 in the header
+- **THEN** the settings page opens and 「設定」 is marked as the current page
 
 ### Requirement: A banner lists the five steps with a state circle
 Every analysis page, including the new analysis page, SHALL show a banner with five steps in this order: video source, speaker segmentation, unit splitting, sentence classification and policy summary. A circle in front of each step SHALL show its state: a check mark when done, a filled circle with the step number for the open step, and a grey circle with the number otherwise. The banner SHALL NOT show a text for the state.

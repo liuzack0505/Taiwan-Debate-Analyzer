@@ -101,6 +101,7 @@ textarea { width: 100%; padding: 14px 16px; font-size: 16px; line-height: 1.6; r
 .brand { font-weight: 700; font-size: 17px; letter-spacing: 0.02em; text-decoration: none; color: var(--ink); }
 .head-nav { display: flex; align-items: center; gap: 28px; font-size: 14px; }
 .head-nav a { text-decoration: none; color: var(--muted); }
+.head-nav a[aria-current='page'] { color: var(--ink); font-weight: 700; }
 
 /* 首頁 */
 .hero { max-width: 880px; margin: 0 auto; padding: 112px 40px 0; text-align: center; }

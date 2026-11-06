@@ -6,7 +6,7 @@ import { mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { buildBundle, type Bundle } from '../shared/publish.ts';
 import type { Label } from '../shared/types.ts';
-import { buildItems } from './analysis.ts';
+import { buildItems, savedBuild } from './analysis.ts';
 import * as runs from './runs.ts';
 
 export const examplesDir = () => path.resolve(process.env.EXAMPLES_DIR || path.join(process.cwd(), 'examples'));
@@ -55,7 +55,7 @@ export async function bundleOf(id: string): Promise<Bundle> {
   const got = await runs.getRun(id);
   const a = got.analysis;
   if (got.run.stages.analysis?.status !== 'done' || !a || a.complete === false || !got.transcript || !got.speakers) throw new runs.RunError('分析還沒做完，不能發佈', 409);
-  const built = buildItems({ transcript: got.transcript, speakers: got.speakers, units: a.units ?? 1, ends: a.ends, marks: a.marks, groups: a.groups });
+  const built = buildItems({ transcript: got.transcript, speakers: got.speakers, units: a.units ?? 1, ends: a.ends, marks: a.marks, groups: a.groups, ...savedBuild(a) });
   return buildBundle({
     id,
     title: got.run.source.title || got.transcript.title || '分析',

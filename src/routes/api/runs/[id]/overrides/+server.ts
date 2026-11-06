@@ -2,7 +2,7 @@ import type { RequestHandler } from './$types';
 import { badBody, readBody, respond } from '#lib/server/http.ts';
 import { parseEdits } from '#lib/shared/label-edits.ts';
 import * as runs from '#lib/server/runs.ts';
-import { buildItems } from '#lib/server/analysis.ts';
+import { buildItems, savedBuild } from '#lib/server/analysis.ts';
 import type { LabelEdits } from '#lib/shared/label-edits.ts';
 
 // 改「回應哪一個單位」：上層要是這個單位之前、別人說的單位
@@ -12,7 +12,7 @@ async function checkParents(runId: string, edits: LabelEdits) {
   const got = await runs.getRun(runId);
   const a = got.analysis;
   if (!a || !got.transcript || !got.speakers) throw new runs.RunError('這筆還沒有分析結果', 409);
-  const { sents } = buildItems({ transcript: got.transcript, speakers: got.speakers, units: a.units ?? 1, ends: a.ends, marks: a.marks, groups: a.groups });
+  const { sents } = buildItems({ transcript: got.transcript, speakers: got.speakers, units: a.units ?? 1, ends: a.ends, marks: a.marks, groups: a.groups, ...savedBuild(a) });
   const byId = new Map(sents.map((s) => [s.id, s]));
   for (const [id, e] of asked) {
     const u = byId.get(id);

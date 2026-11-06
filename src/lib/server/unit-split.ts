@@ -7,13 +7,14 @@ import { splitTurns, type SplitTurn } from '../shared/units.ts';
 import { isMock, mapPool } from './jev.ts';
 import type { SummaryChatFn } from './policy-summary.ts';
 import { chat, parseJsonLoose, SpeakerError, type ChatMessage } from './speakers.ts';
+import { DEFAULT_TEXT_MODEL, settingNum, settingText } from './settings.ts';
 
 // 切單位的模型：SPLIT_MODEL，沒設就用 Claude Haiku 5.5（整場辯論量測 F1 約 0.73，每場約 US$0.03、每輪約 8 秒；見 add-questioning-and-cross-exam-analysis 的 design.md）。
 // 和政見摘要、找候選人的模型分開設定
-export const DEFAULT_SPLIT_MODEL = 'anthropic/claude-haiku-5.5';
-export const splitModel = (): string => process.env.SPLIT_MODEL || DEFAULT_SPLIT_MODEL;
-
-export const SPLIT_CONCURRENCY = Math.max(1, Math.min(12, Number(process.env.UNIT_SPLIT_CONCURRENCY) || 4));
+export const DEFAULT_SPLIT_MODEL = DEFAULT_TEXT_MODEL;
+export const splitModel = (): string => settingText('SPLIT_MODEL');
+/** 同時切幾輪（設定頁的「同時切分的輪數」）；每一步開始時讀一次 */
+export const splitConcurrency = (): number => settingNum('UNIT_SPLIT_CONCURRENCY');
 export { splitTurns, type SplitTurn } from '../shared/units.ts';
 
 // 測試可以換掉真的模型呼叫
@@ -64,13 +65,13 @@ export interface TurnSplit {
   fallback: boolean;
 }
 
-export async function splitTurn(turn: SplitTurn, cues: Cue[], speakerLabel: string, { signal, chatFn = deps.chatFn, retries = 1 }: { signal?: AbortSignal; chatFn?: SummaryChatFn; retries?: number } = {}): Promise<TurnSplit> {
+export async function splitTurn(turn: SplitTurn, cues: Cue[], speakerLabel: string, { signal, chatFn = deps.chatFn, retries = 1, model = splitModel() }: { signal?: AbortSignal; chatFn?: SummaryChatFn; retries?: number; model?: string } = {}): Promise<TurnSplit> {
   if (turn.cues.length < 2) return { starts: [...turn.cues.slice(0, 1)], fallback: false }; // 只有一段：不用問
   const messages = buildSplitMessages(turn, cues, speakerLabel);
   for (let attempt = 0; attempt <= retries; attempt++) {
     if (signal?.aborted) throw new SpeakerError('已取消');
     try {
-      return { starts: validateSplit(parseJsonLoose(await chatFn(messages, { signal, model: splitModel() })), turn), fallback: false };
+      return { starts: validateSplit(parseJsonLoose(await chatFn(messages, { signal, model })), turn), fallback: false };
     } catch (e) {
       if (signal?.aborted) throw new SpeakerError('已取消');
       if (e instanceof SpeakerError) break; // 網路、金鑰這類問題：不重問，直接退回
@@ -99,7 +100,7 @@ export async function splitAll(cues: Cue[], who: SpeakerId[], labelOf: (id: Spea
   await onProgress?.(0, turns.length);
   const results = await mapPool(
     turns,
-    SPLIT_CONCURRENCY,
+    splitConcurrency(),
     async (t) => {
       const r = await splitTurn(t, cues, labelOf(t.speaker), { signal });
       await onProgress?.(++done, turns.length);

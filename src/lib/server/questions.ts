@@ -2,7 +2,6 @@
 // 分類依據：Benoit 政治競選論述功能理論（自我宣揚／攻擊／防禦 × 政策／人格）
 // 防禦方式參考 Benoit 形象修復理論。
 
-export const LOW_CONFIDENCE = 0.5; // 低於此信心值的句子在介面上標記為「建議複查」
 export const LINK_MIN_CONFIDENCE = 0.4; // 配對「回應哪一句質疑」時，低於此值視為未配對
 export const CONTEXT_BEFORE = 4; // 每句附上前面幾句作為上下文
 export const CONTEXT_AFTER = 2; // 也附上後面幾句：一句可能只是一段話的一部分

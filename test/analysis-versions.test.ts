@@ -225,3 +225,35 @@ test('with a language model, turns are split once; a continued analysis reuses t
   }
 });
 
+
+test('a running analysis keeps the settings it started with and saves them; the next analysis uses the saved settings page values', async () => {
+  const id = await readyRun();
+  classifyBodies = [];
+  process.env.CONTEXT_BEFORE = '1';
+  await startAnalysis(id, { mode: 'restart' });
+  process.env.CONTEXT_BEFORE = '3'; // 分析跑到一半改了設定：這次分析不換
+  const g = await waitFor(id, (x) => x.run.stages.analysis.status === 'done', 'done');
+  assert.equal(g.analysis.settings.contextBefore, 1);
+  assert.equal(g.analysis.settings.batch, 10);
+  assert.ok(classifyBodies.every((b) => (b.context_before ?? []).length <= 1), 'every request used one sentence of context');
+  classifyBodies = [];
+  await startAnalysis(id, { mode: 'restart' });
+  const g2 = await waitFor(id, (x) => x.run.stages.analysis.status === 'done', 'done again');
+  assert.equal(g2.analysis.settings.contextBefore, 3);
+  assert.ok(classifyBodies.some((b) => (b.context_before ?? []).length === 3));
+  delete process.env.CONTEXT_BEFORE;
+});
+
+test('the merge length is kept with the units: a changed setting does not change the units of a saved analysis', async () => {
+  const id = await readyRun();
+  await startAnalysis(id, { mode: 'restart' });
+  const g = await waitFor(id, (x) => x.run.stages.analysis.status === 'done', 'done');
+  assert.equal(g.units.minUnitChars, 10);
+  assert.equal(g.analysis.settings.minUnitChars, 10);
+  const { savedBuild } = await import('../src/lib/server/analysis.ts');
+  const ids = (minChars?: number) => buildItems({ transcript, speakers, units: 4, groups: g.analysis.groups, ...savedBuild(g.analysis), ...(minChars === undefined ? {} : { minChars }) }).items.map((i) => i.id + i.text);
+  process.env.MIN_UNIT_CHARS = '30';
+  assert.deepEqual(ids(), ids(10), 'rebuilt with the saved value, not the new setting');
+  assert.notDeepEqual(ids(30), ids(10), 'the setting would change the units');
+  delete process.env.MIN_UNIT_CHARS;
+});
