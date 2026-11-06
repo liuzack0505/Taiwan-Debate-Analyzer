@@ -21,6 +21,7 @@ import {
 import { fillNumbers, moveCandidate, nextNumber } from '../shared/candidates.ts';
 import { effFollowUp, effJudgment, effParent, trimEdit, trimJudgment, withEdits, type JudgmentValue, type LabelEdit } from '../shared/label-edits.ts';
 import type { Section } from '../shared/exchanges.ts';
+import { splitTurns, unitsOf, type UnitsFile } from '../shared/units.ts';
 import { policyInputs, staleCandidates } from '../shared/policy.ts';
 import type { Candidate, Cue, Label, Mark, Progress, Run, Segment, Sentence, SummaryFile } from '../shared/types.ts';
 import { defaultStep, redoWarning, type StepId, stepStates, type StepState } from './util.ts';
@@ -30,7 +31,7 @@ type Split = { state: 'idle' | 'running' | 'ok' | 'error'; error: string };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type RunSummary = { id: string; createdAt?: string; source?: any; candidates?: string[]; stages?: any; unreadable?: boolean; error?: string };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type FullRun = { run: Run; transcript: any; speakers: any; analysis: any; summary: any; reference?: string | null };
+export type FullRun = { run: Run; transcript: any; speakers: any; units?: any; analysis: any; summary: any; reference?: string | null };
 
 export interface SourceInfo {
   videoId?: string;
@@ -86,7 +87,6 @@ export class AppState {
   ends = $state<number[] | null>(null);
   groups = $state<number[] | null>(null); // 第 4 版：每個單位開頭的 cue 編號
   sections = $state<Section[] | null>(null); // 使用者給每一輪發言分的段落；沒分類的地方不存（分析時當成申論）
-  sectionBreaks = $state<number[]>([]); // 使用者把一輪發言分開的地方（cue 編號）；沒分類也存著
   marks = $state<string[] | null>(null); // 第 2 版的每個 cue 後面 Jev 預測的標點（只給畫面看）
   labels = new SvelteMap<string, Label>();
   overrides = new SvelteMap<string, string>();
@@ -116,9 +116,15 @@ export class AppState {
   activeCand = $state<string | null>(null);
   filter = $state({ cand: 'all', fn: 'all', low: false });
 
-  // 政見摘要（第四個步驟）：使用者按了才做，由伺服器背景工作；網頁只下指令、讀進度和結果
+  // 政見摘要（第五個步驟）：使用者按了才做，由伺服器背景工作；網頁只下指令、讀進度和結果
   summary = $state<SummaryFile | null>(null);
   summaryRunning = $state(false);
+  // 切分單位（第 3 步）：存好的結果（units.json）、進行中、進度、錯誤
+  unitsFile = $state<UnitsFile | null>(null);
+  unitsRunning = $state(false);
+  unitsProgress = $state<{ done: number; total: number } | null>(null);
+  unitsError = $state('');
+  #unitsPoll: ReturnType<typeof setInterval> | null = null;
   summaryProgress = $state<{ done: number; total: number } | null>(null);
   summaryError = $state('');
   // 現在會送出的句子和做摘要時不一樣的候選人（手動改了類別）：摘要可能過時
@@ -223,6 +229,7 @@ export class AppState {
     const r = this.currentRun;
     if (id === 'source' && r) void this.transcribe({ runId: r.id, reference: this.reference });
     else if (id === 'speakers') void this.runSplit();
+    else if (id === 'units') void this.startUnits();
     else if (id === 'analysis') void this.startAnalysis('restart');
     else if (id === 'summary') void this.startSummary('restart');
   }
@@ -268,8 +275,8 @@ export class AppState {
     if (r?.stages) r.stages[stage] = { ...r.stages[stage], status, error: status === 'failed' ? error : undefined };
   }
   // 重做某一步（或改了它的內容）會讓後面的步驟作廢：伺服器已經清掉了，畫面也要馬上清掉，不能還留著舊的結果
-  #forgetAfter(step: 'transcript' | 'speakers' | 'analysis') {
-    const order = ['transcript', 'speakers', 'analysis', 'summary'];
+  #forgetAfter(step: 'transcript' | 'speakers' | 'units' | 'analysis') {
+    const order = ['transcript', 'speakers', 'units', 'analysis', 'summary'];
     for (const s of order.slice(order.indexOf(step) + 1)) this.localStage(s, 'pending');
     if (step !== 'analysis') {
       this.resetAnalysis();
@@ -280,7 +287,7 @@ export class AppState {
     this.summaryError = '';
   }
   // 目前這筆還沒做完的下一步：失敗或沒做的步驟可以從那一步繼續（前面做完的不會重做）
-  nextStage = (r: RunSummary | undefined) => (['transcript', 'speakers', 'analysis', 'summary'] as const).find((s) => r?.stages?.[s]?.status !== 'done');
+  nextStage = (r: RunSummary | undefined) => (['transcript', 'speakers', 'units', 'analysis', 'summary'] as const).find((s) => r?.stages?.[s]?.status !== 'done');
 
   async resume() {
     const r = this.currentRun;
@@ -289,6 +296,7 @@ export class AppState {
       this.tab = 'src';
       await this.transcribe({ runId: r.id, reference: this.reference }); // 網址和候選人用紀錄裡存的；對照逐字稿用欄位現在的內容
     } else if (stage === 'speakers') this.runSplit();
+    else if (stage === 'units') this.startUnits();
     else if (stage === 'analysis') this.startAnalysis('restart');
     else if (stage === 'summary') this.startSummary(r?.stages?.summary?.status === 'failed' && this.summary ? 'continue' : 'restart');
   }
@@ -427,6 +435,7 @@ export class AppState {
     this.#transcriptPoll = null;
     this.stopAnalysisPoll();
     this.stopSummaryPoll();
+    this.stopUnitsPoll();
   }
 
   // 重新打開一筆存好的分析：從磁碟還原畫面，完全不呼叫模型、不連網
@@ -469,7 +478,6 @@ export class AppState {
       // 舊的紀錄（模型切分）沒有 marks：從每個 cue 的講者與略過算出換人點，第一次改動時存下來
       this.turnMarks = this.fixedSpeakers ? [] : (speakers.marks ?? marksFromSpeakers(speakers.speakers, trimmedFlags(speakers.segments, speakers.speakers.length)));
       this.sections = speakers.sections ?? null;
-      this.sectionBreaks = speakers.breaks ?? [];
       this.warning = null;
       this.cues = markTrimmed(applyCorrections(this.rawCues, this.corrections), this.segments);
       this.split = { state: 'ok', error: '' };
@@ -477,7 +485,6 @@ export class AppState {
       this.candidates = [];
       this.turnMarks = [];
       this.sections = null;
-      this.sectionBreaks = [];
       this.warning = null;
       this.moderator = null;
       this.segments = [];
@@ -495,6 +502,12 @@ export class AppState {
       this.showResults = this.labels.size > 0;
       this.analyzeError = run.stages.analysis?.status === 'failed' ? `分析中斷：${run.stages.analysis.error || ''}` : '';
     } else this.showResults = false;
+    // 切分單位：存好的結果；伺服器還在做就顯示進度並輪詢
+    this.unitsFile = g.units ?? null;
+    this.unitsError = run.stages.units?.status === 'failed' ? run.stages.units.error || '' : '';
+    this.unitsRunning = false;
+    this.unitsProgress = null;
+    if (run.stages.units?.status === 'running') this.syncUnits(id);
     // 政見摘要：存好的結果照常顯示；伺服器還在做就顯示進度並輪詢
     this.summary = g.summary ?? null;
     this.summaryError = run.stages.summary?.status === 'failed' ? run.stages.summary.error || '' : '';
@@ -667,7 +680,7 @@ export class AppState {
   scheduleSave() {
     if (this.#assignTimer) clearTimeout(this.#assignTimer);
     const runId = this.runId!;
-    const body = { candidates: this.candidates.map(({ id, number, name }) => ({ id, number, name })), marks: $state.snapshot(this.turnMarks), ...(this.sections ? { sections: $state.snapshot(this.sections) } : {}), breaks: $state.snapshot(this.sectionBreaks) };
+    const body = { candidates: this.candidates.map(({ id, number, name }) => ({ id, number, name })), marks: $state.snapshot(this.turnMarks), ...(this.sections ? { sections: $state.snapshot(this.sections) } : {}) };
     this.setSaveStatus('儲存中…');
     const seq = ++this.#saveSeq;
     this.#pendingSave = { runId, body };
@@ -691,16 +704,9 @@ export class AppState {
     await api('PUT', `/api/runs/${runId}/speakers`, body);
   }
 
-  // 段落清單：選種類、分開或併回一輪發言。改種類等於重做講者這一步（已完成的分析要確認後作廢）；只改分開點不影響分析，不用確認
-  setSectionLayout({ sections, breaks }: { sections: Section[]; breaks: number[] }) {
-    const kindsChanged = JSON.stringify(sections) !== JSON.stringify($state.snapshot(this.sections) ?? []);
-    this.editAssignment(
-      () => {
-        this.sections = sections;
-        this.sectionBreaks = breaks;
-      },
-      { flagsOnly: !kindsChanged }
-    );
+  // 段落清單：選一輪發言的種類。改種類等於重做講者這一步（已完成的分析要確認後作廢）
+  setSections(sections: Section[]) {
+    this.editAssignment(() => (this.sections = sections));
   }
 
   // 換人點：第 i 句開始是 speaker，前面的句子不變，到下一個換人點為止都是 speaker；已經是換人點就改那個點的講者
@@ -730,17 +736,18 @@ export class AppState {
     const hasAnalysis = this.labels.size > 0 || this.partial || this.analysisStatus() === 'done';
     this.#withConfirm(async () => {
       if (this.#assignTimer) clearTimeout(this.#assignTimer);
-      this.setSaveStatus('讀取影片說明…');
+      this.setSaveStatus('講者模型建議中…');
       try {
         const r = await api('POST', `/api/runs/${this.runId}/speakers/suggest`);
         this.turnMarks = r.speakers.marks;
+        this.sections = r.speakers.sections ?? null;
         this.applyTurnMarks();
         if (hasAnalysis) {
           this.resetAnalysis();
           this.showResults = false;
         }
         this.loadRuns();
-        this.setSaveStatus(r.suggested ? `已加入 ${r.suggested} 個建議` : '影片說明裡沒有可用的時間表（沒有點名候選人的時間）');
+        this.setSaveStatus(r.suggested ? `已加入 ${r.suggested} 個建議` : '這份逐字稿沒有說話者辨識的結果，所以沒有建議');
       } catch (err) {
         this.setSaveStatus(`產生建議失敗：${(err as Error).message}`, true);
       }
@@ -763,6 +770,7 @@ export class AppState {
         this.candidates = r.speakers.candidates.map((c: Candidate) => ({ id: c.id, number: c.number ?? null, name: c.name }));
         this.moderator = r.speakers.moderator ?? null;
         this.turnMarks = r.speakers.marks;
+        this.sections = r.speakers.sections ?? null;
         this.applyTurnMarks();
         if (hasAnalysis && r.run.stages.analysis?.status === 'pending') {
           this.resetAnalysis(); // 講者變了，伺服器已經把分析作廢
@@ -773,7 +781,7 @@ export class AppState {
         this.setSaveStatus(
           !changed
             ? '沒有找到新的候選人，也沒有新的建議'
-            : `已加入 ${r.addedCandidates} 位候選人；影片說明目前有 ${r.suggested} 個建議換人點${r.skippedCandidates ? `（還有 ${r.skippedCandidates} 位放不下，最多 12 位）` : ''}`
+            : `已加入 ${r.addedCandidates} 位候選人；目前有 ${r.suggested} 個建議換人點${r.skippedCandidates ? `（還有 ${r.skippedCandidates} 位放不下，最多 12 位）` : ''}`
         );
       } catch (err) {
         this.setSaveStatus(`重新找候選人失敗：${(err as Error).message}`, true);
@@ -968,11 +976,83 @@ export class AppState {
     void this.setStep('speakers');
   }
 
-  // 「發言者分段」畫面下面的「開始分析」：回到「第一個沒做完的步驟」（分析進行中就是逐句分類），做完自動換到結果
-  async analyzeFromHere() {
-    this.stepPick = null;
-    if (this.view === 'run') await goto(`/runs/${this.runId}`, { replace: true, reset: false });
-    await this.startAnalysis('restart');
+  // 「發言者分段」畫面下面的「下一步」：存好講者，到「切分單位」
+  async toUnits() {
+    await this.flushSave();
+    await this.setStep('units');
+  }
+
+  // ---------- 切分單位 ----------
+
+  // 目前講者分段下要切的輪次、每一輪對上的單位（講者改了之後，改到的輪次就沒有單位）
+  unitTurns = $derived(this.showSteps ? splitTurns(this.cues, this.analysisSpeakers()) : []);
+  unitsHave = $derived(unitsOf(this.unitsFile, this.unitTurns));
+  /** 需要使用者選講者的換人點（說話者辨識建議、但不知道是誰） */
+  unknownMarks = $derived(this.turnMarks.filter((m) => m.unknown).length);
+  unitsDone = $derived(this.currentRun?.stages?.units?.status === 'done');
+
+  async syncUnits(runId: string) {
+    let live = null;
+    try {
+      live = await api('GET', `/api/runs/${runId}/progress`);
+    } catch {}
+    if (this.runId !== runId) return;
+    const keepPolling = () => {
+      if (!this.#unitsPoll) this.#unitsPoll = setInterval(() => this.syncUnits(runId), 1000);
+    };
+    if (live?.running && live.stage === 'units') {
+      this.unitsRunning = true;
+      this.unitsProgress = live.progress?.total ? { done: live.progress.done ?? 0, total: live.progress.total } : null;
+      this.localStage('units', 'running');
+      return keepPolling();
+    }
+    let g: FullRun;
+    try {
+      g = await api('GET', `/api/runs/${runId}`);
+    } catch {
+      return;
+    }
+    if (this.runId !== runId) return;
+    const r = this.runs.find((x) => x.id === runId);
+    if (r) r.stages = g.run.stages;
+    const st = g.run.stages.units || { status: 'pending' };
+    if (st.status === 'running') {
+      this.unitsRunning = true;
+      return keepPolling();
+    }
+    this.stopUnitsPoll();
+    this.unitsRunning = false;
+    this.unitsProgress = null;
+    this.unitsFile = g.units ?? null;
+    this.unitsError = st.status === 'failed' ? st.error || '' : '';
+    this.loadRuns();
+  }
+  stopUnitsPoll() {
+    if (this.#unitsPoll) clearInterval(this.#unitsPoll);
+    this.#unitsPoll = null;
+  }
+
+  async startUnits() {
+    if (!this.runId) return;
+    const runId = this.runId;
+    this.unitsError = '';
+    try {
+      await this.flushSave();
+      await api('POST', `/api/runs/${runId}/units`);
+      this.#forgetAfter('units');
+      this.localStage('units', 'running');
+      await this.syncUnits(runId);
+    } catch (e) {
+      this.unitsError = (e as Error).message;
+    }
+  }
+  async cancelUnits() {
+    if (!this.runId) return;
+    try {
+      await api('POST', `/api/runs/${this.runId}/units/cancel`);
+    } catch (e) {
+      this.unitsError = (e as Error).message;
+    }
   }
 
   async startAnalysis(mode: 'restart' | 'continue') {

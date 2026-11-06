@@ -2,7 +2,7 @@
 // 本機語音轉文字（Whisper，還沒分析）、雲端辨識（第 3 版）。資料夾在測試開始時依舊格式寫出來（old-runs-fixtures.ts）
 import { expect, test, type Page } from '@playwright/test';
 import { ID, sample, writeOldRuns } from './old-runs-fixtures.ts';
-import { consoleErrors, Fakes, startSite, stubYouTube } from './support.ts';
+import { consoleErrors, Fakes, startSite, stubYouTube, unitsThenAnalysis } from './support.ts';
 
 let fakes: Fakes;
 let site: Awaited<ReturnType<typeof startSite>>;
@@ -54,7 +54,7 @@ test('a Whisper run without an analysis opens, and its unpunctuated transcript c
   await page.click('[data-step="source"]');
   await expect(page.locator('#source-meta')).toContainText('語音轉文字（機器辨識，可能有錯字）');
   await expect(page.locator('#step-results')).toHaveCount(0);
-  await page.click('[data-step="analysis"]');
+  await unitsThenAnalysis(page); // 先切分單位（模擬模式：一句一個單位）
   await page.click('#analyze');
   await expect(page.locator('#analyze-error')).toContainText('沒有標點');
   expect(errors).toEqual([]);

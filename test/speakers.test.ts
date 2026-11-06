@@ -3,7 +3,7 @@ import { test } from 'vitest';
 import { applyCorrections } from '../src/lib/shared/segment.ts';
 import type { ChatMessage } from '../src/lib/server/speakers.ts';
 import {
-  chat, identifyCandidates, marksFromSpeakers, openingCues, parseSchedule, segmentsFromMarks, speakersFromMarks, stripHonorific, suggestMarks, trimmedFlags, trimmedSeconds, validateCandidates, validateMarks,
+  chat, identifyCandidates, marksFromSpeakers, openingCues, segmentsFromMarks, speakersFromMarks, stripHonorific, trimmedFlags, trimmedSeconds, validateCandidates, validateMarks,
 } from '../src/lib/server/speakers.ts';
 
 // 目標影片說明裡的時間表（原樣）
@@ -25,15 +25,6 @@ const DESC = `主持人：李進勇 主任委員
 
 直播預告｜12/22 副總統候選人政見發表會
 https://youtube.com/live/FS751lDIqDs`;
-
-test('parseSchedule reads M:SS and H:MM:SS lines and ignores everything else', () => {
-  const s = parseSchedule(DESC);
-  assert.equal(s.length, 11);
-  assert.deepEqual(s[2], { seconds: 155, label: '侯友宜先生' });
-  assert.deepEqual(s.at(-1), { seconds: 5046, label: '柯文哲先生' });
-  assert.deepEqual(parseSchedule(''), []);
-  assert.deepEqual(parseSchedule(undefined), []);
-});
 
 const N = 20;
 const seg = (speaker: string, from: number, to: number, extra = {}) => ({ speaker, from, to, trimmed: false, reason: null, ...extra });
@@ -243,30 +234,3 @@ test('marksFromSpeakers then speakersFromMarks gives back the speakers (trimmed 
   assert.deepEqual(trimmedFlags(segs, 10), trimmed);
 });
 
-test('suggestMarks: the long test video description gives the nine candidate turns and no host turns', () => {
-  const cues = cueList(620); // 0 到 6190 秒，每 10 秒一個 cue
-  const sug = suggestMarks({ description: DESC, cues, candidates: cands3, moderator: '李進勇' });
-  assert.deepEqual(sug.map((m) => m.speaker), ['c1', 'c2', 'c3', 'c1', 'c2', 'c3', 'c1', 'c2', 'c3']);
-  assert.ok(sug.every((m) => m.suggested === true));
-  // 2:35 = 155 秒 → 最接近的 cue 開始於 150 或 160（差 5 秒）；每個標記離說明的時間不超過 5 秒
-  const times = [155, 767, 1377, 1990, 2600, 3212, 3822, 4434, 5046];
-  sug.forEach((m, k) => assert.ok(Math.abs(cues[m.cue].start - times[k]) <= 5, `mark ${k}`));
-  assert.ok(!sug.some((m) => m.speaker === 'mod'), 'the 0:13 host line is redundant and the lines between candidates are not guessed');
-});
-
-test('suggestMarks ignores lines with no cue within 20 s, lines that name nobody, and descriptions without a schedule', () => {
-  const short = cueList(100); // 到 990 秒
-  const sug = suggestMarks({ description: DESC, cues: short, candidates: cands3, moderator: '李進勇' });
-  assert.deepEqual(sug.map((m) => m.speaker), ['c1', 'c2']); // 22:57 = 1377 秒離最後一個 cue 太遠
-  assert.deepEqual(suggestMarks({ description: '大家好\n沒有時間表', cues: short, candidates: cands3 }), []);
-  assert.deepEqual(suggestMarks({ description: '0:44 程序說明\n第一輪\n0:50 王韻茹委員', cues: short, candidates: cands3, moderator: '李進勇' }), []);
-  assert.deepEqual(suggestMarks({ description: DESC, cues: [], candidates: cands3 }), []);
-  assert.deepEqual(suggestMarks({ description: DESC, cues: short, candidates: [] }), []);
-});
-
-test('suggestMarks: a moderator line gives a host mark only when it changes the speaker; the description time per turn is not used', () => {
-  const cues = cueList(300);
-  const desc = '每人每輪10分鐘\n0:30 侯友宜先生\n5:00 李進勇主任委員\n6:00 賴清德先生';
-  const sug = suggestMarks({ description: desc, cues, candidates: cands3, moderator: '李進勇' });
-  assert.deepEqual(sug.map((m) => [m.cue, m.speaker]), [[3, 'c1'], [30, 'mod'], [36, 'c2']]);
-});

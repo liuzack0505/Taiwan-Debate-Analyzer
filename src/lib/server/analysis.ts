@@ -12,7 +12,8 @@ import type { DefenseItem, ReplyItem } from './mock.ts';
 import { CONTEXT_AFTER, CONTEXT_BEFORE, MAX_LINK_CANDIDATES, REPLY_QA, REPLY_RECENT } from './questions.ts';
 import * as runs from './runs.ts';
 import { state } from './state.ts';
-import { splitAll, type SplitResult } from './unit-split.ts';
+import type { SplitResult } from './unit-split.ts';
+import { currentTurns, groupsFrom, unitsOf } from './units.ts';
 
 const BATCH = Number(process.env.ANALYSIS_BATCH || 20);
 const BATCH_DELAY_MS = Number(process.env.ANALYSIS_BATCH_DELAY_MS || 0); // 只給測試用：讓批次慢下來才能在中途取消
@@ -108,15 +109,9 @@ export interface FollowUp {
 }
 
 async function runJob(runId: string, { signal, labels, tokens, mode, units, ends, marks, groups: savedGroups, split: savedSplit, source, done }: JobInput): Promise<void> {
-  // 第 4 版：先把每一輪發言切成單位，存起來（接續時不再切），再依單位分類
-  let groups = savedGroups;
-  let split = savedSplit;
-  if (units === 4 && !groups) {
-    const pre = buildItems({ ...source, units: 3 });
-    const r = await splitAll(pre.cues, pre.who, pre.name, { signal, onProgress: (done, total) => runs.setProgress(runId, 'analysis', progressOf('split', done, total)) });
-    groups = r.groups;
-    split = { turns: r.turns, fallback: r.fallback, model: r.model };
-  }
+  // 第 4 版的單位在「切分單位」那一步就切好了（startAnalysis 從 units.json 拿分組）；分析只依單位分類
+  const groups = savedGroups;
+  const split = savedSplit;
   const { cands, sents, items, fingerprint, name } = buildItems({ ...source, units, ends, marks, groups });
   const candPayload = cands.map(({ id, number, name: n, label }) => ({ id, number, name: n, label }));
   const ids = new Set(cands.map((c) => c.id));
@@ -249,25 +244,35 @@ export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?
   const units = mode === 'continue' ? a?.units ?? 1 : CURRENT_UNITS;
   const ends = mode === 'continue' ? a?.ends : undefined;
   const marks = mode === 'continue' ? a?.marks : undefined;
-  const groups: number[] | undefined = mode === 'continue' ? a?.groups : undefined;
-  const split = mode === 'continue' ? a?.split : undefined;
+  let groups: number[] | undefined = mode === 'continue' ? a?.groups : undefined;
+  let split = mode === 'continue' ? a?.split : undefined;
   if (mode !== 'continue' && !hasSentencePunctuation(got.transcript.cues.map((c: Cue) => c.text).join(''))) {
     // 這份逐字稿是舊版做的（沒有標點）：新版的句子單位在標點切，切不出句子
     throw new runs.RunError('這份逐字稿沒有標點，無法切成句子；請用「來源」重新取得這部影片的逐字稿', 409);
   }
   if (units === 2 && !ends) throw new runs.RunError('這份分析缺少句尾資料，請重跑', 409);
   const source: BuildInput = { transcript: got.transcript, speakers: got.speakers };
-  // 第 4 版還沒切單位時，先用句子檢查有沒有候選人的發言；接續時用存好的分組重建，指紋才對得上
-  const built = buildItems({ ...source, units: units === 4 && !groups ? 3 : units, ends, marks, groups });
+  // 第 4 版：分組來自「切分單位」這一步（每一輪都要有單位）；接續時用這份分析存好的分組，指紋才對得上
+  if (units === 4 && !groups) {
+    const { turns } = currentTurns(source);
+    const fromStep = st.units?.status === 'done' ? groupsFrom(got.units, turns) : null;
+    if (!fromStep) {
+      // 舊紀錄的「切分單位」標成做完、但其實沒有單位：改回還沒做，網頁會帶使用者去那一步
+      if (st.units?.status === 'done') await runs.setStage(runId, 'units', { status: 'pending' });
+      throw new runs.RunError('請先完成「切分單位」這一步', 409);
+    }
+    groups = fromStep;
+    const asked = turns.filter((t) => t.cues.length > 1);
+    split = { turns: asked.length, fallback: unitsOf(got.units, turns).filter((u, k) => turns[k].cues.length > 1 && u!.fallback).length, model: got.units?.model ?? null };
+  }
+  const built = buildItems({ ...source, units, ends, marks, groups });
   if (!built.items.length) throw new runs.RunError('沒有候選人的發言可以分析', 409);
 
   const labels = new Map<string, Label>();
   let tokens = 0;
   if (mode === 'continue') {
     if (!a || a.complete !== false) throw new runs.RunError('沒有可以接續的分析，請重跑', 409);
-    if (units === 4 && !groups) {
-      // 切單位時就被取消了：還沒有任何標記，從切單位重新開始
-    } else if (a.fingerprint !== built.fingerprint) throw new runs.RunError('逐字稿或講者切分和這份分析不一樣，無法接續，請重跑', 409);
+    if (a.fingerprint !== built.fingerprint && !(units === 4 && !a.groups)) throw new runs.RunError('逐字稿或講者切分和這份分析不一樣，無法接續，請重跑', 409);
     for (const [id, l] of a.labels) labels.set(id, l);
     tokens = a.meta?.tokens ?? 0;
   }
@@ -277,7 +282,7 @@ export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?
   jobs.set(runId, { abort: ac });
   try {
     if (mode === 'restart') await runs.discardStageFile(runId, 'analysis');
-    await runs.setProgress(runId, 'analysis', units === 4 && !groups ? progressOf('split', 0, 0) : progressOf('classify', labels.size, built.items.length));
+    await runs.setProgress(runId, 'analysis', progressOf('classify', labels.size, built.items.length));
   } catch (e) {
     jobs.delete(runId);
     await runs.setStage(runId, 'analysis', { status: 'failed', error: (e as Error).message }).catch(() => {});

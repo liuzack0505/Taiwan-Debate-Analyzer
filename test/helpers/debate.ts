@@ -31,3 +31,11 @@ export const handUnits = (row: number | string): string[] => cut(turnText(row), 
 
 /** Claude 切好的單位（文字）；每一輪發言都有 */
 export const claudeUnits = (row: number | string): string[] => cut(turnText(row), debate.claudeSplit[String(row)]);
+
+/** 同一場辯論 TVBS 直播的說話者辨識結果（沒有音訊）：每一段的音訊段、說話者、時間、繁體文字；turns 是 ETtoday 每一輪開頭在影片裡的秒數 */
+export interface VoiceFixture {
+  pieces: { start: number; end: number }[];
+  voices: import('../../src/lib/shared/types.ts').VoiceSegment[];
+  turns: { row: number; speaker: string; start: number | null }[];
+}
+export const tvbs = JSON.parse(readFileSync(new URL('../fixtures/tvbs-voices-2026.json', import.meta.url), 'utf8')) as VoiceFixture;

@@ -21,7 +21,7 @@ The address `/` SHALL show a video URL form at the top and, below it, one tile f
 - **THEN** the sample run is created and its analysis page opens
 
 ### Requirement: A tile shows the key facts of a run and opens it
-Each tile SHALL show the video thumbnail, the title, the candidate names, one progress mark for each of the four steps, and the creation time. A click on a tile SHALL open `/runs/<id>`. A run that cannot be read SHALL show a tile that says so and does not open. A tile SHALL show a neutral picture when the run has no video or the thumbnail does not load.
+Each tile SHALL show the video thumbnail, the title, the candidate names, one progress mark for each of the five steps, and the creation time. A click on a tile SHALL open `/runs/<id>`. A run that cannot be read SHALL show a tile that says so and does not open. A tile SHALL show a neutral picture when the run has no video or the thumbnail does not load.
 
 #### Scenario: Open from a tile
 - **WHEN** the user clicks the tile of a run
@@ -57,23 +57,23 @@ Every page SHALL show a header with the name "Debate Analyzer" that links to `/`
 - **WHEN** the user opens the home page, the new analysis page or any run
 - **THEN** the header shows "Debate Analyzer" and a click on it opens `/`
 
-### Requirement: A banner lists the four steps with a state circle
-Every analysis page, including the new analysis page, SHALL show a banner with four steps in this order: video source, speaker segmentation, sentence classification and policy summary. A circle in front of each step SHALL show its state: a check mark when done, a filled circle with the step number for the open step, and a grey circle with the number otherwise. The banner SHALL NOT show a text for the state.
+### Requirement: A banner lists the five steps with a state circle
+Every analysis page, including the new analysis page, SHALL show a banner with five steps in this order: video source, speaker segmentation, unit splitting, sentence classification and policy summary. A circle in front of each step SHALL show its state: a check mark when done, a filled circle with the step number for the open step, and a grey circle with the number otherwise. The banner SHALL NOT show a text for the state.
 
 #### Scenario: Run with the summary pending
 - **WHEN** the user opens a run whose analysis is done and whose summary is not done
-- **THEN** steps 1 to 3 show a check mark and step 4 shows its number
+- **THEN** steps 1 to 4 show a check mark and step 5 shows its number
 
 #### Scenario: Open step
-- **WHEN** the user opens the speaker segmentation step
-- **THEN** its circle is filled with the number 2 and the other steps keep their own states
+- **WHEN** the user opens the unit splitting step
+- **THEN** its circle is filled with the number 3 and the other steps keep their own states
 
 #### Scenario: No state text
 - **WHEN** any banner is shown
 - **THEN** no step shows words such as "in progress" or "not started"
 
 ### Requirement: Banner states come from the recorded steps
-Each of the four steps SHALL take its state from the recorded step of the same name. A step that is running SHALL show its circle with a progress mark, and a failed step SHALL show a mark that says it failed.
+Each of the five steps SHALL take its state from the recorded step of the same name. A step that is running SHALL show its circle with a progress mark, and a failed step SHALL show a mark that says it failed.
 
 #### Scenario: Analysis done
 - **WHEN** the recorded analysis step is done
@@ -87,15 +87,19 @@ Each of the four steps SHALL take its state from the recorded step of the same n
 - **WHEN** the analysis step failed
 - **THEN** the sentence classification circle shows a failed mark
 
+#### Scenario: Unit step running
+- **WHEN** the unit step of the open run is running
+- **THEN** the unit splitting circle shows a progress mark and changes when the step ends, without a page reload
+
 ### Requirement: Each step has its own view
-The page SHALL show the view of one step at a time. A click on a step in the banner SHALL show that step's view without leaving the run. The sentence classification view SHALL NOT contain the policy summary: the policy summary has its own view. The open step SHALL be kept in the address as `?step=source|speakers|analysis|summary` so that a reload shows the same step; the older value `results` SHALL open the sentence classification view.
+The page SHALL show the view of one step at a time. A click on a step in the banner SHALL show that step's view without leaving the run. The sentence classification view SHALL NOT contain the policy summary: the policy summary has its own view. The open step SHALL be kept in the address as `?step=source|speakers|units|analysis|summary` so that a reload shows the same step; the older value `results` SHALL open the sentence classification view.
 
 #### Scenario: Default step
 - **WHEN** the user opens `/runs/<id>` with no `step` and a step is not done
 - **THEN** the view of the first step that is not done is shown
 
 #### Scenario: Finished run
-- **WHEN** the user opens `/runs/<id>` with no `step` and all four steps are done
+- **WHEN** the user opens `/runs/<id>` with no `step` and all five steps are done
 - **THEN** the policy summary view, the last step, is shown, and the user can open sentence classification from the banner to see the results
 
 #### Scenario: Analysis ends while the page is open
@@ -121,6 +125,14 @@ The page SHALL show the view of one step at a time. A click on a step in the ban
 #### Scenario: Reload keeps the step
 - **WHEN** the user reloads `/runs/<id>?step=speakers`
 - **THEN** the speaker segmentation view is shown
+
+#### Scenario: Unit step address
+- **WHEN** the user clicks "unit splitting" in the banner
+- **THEN** the unit step view is shown and the address has `step=units`
+
+#### Scenario: Unit step ends while the page is open
+- **WHEN** the unit step finishes while its view is open and no step was chosen in the address
+- **THEN** the view moves on to sentence classification
 
 ### Requirement: Sentence classification and its results are one page
 The sentence classification view SHALL show its controls (start, progress, cancel, continue and restart) and, below them, the results of the analysis as soon as the run has labels, also partial ones. It SHALL NOT show a gate message.
@@ -165,15 +177,15 @@ The home page, the new analysis page, speaker segmentation and sentence classifi
 
 #### Scenario: Results on the sentence classification page
 - **WHEN** the user opens the sentence classification view of a run with labels
-- **THEN** the parts are in this order: the controls, the download buttons and the publish control, the low-confidence notice (only when some sentences are below the threshold), composition, attack matrix and panel, sentence list
+- **THEN** the parts are in this order: the controls, the download buttons and the publish control, the low-confidence notice (only when some units are below the threshold), the section filter with the composition, attack matrix and panel, the exchanges, the unit list
 
 #### Scenario: Sentence list
-- **WHEN** the sentence list is shown
-- **THEN** it has the columns time, speaker, sentence, category, detail, evidence and confidence, shows 20 sentences at first, and "show more" adds the next 20
+- **WHEN** the unit list is shown
+- **THEN** it has the columns time, speaker, unit text, category, detail, speech act and confidence, shows 20 units at first, and "show more" adds the next 20
 
 #### Scenario: Low-confidence notice
-- **WHEN** the user presses "only these N sentences" in the notice
-- **THEN** the sentence list is filtered to the sentences below the threshold and scrolled into view
+- **WHEN** the user presses "only these N units" in the notice
+- **THEN** the unit list is filtered to the units below the threshold and scrolled into view
 
 ### Requirement: Step 1 of a saved run shows the candidate card
 The video source view of a saved run SHALL show the candidate card of the design: a row for each candidate with the number circle, name and ballot number, and the host. The card SHALL be editable while no transcription runs and locked while one runs and for the built-in sample. When it is editable it SHALL have a button to find the candidates again, which is the only place to do it.
@@ -307,45 +319,64 @@ A candidate without a ballot number SHALL get the smallest number that no other 
 - **WHEN** the candidates have the numbers 3, 5 and 7 and the user drags a row
 - **THEN** the numbers are still 3, 5 and 7, handed out in the new order
 
-### Requirement: The sentence list shows and edits the details of a sentence
-Each row of the sentence list SHALL show, after the category, a detail column that depends on the category (the topic for self-promotion, the target for attack, the defense method for defense, nothing for other), and then an evidence column (yes or no). The category, the detail and the evidence SHALL all be editable in the list, and the model's own values SHALL stay unchanged.
+### Requirement: The unit list shows and edits the details and the speech act of a unit
+Each row of the unit list SHALL show, after the category, a detail column that depends on the category (the topic for self-promotion, the target for attack, the defense method for defense, nothing for other), and then a speech-act column (question, assertion or other). The category, the detail and the speech act SHALL all be editable in the list, and the model's own values SHALL stay unchanged. For an analysis of versions 1 to 3, the rows are its sentences.
 
 #### Scenario: Self-promotion
-- **WHEN** a sentence has the category self-promotion
-- **THEN** the detail column offers policy and character, with the topic of the sentence chosen
+- **WHEN** a unit has the category self-promotion
+- **THEN** the detail column offers policy and character, with the topic of the unit chosen
 
 #### Scenario: Attack
-- **WHEN** a sentence has the category attack
-- **THEN** the detail column offers each candidate and none, with the target of the sentence chosen
+- **WHEN** a unit has the category attack
+- **THEN** the detail column offers each candidate and none, with the target of the unit chosen
 
 #### Scenario: Defense
-- **WHEN** a sentence has the category defense
-- **THEN** the detail column offers denial, shifting blame, minimizing, promising to correct and apology, with the defense method of the sentence chosen
+- **WHEN** a unit has the category defense
+- **THEN** the detail column offers denial, shifting blame, minimizing, promising to correct and apology, with the defense method of the unit chosen
 
-#### Scenario: Evidence
-- **WHEN** a sentence has the category self-promotion, attack or defense
-- **THEN** the evidence column offers yes and no, with the value of the sentence chosen
+#### Scenario: Speech act
+- **WHEN** a unit is shown in the list
+- **THEN** the speech-act column offers question, assertion and other, with the value of the unit chosen
+
+#### Scenario: Speech act not analyzed
+- **WHEN** a row is from an analysis made before speech acts existed
+- **THEN** the speech-act column shows no value chosen until the user chooses one
 
 #### Scenario: Other
-- **WHEN** a sentence has the category other
-- **THEN** the detail column and the evidence column are empty for it
+- **WHEN** a unit has the category other
+- **THEN** the detail column is empty for it
 
 #### Scenario: Change the category
-- **WHEN** the user changes a sentence from attack to defense
+- **WHEN** the user changes a unit from attack to defense
 - **THEN** the detail column shows the defense method control for it, and the earlier target is kept but not shown
 
 #### Scenario: Change a detail
-- **WHEN** the user chooses another target for an attack sentence
+- **WHEN** the user chooses another target for an attack unit
 - **THEN** the change is saved, the attack matrix and the panel use the new target at once, and the model's own value is not changed
 
 #### Scenario: Value the control does not offer
-- **WHEN** the model gave the target host for an attack sentence
+- **WHEN** the model gave the target host for an attack unit
 - **THEN** the control shows host as well and the value stays until the user changes it
 
 #### Scenario: Not chosen
-- **WHEN** a defense sentence has no defense method that the control offers
+- **WHEN** a defense unit has no defense method that the control offers
 - **THEN** the control shows that nothing is chosen until the user chooses
 
 #### Scenario: Back to the model's value
 - **WHEN** the user chooses the value the model gave
 - **THEN** no correction is kept for that field
+
+### Requirement: The results show the exchanges as a table
+The results SHALL show an exchanges panel with one table: for each candidate and for question rounds and cross-examination, how many questions put to the candidate were answered, answered by implication or not answered, and the most frequent types of non-reply. The panel SHALL NOT show the chains for now; how to show the chains, and where the user changes judgments, follow-up kinds and parents, is left to a later change.
+
+#### Scenario: Counts
+- **WHEN** the run has judgments of questions in question rounds and cross-examination
+- **THEN** the table shows the counts per candidate and kind of section, using the corrected values
+
+#### Scenario: No chains
+- **WHEN** the run has chains
+- **THEN** the panel shows only the table, with no chain, unit or control
+
+#### Scenario: Not analyzed
+- **WHEN** the run has no reply links
+- **THEN** the panel says that the exchanges are not analyzed and that doing the analysis again makes them

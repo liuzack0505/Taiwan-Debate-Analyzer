@@ -1,7 +1,7 @@
 // 段落、回應鏈、一個問題的回答範圍、追問
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { buildChains, defaultSections, followUpTargets, kindAt, replyWindows, sectionAt, sectionRows, sectionsFromTurns, validateBreaks, validateSections } from '../src/lib/shared/exchanges.ts';
+import { buildChains, defaultSections, followUpTargets, kindAt, replyWindows, sectionAt, sectionsFromTurns, validateSections, fillKinds } from '../src/lib/shared/exchanges.ts';
 import type { Sentence } from '../src/lib/shared/types.ts';
 
 let n = 0;
@@ -103,16 +103,12 @@ test('the kind of each turn is the user\'s: neighbouring turns of one kind becom
   assert.equal(kindAt(sections, 5), 'cross');
 });
 
-test('the rows of the section list: turns cut at the user\'s split points and at saved section limits inside a turn', () => {
-  const turns = [{ from: 0, to: 4, label: '甲' }, { from: 5, to: 9, label: '乙' }];
-  assert.deepEqual(sectionRows(turns, [], null).map((r) => [r.from, r.to, r.split]), [[0, 4, false], [5, 9, false]]);
-  const rows = sectionRows(turns, [2, 5], [{ from: 7, to: 9, kind: 'cross' }]);
-  // 2 是使用者的分開點；5 本來就是一輪的開頭；7 是存著的段落邊界（不能併回）
-  assert.deepEqual(rows.map((r) => [r.from, r.to, r.split, r.label]), [[0, 1, false, '甲'], [2, 4, true, '甲'], [5, 6, false, '乙'], [7, 9, false, '乙']]);
-  // 分開的兩行種類不同時，存成兩段
-  assert.deepEqual(sectionsFromTurns(rows, ['statement', 'cross', 'cross', null]), [{ from: 0, to: 1, kind: 'statement' }, { from: 2, to: 6, kind: 'cross' }]);
-  assert.deepEqual(validateBreaks([7, 2, 7], 10), [2, 7]);
-  for (const bad of ['x', [0], [10], [1.5]]) assert.throws(() => validateBreaks(bad, 10));
+test('kinds: a saved kind stays; a suggested kind fills only a turn with no kind; turns of one kind join', () => {
+  const turns = [{ from: 0, to: 4 }, { from: 5, to: 9 }, { from: 10, to: 14 }];
+  const saved = [{ from: 0, to: 4, kind: 'statement' as const }];
+  const hints = new Map([[0, 'cross' as const], [5, 'cross' as const], [10, 'cross' as const]]);
+  assert.deepEqual(fillKinds(turns, saved, hints), [{ from: 0, to: 4, kind: 'statement' }, { from: 5, to: 14, kind: 'cross' }]);
+  assert.deepEqual(fillKinds(turns, null, new Map()), []);
 });
 
 test('no sections: every turn is unclassified and the analysis reads one statement', () => {

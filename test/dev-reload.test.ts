@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, test } from 'vitest';
 import { ROOT } from './helpers/app.ts';
+import { splitUnitsOver } from './helpers/units.ts';
 
 const tmp = mkdtempSync(path.join(tmpdir(), 'debate-devreload-'));
 const dataDir = path.join(tmp, 'data');
@@ -86,6 +87,7 @@ test('editing a server file while an analysis and a transcription run does not l
   await api('PUT', `/api/runs/${id}/transcript`, { cues: sample.cues });
   const cs = sample.candidates.map((c: { name: string; number?: number }, i: number) => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
   assert.equal((await api('PUT', `/api/runs/${id}/speakers`, { candidates: cs, speakers: truth })).status, 200);
+  await splitUnitsOver(base, id); // 分析要先切好單位
   assert.equal((await api('POST', `/api/runs/${id}/analysis`, {})).status, 202);
   // 轉錄：4 段，每段 1.2 秒
   const t = await api('POST', '/api/transcript', { url: 'https://youtu.be/abcdefghijk', candidates: [] });

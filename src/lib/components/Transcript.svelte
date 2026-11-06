@@ -43,6 +43,7 @@
   const skipWhy = (cue: Cue | undefined) => (cue?.trimReason && cue.trimReason !== '使用者標記略過' ? `：${cue.trimReason}` : '');
   let ts = $derived(turns(cues, speakers, cues.map((c) => Boolean(c.trimmed))));
   let suggestedAt = $derived(new Set(turnMarks.filter((m) => m.suggested).map((m) => m.cue)));
+  let unknownAt = $derived(new Set(turnMarks.filter((m) => m.unknown).map((m) => m.cue))); // 說話者辨識建議、但不知道是誰：要使用者選
   let pointAt = $derived(new Set(turnMarks.map((m) => m.cue)));
 
   // 目前這一句換了（或按了跟隨播放）：跟隨中就把它捲到中間（講者標題列 sticky，會蓋住頂端）
@@ -70,6 +71,23 @@
   export function scrollToTurn(from: number) {
     const el = box?.querySelector<HTMLElement>(`#turn-${from}`);
     if (el) box.scrollTo({ top: el.offsetTop - box.offsetTop, behavior: 'smooth' });
+  }
+
+  // 頁面捲到逐字稿，逐字稿捲到這一句，並把焦點放在這一句（短暫標示）
+  let focusAt = $state(-1);
+  let focusTimer: ReturnType<typeof setTimeout> | undefined;
+  export function focusLine(i: number) {
+    const line = box?.querySelector<HTMLElement>(`.line[data-i="${i}"]`);
+    if (!line) return;
+    autoScrollAt = Date.now();
+    box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const b = box.getBoundingClientRect();
+    const r = line.getBoundingClientRect();
+    box.scrollTo({ top: box.scrollTop + (r.top - b.top) - 56, behavior: 'smooth' }); // 講者標題列 sticky，留一點位置
+    line.focus({ preventScroll: true });
+    focusAt = i;
+    clearTimeout(focusTimer);
+    focusTimer = setTimeout(() => (focusAt = -1), 2000);
   }
 
   function clickLine(e: MouseEvent, i: number) {
@@ -126,12 +144,18 @@
   ondrop={drop}
   ondragend={() => ((drag = null), (dropAt = -1))}
 >
+  {#snippet unknownTag(cue: number)}
+    {#if editable}
+      <button class="unk-tag" type="button" data-unknown={cue} title="這裡換人了，但不知道是誰：選一位講者" onclick={(e) => (e.stopPropagation(), onPick(cue, e.currentTarget))} onkeydown={(e) => e.stopPropagation()}>選擇講者</button>
+    {:else}<span class="unk-tag" data-unknown={cue}>選擇講者</span>{/if}
+  {/snippet}
   {#each ts as t (t.from)}
     {@const w = who(t.speaker)}
     {@const sug = suggestedAt.has(t.from)}
+    {@const unk = unknownAt.has(t.from)}
     {@const first = editable && t.from === 0}
     {@const removable = editable && t.from > 0 && pointAt.has(t.from)}
-    <section class="turn" class:mod={w.mod} class:trimmed={t.trimmed} class:suggested={sug} style="--c:{w.color}" id="turn-{t.from}">
+    <section class="turn" class:mod={w.mod} class:trimmed={t.trimmed} class:suggested={sug} class:unknown={unk} style="--c:{w.color}" id="turn-{t.from}">
       {#if removable}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
@@ -146,21 +170,21 @@
           onkeydown={(e) => headKey(e, t.from, false)}
           ondragstart={(e) => dragStart(e, t.from)}
         >
-          <span class="b">{w.short}</span><strong>{w.mod ? '主持人' : w.name || w.label}</strong>{#if t.trimmed}<span class="trim-tag">略過{skipWhy(cues[t.from])}</span>{/if}{#if sug}<span class="sug-tag">建議</span>{/if}<span class="tp-x">取消換人點</span><span class="span">{fmtTime(cues[t.from].start)}–{fmtTime(cues[t.to].end)}</span>
+          <span class="b">{w.short}</span><strong>{unk ? '未知講者' : w.mod ? '主持人' : w.name || w.label}</strong>{#if t.trimmed}<span class="trim-tag">略過{skipWhy(cues[t.from])}</span>{/if}{#if unk}{@render unknownTag(t.from)}{:else if sug}<span class="sug-tag">建議</span>{/if}<span class="tp-x">取消換人點</span><span class="span">{fmtTime(cues[t.from].start)}–{fmtTime(cues[t.to].end)}</span>
         </div>
       {:else if first}
         <div class="turn-head removable" data-first="1" role="button" tabindex="0" title="點一下選擇一開始的發言者" onclick={(e) => onPick(0, e.currentTarget)} onkeydown={(e) => headKey(e, 0, true)}>
-          <span class="b">{w.short}</span><strong>{w.mod ? '主持人' : w.name || w.label}</strong>{#if t.trimmed}<span class="trim-tag">略過{skipWhy(cues[t.from])}</span>{/if}{#if sug}<span class="sug-tag">建議</span>{/if}<span class="tp-x">選擇一開始的發言者</span><span class="span">{fmtTime(cues[t.from].start)}–{fmtTime(cues[t.to].end)}</span>
+          <span class="b">{w.short}</span><strong>{unk ? '未知講者' : w.mod ? '主持人' : w.name || w.label}</strong>{#if t.trimmed}<span class="trim-tag">略過{skipWhy(cues[t.from])}</span>{/if}{#if unk}{@render unknownTag(t.from)}{:else if sug}<span class="sug-tag">建議</span>{/if}<span class="tp-x">選擇一開始的發言者</span><span class="span">{fmtTime(cues[t.from].start)}–{fmtTime(cues[t.to].end)}</span>
         </div>
       {:else}
         <div class="turn-head">
-          <span class="b">{w.short}</span><strong>{w.mod ? '主持人' : w.name || w.label}</strong>{#if t.trimmed}<span class="trim-tag">略過{skipWhy(cues[t.from])}</span>{/if}{#if sug}<span class="sug-tag">建議</span>{/if}<span class="span">{fmtTime(cues[t.from].start)}–{fmtTime(cues[t.to].end)}</span>
+          <span class="b">{w.short}</span><strong>{unk ? '未知講者' : w.mod ? '主持人' : w.name || w.label}</strong>{#if t.trimmed}<span class="trim-tag">略過{skipWhy(cues[t.from])}</span>{/if}{#if unk}{@render unknownTag(t.from)}{:else if sug}<span class="sug-tag">建議</span>{/if}<span class="span">{fmtTime(cues[t.from].start)}–{fmtTime(cues[t.to].end)}</span>
         </div>
       {/if}
       {#each { length: t.to - t.from + 1 } as _, k (t.from + k)}
         {@const i = t.from + k}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-        <p class="line" class:current={i === current} class:drop-target={i === dropAt} data-i={i} onclick={(e) => clickLine(e, i)}>
+        <p class="line" class:current={i === current} class:drop-target={i === dropAt} class:focused={i === focusAt} data-i={i} tabindex="-1" onclick={(e) => clickLine(e, i)}>
           <button class="ts" type="button" data-seek={cues[i].start}>{fmtTime(cues[i].start)}</button><span class="txt" title={editable ? '點一下：從這一句開始換人' : undefined}>{cues[i].text}{punct?.[i] || ''}</span>
         </p>
       {/each}

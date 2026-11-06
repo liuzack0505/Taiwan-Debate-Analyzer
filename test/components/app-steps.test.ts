@@ -19,16 +19,17 @@ const done = (...k: string[]) => Object.fromEntries(k.map((x) => [x, 'done']));
 
 test('no ?step=: the first step that is not done', () => {
   expect(open({ ...done('transcript'), speakers: 'pending' }).step).toBe('speakers');
-  expect(open({ ...done('transcript', 'speakers'), analysis: 'failed' }).step).toBe('analysis');
+  expect(open(done('transcript', 'speakers')).step).toBe('units');
+  expect(open({ ...done('transcript', 'speakers', 'units'), analysis: 'failed' }).step).toBe('analysis');
 });
 
 test('no ?step=, analysis done and summary pending: the summary step; all done: still the last step (the summary)', () => {
-  expect(open(done('transcript', 'speakers', 'analysis')).step).toBe('summary');
-  expect(open(done('transcript', 'speakers', 'analysis', 'summary')).step).toBe('summary');
+  expect(open(done('transcript', 'speakers', 'units', 'analysis')).step).toBe('summary');
+  expect(open(done('transcript', 'speakers', 'units', 'analysis', 'summary')).step).toBe('summary');
 });
 
 test('a chosen step wins over the default', () => {
-  expect(open(done('transcript', 'speakers', 'analysis', 'summary'), 'speakers').step).toBe('speakers');
+  expect(open(done('transcript', 'speakers', 'units', 'analysis', 'summary'), 'speakers').step).toBe('speakers');
 });
 
 test('the new analysis page is always step 1, and the home page has no open step', () => {
@@ -40,7 +41,7 @@ test('the new analysis page is always step 1, and the home page has no open step
 
 test('setStep writes ?step= to the address and keeps the run open', async () => {
   goto.mockClear();
-  const app = open(done('transcript', 'speakers', 'analysis', 'summary'));
+  const app = open(done('transcript', 'speakers', 'units', 'analysis', 'summary'));
   await app.setStep('speakers');
   expect(goto).toHaveBeenCalledWith('?step=speakers', { reset: false });
   expect(app.step).toBe('speakers');
@@ -58,7 +59,7 @@ function redoApp(st: Record<string, string>) {
   app.startSummary = async (m: string) => void calls.push(`summary:${m}`);
   return { app, calls };
 }
-const all = done('transcript', 'speakers', 'analysis', 'summary');
+const all = done('transcript', 'speakers', 'units', 'analysis', 'summary');
 
 test('redo of the analysis with the summary done asks first and starts only after the user confirms', () => {
   const { app, calls } = redoApp(all);

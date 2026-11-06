@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'vitest';
+import { splitUnits } from './helpers/units.ts';
 
 process.env.MOCK = '1';
 process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-exchanges-')), 'data');
@@ -45,6 +46,7 @@ async function readyRun() {
   const { id } = await runs.createRun({ source: { kind: 'paste' } });
   await runs.completeStage(id, 'transcript', transcript);
   await runs.completeStage(id, 'speakers', speakers, { candidates });
+  await splitUnits(id); // 分析要先切好單位
   return id;
 }
 async function waitFor(id: string, pred: (g: FullRun) => unknown, what: string) {

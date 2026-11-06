@@ -11,11 +11,11 @@ const { INTERRUPTED, completeStage, createRun, dataDir, getRun, isRunId, listRun
 const youtube = { kind: 'youtube' as const, url: 'https://youtu.be/dQw4w9WgXcQ', videoId: 'dQw4w9WgXcQ', title: 'T' };
 const cues = [{ start: 0, end: 2, text: 'hi' }];
 
-test('createRun makes data/<uuid>/run.json with four pending steps and validates the source', async () => {
+test('createRun makes data/<uuid>/run.json with five pending steps and validates the source', async () => {
   const run = await createRun({ source: youtube });
   assert.ok(isRunId(run.id));
   assert.equal(run.version, 1);
-  assert.deepEqual(Object.keys(run.stages), ['transcript', 'speakers', 'analysis', 'summary']);
+  assert.deepEqual(Object.keys(run.stages), ['transcript', 'speakers', 'units', 'analysis', 'summary']);
   assert.ok(Object.values(run.stages).every((s) => s.status === 'pending'));
   assert.ok(existsSync(path.join(dataDir(), run.id, 'run.json')));
   assert.deepEqual(run.candidates, []);
@@ -163,18 +163,27 @@ test('recordStage marks running, then done with the saved result; on failure or 
   await assert.rejects(recordStage('../x', 'speakers', async () => ({})), (e: { status?: number }) => e.status === 400);
 });
 
-// ---- 第四個步驟：政見摘要 ----
+// ---- 切分單位和政見摘要 ----
 
-test('a run saved with three steps opens with a pending summary step', async () => {
+test('redoing the speakers keeps units.json and sets the unit step pending; completing the unit step resets the analysis and the summary', async () => {
   const { id } = await createRun({ source: youtube });
-  const file = path.join(dataDir(), id, 'run.json');
-  const raw = JSON.parse(readFileSync(file, 'utf8'));
-  delete raw.stages.summary; // 以前的紀錄只有三個步驟
-  writeFileSync(file, JSON.stringify(raw));
-  const got = await getRun(id);
-  assert.equal(got.run.stages.summary.status, 'pending');
-  assert.equal(got.summary, null);
-  assert.equal((await listRuns()).find((r) => r.id === id)!.stages!.summary.status, 'pending');
+  await completeStage(id, 'transcript', { cues });
+  await completeStage(id, 'speakers', { speakers: ['mod'] });
+  await completeStage(id, 'units', { model: 'm', turns: [] });
+  await completeStage(id, 'analysis', { labels: [] });
+  await completeStage(id, 'summary', { model: 'm', at: 't', candidates: [] });
+  let run = await completeStage(id, 'speakers', { speakers: ['c1'] });
+  assert.equal(run.stages.units.status, 'pending');
+  assert.ok(existsSync(path.join(dataDir(), id, 'units.json')), '單位留著，沒改到的輪次還用得上');
+  assert.ok(!existsSync(path.join(dataDir(), id, 'analysis.json')));
+  await completeStage(id, 'analysis', { labels: [] });
+  run = await completeStage(id, 'units', { model: 'm', turns: [] });
+  assert.equal(run.stages.analysis.status, 'pending');
+  assert.equal(run.stages.summary.status, 'pending');
+  assert.ok(!existsSync(path.join(dataDir(), id, 'analysis.json')));
+  // 重做逐字稿：單位也丟掉
+  run = await completeStage(id, 'transcript', { cues });
+  assert.ok(!existsSync(path.join(dataDir(), id, 'units.json')));
 });
 
 test('redoing the analysis, the speakers or the transcript removes the summary file and sets the step pending', async () => {

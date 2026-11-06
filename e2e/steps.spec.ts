@@ -1,6 +1,6 @@
 // 步驟列和每一步的畫面：圓形狀態、換步驟、還沒做的步驟的提示、重做前的確認、失敗的原因、攻擊矩陣的詳細面板
 import { expect, test, type Page } from '@playwright/test';
-import { consoleErrors, Fakes, sleep, startSite, stubYouTube } from './support.ts';
+import { consoleErrors, Fakes, sleep, splitUnits, startSite, stubYouTube } from './support.ts';
 
 let fakes: Fakes;
 let site: Awaited<ReturnType<typeof startSite>>;
@@ -26,7 +26,7 @@ async function sample(page: Page) {
   await page.goto(site.url + '/');
   await page.click('#load-sample');
   await expect(page).toHaveURL(/\/runs\//);
-  await expect(page.locator('#step-analyze')).toBeVisible();
+  await splitUnits(page); // 範例的講者已經有了：先切分單位，再到逐句分類
 }
 async function analysed(page: Page) {
   await sample(page);
@@ -37,9 +37,9 @@ async function analysed(page: Page) {
 test('the banner shows a circle for each step and no state words; steps can be chosen and the choice is in the address', async ({ page }) => {
   const errors = consoleErrors(page);
   await sample(page);
-  expect(await states(page)).toEqual(['done', 'done', 'open', 'todo']);
+  expect(await states(page)).toEqual(['done', 'done', 'done', 'open', 'todo']);
   await expect(page.locator('#step-banner')).not.toContainText(/進行中|尚未開始|已完成|失敗/);
-  await expect(page.locator('#step-banner .blabel')).toHaveText(['影片來源', '發言者分段', '逐句分類', '政見摘要']);
+  await expect(page.locator('#step-banner .blabel')).toHaveText(['影片來源', '發言者分段', '切分單位', '逐句分類', '政見摘要']);
   await page.click('[data-step="source"]');
   await expect(page).toHaveURL(/\?step=source$/);
   await expect(page.locator('#step-source #next-speakers')).toBeVisible();
@@ -48,7 +48,7 @@ test('the banner shows a circle for each step and no state words; steps can be c
   await expect(page.locator('#step-speakers')).toBeVisible();
   await page.reload();
   await expect(page.locator('#step-speakers')).toBeVisible();
-  expect(await states(page)).toEqual(['done', 'open', 'todo', 'todo']);
+  expect(await states(page)).toEqual(['done', 'open', 'done', 'todo', 'todo']);
   expect(errors).toEqual([]);
 });
 
@@ -71,10 +71,10 @@ test('the old ?step=results address opens the sentence classification step', asy
 
 test('the policy summary is its own step after the analysis; redo asks only when it should', async ({ page }) => {
   await analysed(page);
-  // 分析做完，看的是政見摘要這一步（最後一步）；分析結果在第 3 步
+  // 分析做完，看的是政見摘要這一步（最後一步）；分析結果在第 4 步
   await expect(page.locator('#step-banner [aria-current="step"]')).toHaveAttribute('data-step', 'summary');
   await expect(page.locator('#policy-summary')).toBeVisible();
-  // 第 3 步：控制項和結果在同一頁，沒有政見摘要
+  // 第 4 步：控制項和結果在同一頁，沒有政見摘要
   await page.click('[data-step="analysis"]');
   await expect(page.locator('#analyze')).toBeVisible();
   await expect(page.locator('#comp .comp-name')).toHaveCount(3);
@@ -89,7 +89,7 @@ test('the policy summary is its own step after the analysis; redo asks only when
   await expect(page.locator('#redo-ask')).toContainText('政見摘要');
   await page.click('#redo-no');
   await expect(page.locator('#redo-ask')).toHaveCount(0);
-  expect(await states(page)).toEqual(['done', 'done', 'done', 'open']); // 摘要做完，還停在政見摘要這一步
+  expect(await states(page)).toEqual(['done', 'done', 'done', 'done', 'open']); // 摘要做完，還停在政見摘要這一步
   // 影片來源：一定要問（音訊會再送出）
   await page.click('[data-redo="source"]');
   await expect(page.locator('#redo-ask')).toContainText('音訊會再送一次');
@@ -110,6 +110,29 @@ test('the policy summary is its own step after the analysis; redo asks only when
   await expect(page.locator('#progress')).toHaveCount(0, { timeout: 30000 });
   await expect(page.locator('#step-banner [aria-current="step"]')).toHaveAttribute('data-step', 'summary'); // 摘要作廢，下一步又是政見摘要
   await expect(page.locator('.summary-cand')).toHaveCount(0);
+});
+
+test('the unit step lists every turn, splits on request, and shows the units read-only; the analysis waits for it', async ({ page }) => {
+  const errors = consoleErrors(page);
+  await page.goto(site.url + '/');
+  await page.click('#load-sample');
+  await expect(page.locator('#step-units')).toBeVisible();
+  await expect(page.locator('#units-count')).toContainText('還沒切');
+  expect(await page.locator('#units-list .u-turn.unsplit').count()).toBeGreaterThan(0);
+  // 逐句分類要等切分單位
+  await page.click('[data-step="analysis"]');
+  await expect(page.locator('#analyze')).toBeDisabled();
+  await page.click('#go-units');
+  await expect(page.locator('#step-units')).toBeVisible();
+  await page.click('#start-units');
+  await expect(page.locator('#to-analysis')).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('#units-list .u-turn.unsplit')).toHaveCount(0);
+  expect(await page.locator('#units-list .u-unit').count()).toBeGreaterThan(0);
+  await expect(page.locator('#units-list select, #units-list button, #units-list input')).toHaveCount(0); // 只能看，不能改
+  await expect(page.locator('[data-redo="units"]')).toHaveCount(0); // 沒有重做
+  await page.click('#to-analysis');
+  await expect(page.locator('#analyze')).toBeEnabled();
+  expect(errors).toEqual([]);
 });
 
 test('a failed step keeps its reason visible in its own view after a reload, and the banner marks it', async ({ page }) => {
@@ -137,7 +160,10 @@ test('a time in the attack panel opens the speaker segmentation step at that sen
   const id = (await post('POST', '/api/runs', { source: { kind: 'sample', videoId: 'abcdefghijk', title: '有影片的一筆' } })).run.id;
   await post('PUT', `/api/runs/${id}/transcript`, { title: '有影片的一筆', videoId: 'abcdefghijk', cues: sampleJson.cues });
   await post('PUT', `/api/runs/${id}/speakers`, { candidates, speakers: sampleJson.speakers });
-  await page.goto(`${site.url}/runs/${id}?step=analysis`);
+  await page.goto(`${site.url}/runs/${id}?step=units`);
+  await page.click('#start-units');
+  await expect(page.locator('#to-analysis')).toBeVisible({ timeout: 30000 }); // 每一輪都切好了
+  await page.click('#to-analysis');
   await page.click('#analyze');
   await expect(page.locator('#attack-details')).toBeVisible({ timeout: 30000 }); // 結果在逐句分類這一頁，不用換頁
   await expect(page.locator('#attack-details')).toBeVisible();

@@ -20,8 +20,8 @@ The system SHALL create a new run, identified by a UUID, whenever the user loads
 - **WHEN** the user loads a video with a reference transcript
 - **THEN** the run folder records that a reference was used, and reopening the run does not need the reference again
 
-### Requirement: Four recorded steps
-A run SHALL have four steps: fetching the transcript, assigning speakers, the Jev category analysis, and the policy summary. Each step's result SHALL be written to the run folder when the step finishes, except the analysis step, whose partial result is also written after every batch, the summary step, whose result is written after every candidate, and the speaker step, whose result is written again whenever the user changes the assignment. Each step SHALL have a recorded state of pending, running, done or failed, with start and finish times and, for a failed step, the error message. The summary step SHALL stay pending until the user starts it.
+### Requirement: Five recorded steps
+A run SHALL have five steps: fetching the transcript, assigning speakers, splitting the turns into units, the Jev category analysis, and the policy summary. Each step's result SHALL be written to the run folder when the step finishes, except the unit step, whose result is also written after every batch of turns, the analysis step, whose partial result is also written after every batch, the summary step, whose result is written after every candidate, and the speaker step, whose result is written again whenever the user changes the assignment. Each step SHALL have a recorded state of pending, running, done or failed, with start and finish times and, for a failed step, the error message. The unit step and the summary step SHALL stay pending until the user starts them.
 
 #### Scenario: Transcript step result saved
 - **WHEN** a transcript has been fetched
@@ -30,6 +30,10 @@ A run SHALL have four steps: fetching the transcript, assigning speakers, the Je
 #### Scenario: Speaker step result saved
 - **WHEN** the candidates have been found or the user changes the assignment
 - **THEN** the run folder contains the candidates, the user's turn-start marks and the speaker labels derived from them, and the speaker step is done
+
+#### Scenario: Unit step result saved
+- **WHEN** every turn has been split into units
+- **THEN** the run folder contains the units of every turn, with the model used and the turns that used the fallback, and the unit step is done
 
 #### Scenario: Analysis step result saved
 - **WHEN** the Jev analysis finishes
@@ -48,15 +52,19 @@ A run SHALL have four steps: fetching the transcript, assigning speakers, the Je
 - **THEN** the transcript step is recorded as done immediately with that text
 
 ### Requirement: Later steps are reset when an earlier one is redone
-When a step is completed again, the system SHALL discard the saved result of every later step of that run and mark those steps pending. Saving a changed speaker assignment completes the speaker step again. The summary is the last step, so redoing any earlier step discards it.
+When a step is completed again, the system SHALL discard the saved result of every later step of that run and mark those steps pending. Saving a changed speaker assignment completes the speaker step again; for the unit step it SHALL discard only the units of the turns that changed, and the unit step SHALL be done only when every turn still has units. The summary is the last step, so redoing any earlier step discards it.
 
 #### Scenario: Re-split
 - **WHEN** the user changes the speaker marks of a run with a finished analysis
-- **THEN** the analysis result is removed and the analysis step is pending
+- **THEN** the analysis result is removed, the analysis step is pending, and only the changed turns lose their units
 
 #### Scenario: Summary discarded
 - **WHEN** the analysis of a run with a finished summary is completed again
 - **THEN** the summary result is removed and the summary step is pending
+
+#### Scenario: Units split again
+- **WHEN** the unit step is completed again after a speaker change
+- **THEN** the analysis and the summary results are removed and those steps are pending
 
 ### Requirement: Interrupted steps
 When the server starts, any step still recorded as running SHALL be marked failed with an interruption message.
@@ -66,7 +74,7 @@ When the server starts, any step still recorded as running SHALL be marked faile
 - **THEN** that run's speaker step shows failed (interrupted) and can be started again
 
 ### Requirement: Run list with current states
-The home page SHALL show the recorded runs as tiles, newest first, each with its source or title, creation time and the current state of its four steps: video source, speaker segmentation, sentence classification and policy summary. The state of a step that is running in the open run SHALL be visible in the step banner while it runs.
+The home page SHALL show the recorded runs as tiles, newest first, each with its source or title, creation time and the current state of its five steps: video source, speaker segmentation, unit splitting, sentence classification and policy summary. The state of a step that is running in the open run SHALL be visible in the step banner while it runs.
 
 #### Scenario: Viewing past runs
 - **WHEN** the user opens the home page
@@ -219,49 +227,57 @@ The system SHALL refuse to start an analysis step, or any other step, for a run 
 - **THEN** the request is refused with an error and the first analysis continues
 
 ### Requirement: Manual corrections do not replace the analysis
-The system SHALL save the user's manual corrections of the category, the topic, the target, the defense method and the evidence of a sentence through a request that changes only the corrections, and SHALL NOT accept labels from the page. A correction that equals the model's value SHALL NOT be kept.
+The system SHALL save the user's manual corrections of the category, the topic, the target, the defense method, the speech act and the parent of a unit, the answered value and the type of non-reply of a question for a candidate, and the follow-up kind of a unit, through a request that changes only the corrections, and SHALL NOT accept labels from the page. A correction that equals the model's value SHALL NOT be kept. Saved corrections of the old evidence field SHALL be ignored, not rejected.
 
 #### Scenario: Correct a category
 - **WHEN** the user changes the category of a sentence in a finished or partial analysis
 - **THEN** the correction is saved in the run and the saved labels are unchanged
 
 #### Scenario: Correct a detail
-- **WHEN** the user changes the target, the topic, the defense method or the evidence of a sentence
+- **WHEN** the user changes the target, the topic, the defense method or the speech act of a unit
 - **THEN** the correction is saved in the run and the saved labels are unchanged
 
+#### Scenario: Correct a link or a judgment
+- **WHEN** the user changes the parent of a unit, the answered value or the type of non-reply of a question, or the follow-up kind of a unit
+- **THEN** the correction is saved in the run and the saved model values are unchanged
+
 #### Scenario: Value that does not exist
-- **WHEN** a request carries a topic, defense method or target that the system does not know
+- **WHEN** a request carries a topic, defense method, target, speech act, type of non-reply or other value that the system does not know, or a parent that is not an earlier unit by another speaker
 - **THEN** the request is rejected and the saved corrections are unchanged
 
 #### Scenario: Labels sent by the page
 - **WHEN** a request tries to write labels for a run
 - **THEN** the request is rejected and the saved labels are unchanged
 
+#### Scenario: Old evidence correction
+- **WHEN** a run was saved with a correction of the evidence of a sentence
+- **THEN** the run opens, the old correction is not used, and no error is shown
+
 ### Requirement: A saved analysis keeps its sentence units
-The system SHALL record in each saved analysis the version of the sentence units its labels were built for and, for the version that used Jev's sentence ends, those probabilities, and SHALL rebuild the sentences of a saved analysis from them when it is reopened, continued or corrected, so its labels stay attached to the same text. An analysis saved before versions existed SHALL be treated as the first version. A new or restarted analysis SHALL use the current version (units cut at strong punctuation), which needs no sentence-end probabilities and makes no request to Jev for sentence ends, and SHALL be refused for a transcript that has no sentence punctuation.
+The system SHALL record in each saved analysis the version of the sentence units its labels were built for and, for the version that used Jev's sentence ends, those probabilities, and for version 4 the grouping of every turn into units, and SHALL rebuild the units of a saved analysis from them when it is reopened, continued or corrected, so its labels stay attached to the same text. An analysis saved before versions existed SHALL be treated as the first version. A new or restarted analysis SHALL use the current version (version 4: units made per turn from the sentences cut at strong punctuation), which makes no request to Jev for sentence ends, and SHALL be refused for a transcript that has no sentence punctuation.
 
 #### Scenario: Reopening an old analysis
-- **WHEN** the user reopens a run whose analysis was saved with the first or the Jev-based version
+- **WHEN** the user reopens a run whose analysis was saved with the first, the Jev-based or the third version
 - **THEN** the results show the same sentences and labels as before, and none of the labels moves to a different sentence
 
 #### Scenario: Continuing an old partial analysis
 - **WHEN** the user continues a partial analysis saved with an older version
-- **THEN** it is continued with that version and its saved probabilities, and is not refused as a mismatch
+- **THEN** it is continued with that version and its saved data, and is not refused as a mismatch
 
 #### Scenario: New analysis
 - **WHEN** the user runs an analysis on a run that has none
-- **THEN** it uses the current version and records the version, without asking Jev for sentence ends
+- **THEN** it uses version 4, saves the grouping of every turn before classifying, and records the version, without asking Jev for sentence ends
 
 #### Scenario: Re-running
 - **WHEN** the user restarts an analysis that was saved with an older version
-- **THEN** the old labels are discarded and the new analysis uses the current version
+- **THEN** the old labels are discarded and the new analysis uses version 4
 
 #### Scenario: Transcript without punctuation
 - **WHEN** the user starts a new analysis on a run whose transcript has no sentence punctuation, such as a run made before punctuated transcripts
 - **THEN** the request is refused with a message to load the video again through the source form, nothing is changed, and an older partial analysis of that run can still be continued
 
 #### Scenario: Same units in the browser and on the server
-- **WHEN** the page rebuilds the sentences of a saved analysis
+- **WHEN** the page rebuilds the units of a saved analysis
 - **THEN** they have the same ids and text as the units the server classified
 
 ### Requirement: Saving a run file survives concurrent reads

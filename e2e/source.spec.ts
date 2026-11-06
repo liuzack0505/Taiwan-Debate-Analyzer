@@ -82,6 +82,7 @@ test('new analysis page: numbers are filled in by themselves, a new row gets the
 });
 
 test('redoing the transcription finds the candidates and the suggested turn points again', async ({ page }) => {
+  fakes.diarize = true; // 說話者辨識有兩個人：模擬模式不問講者模型，換人點要使用者選
   await start(page, site.url);
   await expect(page.locator('#pre-cands')).toBeVisible();
   await page.click('#load');

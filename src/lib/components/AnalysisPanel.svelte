@@ -3,7 +3,7 @@
   import { exportData } from '../client/export.ts';
   import PublishControl from './PublishControl.svelte';
 
-  // 第 3 步「逐句分類」：開始、進度，以及失敗或中斷之後的接續、重跑和取消
+  // 第 4 步「逐句分類」：開始（要先切好單位）、進度，以及失敗或中斷之後的接續、重跑和取消
   let st = $derived(app.currentRun?.stages?.analysis);
   let interrupted = $derived(st?.status === 'failed' && app.partial && app.labels.size > 0);
 </script>
@@ -36,7 +36,8 @@
       {#if app.analyzing}
         <button class="btn" id="cancel-analysis" type="button" onclick={() => app.cancelAnalysis()}>取消分析</button>
       {:else}
-        <button class="btn primary big" id="analyze" type="button" disabled={!app.analyzeInfo.items || app.split.state !== 'ok'} onclick={() => app.startAnalysis('restart')}>開始分析</button>
+        <button class="btn primary big" id="analyze" type="button" disabled={!app.analyzeInfo.items || app.split.state !== 'ok' || !app.unitsDone} onclick={() => app.startAnalysis('restart')}>開始分析</button>
+        {#if !app.unitsDone}<span id="analyze-needs-units">要先完成「切分單位」。<button class="btn small" type="button" id="go-units" onclick={() => app.setStep('units')}>前往切分單位</button></span>{/if}
       {/if}
       {#if app.analysisProgress}
         {@const p = app.analysisProgress}

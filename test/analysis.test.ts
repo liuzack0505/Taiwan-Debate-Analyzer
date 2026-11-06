@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'vitest';
+import { splitUnits } from './helpers/units.ts';
 
 process.env.MOCK = '1';
 process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-analysis-')), 'data');
@@ -28,6 +29,7 @@ async function readyRun() {
   const { id } = await runs.createRun({ source: { kind: 'sample' } });
   await runs.completeStage(id, 'transcript', transcript);
   await runs.completeStage(id, 'speakers', speakers, { candidates });
+  await splitUnits(id); // 分析要先切好單位
   return id;
 }
 async function waitFor(id: string, pred: (g: FullRun) => unknown, what: string) {
@@ -181,4 +183,25 @@ test('buildItems: a stretch the user marked as skip is not classified, and marks
   assert.ok(skippedText.length > 10 && next);
   assert.ok(!skipped.items.some((i) => skippedText.includes(i.text.slice(0, 8)) && i.text.length > 8), '略過的內容不會送去分類');
   assert.ok(skipped.items.length < plain.items.length);
+});
+
+test('the analysis uses the units of the unit step and refuses to start without them', async () => {
+  // 沒有切分單位：不能開始，訊息說要先做那一步
+  const { id: bare } = await runs.createRun({ source: { kind: 'sample' } });
+  await runs.completeStage(bare, 'transcript', transcript);
+  await runs.completeStage(bare, 'speakers', speakers, { candidates });
+  await assert.rejects(startAnalysis(bare), (e: Error & { status?: number }) => e.status === 409 && /切分單位/.test(e.message));
+  // 舊紀錄：「切分單位」標成做完，但沒有 units.json：改回還沒做
+  await runs.setStage(bare, 'units', { status: 'done' });
+  await assert.rejects(startAnalysis(bare), /切分單位/);
+  assert.equal((await runs.getRun(bare)).run.stages.units.status, 'pending');
+  // 每一輪一個單位：分析就用這個分組
+  const { currentTurns } = await import('../src/lib/server/units.ts');
+  const { turns } = currentTurns({ transcript, speakers });
+  const file = { model: 'test', turns: turns.map((t) => ({ speaker: t.speaker, from: t.cues[0], to: t.cues.at(-1)!, starts: [t.cues[0]], fallback: false })) };
+  await runs.completeStage(bare, 'units', file);
+  await startAnalysis(bare);
+  const g = await waitFor(bare, done, 'done');
+  assert.deepEqual(g.analysis.groups, turns.map((t) => t.cues[0]));
+  assert.equal(g.analysis.split.model, 'test');
 });

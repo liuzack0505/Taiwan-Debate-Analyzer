@@ -45,7 +45,7 @@ export function writeOldRuns(dataDir: string): Record<string, number> {
   const llmSplit = { model: 'some/llm', tier: 2, candidates, moderator: null, segments: segmentsFromMarks(marks, candidates, sample.cues), speakers: sample.speakers, corrections: [{ from: '林志民', to: '林志明', count: 1 }], trimmedSeconds: 0, usedMeta: false, meta: null };
   const a1 = analysisFor(sample.cues, sample.speakers);
   expected.paste = a1.n;
-  write(dataDir, ID.paste, { source: { kind: 'paste', title: '貼上的逐字稿' }, candidates, stages: { transcript: done, speakers: done, analysis: done } }, {
+  write(dataDir, ID.paste, { source: { kind: 'paste', title: '貼上的逐字稿' }, candidates, stages: { transcript: done, speakers: done, units: done, analysis: done, summary: pending } }, {
     transcript: { title: '貼上的逐字稿', lang: null, auto: null, via: null, cues: sample.cues },
     speakers: llmSplit,
     analysis: a1,
@@ -56,14 +56,14 @@ export function writeOldRuns(dataDir: string): Record<string, number> {
   const pmarks = noPunct.map((_, i) => (i % 3 === 2 ? '。' : '，'));
   const a2 = analysisFor(noPunct, sample.speakers, { units: 2, ends, marks: pmarks }, 2, { ends, marks: pmarks });
   expected.caption = a2.n;
-  write(dataDir, ID.caption, { source: { kind: 'youtube', url: 'https://www.youtube.com/watch?v=abcdefghijk', videoId: 'abcdefghijk', title: '字幕的發表會' }, candidates, stages: { transcript: done, speakers: done, analysis: done } }, {
+  write(dataDir, ID.caption, { source: { kind: 'youtube', url: 'https://www.youtube.com/watch?v=abcdefghijk', videoId: 'abcdefghijk', title: '字幕的發表會' }, candidates, stages: { transcript: done, speakers: done, units: done, analysis: done, summary: pending } }, {
     transcript: { videoId: 'abcdefghijk', title: '字幕的發表會', lang: 'zh-TW', auto: true, cues: noPunct },
     speakers: manual(noPunct),
     analysis: a2,
   });
 
   // 3. 本機語音轉文字（Whisper），講者標好了、還沒分析
-  write(dataDir, ID.whisper, { source: { kind: 'youtube', videoId: 'abcdefghijk', title: '語音轉文字的發表會' }, candidates, stages: { transcript: done, speakers: done, analysis: pending } }, {
+  write(dataDir, ID.whisper, { source: { kind: 'youtube', videoId: 'abcdefghijk', title: '語音轉文字的發表會' }, candidates, stages: { transcript: done, speakers: done, units: pending, analysis: pending, summary: pending } }, {
     transcript: { videoId: 'abcdefghijk', title: '語音轉文字的發表會', lang: 'zh', auto: true, via: 'whisper', cues: noPunct },
     speakers: manual(noPunct),
   });
@@ -72,14 +72,14 @@ export function writeOldRuns(dataDir: string): Record<string, number> {
   const firstCand = buildSentences(sample.cues, sample.speakers, { version: 3 }).find((s) => s.speaker.startsWith('c'))!.id;
   const a3 = analysisFor(sample.cues, sample.speakers, { units: 3, edits: { [firstCand]: { hasEvidence: true, topic: 'character' } } }, 3);
   expected.cloud = a3.n;
-  write(dataDir, ID.cloud, { source: { kind: 'youtube', videoId: 'abcdefghijk', title: '雲端辨識的發表會', confirmed: true }, candidates, stages: { transcript: done, speakers: done, analysis: done } }, {
+  write(dataDir, ID.cloud, { source: { kind: 'youtube', videoId: 'abcdefghijk', title: '雲端辨識的發表會', confirmed: true }, candidates, stages: { transcript: done, speakers: done, units: done, analysis: done, summary: pending } }, {
     transcript: { videoId: 'abcdefghijk', title: '雲端辨識的發表會', lang: 'zh', auto: true, via: 'cloud', cues: sample.cues },
     speakers: manual(sample.cues),
     analysis: a3,
   });
 
   // 5. 範例資料（自帶講者，不能改）
-  write(dataDir, ID.sample, { source: { kind: 'sample', title: '範例' }, candidates, stages: { transcript: done, speakers: done, analysis: pending } }, {
+  write(dataDir, ID.sample, { source: { kind: 'sample', title: '範例' }, candidates, stages: { transcript: done, speakers: done, units: pending, analysis: pending, summary: pending } }, {
     transcript: { title: '範例', cues: sample.cues },
     speakers: { model: 'sample', tier: null, candidates, moderator: null, segments: [], speakers: sample.speakers, corrections: [], trimmedSeconds: 0, usedMeta: false, meta: null },
   });

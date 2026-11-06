@@ -432,14 +432,16 @@ export function marksFromSpeakers(speakers: SpeakerId[], trimmed: boolean[] = []
 // 換人點（marks）的整理：依位置排序，拿掉和前一段講者一樣（沒有意義）的點。回傳新的陣列
 export function tidyMarks<M extends Mark>(marks: M[]): M[] {
   let prev: SpeakerId = MOD;
-  return [...marks].sort((a, b) => a.cue - b.cue).filter((m) => (m.speaker !== prev ? ((prev = m.speaker), true) : false));
+  // 不知道是誰的建議一定留著（還要使用者選），它後面的點也不算重複
+  return [...marks].sort((a, b) => a.cue - b.cue).filter((m) => (m.unknown ? ((prev = ''), true) : m.speaker !== prev ? ((prev = m.speaker), true) : false));
 }
 
 // 使用者在第 i 句放一個換人點：這一句開始是 speaker，前面的句子不變，到下一個換人點為止都是 speaker；
-// 這一句已經是換人點就改那個點的講者（建議的旗標也拿掉）。這一句本來就是 speaker 就不動（回傳同一個陣列）
+// 這一句已經是換人點就改那個點的講者（建議和「不知道是誰」的旗標也拿掉）。這一句本來就是 speaker 就不動（回傳同一個陣列）；
+// 不知道是誰的點選了任何講者（包括本來記的「其他」）都算選好了
 export function placeTurnPoint(marks: Mark[], n: number, i: number, speaker: SpeakerId): Mark[] {
   const at = marks.find((m) => m.cue === i);
-  if (at ? at.speaker === speaker : labelsFromMarks(marks, n)[i] === speaker) return marks;
+  if (at ? at.speaker === speaker && !at.unknown : labelsFromMarks(marks, n)[i] === speaker) return marks;
   return tidyMarks(at ? marks.map((m) => (m === at ? { cue: i, speaker } : m)) : [...marks, { cue: i, speaker }]);
 }
 
@@ -453,9 +455,9 @@ export function turnPointRange(marks: Mark[], n: number, cue: number): { lo: num
   return { lo: k > 0 ? marks[k - 1].cue : 0, hi: k + 1 < marks.length ? marks[k + 1].cue : n };
 }
 
-// 把第 from 句的換人點移到第 to 句（講者不變；建議的旗標拿掉）。to 超出範圍、不是換人點、位置沒變就不動（回傳同一個陣列）
+// 把第 from 句的換人點移到第 to 句（講者不變；建議的旗標拿掉，但不知道是誰的點移了還是要選講者）。to 超出範圍、不是換人點、位置沒變就不動（回傳同一個陣列）
 export function moveTurnPoint(marks: Mark[], n: number, from: number, to: number): Mark[] {
   const r = turnPointRange(marks, n, from);
   if (!r || to === from || to <= r.lo || to >= r.hi) return marks;
-  return tidyMarks(marks.map((m) => (m.cue === from ? { cue: to, speaker: m.speaker } : m)));
+  return tidyMarks(marks.map((m) => (m.cue === from ? (m.unknown ? { cue: to, speaker: m.speaker, suggested: true, unknown: true } : { cue: to, speaker: m.speaker }) : m)));
 }

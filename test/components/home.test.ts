@@ -58,17 +58,17 @@ test('valid URL: opens /new with the encoded URL', () => {
   expect(target.querySelector('#home-error')!.textContent!.trim()).toBe('');
 });
 
-test('a tile shows the thumbnail, title, candidates, four marks and time, and opens the run', () => {
-  const run = { id: 'r1', createdAt: '2026-10-31T06:20:00Z', source: { kind: 'youtube', title: '市長候選人政見會', videoId: 'Uu0abOLw5bs' }, candidates: ['甲', '乙'], stages: stage({ transcript: 'done', speakers: 'done', analysis: 'done', summary: 'pending' }) };
+test('a tile shows the thumbnail, title, candidates, five marks and time, and opens the run', () => {
+  const run = { id: 'r1', createdAt: '2026-10-31T06:20:00Z', source: { kind: 'youtube', title: '市長候選人政見會', videoId: 'Uu0abOLw5bs' }, candidates: ['甲', '乙'], stages: stage({ transcript: 'done', speakers: 'done', units: 'done', analysis: 'done', summary: 'pending' }) };
   comp = mount(RunTile, { target, props: { run } });
   flushSync();
   const tile = target.querySelector('button.tile') as HTMLElement;
   expect(tile.querySelector('img')!.getAttribute('src')).toBe('https://i.ytimg.com/vi/Uu0abOLw5bs/hqdefault.jpg');
   expect(tile.textContent).toContain('市長候選人政見會');
   expect(tile.textContent).toContain('甲、乙');
-  expect(tile.querySelectorAll('.tile-steps .m').length).toBe(4);
-  expect([...tile.querySelectorAll('.tile-steps .m')].map((m) => m.className.replace('m ', ''))).toEqual(['done', 'done', 'done', 'todo']);
-  expect(tile.textContent).toContain('已完成 3 / 4 步');
+  expect(tile.querySelectorAll('.tile-steps .m').length).toBe(5);
+  expect([...tile.querySelectorAll('.tile-steps .m')].map((m) => m.className.replace('m ', ''))).toEqual(['done', 'done', 'done', 'done', 'todo']);
+  expect(tile.textContent).toContain('已完成 4 / 5 步');
   tile.click();
   expect(goto).toHaveBeenCalledWith('/runs/r1');
 });
@@ -117,9 +117,9 @@ test('tiles: the empty state, then one tile per run in the given (newest first) 
   expect(target.querySelector('#runs-empty')).toBeNull();
 });
 
-test('the home page shows the four steps as cards', async () => {
+test('the home page shows the five steps as cards', async () => {
   const { default: HowSteps } = await import('../../src/lib/components/HowSteps.svelte');
   comp = mount(HowSteps, { target });
   flushSync();
-  expect([...target.querySelectorAll('.how li p')].map((p) => p.textContent)).toEqual(['影片來源', '發言者分段', '逐句分類', '政見摘要']);
+  expect([...target.querySelectorAll('.how li p')].map((p) => p.textContent)).toEqual(['影片來源', '發言者分段', '切分單位', '逐句分類', '政見摘要']);
 });

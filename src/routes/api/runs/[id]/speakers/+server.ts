@@ -13,7 +13,7 @@ export const PUT: RequestHandler = ({ params, request }) =>
     if (!cues?.length) throw badBody('請先存好逐字稿');
     if (Array.isArray(b.marks)) {
       const candidates = cleanCandidates(b.candidates);
-      const data = assignment({ candidates, marks: b.marks, cues, saved: got.speakers || {}, sections: b.sections, breaks: b.breaks });
+      const data = assignment({ candidates, marks: b.marks, cues, saved: got.speakers || {}, sections: b.sections });
       return { run: await save(params.id, got, data, candidates), speakers: data };
     }
     if (got.run.source.kind !== 'sample') throw new runs.RunError('只有範例資料可以直接寫入講者結果', 403);

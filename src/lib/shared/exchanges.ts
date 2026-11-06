@@ -39,25 +39,9 @@ export function sectionsFromTurns(turns: { from: number; to: number }[], kinds: 
   return out;
 }
 
-/** 段落清單的一行：一輪發言，或使用者從中間分開的一部分；split 是「從使用者的分開點開始」（可以併回去） */
-export type SectionRow<T> = T & { from: number; to: number; split: boolean };
-
-// 段落清單的每一行：每一輪發言在使用者的分開點（breaks）切開；存著的段落邊界落在一輪中間時也切開，才不會丟掉
-export function sectionRows<T extends { from: number; to: number }>(turns: T[], breaks: number[], sections: Section[] | null | undefined): SectionRow<T>[] {
-  const user = new Set(breaks);
-  const cuts = new Set([...breaks, ...(sections ?? []).flatMap((s) => [s.from, s.to + 1])]);
-  const out: SectionRow<T>[] = [];
-  for (const t of turns) {
-    const at = [...cuts].filter((c) => c > t.from && c <= t.to).sort((a, b) => a - b);
-    [t.from, ...at].forEach((from, k) => out.push({ ...t, from, to: k < at.length ? at[k] - 1 : t.to, split: k > 0 && user.has(from) }));
-  }
-  return out;
-}
-
-// 檢查使用者存的分開點：在逐字稿裡、不是第一個 cue；回傳排好、不重複的
-export function validateBreaks(x: unknown, n: number): number[] {
-  if (!Array.isArray(x) || !x.every((c) => Number.isInteger(c) && c > 0 && c < n)) throw new Error('breaks 要是逐字稿裡的 cue 編號');
-  return [...new Set(x as number[])].sort((a, b) => a - b);
+// 每一輪的種類：存著的段落裡那一輪開頭的種類；hints（講者模型建議的種類，輪次開頭的 cue → 種類）只補還沒有種類的輪次
+export function fillKinds(turns: { from: number; to: number }[], sections: Section[] | null | undefined, hints: Map<number, SectionKind>): Section[] {
+  return sectionsFromTurns(turns, turns.map((t) => kindAt(sections, t.from) ?? hints.get(t.from) ?? null));
 }
 
 // 檢查使用者存的段落：依序、不重疊、在逐字稿裡、種類已知；中間可以留空（沒分類）。回傳整理過的；不對就丟出原因

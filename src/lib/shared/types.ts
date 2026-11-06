@@ -10,14 +10,25 @@ export interface Cue {
   orig?: string;
 }
 
+/** 說話者辨識的一段（雲端轉錄）：時間是影片裡的秒數；voice 是這段音訊裡的說話者編號，只在同一個 piece（音訊段）裡有意義，每一段重新編號 */
+export interface VoiceSegment {
+  piece: number;
+  voice: number;
+  start: number;
+  end: number;
+  text: string;
+}
+
 /** 講者 id：'mod'（主持人）、'other'（其他）、'skip'（只用在標記）或候選人 id（c1、c2…） */
 export type SpeakerId = string;
 
-/** 換人點：從第 cue 句開始是 speaker。suggested 表示由影片說明的時間表建議 */
+/** 換人點：從第 cue 句開始是 speaker。suggested 表示由影片說明的時間表或說話者辨識建議 */
 export interface Mark {
   cue: number;
   speaker: SpeakerId;
   suggested?: boolean;
+  /** 說話者辨識建議的換人點，但規則找不到是誰：要使用者選講者（只和 suggested 一起出現） */
+  unknown?: boolean;
 }
 
 export interface Candidate {
@@ -68,7 +79,7 @@ export interface Label {
   speechActConfidence?: number;
 }
 
-export type StageName = 'transcript' | 'speakers' | 'analysis' | 'summary';
+export type StageName = 'transcript' | 'speakers' | 'units' | 'analysis' | 'summary';
 export type StageStatus = 'pending' | 'running' | 'done' | 'failed';
 
 export interface StageState {

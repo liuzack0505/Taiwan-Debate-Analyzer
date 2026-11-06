@@ -1,6 +1,6 @@
-// 政見摘要（第四個步驟）：分析完成後按鈕、進度、結果和依據的句子、分類改過後過時、重跑分析後消失
+// 政見摘要（第五個步驟）：分析完成後按鈕、進度、結果和依據的句子、分類改過後過時、重跑分析後消失
 import { expect, test, type Page } from '@playwright/test';
-import { consoleErrors, Fakes, startSite, stubYouTube } from './support.ts';
+import { consoleErrors, Fakes, startSite, stubYouTube, splitUnits } from './support.ts';
 
 let fakes: Fakes;
 let site: Awaited<ReturnType<typeof startSite>>;
@@ -22,7 +22,7 @@ async function analysedSample(page: Page) {
   await page.goto(site.url + '/');
   await page.click('#load-sample');
   await expect(page).toHaveURL(/\/runs\//);
-  await expect(page.locator('#step-analyze')).toBeVisible();
+  await splitUnits(page);
   await page.click('#analyze');
   await expect(page.locator('[data-step="analysis"] .bc[data-state="done"]')).toHaveCount(1, { timeout: 30000 }); // 做完自動換到政見摘要這一步
 }
@@ -31,7 +31,7 @@ test('make the summary, check an idea against its sentences, see it go out of da
   const errors = consoleErrors(page);
   await analysedSample(page);
 
-  // 分析完成後，第四個步驟是「政見摘要」，還沒做
+  // 分析完成後，第五個步驟是「政見摘要」，還沒做
   await expect(page.locator('#step-banner [aria-current="step"]')).toHaveAttribute('data-step', 'summary'); // 分析做完，下一步就是政見摘要
   await expect(page.locator('.summary-cand')).toHaveCount(0);
 
@@ -41,7 +41,7 @@ test('make the summary, check an idea against its sentences, see it go out of da
   await expect(page.locator('#step-banner [data-step="summary"] .bc[data-state="running"]')).toHaveCount(1);
   await expect(page.locator('.summary-cand').first()).toBeVisible({ timeout: 30000 });
   await expect(page.locator('#start-summary')).toBeVisible({ timeout: 30000 });
-  await expect(page.locator('#step-banner .bc[data-state="done"]')).toHaveCount(3); // 前三步都做完了（打勾），現在看的是第 4 步政見摘要
+  await expect(page.locator('#step-banner .bc[data-state="done"]')).toHaveCount(4); // 前四步都做完了（打勾），現在看的是第 5 步政見摘要
 
   const directions = page.locator('.direction');
   expect(await directions.count()).toBeGreaterThan(0);

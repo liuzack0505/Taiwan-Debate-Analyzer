@@ -2,10 +2,11 @@ import type { RequestHandler } from './$types';
 import { assignment, save } from '#lib/server/assignment.ts';
 import { respond } from '#lib/server/http.ts';
 import * as runs from '#lib/server/runs.ts';
-import { hasKey, identifyCandidates, mergeCandidates, mergeSuggestedMarks, SpeakerError, suggestMarks } from '#lib/server/speakers.ts';
+import { hasKey, identifyCandidates, mergeCandidates, mergeSuggestedMarks, SpeakerError } from '#lib/server/speakers.ts';
+import { suggestTurns } from '#lib/server/turn-names.ts';
 import { getVideoMeta } from '#lib/server/videometa.ts';
 
-// 重新找候選人和建議的換人點（例如建立這筆之後才設定了 OpenRouter 金鑰）：重讀影片說明、重新找候選人，
+// 重新找候選人和建議的換人點（例如建立這筆之後才設定了 OpenRouter 金鑰）：重讀影片說明、重新找候選人、再問一次講者模型，
 // 併進這筆已存的結果，只增不減——使用者加的／改的候選人和自己標的換人點都保留。任何失敗都不動這筆
 export const POST: RequestHandler = ({ params }) =>
   respond(async () => {
@@ -29,11 +30,12 @@ export const POST: RequestHandler = ({ params }) =>
     }
     const merged = mergeCandidates(saved.candidates, found.candidates);
     const moderator = saved.moderator ?? found.moderator;
-    const suggestions = suggestMarks({ description: meta?.description, cues, candidates: merged.candidates, moderator });
+    const { marks: suggestions, kinds } = await suggestTurns({ voices: got.transcript?.voices, cues, candidates: merged.candidates, moderator, description: meta?.description });
     const marks = mergeSuggestedMarks({ saved, suggestions, cues });
     const data = assignment({
       candidates: merged.candidates,
       marks,
+      kinds,
       cues,
       saved: {
         ...saved,

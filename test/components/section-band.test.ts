@@ -1,4 +1,4 @@
-// 段落帶：每一輪發言一行，一開始都沒分類；使用者選種類、從某一句分開或併回，交出整份段落和分開點（相鄰同一種併成一段，沒分類的不存）
+// 段落帶：每一輪發言一行，種類是存著的（講者模型建議的或使用者選的）；使用者改種類，交出整份段落（相鄰同一種併成一段，沒分類的不存）；不能分開一輪
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import SectionBand from '../../src/lib/components/SectionBand.svelte';
@@ -21,9 +21,9 @@ beforeEach(() => {
 afterEach(() => target.remove());
 const q = <T extends Element = HTMLElement>(s: string) => target.querySelector<T>(s);
 const show = (props: Record<string, unknown>) => {
-  const changes: { sections: Section[]; breaks: number[] }[] = [];
+  const changes: Section[][] = [];
   const jumps: number[] = [];
-  const c = mount(SectionBand, { target, props: { cues, turns, saved: null, total: 100, onChange: (n: { sections: Section[]; breaks: number[] }) => changes.push(n), onJump: (f: number) => jumps.push(f), ...props } });
+  const c = mount(SectionBand, { target, props: { cues, turns, saved: null, total: 100, onChange: (n: Section[]) => changes.push(n), onJump: (f: number) => jumps.push(f), ...props } });
   flushSync();
   return { c, changes, jumps };
 };
@@ -38,11 +38,13 @@ test('every turn is a row with its speaker and opening words, and nothing is cla
   expect(target.querySelectorAll('.sb-list li')).toHaveLength(5);
   expect(kinds()).toEqual(['', '', '', '', '']);
   expect(q('#sections-count')!.textContent).toContain('已分類 0 / 5');
-  expect(q('[data-turn-merge]')).toBeNull(); // 沒有分開過：沒有併回
+  expect(q('[data-turn-merge], [data-turn-split]')).toBeNull(); // 不能分開、也沒有併回
   expect(q('[data-turn="2"]')!.textContent).toContain('甲');
   expect(q('[data-turn="2"]')!.textContent).toContain('第2段第3段');
-  q<HTMLButtonElement>('[data-turn="4"] .sb-time')!.click();
-  expect(jumps).toEqual([4]);
+  q('[data-turn="4"] .sb-text')!.click(); // 整行都可以點
+  q('[data-turn="2"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  pick(q<HTMLSelectElement>('[data-turn-kind="0"]')!, 'statement'); // 選單不算點這一行
+  expect(jumps).toEqual([4, 2]);
   unmount(c);
 });
 
@@ -51,9 +53,9 @@ test('choosing a kind gives the whole list: neighbouring turns of one kind join,
   const { c, changes } = show({ saved });
   expect(kinds()).toEqual(['', 'cross', '', '', '']);
   pick(q<HTMLSelectElement>('[data-turn-kind="4"]')!, 'cross');
-  expect(changes[0]).toEqual({ sections: [{ from: 2, to: 5, kind: 'cross' }], breaks: [] });
+  expect(changes[0]).toEqual([{ from: 2, to: 5, kind: 'cross' }]);
   pick(q<HTMLSelectElement>('[data-turn-kind="2"]')!, '');
-  expect(changes[1]).toEqual({ sections: [], breaks: [] });
+  expect(changes[1]).toEqual([]);
   expect(saved).toEqual([{ from: 2, to: 3, kind: 'cross' }]); // 傳進來的不會被改到
   unmount(c);
 });
@@ -64,23 +66,4 @@ test('read only: the kinds are text and there are no selects', () => {
   expect(target.textContent).toContain('申論');
   expect(target.textContent).toContain('未分類');
   unmount(c);
-});
-
-test('a turn can be split at one of its sentences; the new row starts unclassified like the rest, keeps no kind of its own, and can be merged back', () => {
-  const { c, changes } = show({});
-  const cut = q<HTMLSelectElement>('[data-turn-split="2"]')!;
-  expect([...cut.options].map((o) => o.value)).toEqual(['', '3']); // 第一句以外的句子
-  pick(cut, '3');
-  expect(changes[0]).toEqual({ sections: [], breaks: [3] }); // 沒分類也交出分開點
-  unmount(c);
-
-  // 存著的分開點：兩行；後一行可以分類、可以併回
-  const again = show({ breaks: [3], saved: [{ from: 2, to: 2, kind: 'statement' }] });
-  expect(target.querySelectorAll('.sb-list li')).toHaveLength(6);
-  expect(kinds().slice(1, 3)).toEqual(['statement', '']);
-  pick(q<HTMLSelectElement>('[data-turn-kind="3"]')!, 'cross');
-  expect(again.changes[0]).toEqual({ sections: [{ from: 2, to: 2, kind: 'statement' }, { from: 3, to: 3, kind: 'cross' }], breaks: [3] });
-  q<HTMLButtonElement>('[data-turn-merge="3"]')!.click();
-  expect(again.changes[1]).toEqual({ sections: [{ from: 2, to: 3, kind: 'statement' }], breaks: [] }); // 合起來用上一行的種類
-  unmount(again.c);
 });

@@ -61,12 +61,12 @@ test('loading the address directly opens the run, and a reload keeps the step', 
   await expect(page.locator('#step-banner [aria-current="step"]')).toHaveAttribute('data-step', 'speakers');
 });
 
-test('without ?step= the first step that is not done is shown (the analysis for a run with speakers)', async ({ page }) => {
+test('without ?step= the first step that is not done is shown (the unit step for a run with speakers)', async ({ page }) => {
   await page.goto(`${site.url}/runs/${ids[0]}`);
-  await expect(page.locator('#step-analyze')).toBeVisible();
-  await expect(page.locator('#step-banner [aria-current="step"]')).toHaveAttribute('data-step', 'analysis');
+  await expect(page.locator('#step-units')).toBeVisible();
+  await expect(page.locator('#step-banner [aria-current="step"]')).toHaveAttribute('data-step', 'units');
   await page.goto(`${site.url}/runs/${ids[0]}?step=nope`); // 不認得的步驟：同樣看第一個沒做完的
-  await expect(page.locator('#step-analyze')).toBeVisible();
+  await expect(page.locator('#step-units')).toBeVisible();
 });
 
 test('an unknown or malformed id says the run was not found and links to the home page', async ({ page }) => {

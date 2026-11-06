@@ -58,6 +58,8 @@ test('an invalid save is rejected and the saved assignment is unchanged', async 
     { candidates: [{ id: 'c1', name: '' }], marks: [] },
     { candidates: [{ id: 'mod', name: 'x' }], marks: [] },
     { candidates: [cands[0], cands[0]], marks: [] },
+    { candidates: cands, marks: [{ cue: 5, speaker: 'other', unknown: true }] }, // unknown 要和 suggested 一起
+    { candidates: cands, marks: [{ cue: 5, speaker: 'other', suggested: true, unknown: false }] },
   ]) assert.equal((await call('PUT', `/api/runs/${id}/speakers`, bad)).status, 400, JSON.stringify(bad));
   assert.deepEqual((await get(id)).speakers, before);
 });
@@ -87,20 +89,27 @@ test('a run saved by the earlier automatic split keeps its corrections and meta 
   assert.equal(s.tier, 1);
 });
 
-const DESC = '主持人：李進勇\n0:13 中選會主任委員李進勇委員\n0:44 程序說明\n第一輪\n2:35 侯友宜先生\n3:00 賴清德先生\n5:50 侯友宜先生';
-test('suggest keeps the user marks, replaces old suggested ones and drops a suggestion that lands on a user mark', async () => {
+test('suggest with no key: every voice turn is a turn point to choose; user marks stay, old suggestions are replaced, one on a user mark is dropped', async () => {
   const id = await newRun();
+  const voices = [
+    { piece: 0, voice: 0, start: 0, end: 99, text: '請賴清德先生回答，時間兩分鐘，請開始。' },
+    { piece: 0, voice: 1, start: 101, end: 149, text: '我覺得這個問題很重要，第一是交通。' },
+    { piece: 0, voice: 2, start: 150, end: 200, text: '我要補充一點，關於住宅的部分。' }, // 落在使用者標的 cue 15
+  ];
+  await runs.completeStage(id, 'transcript', { cues, title: 't', voices });
   await runs.completeStage(id, 'speakers', {
-    manual: true, tier: 1, candidates: cands, moderator: '李進勇', segments: [], speakers: new Array(40).fill('mod'), corrections: [], trimmedSeconds: 0, usedMeta: true,
-    meta: { title: 'T', description: DESC },
+    manual: true, tier: 1, candidates: cands, moderator: '李進勇', segments: [], speakers: new Array(40).fill('mod'), corrections: [], trimmedSeconds: 0, usedMeta: false, meta: null,
     marks: [{ cue: 5, speaker: 'c2', suggested: true }, { cue: 15, speaker: 'c2' }, { cue: 30, speaker: 'skip' }],
   }, { candidates: cands });
   const r = await call('POST', `/api/runs/${id}/speakers/suggest`);
   assert.equal(r.status, 200);
-  const marks = (await get(id)).speakers.marks;
-  // 2:35 = 155 秒 → cue 15（使用者標的 c2，建議的 c1 被丟掉）；3:00 = 180 → cue 18 賴清德，但前一個標記已經是 c2，沒有意義所以不留；5:50 = 350 → cue 35 侯友宜
-  assert.deepEqual(marks, [{ cue: 15, speaker: 'c2' }, { cue: 30, speaker: 'skip' }, { cue: 35, speaker: 'c1', suggested: true }]);
-  assert.equal(r.json.suggested, 1);
+  assert.deepEqual((await get(id)).speakers.marks, [
+    { cue: 0, speaker: 'other', suggested: true, unknown: true },
+    { cue: 10, speaker: 'other', suggested: true, unknown: true },
+    { cue: 15, speaker: 'c2' },
+    { cue: 30, speaker: 'skip' },
+  ]);
+  assert.equal(r.json.suggested, 2);
 });
 
 test('POST /api/speakers with a run id completes the speaker step with an all-host assignment and no candidates when there is no key', async () => {
@@ -131,22 +140,32 @@ test('saving the same turns again (only the suggested flags changed) keeps a fin
   assert.deepEqual(g.speakers.marks, confirmed);
 });
 
-test('split points of the section list are saved even with no kind, are checked, and changing only them keeps a finished analysis', async () => {
+test('after a speaker change only the changed turns lose their units; the unit step is done again only when every turn has units', async () => {
   const id = await newRun();
-  const marks = [{ cue: 3, speaker: 'c1' }, { cue: 10, speaker: 'mod' }];
+  const marks = [{ cue: 3, speaker: 'c1' }, { cue: 10, speaker: 'mod' }, { cue: 20, speaker: 'c2' }];
   await call('PUT', `/api/runs/${id}/speakers`, { candidates: cands, marks });
+  // 輪次：主持人 0–2、c1 3–9、主持人 10–19、c2 20–39，每一輪都切好了
+  const unit = (speaker: string, from: number, to: number) => ({ speaker, from, to, starts: [from], fallback: false });
+  await runs.completeStage(id, 'units', { model: 'm', turns: [unit('mod', 0, 2), unit('c1', 3, 9), unit('mod', 10, 19), unit('c2', 20, 39)] });
   await runs.completeStage(id, 'analysis', { labels: [], complete: true });
-  assert.equal((await call('PUT', `/api/runs/${id}/speakers`, { candidates: cands, marks, breaks: [7, 5, 7] })).status, 200);
+  // 把 c2 的換人點移到 25：主持人 10–24 和 c2 25–39 這兩輪變了
+  await call('PUT', `/api/runs/${id}/speakers`, { candidates: cands, marks: [marks[0], marks[1], { cue: 25, speaker: 'c2' }] });
   let g = await get(id);
-  assert.deepEqual(g.speakers.breaks, [5, 7]); // 排好、不重複；沒有段落也存著
-  assert.equal(g.speakers.sections, undefined);
-  assert.equal(g.run.stages.analysis.status, 'done'); // 只改分開點：分析還在
-  // 沒送 breaks：保留原本的
+  assert.equal(g.run.stages.units.status, 'pending');
+  assert.equal(g.run.stages.analysis.status, 'pending');
+  assert.equal(g.analysis, null);
+  const { currentTurns, unitsOf } = await import('../src/lib/server/units.ts');
+  const { turns } = currentTurns({ transcript: g.transcript, speakers: g.speakers });
+  assert.deepEqual(unitsOf(g.units, turns).map(Boolean), [true, true, false, false]);
+  // 又存一次一樣的輪次：什麼都不變
+  await call('PUT', `/api/runs/${id}/speakers`, { candidates: cands, marks: [marks[0], marks[1], { cue: 25, speaker: 'c2' }] });
+  assert.equal((await get(id)).run.stages.units.status, 'pending');
+  // 只改候選人的名字：輪次都一樣，每一輪都還有單位，這一步又算做完（分析一樣要重做）
   await call('PUT', `/api/runs/${id}/speakers`, { candidates: cands, marks });
-  assert.deepEqual((await get(id)).speakers.breaks, [5, 7]);
-  for (const bad of [[0], [40], [1.5], 'x']) assert.equal((await call('PUT', `/api/runs/${id}/speakers`, { candidates: cands, marks, breaks: bad })).status, 400, JSON.stringify(bad));
-  // 送空的：拿掉
-  await call('PUT', `/api/runs/${id}/speakers`, { candidates: cands, marks, breaks: [] });
+  await runs.completeStage(id, 'units', { model: 'm', turns: [unit('mod', 0, 2), unit('c1', 3, 9), unit('mod', 10, 19), unit('c2', 20, 39)] });
+  await runs.completeStage(id, 'analysis', { labels: [], complete: true });
+  await call('PUT', `/api/runs/${id}/speakers`, { candidates: [cands[0], { ...cands[1], name: '賴清德先生' }], marks });
   g = await get(id);
-  assert.equal(g.speakers.breaks, undefined);
+  assert.equal(g.run.stages.units.status, 'done');
+  assert.equal(g.run.stages.analysis.status, 'pending');
 });

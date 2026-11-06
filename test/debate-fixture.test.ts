@@ -2,7 +2,7 @@
 // 人工切好的單位要剛好蓋住整個發言；角色標記只拿來當「這一輪在回應哪一輪」的標準答案
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { claudeUnits, debate as fixture, handUnits } from './helpers/debate.ts';
+import { claudeUnits, debate as fixture, handUnits, tvbs } from './helpers/debate.ts';
 
 test('the fixture loads the whole debate in order, with the expected turn links of the cross-examination', () => {
   assert.ok(fixture.turns.every((t, i) => t.act && t.text.trim() && (i === 0 || t.row > fixture.turns[i - 1].row)));
@@ -39,4 +39,20 @@ test("Claude's split covers every turn exactly once, in order, cutting only afte
     assert.ok(units.every((u) => u.trim().length > 0));
     assert.ok(units.slice(0, -1).every((u) => /[，。？！、；：]\n?$/.test(u)), `turn ${t.row} cuts after punctuation`);
   }
+});
+
+test('the TVBS voice fixture loads: every segment is in its piece, in time order, and every ETtoday turn has a start', () => {
+  assert.equal(tvbs.pieces.length, 64);
+  assert.ok(tvbs.voices.length > 100);
+  let last = -1;
+  for (const v of tvbs.voices) {
+    const p = tvbs.pieces[v.piece];
+    assert.ok(p, `piece ${v.piece} in range`);
+    assert.ok(v.start >= p.start - 0.01 && v.end <= p.end + 0.5 && v.end >= v.start, `segment ${v.start} inside piece ${v.piece}`);
+    assert.ok(v.start >= last - 0.01, 'in time order');
+    assert.ok(Number.isInteger(v.voice) && v.text.trim());
+    last = v.start;
+  }
+  assert.deepEqual(tvbs.turns.map((t) => t.row), fixture.turns.map((t) => t.row));
+  assert.ok(tvbs.turns.every((t) => t.start !== null));
 });

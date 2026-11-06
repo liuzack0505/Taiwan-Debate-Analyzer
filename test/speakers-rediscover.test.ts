@@ -7,6 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll as after, beforeAll as before, test } from 'vitest';
 import { startApp, type RunningApp } from './helpers/app.ts';
 import { marksFromSpeakers } from '../src/lib/server/speakers.ts';
+import { splitUnitsOver } from './helpers/units.ts';
 
 const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.meta.url), 'utf8')) as { cues: { text: string; start: number }[]; candidates: { name: string; number?: number | null }[] };
 const truth: string[] = JSON.parse(readFileSync(new URL('../scripts/sample-truth.json', import.meta.url), 'utf8'));
@@ -138,6 +139,7 @@ async function runWithAnalysis(only = cs) {
   const keep = new Set(only.map((c) => c.id));
   const marks = marksFromSpeakers(truth.map((x) => (x.startsWith('c') && !keep.has(x) ? 'mod' : x)));
   assert.equal((await api(withKey, 'PUT', `/api/runs/${id}/speakers`, { candidates: only, marks })).status, 200);
+  await splitUnitsOver(withKey, id); // 分析要先切好單位
   assert.equal((await api(withKey, 'POST', `/api/runs/${id}/analysis`, {})).status, 202);
   await waitStage(id, 'analysis', 'done');
   return id;

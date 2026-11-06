@@ -4,7 +4,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { startApp, type RunningApp } from '../test/helpers/app.ts';
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -31,6 +31,8 @@ export class Fakes {
   audioDelay = 0;
   chatDelay = 0;
   summaryDelay = 0;
+  /** 轉錄回說話者辨識：前半是 0 號、後半是 1 號 */
+  diarize = false;
   text = '各位观众大家好，今天谈预算。接下来请候选人发言。';
   candidates = [{ name: '林志明', number: 1 }, { name: '陳美玲', number: 2 }, { name: '張建國', number: 3 }];
   moderator = '王大明';
@@ -46,7 +48,14 @@ export class Fakes {
           this.audio.push(body);
           if (this.audioDelay) await sleep(this.audioDelay);
           const words = [...this.text.replace(/[，。]/g, '')].map((word, i) => ({ word, start: i * 0.2, end: i * 0.2 + 0.18 }));
-          return res.end(JSON.stringify({ text: this.text, words, usage: { seconds: 8, cost: 0.002 } }));
+          const half = Math.floor(words.length / 2);
+          const segments = this.diarize
+            ? [
+                { speaker: 0, start: 0, end: words[half - 1].end, text: words.slice(0, half).map((w) => w.word).join('') },
+                { speaker: 1, start: words[half].start, end: words.at(-1)!.end, text: words.slice(half).map((w) => w.word).join('') },
+              ]
+            : undefined;
+          return res.end(JSON.stringify({ text: this.text, words, segments, usage: { seconds: 8, cost: 0.002 } }));
         }
         // 政見摘要：引用請求裡的第一個句子編號
         if (String(body.messages?.[0]?.content ?? '').includes('政見方向')) {
@@ -72,6 +81,7 @@ export class Fakes {
     this.audioDelay = 0;
     this.chatDelay = 0;
     this.summaryDelay = 0;
+    this.diarize = false;
   }
   close() {
     this.server?.close();
@@ -133,3 +143,19 @@ export const consoleErrors = (page: Page) => {
   page.on('console', (m) => m.type() === 'error' && !/Failed to load resource|fonts\.g/.test(m.text()) && errors.push(m.text()));
   return errors;
 };
+
+// 講者已經標好的分析（例如範例）：在「切分單位」這一步按開始（模擬模式是一句一個單位，馬上做完），頁面自己換到逐句分類
+export async function splitUnits(page: Page) {
+  await expect(page.locator('#step-units')).toBeVisible();
+  await page.click('#start-units');
+  await expect(page.locator('#step-analyze')).toBeVisible({ timeout: 30000 });
+}
+
+// 從任何一步：到「切分單位」按開始，等每一輪都切好，再到逐句分類
+export async function unitsThenAnalysis(page: Page) {
+  await page.click('[data-step="units"]');
+  await page.click('#start-units');
+  await expect(page.locator('#to-analysis')).toBeVisible({ timeout: 30000 });
+  await page.click('#to-analysis');
+  await expect(page.locator('#step-analyze')).toBeVisible();
+}

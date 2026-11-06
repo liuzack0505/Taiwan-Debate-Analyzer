@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll as after, test } from 'vitest';
+import { splitUnits } from './helpers/units.ts';
 
 // 假的 Jev：數「句尾」問題有沒有被問（不該有）；分類問題每題回第一個選項
 let endCalls = 0;
@@ -46,6 +47,7 @@ async function readyRun(tr = transcript) {
   const { id } = await runs.createRun({ source: { kind: 'sample' } });
   await runs.completeStage(id, 'transcript', tr);
   await runs.completeStage(id, 'speakers', speakers, { candidates });
+  await splitUnits(id); // 分析要先切好單位
   return id;
 }
 async function waitFor(id: string, pred: (g: FullRun) => unknown, what: string) {

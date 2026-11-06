@@ -152,3 +152,16 @@ test('moveTurnPoint: moves a turn point between its neighbors, keeps the speaker
   for (const [from, to] of [[100, 0], [100, 200], [100, 250], [200, 100], [200, 50], [100, 100], [150, 160], [200, 300]]) assert.equal(moveTurnPoint(m, 300, from, to), m, `${from}->${to}`);
   assert.equal(moveTurnPoint([{ cue: 0, speaker: 'X' }, { cue: 50, speaker: 'mod' }], 100, 0, 10).length, 2); // 第 0 句的點是「一開始是誰」，不能移
 });
+
+test('an unknown suggested mark stays until the user chooses a speaker, also when it is moved or follows another unknown one', () => {
+  const unk = (cue: number) => ({ cue, speaker: 'other', suggested: true, unknown: true });
+  const marks = [{ cue: 2, speaker: 'c1' }, unk(5), unk(8)];
+  // 兩個不知道是誰的點都留著（不算重複）
+  assert.deepEqual(tidyMarks(marks), marks);
+  // 選「其他」也算選好了：旗標拿掉
+  assert.deepEqual(placeTurnPoint(marks, 20, 5, 'other'), [{ cue: 2, speaker: 'c1' }, { cue: 5, speaker: 'other' }, unk(8)]);
+  // 選候選人
+  assert.deepEqual(placeTurnPoint(marks, 20, 8, 'c2'), [{ cue: 2, speaker: 'c1' }, unk(5), { cue: 8, speaker: 'c2' }]);
+  // 移動：還是要選講者
+  assert.deepEqual(moveTurnPoint(marks, 20, 5, 6), [{ cue: 2, speaker: 'c1' }, unk(6), unk(8)]);
+});

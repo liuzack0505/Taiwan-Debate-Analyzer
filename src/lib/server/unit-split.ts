@@ -2,8 +2,8 @@
 // 一個問題（含它的幾個面向）、一個主張或一個回答。單位只能在 cue 的邊界開始，文字一個字都不改。
 // 結果要剛好依序蓋住這一輪的每個 cue，不對就把原因告訴模型重問一次，還是不對（或沒有金鑰、模型失敗）就退回「一句一個單位」。
 import './env.ts';
-import { buildSentences, unitStarts } from '../shared/segment.ts';
 import type { Cue, SpeakerId } from '../shared/types.ts';
+import { splitTurns, type SplitTurn } from '../shared/units.ts';
 import { isMock, mapPool } from './jev.ts';
 import type { SummaryChatFn } from './policy-summary.ts';
 import { chat, parseJsonLoose, SpeakerError, type ChatMessage } from './speakers.ts';
@@ -14,35 +14,10 @@ export const DEFAULT_SPLIT_MODEL = 'anthropic/claude-haiku-5.5';
 export const splitModel = (): string => process.env.SPLIT_MODEL || DEFAULT_SPLIT_MODEL;
 
 export const SPLIT_CONCURRENCY = Math.max(1, Math.min(12, Number(process.env.UNIT_SPLIT_CONCURRENCY) || 4));
-const SKIP_SPEAKERS = new Set(['trimmed']); // 略過的內容不分析，也不切
+export { splitTurns, type SplitTurn } from '../shared/units.ts';
 
 // 測試可以換掉真的模型呼叫
 export const deps: { chatFn: SummaryChatFn } = { chatFn: chat };
-
-/** 一輪發言：同一位講者連續、有文字的 cue（編號是整份逐字稿的編號） */
-export interface SplitTurn {
-  speaker: SpeakerId;
-  cues: number[];
-  /** 第 3 版切出來的句子開頭（退回用） */
-  sentenceStarts: number[];
-}
-
-export function splitTurns(cues: Cue[], who: SpeakerId[]): SplitTurn[] {
-  const sentenceStarts = new Set(unitStarts(buildSentences(cues, who, { version: 3 })));
-  const out: SplitTurn[] = [];
-  for (let i = 0; i < cues.length; i++) {
-    if (!cues[i].text.trim()) continue;
-    const last = out.at(-1);
-    if (last && last.speaker === who[i] && last.cues.at(-1) === prevNonEmpty(cues, i)) last.cues.push(i);
-    else out.push({ speaker: who[i], cues: [i], sentenceStarts: [] });
-  }
-  for (const t of out) t.sentenceStarts = t.cues.filter((i, k) => k === 0 || sentenceStarts.has(i));
-  return out.filter((t) => !SKIP_SPEAKERS.has(t.speaker));
-}
-function prevNonEmpty(cues: Cue[], i: number): number {
-  for (let k = i - 1; k >= 0; k--) if (cues[k].text.trim()) return k;
-  return -1;
-}
 
 export function buildSplitMessages(turn: SplitTurn, cues: Cue[], speakerLabel: string): ChatMessage[] {
   const system = `你要把一位講者的一輪發言，切成「單位」。一個單位只做一件事：

@@ -32,7 +32,7 @@ Each unit SHALL be classified together with the up to 4 units before it and the 
 - **THEN** it is sent with no following context and the classification still works
 
 ### Requirement: Units end at strong punctuation
-A sentence unit SHALL end after the cue whose text ends with a sentence-ending mark (。？！), or when the speaker changes. A unit SHALL NOT be cut at a comma, enumeration comma, semicolon or any other weak mark, and SHALL NOT be cut because of its length: there is no maximum length. Every cue's text appears in exactly one unit.
+A sentence unit SHALL end after the cue whose text ends with a sentence-ending mark (。？！), or when the speaker changes. A unit SHALL NOT be cut at a comma, enumeration comma, semicolon or any other weak mark, and SHALL NOT be cut because of its length: there is no maximum length. Every cue's text appears in exactly one unit. In version 4 these sentence units are the starting sentences that the discourse units are made from, and the final units follow the discourse-units capability.
 
 #### Scenario: Two sentences
 - **WHEN** consecutive cues are 「獨裁和阿爸的經營底下，」「不僅弊病叢生，」「也是弊案不斷。」「現在綠色執政可以說是貪腐無能的暴政。」
@@ -49,6 +49,10 @@ A sentence unit SHALL end after the cue whose text ends with a sentence-ending m
 #### Scenario: Last unit
 - **WHEN** the transcript ends without a sentence-ending mark
 - **THEN** the remaining cues form the last unit
+
+#### Scenario: Starting sentences of version 4
+- **WHEN** an analysis of version 4 is made
+- **THEN** these sentence units are given to the unit splitting, which may merge them or split them at a cue boundary
 
 ### Requirement: Short units are merged
 A unit shorter than 10 characters (not counting punctuation) SHALL be merged into the next unit of the same speaker, or into the previous unit of the same speaker when there is no next unit of that speaker before the speaker changes. A unit SHALL NOT be merged across a speaker change. The merged unit's text is the joined cue texts.

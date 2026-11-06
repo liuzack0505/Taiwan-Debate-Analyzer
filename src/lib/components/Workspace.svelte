@@ -5,6 +5,7 @@
   import SourceStep from './SourceStep.svelte';
   import SummaryStep from './SummaryStep.svelte';
   import SpeakersStep from './SpeakersStep.svelte';
+  import UnitsStep from './UnitsStep.svelte';
   import StepBanner from './StepBanner.svelte';
 
   let step = $derived(app.step);
@@ -23,7 +24,7 @@
     </div>
   {/if}
 
-  {#snippet gate(text: string, to: 'source' | 'analysis', label: string)}
+  {#snippet gate(text: string, to: 'source' | 'speakers' | 'units' | 'analysis', label: string)}
     <section class="step" id="step-gate">
       <div class="card"><p style="margin: 0 0 16px">{text}</p><div class="actions"><button class="btn primary" type="button" id="gate-go" onclick={() => app.setStep(to)}>{label}</button></div></div>
     </section>
@@ -33,6 +34,8 @@
     <SourceStep />
   {:else if step === 'speakers'}
     {#if hasTranscript}<SpeakersStep />{:else}{@render gate('還沒有逐字稿，先完成「影片來源」。', 'source', '前往影片來源')}{/if}
+  {:else if step === 'units'}
+    {#if hasTranscript}<UnitsStep />{:else}{@render gate('還沒有逐字稿，先完成「影片來源」。', 'source', '前往影片來源')}{/if}
   {:else if step === 'analysis'}
     {#if hasTranscript}<AnalysisPanel />{#if hasResults}<Results />{/if}{:else}{@render gate('還沒有逐字稿，先完成「影片來源」。', 'source', '前往影片來源')}{/if}
   {:else if hasResults}

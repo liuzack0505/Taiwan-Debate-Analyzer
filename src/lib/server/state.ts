@@ -21,6 +21,8 @@ export interface ServerState {
   analysisJobs: Map<string, Job>;
   /** 進行中的政見摘要（summary-job.ts） */
   summaryJobs: Map<string, Job>;
+  /** 進行中的切分單位（units.ts） */
+  unitJobs: Map<string, Job>;
   /** 進行中的轉錄（transcription.ts） */
   transcriptionJobs: Map<string, Job>;
   /** 影片標題與說明（videometa.ts） */
@@ -36,6 +38,7 @@ const fresh = (): ServerState => ({
   live: new Map(),
   analysisJobs: new Map(),
   summaryJobs: new Map(),
+  unitJobs: new Map(),
   transcriptionJobs: new Map(),
   metaCache: new Map(),
   recovered: false,

@@ -69,7 +69,7 @@ export async function startTranscription(b: TranscriptRequest): Promise<{ runId:
       signal: ac.signal,
     });
     if (r.cost) console.log(`語音辨識花費約 US$${r.cost.toFixed(3)}（${r.via}）`);
-    const data = { videoId: r.videoId, title: r.title, lang: 'zh', auto: r.via === 'cloud', via: r.via, cues: r.cues };
+    const data = { videoId: r.videoId, title: r.title, lang: 'zh', auto: r.via === 'cloud', via: r.via, cues: r.cues, ...(r.voices.length ? { voices: r.voices } : {}) };
     await runs.completeStage(runId, 'transcript', data, {
       // 和原本一樣：沒有標題時存 null
       source: { videoId: r.videoId, title: r.title as string, confirmed: true, reference: r.reference ?? undefined },

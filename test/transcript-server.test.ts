@@ -42,7 +42,11 @@ const fake = createServer((req, res) => {
       if (audioMode === 'slow') await new Promise((r) => setTimeout(r, 1500));
       if (audioMode === 'fail') return res.writeHead(500).end(JSON.stringify({ error: { message: 'boom' } }));
       const words = [...TEXT.replace(/[，。]/g, '')].map((word, i) => ({ word, start: i * 0.1, end: i * 0.1 + 0.09 }));
-      return res.end(JSON.stringify({ text: TEXT, words, usage: { seconds: 8, cost: 0.002 } }));
+      const segments = [
+        { start: 0, end: 0.6, text: '各位观众大家好，', speaker: 0 },
+        { start: 0.7, end: 1.2, text: '今天谈预算。', speaker: 1 },
+      ];
+      return res.end(JSON.stringify({ text: TEXT, words, segments, usage: { seconds: 8, cost: 0.002 } }));
     }
     chatRequests.push(body.messages.at(-1).content);
     if (chatMode === 'slow') await new Promise((r) => setTimeout(r, 1500));
@@ -156,6 +160,12 @@ test('transcript: URL only → audio is transcribed, the confirmed names go alon
   assert.equal(audioRequests[0].language, 'zh');
   const t = readTranscript(runId);
   assert.equal(t.via, 'cloud');
+  // 說話者辨識：每一段音訊的說話者和文字（繁體）、影片裡的時間都存在逐字稿裡；請求有要求說話者辨識
+  assert.deepEqual(t.voices, [
+    { piece: 0, voice: 0, start: 0, end: 0.6, text: '各位觀眾大家好，' },
+    { piece: 0, voice: 1, start: 0.7, end: 1.2, text: '今天談預算。' },
+  ]);
+  assert.deepEqual(audioRequests[0].provider.options.azure.diarization, { enabled: true });
   assert.deepEqual(t.cues.map((c: { text: string }) => c.text), ['各位觀眾大家好，', '今天談預算。']);
   assert.ok(t.cues[0].start >= 0 && t.cues[1].end <= 8);
   const run = readRun(runId);
@@ -194,7 +204,7 @@ test('transcript: an empty confirmed list sends no keyword list', async () => {
   reset();
   const { runId } = await transcribe(named, { url: URL_OK, candidates: [] });
   assert.equal(audioRequests.length, 1);
-  assert.equal(audioRequests[0].provider, undefined);
+  assert.equal(audioRequests[0].provider.options.azure.phraseList, undefined); // 只有說話者辨識，沒有關鍵字清單
   assert.equal(readRun(runId).candidates.length, 0);
 });
 
@@ -203,6 +213,7 @@ test('transcript: a reference with timestamps and punctuation needs no audio and
   const { runId } = await transcribe(named, { url: URL_OK, reference: REF_FULL, candidates: CANDS });
   assert.equal(audioRequests.length, 0);
   assert.equal(readTranscript(runId).via, 'reference');
+  assert.equal(readTranscript(runId).voices, undefined); // 沒有轉錄音訊：沒有說話者
   assert.deepEqual(readTranscript(runId).cues.map((c: { text: string }) => c.text), ['各位觀眾，', '大家好。', '今天談預算。']);
   assert.equal(readFileSync(path.join(dataDir, runId, 'reference.txt'), 'utf8'), REF_FULL);
   assert.deepEqual(readRun(runId).source.reference, { timestamps: true, punctuation: true });
@@ -215,6 +226,7 @@ test('transcript: a reference without timestamps is aligned to the transcribed a
   assert.equal(audioRequests.length, 1);
   assert.equal(readTranscript(runId).via, 'cloud+reference');
   assert.deepEqual(readTranscript(runId).cues.map((c: { text: string }) => c.text), ['各位觀眾，', '大家好。', '今天談預算。']);
+  assert.equal(readTranscript(runId).voices.length, 2); // 對照逐字稿：還是轉錄了音訊，說話者也留著
   assert.deepEqual(readRun(runId).source.reference, { timestamps: false, punctuation: true });
 });
 

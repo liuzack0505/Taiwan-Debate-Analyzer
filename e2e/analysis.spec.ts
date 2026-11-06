@@ -1,7 +1,7 @@
 // 分析（模擬模式）：開始、即時進度、取消、接續、重跑；統計；手動改類別；下載
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { consoleErrors, Fakes, startSite, stubYouTube } from './support.ts';
+import { consoleErrors, Fakes, startSite, stubYouTube, splitUnits } from './support.ts';
 
 let fakes: Fakes;
 let site: Awaited<ReturnType<typeof startSite>>;
@@ -20,7 +20,7 @@ async function openSample(page: Page) {
   await page.goto(site.url + '/');
   await page.click('#load-sample');
   await expect(page).toHaveURL(/\/runs\//);
-  await expect(page.locator('#step-analyze')).toBeVisible(); // 範例的講者已經有了，第一個沒做完的是逐句分類
+  await splitUnits(page); // 範例的講者已經有了：先切分單位，再到逐句分類
   return page.url().split('/runs/')[1];
 }
 // 分析做完會自動換到下一個沒做的步驟（政見摘要）：等逐句分類做完，再點回第 3 步看結果

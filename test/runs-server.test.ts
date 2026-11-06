@@ -8,6 +8,7 @@ import { afterAll as after, beforeAll as before, test } from 'vitest';
 import { marksFromSpeakers } from '../src/lib/server/speakers.ts';
 import type { Cue } from '../src/lib/shared/types.ts';
 import { startApp, type RunningApp } from './helpers/app.ts';
+import { splitUnitsOver } from './helpers/units.ts';
 
 const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.meta.url), 'utf8')) as { cues: Cue[]; candidates: { name: string; number?: number | null }[] };
 const truth: string[] = JSON.parse(readFileSync(new URL('../scripts/sample-truth.json', import.meta.url), 'utf8'));
@@ -116,6 +117,7 @@ test('speakers step: success saves speakers.json and candidates; analysis is sav
   const marks = marksFromSpeakers(truth);
   const assign = await api('PUT', `/api/runs/${id}/speakers`, { candidates: saved.candidates, marks });
   assert.equal(assign.status, 200);
+  await splitUnitsOver(base, id); // 分析要先切好單位
   const started = await api('POST', `/api/runs/${id}/analysis`, {});
   assert.equal(started.status, 202);
   await waitStage(id, 'analysis', 'done');
@@ -250,6 +252,7 @@ test('analysis over HTTP: start returns 202 and runs without the client; a secon
     const cs = sample.candidates.map((c, i) => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
     assert.equal((await call('PUT', `/api/runs/${id}/speakers`, { candidates: cs, speakers: truth })).status, 200);
 
+    await splitUnitsOver(base, id); // 分析要先切好單位
     assert.equal((await call('POST', `/api/runs/${id}/analysis`, {})).status, 202);
     assert.equal((await call('POST', `/api/runs/${id}/analysis`, {})).status, 409); // 已在進行中
     const running = await wait(id, (g) => g.analysis?.labels.length >= 5);

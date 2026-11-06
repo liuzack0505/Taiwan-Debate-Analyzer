@@ -1,4 +1,4 @@
-// 講者由使用者標記換人點（marks）決定；這裡是 marks 的驗證與換算、從影片說明時間表產生的建議，
+// 講者由換人點（marks）決定；這裡是 marks 的驗證與換算、把建議併進已存的標記，
 // 以及用 LLM 找候選人（OpenRouter）。純函式與 OpenRouter 呼叫分開，方便測試。
 
 import './env.ts'; // 這個模組載入時就讀設定，要先讀 .env
@@ -21,7 +21,7 @@ export class SpeakerError extends Error {
 
 export const MAX_MARKS = 5000;
 
-// marks: [{ cue, speaker, suggested? }]，cue 由小到大、不重複；speaker 要是 speakerIds 之一（mod、other、skip 與候選人 id）。
+// marks: [{ cue, speaker, suggested?, unknown? }]（unknown：說話者辨識建議、但不知道是誰，只能和 suggested 一起），cue 由小到大、不重複；speaker 要是 speakerIds 之一（mod、other、skip 與候選人 id）。
 // 回傳整理過的 marks（只留 cue、speaker 和 suggested: true）；不合法就丟 Error（呼叫端轉成 400）
 export function validateMarks(marks: unknown, { n, speakerIds }: { n: number; speakerIds: string[] }): Mark[] {
   if (!Array.isArray(marks)) throw new Error('marks 必須是陣列');
@@ -34,40 +34,11 @@ export function validateMarks(marks: unknown, { n, speakerIds }: { n: number; sp
     if (m.cue <= prev) throw new Error(`標記要依位置由小到大，而且不能重複（${m.cue}）`);
     if (!allowed.has(m.speaker)) throw new Error(`未知的講者「${m.speaker}」`);
     if (m.suggested !== undefined && typeof m.suggested !== 'boolean') throw new Error('suggested 必須是 true 或 false');
+    if (m.unknown !== undefined && !(m.unknown === true && m.suggested === true)) throw new Error('unknown 只能是 true，而且要和 suggested 一起');
     prev = m.cue;
-    return m.suggested ? { cue: m.cue, speaker: m.speaker, suggested: true } : { cue: m.cue, speaker: m.speaker };
+    return m.suggested ? { cue: m.cue, speaker: m.speaker, suggested: true, ...(m.unknown ? { unknown: true } : {}) } : { cue: m.cue, speaker: m.speaker };
   });
 }
-
-// 從影片說明的時間表產生建議的換人點：點名候選人的行 → 該候選人從最接近那個時間的 cue 開始；點名主持人的行 → 主持人。
-// 只用說明裡寫出來的時間（不假設每人幾分鐘）。離最近的 cue 超過 20 秒的行不用；沒有改變講者的標記（例如一開始的主持人）會刪掉。
-export const SUGGEST_MAX_GAP = 20;
-export function suggestMarks({ description, cues, candidates = [], moderator = null }: { description?: string | null; cues: Cue[]; candidates?: Pick<Candidate, 'id' | 'name'>[]; moderator?: string | null }): Mark[] {
-  if (!cues?.length) return [];
-  const byCue = new Map<number, SpeakerId>();
-  for (const { seconds, label } of parseSchedule(description)) {
-    const compact = label.replace(/\s+/g, '');
-    const cand = candidates.find((c) => c.name && compact.includes(c.name));
-    const speaker = cand ? cand.id : moderator && compact.includes(moderator) ? MOD : null;
-    if (!speaker) continue;
-    let best = 0;
-    for (let i = 1; i < cues.length; i++) if (Math.abs(cues[i].start - seconds) < Math.abs(cues[best].start - seconds)) best = i;
-    if (Math.abs(cues[best].start - seconds) > SUGGEST_MAX_GAP) continue;
-    if (!byCue.has(best)) byCue.set(best, speaker);
-  }
-  const out: Mark[] = [];
-  let prev: SpeakerId = MOD;
-  for (const [cue, speaker] of [...byCue].sort((a, b) => a[0] - b[0])) {
-    if (speaker === prev) continue;
-    out.push({ cue, speaker, suggested: true });
-    prev = speaker;
-  }
-  return out;
-}
-
-// ---- 影片說明裡的時間表 ----
-
-const toSec = (h: string | undefined, m: string, s: string) => (h ? Number(h) * 3600 : 0) + Number(m) * 60 + Number(s);
 
 // 把新的建議換人點併進這筆已存的標記：使用者自己標的（沒有 suggested）一律保留，舊的建議換成新的；
 // 新建議落在使用者標過的 cue 上就不用；前一個標記已經是同一位講者的建議沒有意義，也不用
@@ -79,8 +50,8 @@ export function mergeSuggestedMarks({ saved, suggestions, cues }: { saved: { mar
   return [...mine, ...suggestions.filter((m) => !taken.has(m.cue))]
     .sort((a, b) => a.cue - b.cue)
     .filter((m) => {
-      const redundant = m.suggested && m.speaker === prev;
-      if (!redundant) prev = m.speaker;
+      const redundant = m.suggested && !m.unknown && m.speaker === prev;
+      if (!redundant) prev = m.unknown ? '' : m.speaker; // 不知道是誰的建議：後面的建議都不算重複
       return !redundant;
     });
 }
@@ -115,15 +86,6 @@ export function mergeCandidates(existing: Candidate[] = [], found: ({ name?: str
   return { candidates, added, skipped };
 }
 
-// 例：「2:35 侯友宜先生」「1:03:42 賴清德先生」
-export function parseSchedule(description: unknown): { seconds: number; label: string }[] {
-  const out: { seconds: number; label: string }[] = [];
-  for (const line of String(description || '').split(/\r?\n/)) {
-    const m = line.match(/^\s*(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\s+(.+?)\s*$/);
-    if (m) out.push({ seconds: toSec(m[1], m[2], m[3]), label: m[4] });
-  }
-  return out;
-}
 
 export const fmtClock = (sec: number): string => {
   sec = Math.max(0, Math.round(sec));

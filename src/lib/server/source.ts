@@ -7,7 +7,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { hasSentencePunctuation, parseReference, type ParsedReference } from '../shared/segment.ts';
-import type { Candidate, Cue, Progress } from '../shared/types.ts';
+import type { Candidate, Cue, Progress, VoiceSegment } from '../shared/types.ts';
 import { alignChars } from './align.ts';
 import { buildKeywordHints, CloudAsrError, detectSilences, MARKS, planChunks, STRONG_MARKS, toWav, transcribeAudio, wavSeconds, type AudioOptions } from './cloud-asr.ts';
 import { cuesFromChars, toTraditional, type AsrChar } from './cues.ts';
@@ -190,6 +190,8 @@ export interface TranscriptResult {
   title: string | null;
   cues: Cue[];
   via: Via;
+  /** 雲端轉錄的說話者辨識（繁體）；沒有轉錄音訊就是空的 */
+  voices: VoiceSegment[];
   cost: number;
   reference: { timestamps: boolean; punctuation: boolean } | null;
 }
@@ -204,6 +206,7 @@ export async function buildTranscript({ url, reference = '', candidates = [], mo
   const punctuated = ref ? hasSentencePunctuation(ref.text) : false;
 
   let cloud: CloudResult | null = null;
+  let voices: VoiceSegment[] = [];
   let cost = 0;
   if (!(ref && ref.hasTimestamps && punctuated)) {
     const dir = await mkdtemp(path.join(tmpdir(), 'debate-audio-'));
@@ -217,6 +220,7 @@ export async function buildTranscript({ url, reference = '', candidates = [], mo
       onProgress({ stage: 'chunks', done: 0, total: chunks.length });
       const r = await transcribeAudio(wav, chunks, { phrases: buildKeywordHints({ candidates, moderator }), onProgress, onWarn, signal, ...(request ? { request } : {}) });
       cloud = { chars: r.chars, breaks: r.breaks };
+      voices = r.voices.map((v) => ({ ...v, text: toTraditional(v.text) })); // 說話者辨識的文字也轉成繁體（對照逐字稿時也留著）
       cost = r.cost;
     } finally {
       rm(dir, { recursive: true, force: true }).catch(() => {});
@@ -225,5 +229,5 @@ export async function buildTranscript({ url, reference = '', candidates = [], mo
   if (ref && cloud) onProgress({ stage: 'align' });
   const { cues, via } = mergeSources(ref, cloud);
   if (!cues.length) throw new CloudAsrError('語音辨識沒有辨識出任何文字');
-  return { videoId, title: meta?.title || null, cues, via, cost, reference: ref ? { timestamps: ref.hasTimestamps, punctuation: punctuated } : null };
+  return { videoId, title: meta?.title || null, cues, via, voices, cost, reference: ref ? { timestamps: ref.hasTimestamps, punctuation: punctuated } : null };
 }

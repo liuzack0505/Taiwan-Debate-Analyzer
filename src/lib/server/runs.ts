@@ -10,10 +10,10 @@ import { state } from './state.ts';
 // 預設放在啟動網站的資料夾（npm start / npm run dev 都在專案資料夾執行）裡的 data/；建置後的程式碼在 build/ 裡，不能用程式檔的位置算
 export const dataDir = () => path.resolve(process.env.DATA_DIR || path.join(process.cwd(), 'data'));
 
-export const STAGES: StageName[] = ['transcript', 'speakers', 'analysis', 'summary']; // 依序：抓逐字稿 → 講者 → Jev 分類 → 政見摘要（使用者要了才做）
+export const STAGES: StageName[] = ['transcript', 'speakers', 'units', 'analysis', 'summary']; // 依序：抓逐字稿 → 講者 → 切分單位（使用者按了才做）→ Jev 分類 → 政見摘要（使用者要了才做）
 export const STATUSES: StageStatus[] = ['pending', 'running', 'done', 'failed'];
 export const SOURCE_KINDS: SourceKind[] = ['youtube', 'paste', 'sample'];
-const FILES: Record<StageName, string> = { transcript: 'transcript.json', speakers: 'speakers.json', analysis: 'analysis.json', summary: 'summary.json' };
+const FILES: Record<StageName, string> = { transcript: 'transcript.json', speakers: 'speakers.json', units: 'units.json', analysis: 'analysis.json', summary: 'summary.json' };
 const VERSION = 1;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const INTERRUPTED = '伺服器重新啟動，這一步被中斷';
@@ -95,7 +95,6 @@ async function readRun(id: unknown): Promise<Run> {
     throw new RunError('這次分析的紀錄檔壞了', 500);
   }
   if (run?.version !== VERSION || run.id !== id || !run.stages) throw new RunError('這次分析的紀錄格式不認得', 500);
-  run.stages.summary ??= fresh(); // 只有三個步驟的舊紀錄：政見摘要視為還沒做
   return run;
 }
 
@@ -178,6 +177,8 @@ export interface FullRun {
   run: Run;
   transcript: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   speakers: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  /** 切分單位的結果（UnitsFile）；講者改過後可能有對不上目前輪次的舊項目 */
+  units: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   analysis: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   summary: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   reference: string | null; // 使用者給的對照逐字稿原文（沒有就是 null）
@@ -264,7 +265,8 @@ async function applyStage(id: string, run: Run, stage: StageName, patch: StagePa
   if (status === 'done') {
     for (const later of STAGES.slice(STAGES.indexOf(stage) + 1)) {
       run.stages[later] = fresh();
-      await rm(runPath(id, FILES[later]), { force: true });
+      // 講者改了：切好的單位留著，沒有改到的輪次還用得上（refreshUnitsStage 再決定這一步算不算做完）
+      if (!(stage === 'speakers' && later === 'units')) await rm(runPath(id, FILES[later]), { force: true });
     }
   }
   run.updatedAt = t;

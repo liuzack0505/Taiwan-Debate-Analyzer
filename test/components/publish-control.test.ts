@@ -25,7 +25,7 @@ beforeEach(() => {
       return new Response(JSON.stringify(state), { status: 200, headers: { 'content-type': 'application/json' } });
     })
   );
-  app.runs = [{ id: 'r1', stages: { transcript: { status: 'done' }, speakers: { status: 'done' }, analysis: { status: 'done' }, summary: { status: 'pending' } } }];
+  app.runs = [{ id: 'r1', stages: { transcript: { status: 'done' }, speakers: { status: 'done' }, units: { status: 'done' }, analysis: { status: 'done' }, summary: { status: 'pending' } } }];
   app.runId = 'r1';
   app.partial = false;
   app.publish = null;

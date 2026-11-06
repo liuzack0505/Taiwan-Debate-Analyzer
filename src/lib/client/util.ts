@@ -48,10 +48,10 @@ export function whoOf(candidates: Candidate[], id: string): Who {
   return labeled(candidates).find((x) => x.id === id) || { id, label: '未知', short: '?', color: '#9a9ea8', mod: true };
 }
 
-export const STAGE_LABEL: Record<string, string> = { transcript: '影片來源', speakers: '發言者分段', analysis: '逐句分類', summary: '政見摘要' };
+export const STAGE_LABEL: Record<string, string> = { transcript: '影片來源', speakers: '發言者分段', units: '切分單位', analysis: '逐句分類', summary: '政見摘要' };
 export const STATE_LABEL: Record<string, string> = { pending: '待處理', running: '進行中', done: '完成', failed: '失敗' };
 export const KIND_LABEL: Record<string, string> = { youtube: 'YouTube', paste: '貼上的逐字稿', sample: '範例資料' };
-export const STAGES = ['transcript', 'speakers', 'analysis', 'summary'] as const;
+export const STAGES = ['transcript', 'speakers', 'units', 'analysis', 'summary'] as const;
 
 const mb = (n: number) => `${(n / 1048576).toFixed(0)} MB`;
 const pct = (p: Progress) => (p.total ? `${Math.round(((p.done ?? 0) / p.total) * 100)}%` : '');
@@ -72,12 +72,12 @@ export const VIA_LABEL: Record<string, string> = {
   whisper: '語音轉文字（機器辨識，可能有錯字）',
 };
 
-// ---------- 畫面上的四個步驟（和伺服器記的四個步驟一一對應）----------
+// ---------- 畫面上的五個步驟（和伺服器記的五個步驟一一對應）----------
 // 影片來源 = transcript；逐句分類 = analysis，分析結果在逐句分類這一頁的下面
-export const STEP_IDS = ['source', 'speakers', 'analysis', 'summary'] as const;
+export const STEP_IDS = ['source', 'speakers', 'units', 'analysis', 'summary'] as const;
 export type StepId = (typeof STEP_IDS)[number];
-export const STEP_LABEL: Record<StepId, string> = { source: '影片來源', speakers: '發言者分段', analysis: '逐句分類', summary: '政見摘要' };
-const STEP_STAGE: Record<StepId, (typeof STAGES)[number]> = { source: 'transcript', speakers: 'speakers', analysis: 'analysis', summary: 'summary' };
+export const STEP_LABEL: Record<StepId, string> = { source: '影片來源', speakers: '發言者分段', units: '切分單位', analysis: '逐句分類', summary: '政見摘要' };
+const STEP_STAGE: Record<StepId, (typeof STAGES)[number]> = { source: 'transcript', speakers: 'speakers', units: 'units', analysis: 'analysis', summary: 'summary' };
 
 type StageStatus = 'pending' | 'running' | 'done' | 'failed';
 export interface StepState {
@@ -94,7 +94,7 @@ export interface RunLike {
 
 const statusOf = (run: RunLike | undefined, stage: (typeof STAGES)[number]): StageStatus => (run?.stages?.[stage]?.status as StageStatus) ?? 'pending';
 
-// 四個步驟的狀態（首頁的卡片和步驟列共用，兩邊不會不一致）。open 是現在看的步驟，沒有就是 null
+// 五個步驟的狀態（首頁的卡片和步驟列共用，兩邊不會不一致）。open 是現在看的步驟，沒有就是 null
 export function stepStates(run: RunLike | undefined, open: StepId | null = null): StepState[] {
   return STEP_IDS.map((id) => {
     const status = statusOf(run, STEP_STAGE[id]);
@@ -104,17 +104,17 @@ export function stepStates(run: RunLike | undefined, open: StepId | null = null)
       done: status === 'done',
       open: id === open,
       overlay: status === 'running' ? 'running' : status === 'failed' ? 'failed' : null,
-      redo: status === 'done',
+      redo: status === 'done' && id !== 'units', // 切分單位只切還沒切的輪次，都切好了重做也不會變，所以不給重做
     };
   });
 }
 
-// 沒指定步驟時看哪一步：第一個還沒做完的；全部做完就看最後一步（政見摘要），分析結果在第 3 步
+// 沒指定步驟時看哪一步：第一個還沒做完的；全部做完就看最後一步（政見摘要），分析結果在第 4 步
 export function defaultStep(run: RunLike | undefined): StepId {
   return stepStates(run).find((s) => !s.done)?.id ?? 'summary';
 }
 
-// 網址的 ?step=：認得的四個值；舊的 results（分析結果）就是現在的逐句分類
+// 網址的 ?step=：認得的五個值；舊的 results（分析結果）就是現在的逐句分類
 export function parseStep(v: unknown): StepId | null {
   if (v === 'results') return 'analysis';
   return (STEP_IDS as readonly string[]).includes(v as string) ? (v as StepId) : null;
@@ -133,8 +133,9 @@ export function tileStatus(steps: StepState[]): { text: string; tone: 'done' | '
 
 // 重做某一步之前要不要先問：後面有做完的步驟（會作廢）、影片來源（音訊會再送出）、發言者分段（會丟掉使用者標的候選人和換人點）。不用問就回 null
 const LATER_STAGES: Record<string, readonly (typeof STAGES)[number][]> = {
-  source: ['speakers', 'analysis', 'summary'],
-  speakers: ['analysis', 'summary'],
+  source: ['speakers', 'units', 'analysis', 'summary'],
+  speakers: ['units', 'analysis', 'summary'],
+  units: ['analysis', 'summary'],
   analysis: ['summary'],
   summary: [],
 };

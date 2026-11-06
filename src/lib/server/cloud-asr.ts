@@ -1,6 +1,7 @@
 // 雲端語音辨識（OpenRouter 的 /audio/transcriptions）：把音訊切成約 2 分鐘的段落（切在安靜的地方），
 // 每段送去辨識，拿回帶標點的文字和每個字的時間。這個檔案同時有純函式（切段、切 wav、關鍵字清單），方便測試。
 import { spawn } from 'node:child_process';
+import type { VoiceSegment } from '../shared/types.ts';
 import ffmpegPath from 'ffmpeg-static';
 import type { Progress } from '../shared/types.ts';
 import type { AsrChar } from './cues.ts';
@@ -165,16 +166,24 @@ export function buildKeywordHints({ candidates = [], moderator = null }: { candi
   return out.slice(0, MAX_HINTS);
 }
 
-// 一個 wav 段落 → { text, words, cost, seconds }。429 / 5xx / 連線失敗會重試（等 2、4、8、16 秒）；
-// 帶關鍵字清單被拒絕（400）時，同一段不帶清單再送一次
+// 一個 wav 段落 → { text, words, segments, cost, seconds }。每一段都要求說話者辨識（segments 帶 speaker）。
+// 429 / 5xx / 連線失敗會重試（等 2、4、8、16 秒）；被拒絕（400）時先不帶說話者辨識再送一次，再不行就連關鍵字清單也不帶
 export interface AsrWord {
   word?: string;
   start: number;
   end: number;
 }
+/** 說話者辨識的一段：時間是這一段音訊裡的秒數，speaker 只在這一段音訊裡有意義 */
+export interface AsrSegment {
+  start: number;
+  end: number;
+  speaker: number;
+  text: string;
+}
 export interface ChunkResult {
   text: string;
   words: AsrWord[];
+  segments: AsrSegment[];
   cost: number;
   seconds: number;
 }
@@ -191,14 +200,15 @@ export async function transcribeChunk(wav: Buffer, { phrases = [], signal, fetch
   const data = wav.toString('base64');
   // 服務回傳的 JSON 形狀不固定
   type Sent = { status: number; j: any; error?: CloudAsrError }; // eslint-disable-line @typescript-eslint/no-explicit-any
-  const send = async (withHints: boolean): Promise<Sent> => {
+  const send = async (withHints: boolean, withVoices: boolean): Promise<Sent> => {
+    const azure = { ...(withHints && phrases.length ? { phraseList: { phrases } } : {}), ...(withVoices ? { diarization: { enabled: true } } : {}) };
     const body = {
       model: transcribeModel(),
       input_audio: { data, format: 'wav' },
       language: 'zh',
       response_format: 'verbose_json',
       timestamp_granularities: ['word'],
-      ...(withHints && phrases.length ? { provider: { options: { azure: { phraseList: { phrases } } } } } : {}),
+      ...(Object.keys(azure).length ? { provider: { options: { azure } } } : {}),
     };
     let last: CloudAsrError | undefined;
     for (let attempt = 0; attempt <= retries; attempt++) {
@@ -227,11 +237,25 @@ export async function transcribeChunk(wav: Buffer, { phrases = [], signal, fetch
     }
     throw last;
   };
-  let r = await send(true);
-  if (r.error && r.status === 400 && phrases.length) r = await send(false); // 清單被拒絕：這一段不帶清單重送
+  let r = await send(true, true);
+  if (r.error && r.status === 400) r = await send(true, false); // 被拒絕：先不帶說話者辨識
+  if (r.error && r.status === 400 && phrases.length) r = await send(false, false); // 還是被拒絕：連清單也不帶
   if (r.error) throw r.error;
   const { j } = r;
-  return { text: String(j.text ?? ''), words: Array.isArray(j.words) ? j.words : [], cost: Number(j.usage?.cost ?? 0), seconds: Number(j.usage?.seconds ?? 0) };
+  return { text: String(j.text ?? ''), words: Array.isArray(j.words) ? j.words : [], segments: segmentsOf(j.segments), cost: Number(j.usage?.cost ?? 0), seconds: Number(j.usage?.seconds ?? 0) };
+}
+
+// 回應裡的 segments → 有說話者編號、有文字、時間合理的段；沒有說話者的段不要（服務沒做說話者辨識時就是空的）
+export function segmentsOf(raw: unknown): AsrSegment[] {
+  if (!Array.isArray(raw)) return [];
+  const out: AsrSegment[] = [];
+  for (const s of raw) {
+    const start = Number(s?.start);
+    const end = Number(s?.end);
+    if (!Number.isInteger(s?.speaker) || !Number.isFinite(start) || !(end >= start) || typeof s?.text !== 'string' || !s.text.trim()) continue;
+    out.push({ start, end, speaker: s.speaker, text: s.text.trim() });
+  }
+  return out;
 }
 
 // 辨識結果（含標點的文字 + 每個詞的時間）→ [{ ch, start, end, mark }]：每個「內容字元」一筆，mark 是它後面的標點。
@@ -273,7 +297,7 @@ export interface AudioOptions {
   request?: (wav: Buffer, opts: { phrases: string[]; signal?: AbortSignal }) => Promise<ChunkLike>;
 }
 
-export async function transcribeAudio(wav: Buffer, chunks: Span[], { phrases = [], concurrency = 3, onProgress = () => {}, onWarn = () => {}, signal, request = transcribeChunk }: AudioOptions = {}): Promise<{ chars: AsrChar[]; breaks: Set<number>; cost: number }> {
+export async function transcribeAudio(wav: Buffer, chunks: Span[], { phrases = [], concurrency = 3, onProgress = () => {}, onWarn = () => {}, signal, request = transcribeChunk }: AudioOptions = {}): Promise<{ chars: AsrChar[]; breaks: Set<number>; voices: VoiceSegment[]; cost: number }> {
   const results: ChunkLike[] = new Array(chunks.length);
   let next = 0;
   let done = 0;
@@ -295,13 +319,15 @@ export async function transcribeAudio(wav: Buffer, chunks: Span[], { phrases = [
   await Promise.all(Array.from({ length: Math.min(concurrency, chunks.length) }, worker));
   const chars: AsrChar[] = [];
   const breaks = new Set<number>(); // 每一段最後一個字的索引
+  const voices: VoiceSegment[] = []; // 說話者辨識：時間換成影片裡的秒數，記下是哪一段音訊
   let cost = 0;
   results.forEach((r, i) => {
     const { chars: part, mismatch } = charsFromResponse(r.text, r.words, chunks[i].start);
     if (mismatch) onWarn(`第 ${Math.round(chunks[i].start)} 秒起的一段：文字和逐字時間有 ${mismatch} 處對不上`);
     chars.push(...part);
     if (part.length) breaks.add(chars.length - 1);
+    for (const g of r.segments ?? []) voices.push({ piece: i, voice: g.speaker, start: chunks[i].start + g.start, end: chunks[i].start + g.end, text: g.text });
     cost += r.cost || 0;
   });
-  return { chars, breaks, cost };
+  return { chars, breaks, voices, cost };
 }

@@ -124,9 +124,10 @@ test('read-only: no buttons that start or cancel, but the summary and its timest
 test('a finished run offers the summary as its next step, and a failed summary resumes from there', () => {
   const app = new AppState();
   const done = { status: 'done' };
-  expect(app.nextStage({ id: 'x', stages: { transcript: done, speakers: done, analysis: done, summary: { status: 'pending' } } })).toBe('summary');
-  expect(app.nextStage({ id: 'x', stages: { transcript: done, speakers: done, analysis: done, summary: done } })).toBeUndefined();
-  expect(app.nextStage({ id: 'x', stages: { transcript: done, speakers: done, analysis: { status: 'pending' }, summary: { status: 'pending' } } })).toBe('analysis');
+  expect(app.nextStage({ id: 'x', stages: { transcript: done, speakers: done, units: done, analysis: done, summary: { status: 'pending' } } })).toBe('summary');
+  expect(app.nextStage({ id: 'x', stages: { transcript: done, speakers: done, units: done, analysis: done, summary: done } })).toBeUndefined();
+  expect(app.nextStage({ id: 'x', stages: { transcript: done, speakers: done, units: done, analysis: { status: 'pending' }, summary: { status: 'pending' } } })).toBe('analysis');
+  expect(app.nextStage({ id: 'x', stages: { transcript: done, speakers: done, units: { status: 'pending' }, analysis: { status: 'pending' }, summary: { status: 'pending' } } })).toBe('units');
 });
 
 test('starting the summary first saves a category fix that is still waiting to be saved', async () => {

@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { consoleErrors, Fakes, startSite, stubYouTube } from './support.ts';
+import { consoleErrors, Fakes, startSite, stubYouTube, splitUnits } from './support.ts';
 
 let fakes: Fakes;
 let site: Awaited<ReturnType<typeof startSite>>;
@@ -22,7 +22,7 @@ test.beforeEach(async ({ page }) => stubYouTube(page));
 async function analysed(page: Page) {
   await page.goto(site.url + '/');
   await page.click('#load-sample');
-  await expect(page.locator('#step-analyze')).toBeVisible();
+  await splitUnits(page);
   await expect(page.locator('#publish-control')).toHaveCount(0); // 還沒分析：沒有發佈控制項
   await page.click('#analyze');
   await expect(page.locator('[data-step="analysis"] .bc[data-state="done"]')).toHaveCount(1, { timeout: 30000 });
@@ -76,7 +76,7 @@ test('publish with a confirmation, see it out of date after a correction, publis
 test('a run whose analysis is not done has no publish control', async ({ page }) => {
   await page.goto(site.url + '/');
   await page.click('#load-sample');
-  await expect(page.locator('#step-analyze')).toBeVisible();
+  await expect(page.locator('#step-units')).toBeVisible(); // 範例的講者已經有了，第一個沒做完的是切分單位
   await expect(page.locator('#publish-control')).toHaveCount(0);
 });
 

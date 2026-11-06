@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll as after, beforeAll as before, test } from 'vitest';
 import { startApp, type RunningApp } from './helpers/app.ts';
+import { splitUnitsOver } from './helpers/units.ts';
 
 const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.meta.url), 'utf8')) as { cues: { text: string; start: number }[]; candidates: { name: string; number?: number | null }[]; speakers: string[] };
 const tmp = mkdtempSync(path.join(tmpdir(), 'debate-publish-'));
@@ -37,6 +38,7 @@ async function newRun(title = '第一場', { analyse = true } = {}) {
   await api('PUT', `/api/runs/${id}/transcript`, { title, videoId: 'Uu0abOLw5bs', cues: sample.cues, reference: 'secret reference' });
   await api('PUT', `/api/runs/${id}/speakers`, { candidates: cs, speakers: sample.speakers });
   if (analyse) {
+    await splitUnitsOver(app.url, id); // 分析要先切好單位
     assert.equal((await api('POST', `/api/runs/${id}/analysis`, {})).status, 202);
     await waitDone(id);
   }
