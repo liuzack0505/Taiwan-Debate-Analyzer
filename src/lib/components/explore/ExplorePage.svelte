@@ -1,20 +1,24 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { app } from '../../client/app.svelte.ts';
-  import { buildChains } from '../../shared/exchanges.ts';
+  import { attackPairs } from '../../shared/attacks.ts';
+  import { buildChains, SECTION_KINDS, type SectionKind } from '../../shared/exchanges.ts';
   import { centerOn, chainRows, edgeDetail, fitView, paragraphs, preview, zoomAt, type EdgeDetail, type Rect, type Size, type View } from '../../shared/explore.ts';
   import { fmtTime } from '../../shared/segment.ts';
-  import Exchanges from '../Exchanges.svelte';
-  import Stats from '../Stats.svelte';
-  import ChainPanel from './ChainPanel.svelte';
+  import Composition from '../Composition.svelte';
+  import AttackMode from './AttackMode.svelte';
+  import ChainMode from './ChainMode.svelte';
+  import ConclusionMode from './ConclusionMode.svelte';
   import ExploreArticle from './ExploreArticle.svelte';
   import ExploreCanvas from './ExploreCanvas.svelte';
-  import ExploreConclusion from './ExploreConclusion.svelte';
   import ExploreMinimap from './ExploreMinimap.svelte';
+  import ExplorePanel, { type Mode } from './ExplorePanel.svelte';
+  import Switcher from './Switcher.svelte';
 
-  // 探索頁：全螢幕的畫布。中間是整篇逐字稿（像文章），上面是統計，右邊是結論；左上角浮著回應鏈卡片（一次一條），右下是小地圖。
-  // 選一條鏈：標出它的單位、畫出每個單位到它回應的單位的連線，滑鼠移到連線上看這條連線的說明。
-  // 點一項主張：標出它依據的單位，從主張畫線過去。這一頁只讀，不改任何資料
+  // 探索頁：全螢幕的畫布上只有整篇逐字稿（像文章）；左上角浮著面板，分成發言組成、回應鏈、攻擊、結論四個模式，右下是小地圖。
+  // 回應鏈：一次一條，標出它的單位、畫出每個單位到它回應的單位的連線，滑鼠移到連線上看說明。
+  // 攻擊：點矩陣的一格，一次看一句攻擊和它的回應（回應連到攻擊）。結論：點一項主張，標出它依據的單位。
+  // 換模式就清掉前一個模式標出來的東西。這一頁只讀，不改任何資料
   let { runId, title }: { runId: string; title: string } = $props();
 
   // ---- 資料 ----
@@ -28,11 +32,20 @@
     return w.mod ? '主持人' : w.name || w.label;
   };
 
-  // ---- 選了什麼 ----
-  type Sel = { kind: 'chain'; id: string } | { kind: 'idea'; key: string } | null;
+  // ---- 模式、選了什麼 ----
+  let mode = $state<Mode>('composition');
+  type Sel = { kind: 'chain'; id: string } | { kind: 'idea'; key: string } | { kind: 'attack'; a: string; t: string } | null;
   let selected = $state<Sel>(null);
+  let attackAt = $state(0);
   let focusId = $state<string | null>(null);
   let ideaAt = $state(0);
+  // 發言組成看哪一種段落：‹ › 是一個圈（全部 → 申論 → 提問 → 交叉詰問 → 全部）
+  let only = $state<SectionKind | 'all'>('all');
+  const SECTION_LOOP: (SectionKind | 'all')[] = ['all', ...SECTION_KINDS];
+  function turnSection(by: number) {
+    const n = SECTION_LOOP.length;
+    only = SECTION_LOOP[(((SECTION_LOOP.indexOf(only) + by) % n) + n) % n];
+  }
   let chainId = $derived(selected?.kind === 'chain' ? selected.id : null);
   let chain = $derived(chainId ? (built.chains.find((c) => c.id === chainId) ?? null) : null);
   let chainUnits = $derived(chain ? chain.ids.flatMap((id) => byId.get(id) ?? []) : []);
@@ -42,7 +55,18 @@
     return idea ? { text: idea.text, ids: idea.sentenceIds.filter((id) => byId.has(id)) } : null;
   }
   let idea = $derived(selected?.kind === 'idea' ? ideaOf(selected.key) : null);
-  let lit = $derived<ReadonlySet<string> | null>(chain ? new Set(chain.ids) : idea ? new Set(idea.ids) : null);
+  let ideaUnits = $derived(idea ? idea.ids.flatMap((id) => byId.get(id) ?? []) : []);
+  let cell = $derived(selected?.kind === 'attack' ? { a: selected.a, t: selected.t } : null);
+  let attackItems = $derived(cell ? attackPairs({ sentences: app.sentences, labels: app.viewLabels, eff: app.eff, links: app.links, attacker: cell.a, target: cell.t }) : []);
+  let attackIdx = $derived(Math.min(attackAt, Math.max(0, attackItems.length - 1)));
+  let attack = $derived(cell ? (attackItems[attackIdx] ?? null) : null);
+  // 手動改了類別，這一格一句攻擊也沒有了：回到表格
+  $effect(() => {
+    if (cell && !attackItems.length) clear();
+  });
+  let lit = $derived<ReadonlySet<string> | null>(
+    chain ? new Set(chain.ids) : idea ? new Set(idea.ids) : attack ? new Set([attack.attack.id, ...attack.replies.map((r) => r.id)]) : null,
+  );
 
   // ---- 畫布：視角、量好的位置 ----
   let view = $state<View>({ x: 0, y: 0, k: 1 });
@@ -52,13 +76,12 @@
   let vp = $state<Size>({ w: 1, h: 1 });
   let world = $state<Size>({ w: 1, h: 1 });
   let unitBox = $state(new Map<string, Rect>());
-  let ideaBox = $state(new Map<string, Rect>());
   let paraBox = $state<{ id: string; speaker: string; heading?: string; rect: Rect }[]>([]);
   let article = $state<Rect>({ x: 0, y: 0, w: 720, h: 1 });
   let ready = $state(false);
   let panelOpen = $state(true);
-  // 回應鏈卡片展開時蓋住畫布左邊：移到某個單位時，文章放在卡片右邊的空間置中
-  let leftCover = $derived(panelOpen && vp.w > 1000 ? 372 : 0);
+  // 面板展開時蓋住畫布左邊：移到某個單位時，文章放在面板右邊的空間置中
+  let leftCover = $derived(panelOpen && vp.w > 1000 ? 432 : 0);
   const centerIn = (r: Rect, minK: number) => {
     const v = centerOn(view, r, { w: vp.w - leftCover, h: vp.h }, { minK, max: limits.max });
     return { ...v, x: v.x + leftCover };
@@ -67,7 +90,7 @@
   let fitK = $derived(fitView({ x: 0, y: 0, w: world.w, h: world.h }, vp, { max: 1 }).k);
   let limits = $derived({ min: Math.min(0.5, fitK * 0.9), max: 2.5 });
 
-  // 量每個單位（第一行）、段落、主張和文章欄在畫布上的位置；換版面寬度、字型載入或內容變了才需要再量
+  // 量每個單位（第一行）、段落和文章欄在畫布上的位置；換版面寬度、字型載入或內容變了才需要再量
   function measure() {
     if (!layout) return;
     const base = layout.getBoundingClientRect();
@@ -78,8 +101,6 @@
       const r = el.getClientRects()[0];
       if (r) units.set(el.dataset.unit!, toWorld(r));
     }
-    const ideas = new Map<string, Rect>();
-    for (const el of layout.querySelectorAll<HTMLElement>('[data-idea]')) ideas.set(el.dataset.idea!, toWorld(el.getBoundingClientRect()));
     paraBox = [...layout.querySelectorAll<HTMLElement>('[data-para]')].map((el) => {
       const p = paras.find((x) => x.id === el.dataset.para);
       return { id: el.dataset.para!, speaker: el.dataset.speaker!, heading: p?.heading, rect: toWorld(el.getBoundingClientRect()) };
@@ -87,7 +108,6 @@
     const a = layout.querySelector('#ex-article');
     if (a) article = toWorld(a.getBoundingClientRect());
     unitBox = units;
-    ideaBox = ideas;
     world = { w: layout.offsetWidth, h: layout.offsetHeight };
   }
 
@@ -108,16 +128,15 @@
       window.removeEventListener('keydown', key);
     };
   });
-  // 內容變了（打開這一筆、摘要）就重新量；第一次量好之後，把文章的寬度放進視窗、從最上面開始
+  // 內容變了（打開這一筆）就重新量；第一次量好之後，把文章的寬度放進面板右邊的空間、從最上面開始
   $effect(() => {
     void paras;
-    void app.summary;
     void tick().then(() => {
       measure();
       if (!ready && viewport && world.w > 1) {
         vp = { w: viewport.clientWidth, h: viewport.clientHeight };
-        const k = Math.min(1, (vp.w - 48) / world.w);
-        view = { k, x: (vp.w - world.w * k) / 2, y: 24 };
+        const k = Math.min(1, (vp.w - leftCover - 48) / world.w);
+        view = { k, x: leftCover + (vp.w - leftCover - world.w * k) / 2, y: 24 };
         ready = true;
       }
     });
@@ -132,21 +151,22 @@
     const r = unitRect(id);
     if (r) canvas?.animateTo(centerIn(r, 0.9));
   }
-  function goToIdeaUnit(id: string) {
-    const b = unitBox.get(id);
-    const c = layout?.querySelector('#ex-conclusion');
-    if (!b || !c) return;
-    const right = article.x + article.w + 120 + 440;
-    const w = right - article.x;
-    canvas?.animateTo(centerIn({ x: article.x, w, y: b.y, h: b.h }, Math.min(0.9, (vp.w - leftCover - 40) / w)));
+  // 全部顯示：整篇文章放進面板右邊的空間
+  function fitAll() {
+    const v = fitView({ x: 0, y: 0, w: world.w, h: world.h }, { w: vp.w - leftCover, h: vp.h }, { max: 1 });
+    canvas?.animateTo({ ...v, x: v.x + leftCover });
   }
-  const fitAll = () => canvas?.animateTo(fitView({ x: 0, y: 0, w: world.w, h: world.h }, vp, { max: 1 }));
   const zoomBy = (f: number) => canvas?.animateTo(zoomAt(view, { x: vp.w / 2, y: vp.h / 2 }, f, limits), 180);
 
   // ---- 選擇 ----
-  // 點主張之前的視角：取消這項主張時移回去（回到結論那裡），不停在最後看的那一句
+  // 點主張之前的視角：取消這項主張時移回去，不停在最後看的那一句
   let ideaReturn = $state<View | null>(null);
-  // 取消：選的是主張就移回點它的地方；選的是鏈就只取消選擇
+  // 換模式：清掉前一個模式選的東西，畫布不動
+  function setMode(m: Mode) {
+    clear();
+    mode = m;
+  }
+  // 取消（Esc、取消按鈕）：選的是主張就移回點它的地方；選的是鏈或攻擊就只取消選擇（攻擊回到表格）
   function cancel() {
     const back = selected?.kind === 'idea' ? ideaReturn : null;
     clear();
@@ -165,14 +185,19 @@
     hover = null;
     goToUnit(id);
   }
-  // 點文章裡的單位：在鏈裡就選那條鏈（畫布不動）；不在鏈裡就只標成焦點
+  // 點文章裡的單位：回應鏈模式下，在鏈裡就選那條鏈（畫布不動），不在鏈裡就只標成焦點；
+  // 其他模式只有標出來的單位可以點（標成焦點），其他的不理
   function clickUnit(id: string) {
+    if (mode !== 'chains') {
+      if (lit?.has(id)) focusId = id;
+      return;
+    }
     const c = built.chainOf.get(id);
     selected = c ? { kind: 'chain', id: c } : null;
     focusId = id;
     hover = null;
   }
-  // 清單裡點鏈的一個單位：移到那個單位
+  // 面板清單裡點一個單位（鏈、主張的依據、攻擊和回應）：移到那個單位
   function chainUnit(id: string) {
     focusId = id;
     goToUnit(id);
@@ -185,48 +210,52 @@
     ideaAt = 0;
     const first = ideaOf(key)?.ids[0];
     focusId = first ?? null;
-    if (first) goToIdeaUnit(first);
+    if (first) goToUnit(first);
   }
   function stepIdea(by: number) {
     if (!idea?.ids.length) return;
-    ideaAt = Math.min(idea.ids.length - 1, Math.max(0, ideaAt + by));
+    const n = idea.ids.length;
+    ideaAt = (((ideaAt + by) % n) + n) % n; // 一個圈：最後一句的下一句是第一句
     focusId = idea.ids[ideaAt];
-    goToIdeaUnit(focusId);
+    goToUnit(focusId);
   }
+  // 攻擊：點矩陣的一格看它的第一句；上一句、下一句換攻擊。都移到那一句攻擊
+  function showAttack(i: number) {
+    attackAt = i;
+    hover = null;
+    const id = attackItems[i]?.attack.id;
+    focusId = id ?? null;
+    if (id) goToUnit(id);
+  }
+  function selectCell(a: string, t: string) {
+    selected = { kind: 'attack', a, t };
+    showAttack(0);
+  }
+  // 連線的說明：一個單位回應另一個單位
+  const detailOf = (c: (typeof app.sentences)[number], p: (typeof app.sentences)[number]) =>
+    edgeDetail(c, p, { judgmentOf: app.judgmentOf, followUpOf: app.followUpOf, links: app.links, edited: (x) => app.edits.get(x)?.repliesTo !== undefined });
 
   // ---- 連線 ----
-  type Edge = { key: string; d: string; mid: { x: number; y: number }; detail?: EdgeDetail; unit?: string };
-  let edges = $derived.by<Edge[]>(() => {
-    if (chain) {
-      const x0 = article.x - 14;
-      return chain.ids.flatMap((id) => {
-        const p = chain.parent[id];
-        const a = unitBox.get(id);
-        const b = p ? unitBox.get(p) : undefined;
-        const c = byId.get(id);
-        const pu = p ? byId.get(p) : undefined;
-        if (!p || !a || !b || !c || !pu) return [];
-        const y1 = a.y + a.h / 2;
-        const y2 = b.y + b.h / 2;
-        const bend = 28 + Math.min(150, Math.abs(y1 - y2) * 0.12);
-        const detail = edgeDetail(c, pu, { judgmentOf: app.judgmentOf, followUpOf: app.followUpOf, links: app.links, edited: (x) => app.edits.get(x)?.repliesTo !== undefined });
-        return [{ key: `${id}>${p}`, d: `M ${x0} ${y1} C ${x0 - bend} ${y1}, ${x0 - bend} ${y2}, ${x0} ${y2}`, mid: { x: x0 - bend * 0.75, y: (y1 + y2) / 2 }, detail }];
-      });
-    }
-    if (idea && selected?.kind === 'idea') {
-      const box = ideaBox.get(selected.key);
-      if (!box) return [];
-      const ix = box.x;
-      const iy = box.y + box.h / 2;
-      const ax = article.x + article.w + 14;
-      return idea.ids.flatMap((id) => {
-        const b = unitBox.get(id);
-        if (!b) return [];
-        const uy = b.y + b.h / 2;
-        return [{ key: `idea>${id}`, d: `M ${ix} ${iy} C ${ix - 70} ${iy}, ${ax + 70} ${uy}, ${ax} ${uy}`, mid: { x: (ix + ax) / 2, y: (iy + uy) / 2 }, unit: id }];
-      });
-    }
+  type Edge = { key: string; d: string; mid: { x: number; y: number }; detail: EdgeDetail };
+  // 要畫的連線（回應的單位 → 被回應的單位）：鏈是每個單位到它回應的單位；攻擊是每個回應到那一句攻擊；主張不畫線
+  let pairs = $derived.by<[string, string][]>(() => {
+    if (chain) return chain.ids.flatMap((id) => (chain.parent[id] ? [[id, chain.parent[id]] as [string, string]] : []));
+    if (attack) return attack.replies.map((r) => [r.id, attack.attack.id] as [string, string]);
     return [];
+  });
+  let edges = $derived.by<Edge[]>(() => {
+    const x0 = article.x - 14;
+    return pairs.flatMap(([id, p]) => {
+      const a = unitBox.get(id);
+      const b = unitBox.get(p);
+      const c = byId.get(id);
+      const pu = byId.get(p);
+      if (!a || !b || !c || !pu) return [];
+      const y1 = a.y + a.h / 2;
+      const y2 = b.y + b.h / 2;
+      const bend = 28 + Math.min(150, Math.abs(y1 - y2) * 0.12);
+      return [{ key: `${id}>${p}`, d: `M ${x0} ${y1} C ${x0 - bend} ${y1}, ${x0 - bend} ${y2}, ${x0} ${y2}`, mid: { x: x0 - bend * 0.75, y: (y1 + y2) / 2 }, detail: detailOf(c, pu) }];
+    });
   });
 
   // ---- 連線的說明（浮動卡片） ----
@@ -264,27 +293,20 @@
     <div class="ex-stage">
       <ExploreCanvas bind:this={canvas} bind:view bind:viewport {limits} onBackground={clear}>
         <div class="ex-layout" bind:this={layout}>
-          <div class="ex-top">
-            <Stats sentences={app.sentences} labels={app.viewLabels} eff={app.eff} links={app.links} cands={app.cands} who={app.who} L={app.L} sections={app.sections} />
-            <Exchanges units={app.sentences} judgmentKeys={app.judgmentKeys} judgmentOf={app.judgmentOf} sections={app.sections} cands={app.cands} L={app.L} analyzed={app.hasExchanges} />
-          </div>
-          <div class="ex-body">
-            <ExploreArticle {paras} who={app.who} L={app.L} {fnOf} {lit} {focusId} inChain={(id) => built.chainOf.has(id)} onUnit={clickUnit} />
-            <ExploreConclusion summary={app.summary} who={app.who} selected={selected?.kind === 'idea' ? selected.key : null} onIdea={selectIdea} />
-          </div>
+          <ExploreArticle {paras} who={app.who} L={app.L} {fnOf} {lit} {focusId} inChain={(id) => mode === 'chains' && built.chainOf.has(id)} onUnit={clickUnit} />
           <svg class="ex-lines" width={world.w} height={world.h} aria-hidden={edges.length ? undefined : 'true'}>
             <defs>
               <marker id="ex-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" /></marker>
             </defs>
             {#each edges as e (e.key)}
-              <path class="line" class:on={hover?.edge.key === e.key} class:idea={Boolean(e.unit)} d={e.d} marker-end="url(#ex-arrow)" />
+              <path class="line" class:on={hover?.edge.key === e.key} d={e.d} marker-end="url(#ex-arrow)" />
               <path
                 class="hit"
                 data-edge={e.key}
                 d={e.d}
                 role="button"
                 tabindex="0"
-                aria-label={e.detail ? `${nameOf(byId.get(e.detail.child)!.speaker)} 回應 ${nameOf(byId.get(e.detail.parent)!.speaker)}` : '依據的發言'}
+                aria-label="{nameOf(byId.get(e.detail.child)!.speaker)} 回應 {nameOf(byId.get(e.detail.parent)!.speaker)}"
                 onpointerenter={(ev) => showAt(e, ev.clientX, ev.clientY)}
                 onpointermove={(ev) => showAt(e, ev.clientX, ev.clientY)}
                 onpointerleave={() => (hover = null)}
@@ -296,19 +318,29 @@
         </div>
       </ExploreCanvas>
 
-      {#if idea && selected?.kind === 'idea'}
-        <div class="ex-ideabar" id="idea-bar">
-          <span class="txt">{preview(idea.text, 24)}</span>
-          {#if idea.ids.length}
-            <span class="n">第 {ideaAt + 1} / {idea.ids.length} 句</span>
-            <button type="button" class="btn small" id="idea-prev" disabled={ideaAt === 0} onclick={() => stepIdea(-1)}>上一句</button>
-            <button type="button" class="btn small" id="idea-next" disabled={ideaAt >= idea.ids.length - 1} onclick={() => stepIdea(1)}>下一句</button>
-          {:else}<span class="n">依據的發言不在逐字稿裡了</span>{/if}
-          <button type="button" class="btn small" id="idea-cancel" aria-label="取消，回到結論" onclick={cancel}>✕</button>
-        </div>
-      {/if}
-
-      <ChainPanel {rows} analyzed={app.hasExchanges} selectedId={chain?.id ?? null} units={chainUnits} {focusId} who={app.who} L={app.L} onSelect={selectChain} onUnit={chainUnit} bind:open={panelOpen} />
+      <ExplorePanel {mode} onMode={setMode} bind:open={panelOpen}>
+        {#snippet children(open)}
+          {#if mode === 'composition'}
+            <Switcher id="section" prevLabel="上一種段落" nextLabel="下一種段落" onPrev={app.sections?.length ? () => turnSection(-1) : undefined} onNext={app.sections?.length ? () => turnSection(1) : undefined}>
+              {#if app.sections?.length}<span class="count">段落</span> <span class="sw-sub" id="section-name" data-section={only}>{only === 'all' ? '全部' : app.L('section', only)}</span>{:else}發言組成{/if}
+            </Switcher>
+            {#if open}
+              <div class="ep-body ep-comp" id="composition-body">
+                <Composition sentences={app.sentences} labels={app.viewLabels} eff={app.eff} cands={app.cands} who={app.who} L={app.L} sections={app.sections} filter={false} bind:only />
+              </div>
+            {/if}
+          {:else if mode === 'chains'}
+            <ChainMode {rows} analyzed={app.hasExchanges} selectedId={chain?.id ?? null} units={chainUnits} {focusId} who={app.who} L={app.L} onSelect={(id) => (id ? selectChain(id) : clear())} onUnit={chainUnit} {open}
+              all={app.sentences} judgmentKeys={app.judgmentKeys} judgmentOf={app.judgmentOf} sections={app.sections} cands={app.cands} />
+          {:else if mode === 'attacks'}
+            <AttackMode sentences={app.sentences} labels={app.viewLabels} eff={app.eff} links={app.links} cands={app.cands} who={app.who} {cell} items={attackItems} index={attackIdx} {focusId} {open}
+              onCell={selectCell} onIndex={showAttack} onBack={clear} onUnit={chainUnit} />
+          {:else}
+            <ConclusionMode summary={app.summary} who={app.who} selected={selected?.kind === 'idea' ? selected.key : null} at={ideaAt} units={ideaUnits} {focusId} {open}
+              onIdea={selectIdea} onStep={stepIdea} onUnit={chainUnit} onCancel={cancel} />
+          {/if}
+        {/snippet}
+      </ExplorePanel>
 
       <ExploreMinimap {world} {vp} {view} paras={paraBox.map((p) => ({ rect: p.rect, color: app.who(p.speaker).color }))} {bands} {marks} onJump={jump} />
     </div>
@@ -331,10 +363,6 @@
         <div class="ec-unit"><p class="ec-who">{nameOf(p.speaker)}・{fmtTime(p.start)}</p><p class="ec-text">{preview(p.display ?? p.text, 90)}</p></div>
         <p class="ec-arrow">↓ 回應</p>
         <div class="ec-unit"><p class="ec-who">{nameOf(c.speaker)}・{fmtTime(c.start)}</p><p class="ec-text">{preview(c.display ?? c.text, 90)}</p></div>
-      {:else if e.unit}
-        {@const u = byId.get(e.unit)!}
-        <p class="ec-kind"><span class="chip">依據的發言</span></p>
-        <div class="ec-unit"><p class="ec-who">{nameOf(u.speaker)}・{fmtTime(u.start)}</p><p class="ec-text">{preview(u.display ?? u.text, 120)}</p></div>
       {/if}
     </div>
   {/if}
@@ -350,16 +378,14 @@
   .ex-main { flex: 1 1 auto; min-height: 0; display: flex; }
   .ex-stage { position: relative; flex: 1 1 auto; min-width: 0; }
   .ex-layout { position: relative; padding: 80px; width: max-content; }
-  .ex-top { margin-left: 200px; width: 1280px; margin-bottom: 96px; }
-  .ex-body { display: flex; align-items: flex-start; gap: 120px; margin-left: 200px; }
+  .ep-comp :global(.section-filter) { margin: 12px 2px 0; }
+  .ep-comp :global(.comp) { grid-template-columns: 1fr; gap: 10px; margin-top: 12px; }
+  .ep-comp :global(.comp-card) { padding: 14px 16px; gap: 10px; box-shadow: none; background: color-mix(in srgb, var(--surface) 85%, transparent); }
   .ex-lines { position: absolute; top: 0; left: 0; pointer-events: none; overflow: visible; }
   .ex-lines marker path { fill: var(--accent); }
   .line { fill: none; stroke: var(--accent); stroke-width: 2.5; opacity: 0.75; }
-  .line.idea { stroke-dasharray: 6 5; }
   .line.on { stroke-width: 4; opacity: 1; }
   .hit { fill: none; stroke: transparent; stroke-width: 18; pointer-events: stroke; cursor: help; outline: none; }
-  .ex-ideabar { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; box-shadow: var(--shadow); font-size: 14px; white-space: nowrap; }
-  .ex-ideabar .n { color: var(--muted); }
   .edge-card { position: fixed; z-index: 30; width: 360px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); pointer-events: none; font-size: 14px; }
   .ec-kind { margin: 0 0 10px; display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { padding: 2px 10px; border-radius: 999px; background: var(--accent-tint); font-size: 12px; }

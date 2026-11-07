@@ -1,11 +1,17 @@
-// 探索頁的元件：文章（段落、標題、類別底線）、結論（有和沒有摘要）、回應鏈清單（上一條、下一條、展開的單位）
+// 探索頁的元件：文章（段落、標題、類別底線）；面板（四個模式的分頁、收起）和每個模式：回應鏈（一次一條、交鋒表）、結論（選候選人和方向、主張的依據）、
+// 發言組成（段落篩選）、攻擊（矩陣的一格、一次一句、回到表格）
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
 import { paragraphs, type ChainRow } from '../../src/lib/shared/explore.ts';
-import type { Sentence, SummaryFile } from '../../src/lib/shared/types.ts';
+import type { Label, Sentence, SummaryFile } from '../../src/lib/shared/types.ts';
 import ExploreArticle from '../../src/lib/components/explore/ExploreArticle.svelte';
-import ExploreConclusion from '../../src/lib/components/explore/ExploreConclusion.svelte';
-import ChainPanel from '../../src/lib/components/explore/ChainPanel.svelte';
+import ExplorePanel from '../../src/lib/components/explore/ExplorePanel.svelte';
+import ChainMode from '../../src/lib/components/explore/ChainMode.svelte';
+import ConclusionMode from '../../src/lib/components/explore/ConclusionMode.svelte';
+import AttackMode from '../../src/lib/components/explore/AttackMode.svelte';
+import Composition from '../../src/lib/components/Composition.svelte';
+import { attackPairs } from '../../src/lib/shared/attacks.ts';
+import { createRawSnippet } from 'svelte';
 
 const COLORS: Record<string, string> = { c1: '#a', c2: '#b', mod: '#c' };
 const who = (id: string) => ({ id, label: id, short: id, color: COLORS[id] ?? '#d', name: { c1: '林志明', c2: '陳美玲' }[id], mod: id === 'mod' });
@@ -53,62 +59,185 @@ test('the article fades all but the lit units and marks the focused one', () => 
   expect(q('.u.focus').dataset.unit).toBe('s4');
 });
 
-test('the conclusion: ideas with their number of sources, a click reports the idea; no summary says so', () => {
-  const summary: SummaryFile = { model: 'm', at: '', candidates: [{ id: 'c1', inputIds: [], directions: [{ title: '交通', ideas: [{ text: '興建捷運綠線', sentenceIds: ['s2', 's4'] }] }] }] };
-  const onIdea = vi.fn();
-  put(ExploreConclusion, { summary, who, selected: 'c1|0|0', onIdea });
-  expect(q('.ex-dir h4').textContent).toBe('交通');
-  expect(q('[data-idea="c1|0|0"]').textContent).toContain('2 句');
-  expect(q('[data-idea="c1|0|0"]').getAttribute('aria-pressed')).toBe('true');
-  q('[data-idea="c1|0|0"]').click();
-  expect(onIdea).toHaveBeenCalledWith('c1|0|0');
-  unmount(c!);
-  target.remove();
-  put(ExploreConclusion, { summary: null, who, selected: null, onIdea });
-  expect(q('#ex-no-summary').textContent).toContain('還沒有產生結論');
+test('the panel has four tabs in order, marks the current one, reports a tab change and folds up', () => {
+  const onMode = vi.fn();
+  const children = createRawSnippet((open: () => boolean) => ({ render: () => `<p id="body-probe">${open() ? 'open' : 'folded'}</p>` }));
+  put(ExplorePanel, { mode: 'composition', onMode, children });
+  expect(all('[role="tab"]').map((t) => t.textContent)).toEqual(['發言組成', '回應鏈', '攻擊', '結論']);
+  expect(q('[data-mode="composition"]').getAttribute('aria-selected')).toBe('true');
+  q('[data-mode="attacks"]').click();
+  expect(onMode).toHaveBeenCalledWith('attacks');
+  q('[data-mode="composition"]').click();
+  expect(onMode).toHaveBeenCalledTimes(1); // 已經選了的分頁不算
+  expect(q('#body-probe').textContent).toBe('open');
+  q('#panel-fold').click();
+  flushSync();
+  expect(q('#panel-fold').getAttribute('aria-expanded')).toBe('false');
+  expect(q('#explore-panel').classList.contains('folded')).toBe(true);
 });
 
-test('the chain card shows one chain at a time: position, previous and next, its units, and it folds up', async () => {
-  const rows: ChainRow[] = [
-    { id: 's3', start: 30, speaker: 'c2', preview: '請問捷運錢從哪裡來？', size: 2, verdicts: [{ cand: 'c1', answered: 'none' }] },
-    { id: 's7', start: 70, speaker: 'c1', preview: '另一條', size: 3, verdicts: [] },
-  ];
+const rows: ChainRow[] = [
+  { id: 's3', start: 30, speaker: 'c2', preview: '請問捷運錢從哪裡來？', size: 2, verdicts: [{ cand: 'c1', answered: 'none' }] },
+  { id: 's7', start: 70, speaker: 'c1', preview: '另一條', size: 3, verdicts: [] },
+];
+const chainProps = { rows, analyzed: true, who, L, all: units, judgmentKeys: ['s3:c1'], judgmentOf: () => ({ answered: 'none' as const }), sections, cands: [who('c1'), who('c2')] };
+
+test('the chain mode: the exchange table and a hint without a chain, then one chain at a time with its units; folded keeps the counter', () => {
   const onSelect = vi.fn();
   const onUnit = vi.fn();
-  // 還沒選：說明怎麼開始，› 選第一條
-  put(ChainPanel, { rows, analyzed: true, selectedId: null, units: [], focusId: null, who, L, onSelect, onUnit });
+  put(ChainMode, { ...chainProps, selectedId: null, units: [], focusId: null, onSelect, onUnit });
   expect(q('#chain-count').textContent).toBe('2 條');
   expect(q('#chain-hint')).not.toBeNull();
+  expect(q('#exchange-counts [data-cand="c1"] [data-kind="cross"]').textContent).toContain('沒有回答 1');
   q('#chain-next').click();
   expect(onSelect).toHaveBeenLastCalledWith('s3');
+  q('#chain-prev').click();
+  expect(onSelect).toHaveBeenLastCalledWith('s7');
   unmount(c!);
   target.remove();
 
-  put(ChainPanel, { rows, analyzed: true, selectedId: 's3', units: [units[3], units[4]], focusId: 's4', who, L, onSelect, onUnit });
+  put(ChainMode, { ...chainProps, selectedId: 's3', units: [units[3], units[4]], focusId: 's4', onSelect, onUnit });
   expect(q('#chain-count').textContent).toBe('1 / 2');
-  expect(all('[data-chain]').map((x) => x.dataset.chain)).toEqual(['s3']);
+  expect(q('#exchanges')).toBeNull();
   expect(q('#chain-current .pv').textContent).toBe('請問捷運錢從哪裡來？');
   expect(q('#chain-current .vd').textContent).toBe('林志明：沒有回答');
-  expect((q('#chain-prev') as HTMLButtonElement).disabled).toBe(true);
+  q('#chain-prev').click();
+  expect(onSelect).toHaveBeenLastCalledWith(null);
   q('#chain-next').click();
   expect(onSelect).toHaveBeenLastCalledWith('s7');
   expect(all('[data-chain-unit]').map((x) => x.dataset.chainUnit)).toEqual(['s3', 's4']);
   expect(q('[data-chain-unit="s4"]').classList.contains('focus')).toBe(true);
   q('[data-chain-unit="s4"]').click();
   expect(onUnit).toHaveBeenCalledWith('s4');
+  unmount(c!);
+  target.remove();
 
-  // 收起來只留標題列（還能換鏈），再展開
-  q('#chain-fold').click();
-  flushSync();
-  expect(q('#chain-fold').getAttribute('aria-expanded')).toBe('false');
+  put(ChainMode, { ...chainProps, selectedId: 's3', units: [units[3], units[4]], focusId: null, onSelect, onUnit, open: false });
   expect(q('#chain-body')).toBeNull();
+  expect(q('#chain-count').textContent).toBe('1 / 2');
   expect(q('#chain-next')).not.toBeNull();
-  q('#chain-fold').click();
-  flushSync();
-  expect(q('#chain-current')).not.toBeNull();
+  unmount(c!);
+  target.remove();
+
+  // 最後一條按下一條回到統計
+  put(ChainMode, { ...chainProps, selectedId: 's7', units: [], focusId: null, onSelect, onUnit });
+  q('#chain-next').click();
+  expect(onSelect).toHaveBeenLastCalledWith(null);
 });
 
-test('the chain panel without reply links says the chains were not analyzed', () => {
-  put(ChainPanel, { rows: [], analyzed: false, selectedId: null, units: [], focusId: null, who, L, onSelect: () => {}, onUnit: () => {} });
+test('the chain mode without reply links says the chains were not analyzed', () => {
+  put(ChainMode, { ...chainProps, rows: [], analyzed: false, selectedId: null, units: [], focusId: null, onSelect: () => {}, onUnit: () => {} });
   expect(q('#chains-none').textContent).toContain('沒有分析回應鏈');
+});
+
+const summary: SummaryFile = {
+  model: 'm',
+  at: '',
+  candidates: [
+    { id: 'c1', inputIds: [], directions: [{ title: '交通', ideas: [{ text: '興建捷運綠線', sentenceIds: ['s2', 's4'] }] }, { title: '財政', ideas: [{ text: '爭取中央補助', sentenceIds: ['s4'] }, { text: '發行公債', sentenceIds: [] }] }] },
+    { id: 'c2', inputIds: [], directions: [{ title: '教育', ideas: [{ text: '增加幼兒園', sentenceIds: ['s3'] }] }] },
+  ],
+};
+
+test('the conclusion mode: switch the candidate and the direction, click an idea; a selected idea lists its units with steps and cancel', () => {
+  const onIdea = vi.fn();
+  const fns = { onStep: vi.fn(), onUnit: vi.fn(), onCancel: vi.fn() };
+  put(ConclusionMode, { summary, who, selected: null, at: 0, units: [], focusId: null, onIdea, ...fns });
+  const candNow = () => q('[data-idea-cand]').dataset.ideaCand;
+  const dirNow = () => q('[data-idea-dir]').textContent;
+  expect(candNow()).toBe('c1');
+  expect(dirNow()).toBe('交通');
+  expect(q('#idea-dir-title').textContent).toContain('1 / 2');
+  expect(all('[data-idea]').map((b) => b.dataset.idea)).toEqual(['c1|0|0']);
+  q('#idea-dir-next').click();
+  flushSync();
+  expect(dirNow()).toBe('財政');
+  expect(all('[data-idea]').map((b) => b.dataset.idea)).toEqual(['c1|1|0', 'c1|1|1']);
+  expect(q('[data-idea="c1|1|0"]').textContent).toContain('1 句');
+  q('#idea-dir-next').click(); // 一個圈：最後一個方向的下一個是第一個
+  flushSync();
+  expect(dirNow()).toBe('交通');
+  q('#idea-cand-prev').click(); // 第一位的上一位是最後一位
+  flushSync();
+  expect(candNow()).toBe('c2');
+  expect(dirNow()).toBe('教育');
+  expect(q('#idea-dir-next')).toBeNull(); // 只有一個方向，沒有可以換的
+  q('#idea-cand-next').click();
+  flushSync();
+  expect(candNow()).toBe('c1');
+  q('#idea-cand-next').click();
+  flushSync();
+  q('[data-idea="c2|0|0"]').click();
+  expect(onIdea).toHaveBeenCalledWith('c2|0|0');
+  unmount(c!);
+  target.remove();
+
+  put(ConclusionMode, { summary, who, selected: 'c1|0|0', at: 0, units: [units[2], units[4]], focusId: 's2', onIdea, ...fns });
+  expect(q('#idea-current').textContent).toContain('興建捷運綠線');
+  expect(q('#idea-count').textContent).toBe('第 1 / 2 句');
+  q('#idea-prev').click();
+  expect(fns.onStep).toHaveBeenCalledWith(-1);
+  q('#idea-next').click();
+  expect(fns.onStep).toHaveBeenCalledWith(1);
+  expect(all('[data-idea-unit]').map((x) => x.dataset.ideaUnit)).toEqual(['s2', 's4']);
+  q('[data-idea-unit="s4"]').click();
+  expect(fns.onUnit).toHaveBeenCalledWith('s4');
+  q('#idea-cancel').click();
+  expect(fns.onCancel).toHaveBeenCalled();
+  unmount(c!);
+  target.remove();
+
+  put(ConclusionMode, { summary: null, who, selected: null, at: 0, units: [], focusId: null, onIdea, ...fns });
+  expect(q('#ex-no-summary').textContent).toContain('還沒有產生結論');
+});
+
+const lab = (fn: string, target?: string): Label => ({ function: fn, topic: 'policy', target }) as unknown as Label;
+const labels = new Map<string, Label>([
+  ['s1', lab('acclaim')],
+  ['s2', lab('attack', 'c2')],
+  ['s3', lab('defense')],
+  ['s4', lab('attack', 'c2')],
+]);
+const eff = (id: string) => (labels.get(id) as unknown as { function: string } | undefined)?.function;
+
+test('the composition counts only the chosen section', () => {
+  put(Composition, { sentences: units, labels, eff, cands: [who('c1'), who('c2')], who, L, sections });
+  const total = () => q('#comp .comp-card .comp-total').textContent;
+  expect(total()).toBe('共 3 段');
+  q('[data-section-filter="cross"]').click();
+  flushSync();
+  expect(total()).toBe('共 1 段');
+});
+
+test('the attack mode: the matrix; a cell shows one attack at a time with its replies, previous and next, and back', () => {
+  const links = new Map([['s3', 's2']]);
+  const fns = { onCell: vi.fn(), onIndex: vi.fn(), onBack: vi.fn(), onUnit: vi.fn() };
+  const base = { sentences: units, labels, eff, links, cands: [who('c1'), who('c2')], who, focusId: null };
+  put(AttackMode, { ...base, cell: null, items: [], index: 0, ...fns });
+  expect(q('[data-cell="c1:c2"]').textContent).toBe('2');
+  q('[data-cell="c1:c2"]').click();
+  expect(fns.onCell).toHaveBeenCalledWith('c1', 'c2');
+  unmount(c!);
+  target.remove();
+
+  const items = attackPairs({ sentences: units, labels, eff, links, attacker: 'c1', target: 'c2' });
+  put(AttackMode, { ...base, cell: { a: 'c1', t: 'c2' }, items, index: 0, ...fns });
+  expect(q('#attack-head').textContent).toContain('林志明 → 陳美玲');
+  expect(q('#attack-count').textContent).toBe('1 / 2');
+  expect(q('#attack-current').dataset.attack).toBe('s2');
+  expect(all('[data-attack-unit]').map((x) => x.dataset.attackUnit)).toEqual(['s2', 's3']);
+  q('#attack-prev').click(); // 一個圈：第一句的上一句是最後一句
+  expect(fns.onIndex).toHaveBeenLastCalledWith(1);
+  q('#attack-next').click();
+  expect(fns.onIndex).toHaveBeenLastCalledWith(1);
+  q('[data-attack-unit="s3"]').click();
+  expect(fns.onUnit).toHaveBeenCalledWith('s3');
+  q('#attack-back').click();
+  expect(fns.onBack).toHaveBeenCalled();
+  unmount(c!);
+  target.remove();
+
+  put(AttackMode, { ...base, cell: { a: 'c1', t: 'c2' }, items, index: 1, ...fns });
+  expect(q('#attack-current').dataset.attack).toBe('s4');
+  expect(q('#attack-no-reply').textContent).toContain('沒有找到回應');
 });
