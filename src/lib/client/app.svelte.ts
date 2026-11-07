@@ -47,7 +47,7 @@ export class AppState {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   config = $state<any>(null);
   runId = $state<string | null>(null); // 目前這筆分析在 data/<uuid>/ 的編號
-  view = $state<'home' | 'new' | 'run' | 'settings'>('home'); // 現在在首頁、新分析頁（/new）、某一筆（/runs/<id>）還是設定頁（/settings）
+  view = $state<'home' | 'new' | 'run' | 'settings' | 'explore'>('home'); // 現在在首頁、新分析頁（/new）、某一筆（/runs/<id>）、設定頁（/settings）還是某一筆的探索頁（/runs/<id>/explore）
   stepPick = $state<StepId | null>(null); // 網址（?step=）或使用者點的步驟；沒有就跟著「第一個還沒做完的步驟」走
   runs = $state<RunSummary[]>([]); // 伺服器上所有分析的摘要（分析紀錄清單）
   openError = $state(''); // 打不開這筆的原因（找不到、編號不對）
@@ -446,11 +446,12 @@ export class AppState {
   }
 
   // 重新打開一筆存好的分析：從磁碟還原畫面，完全不呼叫模型、不連網
-  async openRun(id: string, g: FullRun, { watched = false }: { watched?: boolean } = {}) {
+  // view：在步驟頁打開（'run'），或在全螢幕的探索頁打開（'explore'）
+  async openRun(id: string, g: FullRun, { watched = false, view = 'run' }: { watched?: boolean; view?: 'run' | 'explore' } = {}) {
     const token = ++this.#loadToken;
     this.#stopPolls();
     const { run, transcript, speakers, analysis } = g;
-    this.view = 'run';
+    this.view = view;
     this.runId = id;
     this.openError = '';
     this.reference = g.reference ?? '';

@@ -9,10 +9,15 @@
   onMount(() => void app.init());
 </script>
 
-<SiteHeader />
-
-<!-- 工作區放在版面裡：換網址（/new ↔ /runs/<id>）時播放器和狀態不會被重建；各頁只決定打開哪一筆 -->
-<main class="wrap">
+<!-- 探索頁是全螢幕的畫布：沒有頁首，也不放工作區 -->
+{#if app.view === 'explore'}
   {@render children()}
-  <Workspace />
-</main>
+{:else}
+  <SiteHeader />
+
+  <!-- 工作區放在版面裡：換網址（/new ↔ /runs/<id>）時播放器和狀態不會被重建；各頁只決定打開哪一筆 -->
+  <main class="wrap">
+    {@render children()}
+    <Workspace />
+  </main>
+{/if}

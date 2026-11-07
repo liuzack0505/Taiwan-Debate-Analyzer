@@ -1,0 +1,86 @@
+<script lang="ts">
+  import { fmtTime } from '../../shared/segment.ts';
+  import type { Paragraph } from '../../shared/explore.ts';
+  import type { Who } from '../../client/util.ts';
+  import { FN_VAR } from '../../client/util.ts';
+
+  // 探索頁的逐字稿：像一篇文章，一段是一位講者連續說的話；段落種類換的地方有標題。
+  // 每個單位是段落裡的一段文字，底線是它的類別顏色（只有候選人的單位有類別），可以點
+  let {
+    paras,
+    who,
+    L,
+    fnOf,
+    lit,
+    focusId,
+    inChain,
+    onUnit,
+  }: {
+    paras: Paragraph[];
+    who: (id: string) => Who;
+    L: (kind: string, key: string) => string;
+    /** 單位的類別（使用者改過的優先）；不是候選人就沒有 */
+    fnOf: (id: string) => string | undefined;
+    /** 選了一條鏈或一項政見時要標出來的單位；null 是沒有選 */
+    lit: ReadonlySet<string> | null;
+    focusId: string | null;
+    inChain: (id: string) => boolean;
+    onUnit: (id: string) => void;
+  } = $props();
+
+  const nameOf = (w: Who) => (w.mod ? '主持人' : w.name || w.label);
+  const key = (e: KeyboardEvent, id: string) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onUnit(id);
+    }
+  };
+</script>
+
+<article class="ex-article" class:has-lit={lit !== null} id="ex-article">
+  {#each paras as p (p.id)}
+    {#if p.heading}<h2 class="ex-section" data-section={p.heading}>{L('section', p.heading)}</h2>{/if}
+    {@const w = who(p.speaker)}
+    <div class="ex-para" data-para={p.id} data-speaker={p.speaker} style="--c:{w.color}">
+      <p class="ex-who"><span class="dot"></span><span class="name">{nameOf(w)}</span><span class="time">{fmtTime(p.start)}</span></p>
+      <p class="ex-text">
+        {#each p.units as u (u.id)}
+          {@const fn = fnOf(u.id)}
+          <span
+            class="u"
+            class:fn={Boolean(fn)}
+            class:chain={inChain(u.id)}
+            class:lit={lit?.has(u.id)}
+            class:focus={focusId === u.id}
+            data-unit={u.id}
+            data-fn={fn ?? ''}
+            style={fn ? `--fn:${FN_VAR[fn] ?? 'var(--other)'}` : ''}
+            role="button"
+            tabindex="0"
+            title={fn ? `${L('function', fn)}・${fmtTime(u.start)}` : fmtTime(u.start)}
+            onclick={() => onUnit(u.id)}
+            onkeydown={(e) => key(e, u.id)}>{u.display ?? u.text}</span
+          >
+        {/each}
+      </p>
+    </div>
+  {/each}
+</article>
+
+<style>
+  .ex-article { width: 720px; font-size: 19px; line-height: 1.95; color: var(--ink); }
+  .ex-section { margin: 72px 0 8px; font-size: 30px; letter-spacing: -0.01em; }
+  .ex-section:first-child { margin-top: 0; }
+  .ex-para { margin: 28px 0 0; }
+  .ex-who { margin: 0 0 4px; display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+  .ex-who .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
+  .ex-who .name { font-weight: 600; color: var(--ink); }
+  .ex-text { margin: 0; }
+  .u { border-radius: 4px; cursor: pointer; transition: background 0.15s, color 0.15s, opacity 0.15s; }
+  .u.fn { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--fn) 65%, transparent); text-decoration-thickness: 2px; text-underline-offset: 6px; }
+  .u:hover, .u:focus-visible { background: var(--accent-tint); outline: none; }
+  .has-lit .u:not(.lit) { opacity: 0.28; }
+  .has-lit .ex-who, .has-lit .ex-section { opacity: 0.45; }
+  .u.lit { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .u.focus { background: color-mix(in srgb, var(--accent) 30%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
+</style>
