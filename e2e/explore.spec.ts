@@ -406,3 +406,107 @@ test('the explore page without a video has no video area; when the player script
   await expect(page.locator('#video-no-sync')).toContainText('影片無法跟著文字同步');
   await expect(page.locator('#follow')).toHaveCount(0);
 });
+
+// 文章裡看得到的單位（在面板右邊、視窗裡面）：candidate 是候選人的（有類別），否則是主持人的
+async function visibleUnit(page: Page, candidate: boolean) {
+  const pick = await page.locator(candidate ? '[data-unit]:not([data-fn=""])' : '[data-unit][data-fn=""]').evaluateAll((els) => {
+    const panel = document.getElementById('explore-panel')!.getBoundingClientRect();
+    for (const e of els) {
+      const r = e.getClientRects()[0];
+      if (r && r.left > panel.right + 20 && r.top > 120 && r.bottom < window.innerHeight - 200 && r.width > 40) return { id: (e as HTMLElement).dataset.unit!, x: r.left + 12, y: r.top + r.height / 2 };
+    }
+    return null;
+  });
+  expect(pick).not.toBeNull();
+  return pick!;
+}
+
+test('the unit card: a 1-second rest on a candidate unit shows its category and topic with confidences; the changes of the user; no card for short hovers, the moderator, keyboard focus; leaving and dragging close it', async ({ page }) => {
+  const errors = consoleErrors(page);
+  await page.goto(site.url + '/');
+  await page.click('#load-sample');
+  await expect(page).toHaveURL(/\/runs\//);
+  const runUrl = page.url().split('?')[0];
+  await splitUnits(page);
+  await page.click('#analyze');
+  await expect(page.locator('[data-step="analysis"] .bc[data-state="done"]')).toHaveCount(1, { timeout: 30000 });
+  await page.goto(runUrl + '/explore');
+  await expect(page.locator('[data-unit]').first()).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(page.locator('[data-unit][title]')).toHaveCount(0); // 沒有瀏覽器的提示
+  const card = page.locator('#unit-card');
+  const u = await visibleUnit(page, true);
+
+  // 停不到 1 秒：沒有卡片
+  await page.mouse.move(u.x, u.y);
+  await page.waitForTimeout(400);
+  await page.mouse.move(5, 300);
+  await page.waitForTimeout(1000);
+  await expect(card).toHaveCount(0);
+
+  // 停 1 秒：卡片在這一句旁邊，有講者和時間、類別和主題，各有信心；沒有回應鏈的結果
+  await page.mouse.move(u.x, u.y);
+  await page.waitForTimeout(600);
+  await expect(card).toHaveCount(0);
+  await expect(card).toBeVisible({ timeout: 1500 });
+  await expect(card).toHaveAttribute('data-unit-card', u.id);
+  await expect(card.locator('.uc-who')).toContainText(/・\d+:\d\d/);
+  await expect(card.locator('[data-field="function"] .uc-v')).toHaveText(/^(自我宣揚|攻擊|防禦|其他)$/);
+  await expect(card.locator('[data-field="topic"] .uc-v')).toHaveText(/^(政策|人格|無)$/);
+  await expect(card.locator('.uc-conf')).toHaveText([/^信心 \d+%$/, /^信心 \d+%$/]);
+  await expect(card.locator('.uc-model')).toHaveCount(0);
+  await expect(card).not.toContainText('回答');
+  const cb = (await card.boundingBox())!;
+  expect(Math.abs(cb.x - (u.x - 12))).toBeLessThan(2); // 從這一句開頭的地方開始
+  expect(cb.y).toBeGreaterThan(u.y); // 在這一句下面
+
+  // 離開：收起來
+  await page.mouse.move(5, 300);
+  await expect(card).toHaveCount(0);
+
+  // 拖曳畫布：收起來，拖曳中不會打開
+  await page.mouse.move(u.x, u.y);
+  await expect(card).toBeVisible({ timeout: 1500 });
+  await page.mouse.down();
+  await page.mouse.move(u.x, u.y + 40, { steps: 4 });
+  await expect(card).toHaveCount(0);
+  await page.waitForTimeout(1300);
+  await expect(card).toHaveCount(0);
+  await page.mouse.up();
+  await page.click('#fit-all');
+  await page.mouse.move(5, 300);
+  await page.waitForTimeout(500);
+
+  // 主持人：沒有卡片
+  const m = await visibleUnit(page, false);
+  await page.mouse.move(m.x, m.y);
+  await page.waitForTimeout(1300);
+  await expect(card).toHaveCount(0);
+  await page.mouse.move(5, 300);
+
+  // 鍵盤移到一句：沒有卡片
+  const k = await visibleUnit(page, true);
+  await page.locator(`[data-unit="${k.id}"]`).evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
+  await page.waitForTimeout(1300);
+  await expect(card).toHaveCount(0);
+
+  // 使用者改了類別：卡片顯示改過的類別，和模型原本的答案、信心
+  await page.mouse.move(k.x, k.y);
+  await expect(card).toBeVisible({ timeout: 1500 });
+  const model = (await card.locator('[data-field="function"] .uc-v').getAttribute('data-value'))!;
+  const conf = (await card.locator('[data-field="function"] .uc-conf').textContent())!.replace('信心 ', '');
+  const other = model === 'defense' ? 'attack' : 'defense';
+  await page.goto(runUrl + '?step=analysis');
+  await page.locator(`select.fn-select[data-override="${k.id}"]`).selectOption(other);
+  await page.waitForTimeout(800); // 改的分類存好
+  await page.goto(runUrl + '/explore');
+  await expect(page.locator('[data-unit]').first()).toBeVisible();
+  await page.waitForTimeout(500);
+  const k2 = await page.locator(`[data-unit="${k.id}"]`).evaluate((el) => { const r = el.getClientRects()[0]; return { x: r.left + 12, y: r.top + r.height / 2 }; });
+  await page.mouse.move(k2.x, k2.y);
+  await expect(card).toBeVisible({ timeout: 1500 });
+  await expect(card.locator('[data-field="function"] .uc-v')).toHaveAttribute('data-value', other);
+  await expect(card.locator('[data-model="function"]')).toContainText(`使用者改過，模型：`);
+  await expect(card.locator('[data-model="function"]')).toContainText(conf);
+  expect(errors).toEqual([]);
+});

@@ -2,7 +2,7 @@
 // 不碰畫面和瀏覽器，方便測試
 import { judgmentKey, kindAt, type Chain, type Section, type SectionKind } from './exchanges.ts';
 import type { JudgmentValue } from './label-edits.ts';
-import type { Sentence } from './types.ts';
+import type { Label, Sentence } from './types.ts';
 
 // ---- 段落 ----
 
@@ -176,4 +176,26 @@ export function unitAt<T extends { start: number }>(units: readonly T[], t: numb
 export function centerColumn(col: { x: number; w: number }, y: number, space: { left: number; right: number; h: number }, limits: Limits, pad = 24): View {
   const k = clamp((space.right - space.left - 2 * pad) / Math.max(1, col.w), limits.min, limits.max);
   return { k, x: (space.left + space.right) / 2 - (col.x + col.w / 2) * k, y: space.h / 2 - y * k };
+}
+
+/** 浮動卡片的一項：顯示的值（使用者改過就是使用者的）、模型的答案和信心、有沒有改過 */
+export interface CardField {
+  value: string;
+  model: string;
+  conf: number;
+  changed: boolean;
+}
+/** 滑鼠停在單位上的卡片內容：只有 Jev 分類那一次的類別和主題；沒有分類（主持人、其他人）就是 null */
+export function unitCard(
+  id: string,
+  { labels, overrides, edits }: { labels: ReadonlyMap<string, Label>; overrides: ReadonlyMap<string, string>; edits: ReadonlyMap<string, { topic?: string }> },
+): { fn: CardField; topic: CardField } | null {
+  const l = labels.get(id);
+  if (!l) return null;
+  const fn = overrides.get(id);
+  const topic = edits.get(id)?.topic;
+  return {
+    fn: { value: fn ?? l.function, model: l.function, conf: l.functionConfidence, changed: fn !== undefined && fn !== l.function },
+    topic: { value: topic ?? l.topic, model: l.topic, conf: l.topicConfidence, changed: topic !== undefined && topic !== l.topic },
+  };
 }

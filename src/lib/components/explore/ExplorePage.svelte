@@ -3,7 +3,7 @@
   import { app } from '../../client/app.svelte.ts';
   import { attackPairs } from '../../shared/attacks.ts';
   import { buildChains, SECTION_KINDS, type SectionKind } from '../../shared/exchanges.ts';
-  import { centerColumn, chainRows, edgeDetail, fitView, paragraphs, preview, unitAt, zoomAt, type EdgeDetail, type Rect, type Size, type View } from '../../shared/explore.ts';
+  import { centerColumn, chainRows, edgeDetail, fitView, paragraphs, preview, unitAt, unitCard, zoomAt, type EdgeDetail, type Rect, type Size, type View } from '../../shared/explore.ts';
   import { fmtTime } from '../../shared/segment.ts';
   import Composition from '../Composition.svelte';
   import Player from '../Player.svelte';
@@ -218,6 +218,7 @@
   // ---- 選擇 ----
   // 換模式：清掉前一個模式選的東西，畫布不動
   function setMode(m: Mode) {
+    hideTip();
     clear();
     mode = m;
   }
@@ -309,6 +310,44 @@
     });
   });
 
+  // ---- 單位的說明（滑鼠停 1 秒的浮動卡片）：類別、主題和模型的信心，只有候選人的單位有 ----
+  const CARD_DELAY = 1000;
+  type UnitCard = { id: string; left: number; top?: number; bottom?: number; card: NonNullable<ReturnType<typeof unitCard>> };
+  let unitTip = $state<UnitCard | null>(null);
+  let tipTimer: ReturnType<typeof setTimeout> | null = null;
+  function hideTip() {
+    if (tipTimer) clearTimeout(tipTimer);
+    tipTimer = null;
+    unitTip = null;
+  }
+  function hoverUnit(id: string, el: HTMLElement) {
+    hideTip();
+    if (!app.labels.has(id)) return;
+    tipTimer = setTimeout(() => {
+      tipTimer = null;
+      const card = unitCard(id, { labels: app.labels, overrides: app.overrides, edits: app.edits });
+      const r = el.getClientRects()[0];
+      if (!card || !r) return;
+      // 放在這一句開頭的下面；下面放不下就放上面；不超出視窗，也不蓋到展開的面板
+      const W = 300;
+      const H = card.fn.changed || card.topic.changed ? 190 : 140;
+      const panel = panelOpen ? document.getElementById('explore-panel')?.getBoundingClientRect() : null;
+      const minLeft = panel ? panel.right + 8 : 8;
+      const left = Math.max(minLeft, Math.min(r.left, window.innerWidth - W - 8));
+      unitTip = r.bottom + 8 + H <= window.innerHeight ? { id, left, top: r.bottom + 8, card } : { id, left, bottom: window.innerHeight - r.top + 8, card };
+    }, CARD_DELAY);
+  }
+  function leaveUnit(id: string) {
+    if (unitTip?.id === id || tipTimer) hideTip();
+  }
+  // 畫布動了（拖曳、滾輪、縮放、從面板移動、跟隨）就收起來，也不再等著打開
+  $effect(() => {
+    void view;
+    untrack(() => (tipTimer || unitTip) && hideTip());
+  });
+  onMount(() => hideTip);
+  const pct = (c: number) => `${Math.round(c * 100)}%`;
+
   // ---- 連線的說明（浮動卡片） ----
   let hover = $state<{ edge: Edge; x: number; y: number } | null>(null);
   const showAt = (edge: Edge, x: number, y: number) => (hover = { edge, x: Math.min(x + 18, window.innerWidth - 380), y: Math.min(y + 18, window.innerHeight - 260) });
@@ -358,7 +397,7 @@
     <div class="ex-stage">
       <ExploreCanvas bind:this={canvas} bind:view bind:viewport {limits} onBackground={clear} onUserMove={() => (follow = false)}>
         <div class="ex-layout" bind:this={layout}>
-          <ExploreArticle {paras} who={app.who} L={app.L} {fnOf} {lit} {focusId} {playingId} inChain={(id) => mode === 'chains' && built.chainOf.has(id)} onUnit={clickUnit} onPlay={play} />
+          <ExploreArticle {paras} who={app.who} L={app.L} {fnOf} {lit} {focusId} {playingId} inChain={(id) => mode === 'chains' && built.chainOf.has(id)} onUnit={clickUnit} onPlay={play} onHover={hoverUnit} onLeave={leaveUnit} />
           <svg class="ex-lines" width={world.w} height={world.h} aria-hidden={edges.length ? undefined : 'true'}>
             <defs>
               <marker id="ex-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" /></marker>
@@ -411,6 +450,22 @@
     </div>
   </div>
 
+  {#if unitTip}
+    {@const t = unitTip}
+    {@const u = byId.get(t.id)}
+    <div class="unit-card" id="unit-card" data-unit-card={t.id} role="tooltip" style="left:{t.left}px; {t.top !== undefined ? `top:${t.top}px` : `bottom:${t.bottom}px`}">
+      {#if u}<p class="uc-who">{nameOf(u.speaker)}・{fmtTime(u.start)}</p>{/if}
+      {#each [['類別', 'function', t.card.fn], ['主題', 'topic', t.card.topic]] as const as [label, kind, f] (kind)}
+        <div class="uc-row" data-field={kind}>
+          <span class="uc-k">{label}</span>
+          <span class="uc-v" data-value={f.value}>{app.L(kind, f.value)}</span>
+          <span class="uc-conf">信心 {pct(f.conf)}</span>
+        </div>
+        {#if f.changed}<p class="uc-model" data-model={kind}>使用者改過，模型：{app.L(kind, f.model)} {pct(f.conf)}</p>{/if}
+      {/each}
+    </div>
+  {/if}
+
   {#if hover}
     {@const e = hover.edge}
     <div class="edge-card" id="edge-card" role="tooltip" style="left:{hover.x}px; top:{hover.y}px">
@@ -456,6 +511,13 @@
   .line { fill: none; stroke: var(--accent); stroke-width: 2.5; opacity: 0.75; }
   .line.on { stroke-width: 4; opacity: 1; }
   .hit { fill: none; stroke: transparent; stroke-width: 18; pointer-events: stroke; cursor: help; outline: none; }
+  .unit-card { position: fixed; z-index: 30; width: 300px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); pointer-events: none; font-size: 14px; }
+  .uc-who { margin: 0 0 8px; font-size: 12px; color: var(--muted); }
+  .uc-row { display: flex; align-items: baseline; gap: 10px; padding: 3px 0; }
+  .uc-k { width: 32px; flex: 0 0 auto; font-size: 12px; color: var(--muted); }
+  .uc-v { flex: 1 1 auto; font-weight: 600; }
+  .uc-conf { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .uc-model { margin: 0 0 4px 42px; font-size: 12px; color: var(--muted); }
   .edge-card { position: fixed; z-index: 30; width: 360px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); pointer-events: none; font-size: 14px; }
   .ec-kind { margin: 0 0 10px; display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { padding: 2px 10px; border-radius: 999px; background: var(--accent-tint); font-size: 12px; }

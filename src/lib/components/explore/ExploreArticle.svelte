@@ -17,6 +17,8 @@
     inChain,
     onUnit,
     onPlay = () => {},
+    onHover = () => {},
+    onLeave = () => {},
   }: {
     paras: Paragraph[];
     who: (id: string) => Who;
@@ -32,6 +34,9 @@
     onUnit: (id: string) => void;
     /** 連點兩下一句：影片從那裡播 */
     onPlay?: (id: string) => void;
+    /** 滑鼠（或筆）移到一句上、離開那一句；觸控不算 */
+    onHover?: (id: string, el: HTMLElement) => void;
+    onLeave?: (id: string) => void;
   } = $props();
 
   const nameOf = (w: Who) => (w.mod ? '主持人' : w.name || w.label);
@@ -64,9 +69,10 @@
             style={fn ? `--fn:${FN_VAR[fn] ?? 'var(--other)'}` : ''}
             role="button"
             tabindex="0"
-            title={fn ? `${L('function', fn)}・${fmtTime(u.start)}` : fmtTime(u.start)}
             onclick={() => onUnit(u.id)}
             ondblclick={() => onPlay(u.id)}
+            onpointerenter={(e) => e.pointerType !== 'touch' && onHover(u.id, e.currentTarget)}
+            onpointerleave={() => onLeave(u.id)}
             onmousedown={(e) => e.detail > 1 && e.preventDefault()}
             onkeydown={(e) => key(e, u.id)}>{u.display ?? u.text}</span
           >
