@@ -79,3 +79,40 @@ test('an unknown or malformed id says the run was not found and links to the hom
   await page.goto(`${site.url}/runs/not-a-uuid`);
   await expect(page.locator('#open-error')).toContainText('格式不對');
 });
+
+test('a run is deleted from its tile after a confirmation in the tile; cancel keeps it; a reload shows it is gone', async ({ page }) => {
+  const errors = consoleErrors(page);
+  const made: string[] = [];
+  for (const title of ['刪除測試一', '刪除測試二']) {
+    const r = await fetch(site.url + '/api/runs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: { kind: 'sample', title } }) });
+    made.push((await r.json()).run.id);
+  }
+  await page.goto(site.url + '/');
+  const tiles = page.locator('.tile');
+  const [gone, kept] = made;
+  await expect(page.locator(`[data-run="${gone}"]`)).toBeVisible();
+  const n = await tiles.count();
+  // 刪除按鈕在卡片上（滑鼠移過去才出現），按了不會打開
+  await page.hover(`[data-run="${gone}"]`);
+  await page.click(`[data-delete-run="${gone}"]`);
+  await expect(page).toHaveURL(`${site.url}/`);
+  await expect(page.locator(`#delete-ask-${gone}`)).toContainText('刪除「刪除測試一」？刪除後不能復原。');
+  // 取消：卡片還在
+  await page.click(`#delete-ask-${gone} [data-delete-no]`);
+  await expect(page.locator(`#delete-ask-${gone}`)).toHaveCount(0);
+  await expect(tiles).toHaveCount(n);
+  // 刪除：卡片不見，其他的還在，網址不變
+  await page.hover(`[data-run="${gone}"]`);
+  await page.click(`[data-delete-run="${gone}"]`);
+  await page.click(`#delete-ask-${gone} [data-delete-ok]`);
+  await expect(page.locator(`[data-run="${gone}"]`)).toHaveCount(0);
+  await expect(tiles).toHaveCount(n - 1);
+  await expect(page.locator(`[data-run="${kept}"]`)).toBeVisible();
+  await expect(page).toHaveURL(`${site.url}/`);
+  await page.reload();
+  await expect(page.locator(`[data-run="${kept}"]`)).toBeVisible();
+  await expect(page.locator(`[data-run="${gone}"]`)).toHaveCount(0);
+  await page.goto(`${site.url}/runs/${gone}`);
+  await expect(page.locator('#open-error')).toContainText('找不到這筆分析');
+  expect(errors.filter((e) => !/404/.test(e))).toEqual([]);
+});

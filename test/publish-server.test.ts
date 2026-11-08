@@ -179,3 +179,31 @@ test('a bundle that fails to write leaves the old file and the index as they wer
   assert.equal(readFileSync(path.join(examples, `${id}.json`), 'utf8'), beforeBundle);
   assert.equal(readFileSync(path.join(examples, 'index.json'), 'utf8'), beforeIndex);
 });
+
+test('DELETE /api/runs/:id unpublishes a published run and removes it; bad id 400, unknown id 404', async () => {
+  const id = await newRun('要刪掉的');
+  await api('POST', `/api/runs/${id}/publish`);
+  assert.equal((await api('GET', '/api/runs')).body.runs.find((r: { id: string }) => r.id === id).published, true);
+  const r = await api('DELETE', `/api/runs/${id}`);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body, { deleted: true });
+  assert.equal((await api('GET', `/api/runs/${id}`)).status, 404);
+  assert.equal(existsSync(path.join(dataDir, id)), false);
+  assert.equal(existsSync(path.join(examples, `${id}.json`)), false);
+  assert.ok(!indexFile().some((e: { id: string }) => e.id === id));
+  assert.ok(!(await api('GET', '/api/runs')).body.runs.some((x: { id: string }) => x.id === id));
+  assert.equal((await api('DELETE', '/api/runs/not-a-uuid')).status, 400);
+  assert.equal((await api('DELETE', `/api/runs/${id}`)).status, 404);
+});
+
+test('deleting a run while its analysis runs stops the job quietly and the folder stays gone', async () => {
+  const id = await newRun('分析中刪掉', { analyse: false });
+  await splitUnitsOver(app.url, id);
+  const logBefore = app.log().length;
+  assert.equal((await api('POST', `/api/runs/${id}/analysis`, {})).status, 202);
+  assert.equal((await api('DELETE', `/api/runs/${id}`)).status, 200);
+  await new Promise((r) => setTimeout(r, 1500)); // 被停下的工作有時間結束、試著寫入
+  assert.equal(existsSync(path.join(dataDir, id)), false);
+  assert.equal((await api('GET', `/api/runs/${id}`)).status, 404);
+  assert.doesNotMatch(app.log().slice(logBefore), /Error|已經刪除/);
+});

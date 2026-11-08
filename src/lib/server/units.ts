@@ -105,10 +105,10 @@ export async function startUnits(runId: string, { mode = 'changed' }: { mode?: U
   };
   job()
     .catch((e: Error & { cancelled?: boolean }) => {
-      if (!e.cancelled && e.message !== '已取消') console.error(e);
+      if (!e.cancelled && e.message !== '已取消') runs.logJobError(e);
       return runs.setStageWhileRunning(runId, 'units', { status: 'failed', error: e.cancelled || e.message === '已取消' ? '已取消' : e.message });
     })
-    .catch((e) => console.error(e))
+    .catch(runs.logJobError)
     .finally(() => jobs.delete(runId));
   return (await runs.getRun(runId)).run;
 }

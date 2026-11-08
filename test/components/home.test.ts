@@ -67,7 +67,7 @@ test('a tile shows the thumbnail, title, candidates, five marks and time, and op
   expect(tile.textContent).toContain('市長候選人政見會');
   expect(tile.textContent).toContain('甲、乙');
   expect(tile.querySelectorAll('.tile-steps .m').length).toBe(5);
-  expect([...tile.querySelectorAll('.tile-steps .m')].map((m) => m.className.replace('m ', ''))).toEqual(['done', 'done', 'done', 'done', 'todo']);
+  expect([...tile.querySelectorAll('.tile-steps .m')].map((m) => [...m.classList].find((c) => c !== 'm' && !c.startsWith('svelte-')))).toEqual(['done', 'done', 'done', 'done', 'todo']);
   expect(tile.textContent).toContain('已完成 4 / 5 步');
   tile.click();
   expect(goto).toHaveBeenCalledWith('/runs/r1');
@@ -122,4 +122,68 @@ test('the home page shows the five steps as cards', async () => {
   comp = mount(HowSteps, { target });
   flushSync();
   expect([...target.querySelectorAll('.how li p')].map((p) => p.textContent)).toEqual(['影片來源', '講者與段落', '切分單位', '逐句分類', '政見摘要']);
+});
+
+const okFetch = () => vi.fn(async () => new Response(JSON.stringify({ deleted: true }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+
+test('the delete button asks in the tile and does not open the run; cancel keeps the run', async () => {
+  const run = { id: 'r1', source: { kind: 'youtube', title: '要刪的' }, stages: {} };
+  app.runs = [run];
+  comp = mount(RunTile, { target, props: { run } });
+  flushSync();
+  (target.querySelector('[data-delete-run]') as HTMLElement).click();
+  flushSync();
+  expect(goto).not.toHaveBeenCalled();
+  const ask = target.querySelector('#delete-ask-r1') as HTMLElement;
+  expect(ask.getAttribute('role')).toBe('alertdialog');
+  expect(ask.textContent).toContain('刪除「要刪的」？刪除後不能復原。');
+  expect(ask.querySelector('[data-note]')).toBeNull();
+  (ask.querySelector('[data-delete-no]') as HTMLElement).click();
+  flushSync();
+  expect(target.querySelector('#delete-ask-r1')).toBeNull();
+  expect(app.runs.map((r) => r.id)).toEqual(['r1']);
+  // Esc 也是取消
+  (target.querySelector('[data-delete-run]') as HTMLElement).click();
+  flushSync();
+  target.querySelector('#delete-ask-r1')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  flushSync();
+  expect(target.querySelector('#delete-ask-r1')).toBeNull();
+});
+
+test('confirming deletes the run through the API and takes it off the list; an error stays in the tile', async () => {
+  app.runs = [
+    { id: 'a', source: { kind: 'youtube', title: '新的' }, stages: {} },
+    { id: 'b', source: { kind: 'youtube', title: '舊的' }, stages: {} },
+  ];
+  comp = mount(RunTiles, { target });
+  flushSync();
+  const fetchMock = okFetch();
+  vi.stubGlobal('fetch', fetchMock);
+  (target.querySelector('[data-delete-run="a"]') as HTMLElement).click();
+  flushSync();
+  (target.querySelector('#delete-ask-a [data-delete-ok]') as HTMLElement).click();
+  await vi.waitFor(() => expect([...target.querySelectorAll('.tile')].map((t) => t.getAttribute('data-run'))).toEqual(['b']));
+  expect(fetchMock).toHaveBeenCalledWith('/api/runs/a', expect.objectContaining({ method: 'DELETE' }));
+
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: '刪不掉' }), { status: 500 })));
+  (target.querySelector('[data-delete-run="b"]') as HTMLElement).click();
+  flushSync();
+  (target.querySelector('#delete-ask-b [data-delete-ok]') as HTMLElement).click();
+  await vi.waitFor(() => expect(target.querySelector('#delete-ask-b [role="alert"]')?.textContent).toBe('刪不掉'));
+  expect(app.runs.map((r) => r.id)).toEqual(['b']);
+});
+
+test('the confirmation says that a published run is unpublished and a running step stops; an unreadable tile can be deleted', () => {
+  comp = mount(RunTile, { target, props: { run: { id: 'p1', source: { kind: 'youtube', title: 'P' }, published: true, stages: stage({ transcript: 'done', analysis: 'running' }) } } });
+  flushSync();
+  (target.querySelector('[data-delete-run]') as HTMLElement).click();
+  flushSync();
+  expect(target.querySelector('[data-note="published"]')!.textContent).toBe('也會取消發佈。');
+  expect(target.querySelector('[data-note="running"]')!.textContent).toBe('進行中的步驟會停止。');
+  unmount(comp);
+  comp = mount(RunTile, { target, props: { run: { id: 'abcdef12-0000', unreadable: true, error: 'bad json' } } });
+  flushSync();
+  (target.querySelector('[data-delete-run]') as HTMLElement).click();
+  flushSync();
+  expect(target.querySelector('[role="alertdialog"]')!.textContent).toContain('讀不了的紀錄 abcdef12');
 });

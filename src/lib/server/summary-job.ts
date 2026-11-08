@@ -115,10 +115,10 @@ export async function startSummary(runId: string, { mode = 'restart' }: { mode?:
 
   job()
     .catch((e: Error & { cancelled?: boolean }) => {
-      if (!e.cancelled) console.error(e);
+      if (!e.cancelled) runs.logJobError(e);
       return runs.setStageWhileRunning(runId, 'summary', { status: 'failed', error: e.cancelled ? '已取消' : e.message });
     })
-    .catch((e) => console.error(e))
+    .catch(runs.logJobError)
     .finally(() => jobs.delete(runId));
   return (await runs.getRun(runId)).run;
 }

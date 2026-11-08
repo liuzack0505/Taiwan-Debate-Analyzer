@@ -79,10 +79,10 @@ export async function startTranscription(b: TranscriptRequest): Promise<{ runId:
   };
   work()
     .catch((e: Error) => {
-      if (!ac.signal.aborted) console.error(e);
+      if (!ac.signal.aborted) runs.logJobError(e);
       return runs.setStage(runId, 'transcript', { status: 'failed', error: ac.signal.aborted ? '已取消' : e.message });
     })
-    .catch((e) => console.error(e))
+    .catch(runs.logJobError)
     .finally(() => jobs.delete(runId));
   return { runId, run: (await runs.getRun(runId)).run };
 }

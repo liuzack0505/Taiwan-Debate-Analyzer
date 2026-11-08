@@ -319,10 +319,10 @@ export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?
   job()
     .catch((e: Error & { cancelled?: boolean }) => {
       const counts = `已標記 ${labels.size} / 預期 ${built.items.length} 句`;
-      if (!e.cancelled) console.error(e);
+      if (!e.cancelled) runs.logJobError(e);
       return runs.setStage(runId, 'analysis', { status: 'failed', error: e.cancelled ? `已取消（${counts}）` : `${e.message}（${counts}）` });
     })
-    .catch((e) => console.error(e))
+    .catch(runs.logJobError)
     .finally(() => jobs.delete(runId));
   return (await runs.getRun(runId)).run;
 }

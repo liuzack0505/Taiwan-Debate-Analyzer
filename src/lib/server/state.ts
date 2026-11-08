@@ -29,6 +29,8 @@ export interface ServerState {
   speakerJobs: Map<string, Job>;
   /** 影片標題與說明（videometa.ts） */
   metaCache: Map<string, { at: number; meta: { title: string; description: string } }>;
+  /** 刪除了的分析：之後的寫入一律拒絕（被停下的工作不會再寫、也不會把資料夾建回來）。分析編號不會重複用，所以只增不減 */
+  deleted: Set<string>;
   /** 啟動時把中斷的步驟標成失敗，每個行程只做一次 */
   recovered: boolean;
 }
@@ -44,6 +46,7 @@ const fresh = (): ServerState => ({
   transcriptionJobs: new Map(),
   speakerJobs: new Map(),
   metaCache: new Map(),
+  deleted: new Set(),
   recovered: false,
 });
 

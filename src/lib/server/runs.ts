@@ -2,7 +2,7 @@
 // 只用檔案系統，沒有資料庫。所有寫入都是先寫暫存檔再 rename（中途當掉不會留下寫一半的檔案），
 // 同一個 run 的寫入排隊執行（狀態更新和結果不會互相覆蓋）。
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Candidate, Progress, Run, RunSource, SourceKind, StageName, StageState, StageStatus } from '../shared/types.ts';
 import { state } from './state.ts';
@@ -26,6 +26,18 @@ export class RunError extends Error {
   }
 }
 
+// 已經刪除的分析：被停下的工作之後還想寫入時會收到它（工作結束時用 logJobError 記錯誤，它不會印出來）
+export class RunDeleted extends RunError {
+  constructor() {
+    super('這次分析已經刪除', 404);
+  }
+}
+
+// 工作結束時記下預期之外的錯誤；分析被刪除而停下的工作不用記
+export function logJobError(e: unknown): void {
+  if (!(e instanceof RunDeleted)) console.error(e);
+}
+
 export const isRunId = (id: unknown): id is string => typeof id === 'string' && UUID.test(id);
 
 // 只接受格式正確的 uuid，並確認算出來的路徑還在 data 目錄裡面
@@ -41,7 +53,10 @@ const locks = state.locks;
 // 同一個 run 的操作排隊；不同 run 互不等待
 function withLock<T>(id: string, fn: () => Promise<T>): Promise<T> {
   const prev = locks.get(id) || Promise.resolve();
-  const next = prev.catch(() => {}).then(fn);
+  const next = prev.catch(() => {}).then(() => {
+    if (state.deleted.has(id)) throw new RunDeleted();
+    return fn();
+  });
   locks.set(id, next);
   next.finally(() => locks.get(id) === next && locks.delete(id)).catch(() => {});
   return next;
@@ -205,6 +220,8 @@ export interface RunSummary {
   source?: RunSource;
   candidates?: string[];
   stages?: Run['stages'];
+  /** 發佈到 examples 了（刪除時會一起取消發佈） */
+  published?: boolean;
   unreadable?: boolean;
   error?: string;
 }
@@ -234,6 +251,9 @@ export async function listRuns(): Promise<RunSummary[]> {
       out.push({ id, unreadable: true, error: (e as Error).message });
     }
   }
+  const { readIndex } = await import('./publish.ts'); // 索引整份清單只讀一次
+  const published = new Set((await readIndex().catch(() => [])).map((e) => e.id));
+  for (const r of out) r.published = published.has(r.id);
   return out.sort((a, b) => (a.unreadable ? 1 : 0) - (b.unreadable ? 1 : 0) || String(b.createdAt).localeCompare(String(a.createdAt)));
 }
 
@@ -385,6 +405,28 @@ export async function recordStage<R>(id: string, stage: StageName, work: () => P
     await setStage(id, stage, { status: 'failed', error: signal?.aborted ? '已取消' : (e as Error).message }).catch(() => {});
     throw e;
   }
+}
+
+// 刪除一次分析，依序：檢查編號和資料夾 → 記成已刪除（之後的寫入都拒絕）→ 停掉它所有進行中的工作 →
+// 取消發佈 → 在它的寫入佇列裡刪掉整個資料夾（已經開始的寫入先寫完）。讀不了的分析也可以刪
+export async function deleteRun(id: string): Promise<void> {
+  const dir = runPath(id);
+  try {
+    await stat(dir);
+  } catch {
+    throw new RunError('找不到這次分析', 404);
+  }
+  state.deleted.add(id);
+  for (const jobs of [state.transcriptionJobs, state.speakerJobs, state.unitJobs, state.analysisJobs, state.summaryJobs]) {
+    jobs.get(id)?.abort.abort();
+    jobs.delete(id);
+  }
+  live.delete(id);
+  const { unpublish } = await import('./publish.ts'); // publish.ts 也用到這個檔案：用的時候才載入，避免互相引用
+  await unpublish(id);
+  const prev = locks.get(id) || Promise.resolve();
+  await prev.catch(() => {});
+  await rm(dir, { recursive: true, force: true });
 }
 
 // 伺服器啟動時：上次被中斷（還停在 running）的步驟改成 failed，才能重新做

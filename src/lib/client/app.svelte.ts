@@ -31,7 +31,7 @@ import { api, labeled, whoOf } from './util.ts';
 
 type Split = { state: 'idle' | 'running' | 'ok' | 'error'; error: string };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type RunSummary = { id: string; createdAt?: string; source?: any; candidates?: string[]; stages?: any; unreadable?: boolean; error?: string };
+export type RunSummary = { id: string; createdAt?: string; source?: any; candidates?: string[]; stages?: any; published?: boolean; unreadable?: boolean; error?: string };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type FullRun = { run: Run; transcript: any; speakers: any; units?: any; analysis: any; summary: any; reference?: string | null };
 
@@ -271,6 +271,11 @@ export class AppState {
 
   // ---------- 分析紀錄 ----------
 
+  // 刪除一次分析（伺服器會停掉進行中的步驟、取消發佈）；成功就從清單拿掉，失敗丟出錯誤讓分析卡片顯示
+  async deleteRun(id: string) {
+    await api('DELETE', `/api/runs/${id}`);
+    this.runs = this.runs.filter((r) => r.id !== id);
+  }
   async loadRuns() {
     try {
       this.runs = (await api('GET', '/api/runs')).runs;
