@@ -25,6 +25,7 @@
     onIndex,
     onBack,
     onUnit,
+    onPlay = () => {},
   }: {
     sentences: Sentence[];
     labels: ReadonlyMap<string, Label>;
@@ -43,6 +44,8 @@
     onIndex: (i: number) => void;
     onBack: () => void;
     onUnit: (id: string) => void;
+    /** 連點兩下清單裡的一句：影片從那裡播 */
+    onPlay?: (id: string) => void;
   } = $props();
 
   let item = $derived(cell ? items[index] : undefined);
@@ -70,7 +73,7 @@
       <button type="button" class="ep-back" id="attack-back" onclick={onBack}>← 回到表格</button>
     {/if}
     {#if cell && item}
-      <button type="button" class="ep-card atk" class:focus={focusId === item.attack.id} id="attack-current" data-attack={item.attack.id} data-attack-unit={item.attack.id} onclick={() => onUnit(item.attack.id)}>
+      <button type="button" class="ep-card atk" class:focus={focusId === item.attack.id} id="attack-current" data-attack={item.attack.id} data-attack-unit={item.attack.id} onclick={() => onUnit(item.attack.id)} ondblclick={() => onPlay(item.attack.id)}>
         <span class="ep-meta"><span class="dot" style="--c:{who(item.attack.speaker).color}"></span>{nameOf(item.attack.speaker)}・{fmtTime(item.attack.start)}</span>
         <span class="tx">{preview(item.attack.display ?? item.attack.text, 80)}</span>
       </button>
@@ -79,7 +82,7 @@
         <ol class="ep-units" aria-label="回應">
           {#each item.replies as r (r.id)}
             <li>
-              <button type="button" class="ep-unit" class:focus={focusId === r.id} data-attack-unit={r.id} onclick={() => onUnit(r.id)}>
+              <button type="button" class="ep-unit" class:focus={focusId === r.id} data-attack-unit={r.id} onclick={() => onUnit(r.id)} ondblclick={() => onPlay(r.id)}>
                 <span class="dot" style="--c:{who(r.speaker).color}"></span><span class="t">{fmtTime(r.start)}</span><span class="tx">{nameOf(r.speaker)}：{preview(r.display ?? r.text, 16)}</span>
               </button>
             </li>

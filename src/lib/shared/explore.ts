@@ -156,3 +156,24 @@ export function between(a: View, b: View, t: number): View {
   const e = 1 - (1 - t) ** 3;
   return { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e, k: a.k + (b.k - a.k) * e };
 }
+
+/** 影片時間 t 時正在播的單位：開始時間 ≤ t 的最後一個（兩個單位中間算前一個）；在第一個之前是 null。units 依時間排好 */
+export function unitAt<T extends { start: number }>(units: readonly T[], t: number): T | null {
+  let lo = 0;
+  let hi = units.length - 1;
+  let found = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (units[mid].start <= t) {
+      found = mid;
+      lo = mid + 1;
+    } else hi = mid - 1;
+  }
+  return found < 0 ? null : units[found];
+}
+
+/** 文章欄放在左邊面板和右邊小地圖中間的空白：縮放到欄的寬度剛好放進空白（左右各留 pad），這一行的高度在視窗正中間 */
+export function centerColumn(col: { x: number; w: number }, y: number, space: { left: number; right: number; h: number }, limits: Limits, pad = 24): View {
+  const k = clamp((space.right - space.left - 2 * pad) / Math.max(1, col.w), limits.min, limits.max);
+  return { k, x: (space.left + space.right) / 2 - (col.x + col.w / 2) * k, y: space.h / 2 - y * k };
+}

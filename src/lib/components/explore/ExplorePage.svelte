@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { app } from '../../client/app.svelte.ts';
   import { attackPairs } from '../../shared/attacks.ts';
   import { buildChains, SECTION_KINDS, type SectionKind } from '../../shared/exchanges.ts';
-  import { centerOn, chainRows, edgeDetail, fitView, paragraphs, preview, zoomAt, type EdgeDetail, type Rect, type Size, type View } from '../../shared/explore.ts';
+  import { centerColumn, chainRows, edgeDetail, fitView, paragraphs, preview, unitAt, zoomAt, type EdgeDetail, type Rect, type Size, type View } from '../../shared/explore.ts';
   import { fmtTime } from '../../shared/segment.ts';
   import Composition from '../Composition.svelte';
+  import Player from '../Player.svelte';
   import AttackMode from './AttackMode.svelte';
   import ChainMode from './ChainMode.svelte';
   import ConclusionMode from './ConclusionMode.svelte';
@@ -68,6 +69,27 @@
     chain ? new Set(chain.ids) : idea ? new Set(idea.ids) : attack ? new Set([attack.attack.id, ...attack.replies.map((r) => r.id)]) : null,
   );
 
+  // ---- 影片（面板的「影片」分頁）：在任何分頁連點兩下一句就從它開始播；播的時候標出正在播的單位，跟隨時畫布跟著它 ----
+  let videoId = $derived(app.source?.videoId ?? '');
+  let player = $state<ReturnType<typeof Player> | null>(null);
+  let playTime = $state(0);
+  let started = $state(false); // 播過或點過單位之後才標出正在播的單位
+  let noSync = $state(false); // 播放器載不進來：只有一般嵌入，不會同步
+  let follow = $state(true);
+  let playingId = $derived(started ? (unitAt(app.sentences, playTime)?.id ?? null) : null);
+  function onTime(t: number) {
+    playTime = t;
+    if (t > 0) started = true;
+  }
+  // 從這個單位開始播，並且重新跟隨
+  function play(id: string) {
+    const u = byId.get(id);
+    if (!u || !videoId || noSync || !player?.seek(u.start)) return;
+    playTime = u.start;
+    started = true;
+    follow = true;
+  }
+
   // ---- 畫布：視角、量好的位置 ----
   let view = $state<View>({ x: 0, y: 0, k: 1 });
   let canvas = $state<ReturnType<typeof ExploreCanvas> | null>(null);
@@ -80,12 +102,8 @@
   let article = $state<Rect>({ x: 0, y: 0, w: 720, h: 1 });
   let ready = $state(false);
   let panelOpen = $state(true);
-  // 面板展開時蓋住畫布左邊：移到某個單位時，文章放在面板右邊的空間置中
+  // 面板展開時蓋住畫布左邊：移到某個單位時，文章欄放在面板右邊和小地圖左邊的中間
   let leftCover = $derived(panelOpen && vp.w > 1000 ? 432 : 0);
-  const centerIn = (r: Rect, minK: number) => {
-    const v = centerOn(view, r, { w: vp.w - leftCover, h: vp.h }, { minK, max: limits.max });
-    return { ...v, x: v.x + leftCover };
-  };
 
   let fitK = $derived(fitView({ x: 0, y: 0, w: world.w, h: world.h }, vp, { max: 1 }).k);
   let limits = $derived({ min: Math.min(0.5, fitK * 0.9), max: 2.5 });
@@ -143,40 +161,74 @@
   });
 
   // ---- 移動 ----
-  const unitRect = (id: string): Rect | null => {
+  // 文章欄兩邊留的空白：左邊要放得下回應的連線（畫在欄的左邊），兩邊一樣寬，欄才會在正中間
+  const COLUMN_PAD = 72;
+  // 移到一個單位：文章欄放在面板右邊和小地圖左邊的正中間，縮放到欄寬剛好放進去，這個單位在視窗的高度中間
+  function columnAt(id: string): View | null {
     const b = unitBox.get(id);
-    return b ? { x: article.x, w: article.w, y: b.y, h: b.h } : null; // 水平置中在文章欄
-  };
+    if (!b) return null;
+    const map = viewport?.parentElement?.querySelector<HTMLElement>('#ex-minimap');
+    const right = vp.w - (map ? map.offsetWidth + 32 : 16);
+    return centerColumn({ x: article.x, w: article.w }, b.y + b.h / 2, { left: leftCover, right, h: vp.h }, limits, COLUMN_PAD);
+  }
   function goToUnit(id: string) {
-    const r = unitRect(id);
-    if (r) canvas?.animateTo(centerIn(r, 0.9));
+    follow = false;
+    const v = columnAt(id);
+    if (v) canvas?.animateTo(v);
   }
   // 全部顯示：整篇文章放進面板右邊的空間
   function fitAll() {
+    follow = false;
     const v = fitView({ x: 0, y: 0, w: world.w, h: world.h }, { w: vp.w - leftCover, h: vp.h }, { max: 1 });
     canvas?.animateTo({ ...v, x: v.x + leftCover });
   }
-  const zoomBy = (f: number) => canvas?.animateTo(zoomAt(view, { x: vp.w / 2, y: vp.h / 2 }, f, limits), 180);
+  const zoomBy = (f: number) => {
+    follow = false;
+    canvas?.animateTo(zoomAt(view, { x: vp.w / 2, y: vp.h / 2 }, f, limits), 180);
+  };
+  // 跟隨：正在播的單位不在面板右邊看得到的地方，就移過去（和從面板移動一樣：文章欄在面板和小地圖中間）
+  function inView(r: Rect) {
+    const top = r.y * view.k + view.y;
+    const bottom = (r.y + r.h) * view.k + view.y;
+    const left = r.x * view.k + view.x;
+    return top >= 40 && bottom <= vp.h - 40 && left >= leftCover && left < vp.w;
+  }
+  function followTo(id: string, always = false) {
+    const b = unitBox.get(id);
+    const v = columnAt(id);
+    if (!b || !v || (!always && inView(b))) return;
+    canvas?.animateTo(v);
+  }
+  // 只在正在播的單位換了的時候跟過去（打開跟隨不算：那是按鈕自己移，或連點的那一句本來就在眼前）
+  $effect(() => {
+    const id = playingId;
+    untrack(() => {
+      if (id && follow && ready) followTo(id);
+    });
+  });
+  function toggleFollow() {
+    follow = !follow;
+    if (follow && playingId) followTo(playingId, true);
+  }
+  // 收起面板就暫停影片
+  $effect(() => {
+    if (!panelOpen) untrack(() => player?.pause());
+  });
 
   // ---- 選擇 ----
-  // 點主張之前的視角：取消這項主張時移回去，不停在最後看的那一句
-  let ideaReturn = $state<View | null>(null);
   // 換模式：清掉前一個模式選的東西，畫布不動
   function setMode(m: Mode) {
     clear();
     mode = m;
   }
-  // 取消（Esc、取消按鈕）：選的是主張就移回點它的地方；選的是鏈或攻擊就只取消選擇（攻擊回到表格）
+  // 取消（Esc、取消按鈕）：只取消選擇（主張回到清單、攻擊回到表格），畫布停在原地
   function cancel() {
-    const back = selected?.kind === 'idea' ? ideaReturn : null;
     clear();
-    if (back) canvas?.animateTo(back);
   }
   function clear() {
     selected = null;
     focusId = null;
     hover = null;
-    ideaReturn = null;
   }
   // 從清單選一條鏈：移到它的第一個單位
   function selectChain(id: string) {
@@ -204,7 +256,6 @@
   }
   function selectIdea(key: string) {
     if (selected?.kind === 'idea' && selected.key === key) return cancel();
-    if (selected?.kind !== 'idea') ideaReturn = { ...view }; // 換另一項主張時，還是回到第一次點的地方
     selected = { kind: 'idea', key };
     hover = null;
     ideaAt = 0;
@@ -272,10 +323,24 @@
     return heads.map((p, i) => ({ y: p.rect.y, h: (heads[i + 1]?.rect.y ?? world.h) - p.rect.y, kind: p.heading!, label: app.L('section', p.heading!) }));
   });
   function jump(p: { x: number; y: number }) {
+    follow = false;
     canvas?.stop();
     view = { ...view, x: vp.w / 2 - p.x * view.k, y: vp.h / 2 - p.y * view.k };
   }
 </script>
+
+{#snippet videoPart()}
+  <div class="ex-video" id="explore-video">
+    <Player bind:this={player} {videoId} {onTime} onUnavailable={() => (noSync = true)} />
+    {#if noSync}
+      <p class="ex-vnote" id="video-no-sync">影片無法跟著文字同步。</p>
+    {:else}
+      <div class="ex-vbar">
+        <button type="button" class="btn small" id="follow" aria-pressed={follow} onclick={toggleFollow}>{follow ? '跟隨中' : '跟隨'}</button>
+      </div>
+    {/if}
+  </div>
+{/snippet}
 
 <div class="explore" id="explore">
   <header class="ex-bar">
@@ -291,9 +356,9 @@
 
   <div class="ex-main">
     <div class="ex-stage">
-      <ExploreCanvas bind:this={canvas} bind:view bind:viewport {limits} onBackground={clear}>
+      <ExploreCanvas bind:this={canvas} bind:view bind:viewport {limits} onBackground={clear} onUserMove={() => (follow = false)}>
         <div class="ex-layout" bind:this={layout}>
-          <ExploreArticle {paras} who={app.who} L={app.L} {fnOf} {lit} {focusId} inChain={(id) => mode === 'chains' && built.chainOf.has(id)} onUnit={clickUnit} />
+          <ExploreArticle {paras} who={app.who} L={app.L} {fnOf} {lit} {focusId} {playingId} inChain={(id) => mode === 'chains' && built.chainOf.has(id)} onUnit={clickUnit} onPlay={play} />
           <svg class="ex-lines" width={world.w} height={world.h} aria-hidden={edges.length ? undefined : 'true'}>
             <defs>
               <marker id="ex-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" /></marker>
@@ -318,7 +383,7 @@
         </div>
       </ExploreCanvas>
 
-      <ExplorePanel {mode} onMode={setMode} bind:open={panelOpen}>
+      <ExplorePanel {mode} onMode={setMode} bind:open={panelOpen} video={videoId ? videoPart : undefined}>
         {#snippet children(open)}
           {#if mode === 'composition'}
             <Switcher id="section" prevLabel="上一種段落" nextLabel="下一種段落" onPrev={app.sections?.length ? () => turnSection(-1) : undefined} onNext={app.sections?.length ? () => turnSection(1) : undefined}>
@@ -330,19 +395,19 @@
               </div>
             {/if}
           {:else if mode === 'chains'}
-            <ChainMode {rows} analyzed={app.hasExchanges} selectedId={chain?.id ?? null} units={chainUnits} {focusId} who={app.who} L={app.L} onSelect={(id) => (id ? selectChain(id) : clear())} onUnit={chainUnit} {open}
+            <ChainMode {rows} analyzed={app.hasExchanges} selectedId={chain?.id ?? null} units={chainUnits} {focusId} who={app.who} L={app.L} onSelect={(id) => (id ? selectChain(id) : clear())} onUnit={chainUnit} onPlay={play} {open}
               all={app.sentences} judgmentKeys={app.judgmentKeys} judgmentOf={app.judgmentOf} sections={app.sections} cands={app.cands} />
           {:else if mode === 'attacks'}
             <AttackMode sentences={app.sentences} labels={app.viewLabels} eff={app.eff} links={app.links} cands={app.cands} who={app.who} {cell} items={attackItems} index={attackIdx} {focusId} {open}
-              onCell={selectCell} onIndex={showAttack} onBack={clear} onUnit={chainUnit} />
-          {:else}
+              onCell={selectCell} onIndex={showAttack} onBack={clear} onUnit={chainUnit} onPlay={play} />
+          {:else if mode === 'conclusion'}
             <ConclusionMode summary={app.summary} who={app.who} selected={selected?.kind === 'idea' ? selected.key : null} at={ideaAt} units={ideaUnits} {focusId} {open}
-              onIdea={selectIdea} onStep={stepIdea} onUnit={chainUnit} onCancel={cancel} />
+              onIdea={selectIdea} onStep={stepIdea} onUnit={chainUnit} onPlay={play} onCancel={cancel} />
           {/if}
         {/snippet}
       </ExplorePanel>
 
-      <ExploreMinimap {world} {vp} {view} paras={paraBox.map((p) => ({ rect: p.rect, color: app.who(p.speaker).color }))} {bands} {marks} onJump={jump} />
+      <ExploreMinimap {world} {vp} {view} paras={paraBox.map((p) => ({ rect: p.rect, color: app.who(p.speaker).color }))} {bands} {marks} playing={playingId ? (unitBox.get(playingId) ?? null) : null} onJump={jump} />
     </div>
   </div>
 
@@ -381,6 +446,11 @@
   .ep-comp :global(.section-filter) { margin: 12px 2px 0; }
   .ep-comp :global(.comp) { grid-template-columns: 1fr; gap: 10px; margin-top: 12px; }
   .ep-comp :global(.comp-card) { padding: 14px 16px; gap: 10px; box-shadow: none; background: color-mix(in srgb, var(--surface) 85%, transparent); }
+  .ex-video { border-radius: 14px; overflow: hidden; background: var(--surface); }
+  .ex-video :global(#player) { border-radius: 12px; overflow: hidden; background: #000; }
+  .ex-vbar { display: flex; align-items: center; gap: 10px; padding: 10px 2px 0; }
+  .ex-vbar .btn[aria-pressed='true'] { background: var(--accent); color: #fff; }
+  .ex-vnote { margin: 8px 2px 0; font-size: 13px; color: var(--muted); }
   .ex-lines { position: absolute; top: 0; left: 0; pointer-events: none; overflow: visible; }
   .ex-lines marker path { fill: var(--accent); }
   .line { fill: none; stroke: var(--accent); stroke-width: 2.5; opacity: 0.75; }

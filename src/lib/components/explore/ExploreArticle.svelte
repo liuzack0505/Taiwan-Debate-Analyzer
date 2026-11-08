@@ -5,7 +5,7 @@
   import { FN_VAR } from '../../client/util.ts';
 
   // 探索頁的逐字稿：像一篇文章，一段是一位講者連續說的話；段落種類換的地方有標題。
-  // 每個單位是段落裡的一段文字，底線是它的類別顏色（只有候選人的單位有類別），可以點
+  // 每個單位是段落裡自己一行的文字，底線是它的類別顏色（只有候選人的單位有類別），可以點；連點兩下從那裡播影片（不會選到文字）
   let {
     paras,
     who,
@@ -13,8 +13,10 @@
     fnOf,
     lit,
     focusId,
+    playingId = null,
     inChain,
     onUnit,
+    onPlay = () => {},
   }: {
     paras: Paragraph[];
     who: (id: string) => Who;
@@ -24,8 +26,12 @@
     /** 選了一條鏈或一項政見時要標出來的單位；null 是沒有選 */
     lit: ReadonlySet<string> | null;
     focusId: string | null;
+    /** 影片正在播的單位 */
+    playingId?: string | null;
     inChain: (id: string) => boolean;
     onUnit: (id: string) => void;
+    /** 連點兩下一句：影片從那裡播 */
+    onPlay?: (id: string) => void;
   } = $props();
 
   const nameOf = (w: Who) => (w.mod ? '主持人' : w.name || w.label);
@@ -52,6 +58,7 @@
             class:chain={inChain(u.id)}
             class:lit={lit?.has(u.id)}
             class:focus={focusId === u.id}
+            class:playing={playingId === u.id}
             data-unit={u.id}
             data-fn={fn ?? ''}
             style={fn ? `--fn:${FN_VAR[fn] ?? 'var(--other)'}` : ''}
@@ -59,6 +66,8 @@
             tabindex="0"
             title={fn ? `${L('function', fn)}・${fmtTime(u.start)}` : fmtTime(u.start)}
             onclick={() => onUnit(u.id)}
+            ondblclick={() => onPlay(u.id)}
+            onmousedown={(e) => e.detail > 1 && e.preventDefault()}
             onkeydown={(e) => key(e, u.id)}>{u.display ?? u.text}</span
           >
         {/each}
@@ -76,11 +85,17 @@
   .ex-who .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
   .ex-who .name { font-weight: 600; color: var(--ink); }
   .ex-text { margin: 0; }
-  .u { border-radius: 4px; cursor: pointer; transition: background 0.15s, color 0.15s, opacity 0.15s; }
+  /* 每個單位自己一行（不接在前一句後面）；底色和框只包住文字 */
+  .u { display: block; width: fit-content; max-width: 100%; border-radius: 4px; cursor: pointer; transition: background 0.15s, color 0.15s, opacity 0.15s; }
+  .u + .u { margin-top: 6px; }
   .u.fn { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--fn) 65%, transparent); text-decoration-thickness: 2px; text-underline-offset: 6px; }
   .u:hover, .u:focus-visible { background: var(--accent-tint); outline: none; }
   .has-lit .u:not(.lit) { opacity: 0.28; }
   .has-lit .ex-who, .has-lit .ex-section { opacity: 0.45; }
   .u.lit { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  /* 影片正在播的單位：虛線外框，前面浮著一個 ▶（不佔位置，文字不會移動）；和模式的標示可以同時出現 */
+  .u.playing { position: relative; outline: 2px dashed color-mix(in srgb, var(--ink) 55%, transparent); outline-offset: 2px; }
+  .u.playing::before { content: '▶'; position: absolute; left: -1.1em; top: 0.1em; font-size: 0.7em; color: var(--accent); pointer-events: none; }
+  .has-lit .u.playing:not(.lit) { opacity: 0.7; }
   .u.focus { background: color-mix(in srgb, var(--accent) 30%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
 </style>

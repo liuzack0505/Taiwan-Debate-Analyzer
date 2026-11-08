@@ -18,6 +18,7 @@
     onIdea,
     onStep,
     onUnit,
+    onPlay = () => {},
     onCancel,
   }: {
     summary: SummaryFile | null;
@@ -33,6 +34,8 @@
     onIdea: (key: string) => void;
     onStep: (by: number) => void;
     onUnit: (id: string) => void;
+    /** 連點兩下清單裡的一句：影片從那裡播 */
+    onPlay?: (id: string) => void;
     onCancel: () => void;
   } = $props();
 
@@ -87,7 +90,7 @@
         <ol class="ep-units" aria-label="依據的發言">
           {#each units as u (u.id)}
             <li>
-              <button type="button" class="ep-unit" class:focus={focusId === u.id} data-idea-unit={u.id} onclick={() => onUnit(u.id)}>
+              <button type="button" class="ep-unit" class:focus={focusId === u.id} data-idea-unit={u.id} onclick={() => onUnit(u.id)} ondblclick={() => onPlay(u.id)}>
                 <span class="dot" style="--c:{who(u.speaker).color}"></span><span class="t">{fmtTime(u.start)}</span><span class="tx">{nameOf(u.speaker)}：{preview(u.display ?? u.text, 16)}</span>
               </button>
             </li>

@@ -1,5 +1,5 @@
 // 探索頁：從政見摘要打開全螢幕的畫布（上面只有逐字稿），面板先開在發言組成；全部顯示；回應鏈模式選鏈畫出連線、滑鼠移到連線上看說明；
-// 點文章裡的單位選鏈、Esc 和點空白取消；換模式清掉連線；攻擊模式點一格一次看一句；小地圖移動畫布；結論模式選候選人和主張、取消移回去；
+// 點文章裡的單位選鏈、Esc 和點空白取消；換模式清掉連線；攻擊模式點一格一次看一句；小地圖移動畫布；結論模式選候選人和主張、取消時畫布停在原地；
 // 回到政見摘要。還沒分析的一筆只有說明
 import { expect, test, type Page } from '@playwright/test';
 import { consoleErrors, Fakes, startSite, stubYouTube, splitUnits } from './support.ts';
@@ -55,6 +55,14 @@ test('explore an analyzed run: fit, chains with lines and their details, units, 
   await expect(page.locator('.site-head')).toHaveCount(0);
   await expect(page.locator('[data-unit]').first()).toBeVisible();
 
+  // 每個單位自己一行：同一段的單位都從文章欄的左邊開始，一個在另一個下面
+  const lefts = await page.locator('[data-para]').filter({ has: page.locator('[data-unit] + [data-unit]') }).first().locator('[data-unit]').evaluateAll((els) => els.map((e) => { const r = e.getClientRects()[0]; return { x: r.left, top: r.top, bottom: r.bottom }; }));
+  expect(lefts.length).toBeGreaterThan(1);
+  for (let i = 1; i < lefts.length; i++) {
+    expect(Math.abs(lefts[i].x - lefts[0].x)).toBeLessThan(1);
+    expect(lefts[i].top).toBeGreaterThanOrEqual(lefts[i - 1].bottom - 1);
+  }
+
   // 畫布上只有文章；面板一打開是發言組成（統計和段落篩選）
   await expect(page.locator('.ex-world #ex-article')).toHaveCount(1);
   await expect(page.locator('.ex-world .comp, .ex-world #exchanges, .ex-world [data-idea]')).toHaveCount(0);
@@ -73,16 +81,15 @@ test('explore an analyzed run: fit, chains with lines and their details, units, 
   const ab = (await page.locator('#ex-article').boundingBox())!;
   expect(ab.x >= panel.x + panel.width && ab.y >= stage.y - 1 && ab.x + ab.width <= stage.x + stage.width + 1 && ab.y + ab.height <= stage.y + stage.height + 1).toBe(true);
 
-  // 回應鏈模式一次一條：先是交鋒表和說明；按 › 選第一條；n 個單位畫 n − 1 條線，線的一端在單位那一行的高度
+  // 回應鏈模式一次一條：先是交鋒表；按 › 選第一條；n 個單位畫 n − 1 條線，線的一端在單位那一行的高度
   await page.click('[data-mode="chains"]');
-  await expect(page.locator('#chain-hint')).toBeVisible();
   await expect(page.locator('#explore-panel #exchange-counts')).toBeVisible();
   await page.click('#chain-next');
   await expect(page.locator('#chain-count')).toHaveText(/^1 \/ \d+$/);
   // 上一條、下一條是一個圈：第一條往前是統計，統計往前是最後一條，最後一條往後是統計
   const nChains = Number((await page.locator('#chain-count').textContent())!.split('/')[1]);
   await page.click('#chain-prev');
-  await expect(page.locator('#chain-hint')).toBeVisible();
+  await expect(page.locator('#explore-panel #exchange-counts')).toBeVisible();
   await expect(page.locator('#chain-count')).toHaveText(`${nChains} 條`);
   await expect(page.locator('.u.lit')).toHaveCount(0);
   await page.click('#chain-prev');
@@ -111,12 +118,19 @@ test('explore an analyzed run: fit, chains with lines and their details, units, 
   });
   expect(Math.abs(end - ub)).toBeLessThan(3);
 
-  // 清單裡點鏈的一個單位：畫布移到那裡、標成焦點
+  // 清單裡點鏈的一個單位：畫布移到那裡、標成焦點；文章欄縮放到剛好放進面板和小地圖中間（兩邊各留 72，左邊放連線）、置中，那一句在高度中間
   await page.locator(`[data-chain-unit="${first}"]`).click();
   await expect(page.locator(`[data-unit="${first}"]`)).toHaveClass(/focus/);
   await page.waitForTimeout(400);
   const fb = (await page.locator(`[data-unit="${first}"]`).boundingBox())!;
   expect(fb.y > stage.y && fb.y < stage.y + stage.height).toBe(true);
+  const pb = (await page.locator('#explore-panel').boundingBox())!;
+  const mb = (await page.locator('#ex-minimap').boundingBox())!;
+  const col = (await page.locator('#ex-article').boundingBox())!;
+  expect(Math.abs(col.x - (pb.x + pb.width + 16 + 72))).toBeLessThan(2);
+  expect(Math.abs(col.x + col.width - (mb.x - 16 - 72))).toBeLessThan(2);
+  const fr = await page.locator(`[data-unit="${first}"]`).evaluate((el) => { const r = el.getClientRects()[0]; return r.top + r.height / 2; });
+  expect(Math.abs(fr - (stage.y + stage.height / 2))).toBeLessThan(2);
 
   // 滑鼠移到連線上：浮動卡片寫著回應和兩個單位
   const m = await midOf(page, 0);
@@ -236,14 +250,16 @@ test('explore an analyzed run: fit, chains with lines and their details, units, 
     await page.click('#idea-next');
     await expect(page.locator('#idea-count')).toHaveText(`第 2 / ${count} 句`);
   }
-  // 取消：回到主張清單，畫布移回點主張時的地方，不停在最後看的那一句
+  // 取消：回到主張清單，畫布停在最後看的那一句，不移回點主張時的地方
   await page.waitForTimeout(400);
-  expect(await page.locator('.ex-world').evaluate((el) => getComputedStyle(el).transform)).not.toBe(atConclusion);
+  const atSource = await page.locator('.ex-world').evaluate((el) => getComputedStyle(el).transform);
+  expect(atSource).not.toBe(atConclusion);
   await page.click('#idea-cancel');
   await expect(page.locator('#idea-current')).toHaveCount(0);
   await expect(page.locator('#conclusion-body [data-idea]').first()).toBeVisible();
   await expect(page.locator('.u.lit')).toHaveCount(0);
-  await expect.poll(() => page.locator('.ex-world').evaluate((el) => getComputedStyle(el).transform)).toBe(atConclusion);
+  await page.waitForTimeout(400);
+  expect(await page.locator('.ex-world').evaluate((el) => getComputedStyle(el).transform)).toBe(atSource);
 
   // 回到政見摘要
   await page.click('#explore-back');
@@ -263,4 +279,130 @@ test('a run that is not analyzed has only a note and a link back', async ({ page
   await expect(page.locator('#explore')).toHaveCount(0);
   await page.click('#explore-not-done a');
   await expect(page).toHaveURL(runUrl);
+});
+
+// 有影片的一筆：範例的逐字稿和講者，加上影片編號，切好單位、分析完
+async function runWithVideo(page: Page) {
+  const post = (m: string, u: string, b: unknown) => fetch(site.url + u, { method: m, headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then((r) => r.json());
+  const sampleJson = await (await fetch(site.url + '/sample.json')).json();
+  const candidates = sampleJson.candidates.map((c: { name: string; number?: number }, i: number) => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
+  const id = (await post('POST', '/api/runs', { source: { kind: 'sample', videoId: 'abcdefghijk', title: '有影片的一筆' } })).run.id;
+  await post('PUT', `/api/runs/${id}/transcript`, { title: '有影片的一筆', videoId: 'abcdefghijk', cues: sampleJson.cues });
+  await post('PUT', `/api/runs/${id}/speakers`, { candidates, speakers: sampleJson.speakers });
+  await page.goto(`${site.url}/runs/${id}?step=units`);
+  await page.click('#start-units');
+  await expect(page.locator('#to-analysis')).toBeVisible({ timeout: 30000 });
+  await page.click('#to-analysis');
+  await page.click('#analyze');
+  await expect(page.locator('#attack-details')).toBeVisible({ timeout: 30000 });
+  return id as string;
+}
+const yt = (page: Page) => page.evaluate(() => (window as unknown as { __yt: { time: number; seeks: number[]; playing: boolean } }).__yt);
+const playing = (page: Page) => page.locator('#ex-article .u.playing');
+
+test('the video tab: a double click plays from a unit in any tab, the playing unit is marked and followed, other tabs keep it playing, folding pauses it', async ({ page }) => {
+  const errors = consoleErrors(page);
+  const id = await runWithVideo(page);
+  await page.goto(`${site.url}/runs/${id}/explore`);
+  await expect(page.locator('[data-unit]').first()).toBeVisible();
+
+  // 影片是第五個分頁；一打開還是發言組成，影片藏著
+  await expect(page.locator('#explore-panel [role="tab"]')).toHaveText(['發言組成', '回應鏈', '攻擊', '結論', '影片']);
+  await expect(page.locator('[data-mode="composition"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#explore-video')).toBeHidden();
+  await page.click('[data-mode="video"]');
+  await expect(page.locator('#explore-video .fake-player')).toBeVisible();
+  await expect(page.locator('#follow')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#video-time')).toHaveCount(0);
+  await expect(playing(page)).toHaveCount(0);
+
+  // 點一下什麼都不做；連點兩下，影片從那裡播，那一句標成正在播
+  const unit = page.locator('[data-unit]').nth(6);
+  const uid = await unit.getAttribute('data-unit');
+  await unit.click();
+  expect((await yt(page)).seeks).toHaveLength(0);
+  await unit.dblclick();
+  let s = await yt(page);
+  expect(s.seeks).toHaveLength(1);
+  expect(s.playing).toBe(true);
+  await expect(playing(page)).toHaveAttribute('data-unit', uid!);
+  await expect(page.locator('#minimap-playing')).toHaveCount(1);
+  expect(await page.evaluate(() => String(window.getSelection()))).toBe('');
+
+  // 影片播到很後面：跟隨時畫布跟過去
+  const y0 = await worldY(page);
+  await page.evaluate(() => ((window as unknown as { __yt: { time: number } }).__yt.time = 100000));
+  const last = await page.locator('[data-unit]').last().getAttribute('data-unit');
+  await expect(playing(page)).toHaveAttribute('data-unit', last!);
+  await expect.poll(() => worldY(page)).not.toBe(y0);
+  await page.waitForTimeout(400);
+
+  // 拖曳畫布：跟隨關掉；影片換到別的單位，畫布不動
+  const box = (await page.locator('.ex-viewport').boundingBox())!;
+  await page.mouse.move(box.x + box.width - 200, box.y + 300);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 200, box.y + 500, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.locator('#follow')).toHaveAttribute('aria-pressed', 'false');
+  const y1 = await worldY(page);
+  await page.evaluate((t) => ((window as unknown as { __yt: { time: number } }).__yt.time = t), s.seeks[0] + 0.01);
+  await expect(playing(page)).toHaveAttribute('data-unit', uid!);
+  await page.waitForTimeout(400);
+  expect(await worldY(page)).toBe(y1);
+  // 按跟隨：畫布移到正在播的單位
+  await page.click('#follow');
+  await expect(page.locator('#follow')).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => worldY(page)).not.toBe(y1);
+
+  // 回應鏈：影片藏起來但繼續播；點一下鏈上的一句選鏈，不動影片；清單點一下移過去（跟隨關掉），連點兩下才播（跟隨打開）
+  await page.click('[data-mode="chains"]');
+  await expect(page.locator('#explore-video')).toBeHidden();
+  expect((await yt(page)).playing).toBe(true);
+  await page.click('#chain-next');
+  const n = (await yt(page)).seeks.length;
+  const second = page.locator('[data-chain-unit]').nth(1);
+  const cid = await second.getAttribute('data-chain-unit');
+  await second.click();
+  expect((await yt(page)).seeks).toHaveLength(n);
+  await second.dblclick();
+  expect((await yt(page)).seeks).toHaveLength(n + 1);
+  await expect(playing(page)).toHaveAttribute('data-unit', cid!);
+  await page.click('[data-mode="video"]');
+  await expect(page.locator('#follow')).toHaveAttribute('aria-pressed', 'true');
+
+  // 收起面板：暫停；展開之後還在，沒有自己開始播
+  await page.click('#panel-fold');
+  await expect(page.locator('#explore-video')).toBeHidden();
+  expect((await yt(page)).playing).toBe(false);
+  await page.click('#panel-fold');
+  await expect(page.locator('#explore-video .fake-player')).toBeVisible();
+  expect((await yt(page)).playing).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('the explore page without a video has no video area; when the player script fails the plain embed shows and says it does not follow', async ({ page }) => {
+  // 範例沒有影片
+  await page.goto(site.url + '/');
+  await page.click('#load-sample');
+  await expect(page).toHaveURL(/\/runs\//);
+  const runUrl = page.url().split('?')[0];
+  await splitUnits(page);
+  await page.click('#analyze');
+  await expect(page.locator('[data-step="analysis"] .bc[data-state="done"]')).toHaveCount(1, { timeout: 30000 });
+  await page.goto(runUrl + '/explore');
+  await expect(page.locator('[data-unit]').first()).toBeVisible();
+  await expect(page.locator('#explore-video, [data-mode="video"]')).toHaveCount(0);
+  await page.locator('[data-unit]').nth(3).dblclick(); // 沒有影片，連點兩下也不會壞
+  await expect(page.locator('#ex-article .u.playing')).toHaveCount(0);
+
+  // 有影片但播放器的程式載不進來：一般嵌入加說明，沒有跟隨
+  const id = await runWithVideo(page);
+  await page.unroute('https://www.youtube.com/iframe_api');
+  await page.route('https://www.youtube.com/iframe_api', (r) => r.abort());
+  await page.route('https://www.youtube.com/embed/**', (r) => r.fulfill({ contentType: 'text/html', body: '<p>embed</p>' }));
+  await page.goto(`${site.url}/runs/${id}/explore`);
+  await page.click('[data-mode="video"]');
+  await expect(page.locator('#explore-video iframe')).toBeVisible();
+  await expect(page.locator('#video-no-sync')).toContainText('影片無法跟著文字同步');
+  await expect(page.locator('#follow')).toHaveCount(0);
 });

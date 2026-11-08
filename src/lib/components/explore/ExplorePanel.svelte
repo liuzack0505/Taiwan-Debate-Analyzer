@@ -1,10 +1,11 @@
 <script lang="ts" module>
-  export type Mode = 'composition' | 'chains' | 'attacks' | 'conclusion';
+  export type Mode = 'composition' | 'chains' | 'attacks' | 'conclusion' | 'video';
   export const MODES: { id: Mode; label: string }[] = [
     { id: 'composition', label: '發言組成' },
     { id: 'chains', label: '回應鏈' },
     { id: 'attacks', label: '攻擊' },
     { id: 'conclusion', label: '結論' },
+    { id: 'video', label: '影片' },
   ];
 </script>
 
@@ -17,12 +18,15 @@
     mode,
     open = $bindable(true),
     onMode,
+    video,
     children,
   }: {
     mode: Mode;
     /** 展開（收起來只留標題列） */
     open?: boolean;
     onMode: (m: Mode) => void;
+    /** 影片分頁的內容：沒有影片就沒有這個分頁。換到別的分頁或收起面板時只藏起來（不拿掉，才不會重新載入、影片可以繼續播） */
+    video?: Snippet;
     children: Snippet<[boolean]>;
   } = $props();
 </script>
@@ -30,17 +34,20 @@
 <section class="explore-panel" class:folded={!open} id="explore-panel" aria-label="探索">
   <div class="ep-head">
     <div class="ep-tabs" role="tablist" aria-label="模式">
-      {#each MODES as m (m.id)}
+      {#each MODES.filter((m) => m.id !== 'video' || video) as m (m.id)}
         <button type="button" role="tab" class="ep-tab" data-mode={m.id} aria-selected={mode === m.id} onclick={() => mode !== m.id && onMode(m.id)}>{m.label}</button>
       {/each}
     </div>
     <button type="button" class="icon-btn" id="panel-fold" aria-expanded={open} aria-controls="panel-body" aria-label={open ? '收起面板' : '展開面板'} onclick={() => (open = !open)}>{open ? '▴' : '▾'}</button>
   </div>
+  {#if video}<div class="ep-video" class:gone={!open || mode !== 'video'}>{@render video()}</div>{/if}
   {@render children(open)}
 </section>
 
 <style>
   .explore-panel { position: absolute; top: 16px; left: 16px; z-index: 20; width: 400px; max-height: calc(100% - 32px); display: flex; flex-direction: column; background: color-mix(in srgb, var(--surface) 80%, transparent); backdrop-filter: saturate(160%) blur(16px); border: 1px solid color-mix(in srgb, var(--rule) 70%, transparent); border-radius: 22px; box-shadow: var(--shadow); }
+  .ep-video { flex: 0 0 auto; padding: 0 12px 12px; }
+  .ep-video.gone { display: none; }
   .ep-head { display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 10px; }
   .ep-tabs { flex: 1 1 auto; display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: color-mix(in srgb, var(--line) 70%, transparent); }
   .ep-tab { flex: 1 1 0; padding: 6px 4px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 14px; white-space: nowrap; cursor: pointer; }

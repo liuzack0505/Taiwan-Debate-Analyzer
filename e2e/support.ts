@@ -128,6 +128,7 @@ export async function stubYouTube(page: Page) {
           getCurrentTime() { return window.__yt.time; }
           seekTo(t) { window.__yt.time = t; window.__yt.seeks.push(t); }
           playVideo() { window.__yt.playing = true; }
+          pauseVideo() { window.__yt.playing = false; }
           destroy() {}
         }
         window.YT = { Player };

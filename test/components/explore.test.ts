@@ -82,12 +82,12 @@ const rows: ChainRow[] = [
 ];
 const chainProps = { rows, analyzed: true, who, L, all: units, judgmentKeys: ['s3:c1'], judgmentOf: () => ({ answered: 'none' as const }), sections, cands: [who('c1'), who('c2')] };
 
-test('the chain mode: the exchange table and a hint without a chain, then one chain at a time with its units; folded keeps the counter', () => {
+test('the chain mode: the exchange table without a chain and no hint, then one chain at a time with its units; folded keeps the counter', () => {
   const onSelect = vi.fn();
   const onUnit = vi.fn();
   put(ChainMode, { ...chainProps, selectedId: null, units: [], focusId: null, onSelect, onUnit });
   expect(q('#chain-count').textContent).toBe('2 條');
-  expect(q('#chain-hint')).not.toBeNull();
+  expect(q('#chain-hint')).toBeNull();
   expect(q('#exchange-counts [data-cand="c1"] [data-kind="cross"]').textContent).toContain('沒有回答 1');
   q('#chain-next').click();
   expect(onSelect).toHaveBeenLastCalledWith('s3');

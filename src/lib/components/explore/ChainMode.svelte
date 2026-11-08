@@ -21,6 +21,7 @@
     L,
     onSelect,
     onUnit,
+    onPlay = () => {},
     open = true,
     all = [],
     judgmentKeys = [],
@@ -40,6 +41,8 @@
     /** 選一條鏈；null 是回到統計 */
     onSelect: (id: string | null) => void;
     onUnit: (id: string) => void;
+    /** 連點兩下清單裡的一句：影片從那裡播 */
+    onPlay?: (id: string) => void;
     /** 面板展開（收起來只留第幾條和上一條、下一條） */
     open?: boolean;
     /** 交鋒表用：全部的單位、判斷、段落、候選人 */
@@ -73,9 +76,7 @@
       <p class="ep-none" id="chains-none">這份分析沒有分析回應鏈。重新分析之後，這裡可以一條一條看提問、回答和追問連成的鏈。</p>
     {:else if !rows.length}
       <p class="ep-none">沒有互相回應的發言。</p>
-    {:else if !row}
-      <p class="ep-none" id="chain-hint">按 › 從第一條開始、‹ 從最後一條開始，或點文章裡有回應的發言。</p>
-    {:else}
+    {:else if row}
       <div class="ep-card" id="chain-current" data-chain={row.id}>
         <p class="ep-meta"><span class="dot" style="--c:{who(row.speaker).color}"></span>{nameOf(row.speaker)}・{fmtTime(row.start)}<span class="size" data-size={row.size}>{row.size} 段</span></p>
         <p class="pv">{row.preview}</p>
@@ -86,7 +87,7 @@
       <ol class="ep-units" aria-label="這條鏈的單位">
         {#each units as u (u.id)}
           <li>
-            <button type="button" class="ep-unit" class:focus={focusId === u.id} data-chain-unit={u.id} onclick={() => onUnit(u.id)}>
+            <button type="button" class="ep-unit" class:focus={focusId === u.id} data-chain-unit={u.id} onclick={() => onUnit(u.id)} ondblclick={() => onPlay(u.id)}>
               <span class="dot" style="--c:{who(u.speaker).color}"></span><span class="t">{fmtTime(u.start)}</span><span class="tx">{preview(u.display ?? u.text, 16)}</span>
             </button>
           </li>

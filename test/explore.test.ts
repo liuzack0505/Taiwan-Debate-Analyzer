@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { buildChains, judgmentKey } from '../src/lib/shared/exchanges.ts';
-import { between, centerOn, chainRows, edgeDetail, fitView, paragraphs, preview, zoomAt } from '../src/lib/shared/explore.ts';
+import { between, centerColumn, centerOn, chainRows, edgeDetail, fitView, paragraphs, preview, unitAt, zoomAt } from '../src/lib/shared/explore.ts';
 import { effJudgment } from '../src/lib/shared/label-edits.ts';
 import type { Sentence } from '../src/lib/shared/types.ts';
 
@@ -87,4 +87,28 @@ test('view maths: fit, zoom around a point, clamp, center and ease', () => {
 
   assert.deepEqual(between(v, z, 0), v);
   assert.deepEqual(between(v, z, 1), z);
+});
+
+test('unitAt: the last unit that started; between two units the earlier one; null before the first', () => {
+  const us = [{ id: 'a', start: 10, end: 12 }, { id: 'b', start: 15, end: 20 }, { id: 'c', start: 20, end: 30 }];
+  assert.equal(unitAt(us, 5), null);
+  assert.equal(unitAt(us, 10)?.id, 'a');
+  assert.equal(unitAt(us, 11)?.id, 'a');
+  assert.equal(unitAt(us, 13)?.id, 'a'); // 兩個單位中間
+  assert.equal(unitAt(us, 20)?.id, 'c');
+  assert.equal(unitAt(us, 999)?.id, 'c');
+  assert.equal(unitAt([], 3), null);
+});
+
+test('centerColumn: the column fits the space between the panel and the map, centred, the line in the middle of the height', () => {
+  const lim = { min: 0.2, max: 2.5 };
+  const v = centerColumn({ x: 80, w: 720 }, 1000, { left: 432, right: 1218, h: 900 }, lim);
+  // 空白 786，左右各留 24：欄寬 738 → k = 738 / 720
+  assert.ok(Math.abs(v.k - 738 / 720) < 1e-9);
+  assert.ok(Math.abs(80 * v.k + v.x - 456) < 1e-6); // 欄的左邊在面板右邊 + 24
+  assert.ok(Math.abs((80 + 720) * v.k + v.x - 1194) < 1e-6); // 欄的右邊在小地圖左邊 − 24
+  assert.ok(Math.abs(1000 * v.k + v.y - 450) < 1e-6); // 這一行在視窗正中間
+  // 空白很窄或很寬：縮放不超過範圍
+  assert.equal(centerColumn({ x: 0, w: 720 }, 0, { left: 0, right: 100, h: 500 }, lim).k, 0.2);
+  assert.equal(centerColumn({ x: 0, w: 100 }, 0, { left: 0, right: 5000, h: 500 }, lim).k, 2.5);
 });

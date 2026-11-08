@@ -87,6 +87,9 @@
     player.playVideo();
     return true;
   }
+  export function pause() {
+    if (typeof player?.pauseVideo === 'function') player.pauseVideo();
+  }
   export const ready = () => typeof player?.seekTo === 'function';
 </script>
 

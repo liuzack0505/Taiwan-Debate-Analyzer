@@ -10,6 +10,7 @@
     paras,
     bands,
     marks,
+    playing = null,
     onJump,
   }: {
     world: Size;
@@ -18,6 +19,8 @@
     paras: { rect: Rect; color: string }[];
     bands: { y: number; h: number; kind: string; label: string }[];
     marks: Rect[];
+    /** 影片正在播的單位 */
+    playing?: Rect | null;
     /** 畫布上的一點（世界座標）移到視窗中間 */
     onJump: (p: { x: number; y: number }) => void;
   } = $props();
@@ -58,6 +61,7 @@
     {#each bands as b (b.y)}<rect class="band" data-band={b.kind} x="0" y={b.y * sy} width={W} height={Math.max(1, b.h * sy)}><title>{b.label}</title></rect>{/each}
     {#each paras as p, i (i)}<rect x={p.rect.x * sx} y={p.rect.y * sy} width={Math.max(2, p.rect.w * sx)} height={Math.max(1, p.rect.h * sy - 0.5)} fill={p.color} opacity="0.55" />{/each}
     {#each marks as m, i (i)}<rect class="mark" data-mark x={m.x * sx - 2} y={m.y * sy - 1} width={Math.max(5, m.w * sx + 4)} height={Math.max(3, m.h * sy + 2)} />{/each}
+    {#if playing}<rect class="play-mark" id="minimap-playing" x={0} y={playing.y * sy - 1} width={W} height={Math.max(3, playing.h * sy + 2)} />{/if}
     <rect class="frame" x={frame.x} y={frame.y} width={frame.w} height={frame.h} />
   </svg>
 </div>
@@ -69,5 +73,6 @@
   .band[data-band='question'] { fill: var(--defense-tint); }
   .band[data-band='cross'] { fill: var(--attack-tint); }
   .mark { fill: var(--accent); }
+  .play-mark { fill: none; stroke: var(--ink); stroke-width: 1.5; }
   .frame { fill: color-mix(in srgb, var(--accent) 10%, transparent); stroke: var(--accent); stroke-width: 1.5; }
 </style>

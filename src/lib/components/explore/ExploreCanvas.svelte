@@ -9,6 +9,7 @@
     limits,
     children,
     onBackground = () => {},
+    onUserMove = () => {},
     viewport = $bindable(null),
   }: {
     view: View;
@@ -16,6 +17,8 @@
     children: Snippet;
     /** 點在空白的地方（不是單位、按鈕、連結或連線） */
     onBackground?: () => void;
+    /** 使用者自己拖曳、滾輪或兩指縮放移動了畫布（不含 animateTo） */
+    onUserMove?: () => void;
     viewport?: HTMLDivElement | null;
   } = $props();
 
@@ -60,6 +63,7 @@
       if (e.ctrlKey || e.metaKey) view = zoomAt(view, local(e), Math.exp(-e.deltaY * unit * 0.01), limits);
       else view = { ...view, x: view.x - e.deltaX * unit, y: view.y - e.deltaY * unit };
       nudge();
+      onUserMove();
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
@@ -97,6 +101,7 @@
       view = zoomAt(view, mid, (pinch.k * (dist() / pinch.d)) / view.k, limits);
       dragged = true;
       nudge();
+      onUserMove();
       return;
     }
     if (!dragFrom) return;
@@ -108,6 +113,7 @@
     grabbing = true;
     view = { ...view, x: dragFrom.vx + dx, y: dragFrom.vy + dy };
     nudge();
+    onUserMove();
   }
   function up(e: PointerEvent) {
     pointers.delete(e.pointerId);
