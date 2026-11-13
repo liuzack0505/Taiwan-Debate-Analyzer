@@ -78,15 +78,16 @@ export function assignment({ candidates, marks, cues, saved = {}, sections, kind
 export const kindTurns = (cues: Cue[], speakers: string[], segments: ReturnType<typeof segmentsFromMarks>) =>
   turns(cues, speakers, trimmedFlags(segments, cues.length)).filter((t) => !t.trimmed && cues.slice(t.from, t.to + 1).some((c) => c.text.trim()));
 
-// 講者與段落都沒變（例如只是確認了建議的標記）就只更新檔案，不讓已完成的分析作廢
-const sameAssignment = (a: Partial<SpeakersData> | null | undefined, b: SpeakersData) =>
-  JSON.stringify([a?.speakers, a?.segments, (a?.candidates || []).map((c) => [c.id, c.name, c.number]), a?.sections ?? null]) ===
-  JSON.stringify([b.speakers, b.segments, b.candidates.map((c) => [c.id, c.name, c.number]), b.sections ?? null]);
+// 講者都沒變（例如只是確認了建議的標記，或只改了段落種類）就只更新檔案，不讓已完成的步驟作廢：
+// 單位和類別不看段落；只有回應那幾個階段用段落，分析存著它用的段落，網頁比對後標成過時（見 sameSections）
+const sameSpeakers = (a: Partial<SpeakersData> | null | undefined, b: SpeakersData) =>
+  JSON.stringify([a?.speakers, a?.segments, (a?.candidates || []).map((c) => [c.id, c.name, c.number])]) ===
+  JSON.stringify([b.speakers, b.segments, b.candidates.map((c) => [c.id, c.name, c.number])]);
 
 export async function save(id: string, got: runs.FullRun, data: SpeakersData, candidates: Candidate[]) {
   if (got.run.stages.summary?.status === 'running') throw new runs.RunError('政見摘要進行中，請先取消摘要再改講者', 409);
   if (got.run.stages.units?.status === 'running') throw new runs.RunError('切分單位進行中，請先取消再改講者', 409);
-  if (got.speakers && got.run.stages.speakers?.status === 'done' && sameAssignment(got.speakers, data)) {
+  if (got.speakers && got.run.stages.speakers?.status === 'done' && sameSpeakers(got.speakers, data)) {
     await runs.updateStageFile(id, 'speakers', () => data);
     return (await runs.getRun(id)).run;
   }

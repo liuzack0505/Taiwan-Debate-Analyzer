@@ -4,7 +4,7 @@
   import PublishControl from './PublishControl.svelte';
   import StepHead from './StepHead.svelte';
 
-  // 第 4 步「逐句分類」：開始分析（中斷後接著做）／取消／下一步／重新分析（從第 1 批重跑），下載和發佈也在同一張卡片
+  // 第 4 步「逐句分類」：開始分析（中斷後接著做）／取消／下一步／重新分析（從第 1 批重跑）／只重做回應分析（分類留著），下載和發佈也在同一張卡片
   let st = $derived(app.currentRun?.stages?.analysis);
   let interrupted = $derived(st?.status === 'failed' && app.partial && app.labels.size > 0);
   let done = $derived(st?.status === 'done' && app.labels.size > 0 && !app.partial);
@@ -15,7 +15,14 @@
   <StepHead title={app.source?.title} name="逐句分類">
     {#snippet info()}
       <p id="analyze-info">{app.analyzeInfo.counts}{#if app.analyzeInfo.estimate}{done ? '重新分析' : '開始分析'}{app.analyzeInfo.estimate}{/if}</p>
-      {#if interrupted}<p class="muted" id="analysis-interrupted">分類中斷，已分析 {app.labels.size} / {app.analysisExpected()} 句（<span class="err">{st?.error || ''}</span>）。「開始分析」接著做沒做完的，「重新分析」從第 1 批重跑。</p>{/if}
+      {#if app.canRedoReplies}<p id="replies-info">{app.repliesInfo}</p>{/if}
+      {#if interrupted}
+        {#if app.labelsComplete}
+          <p class="muted" id="analysis-interrupted">回應分析中斷，分類都做完了（<span class="err">{st?.error || ''}</span>）。「開始分析」接著做沒做完的回應分析，「重新分析」從第 1 批重跑。</p>
+        {:else}
+          <p class="muted" id="analysis-interrupted">分類中斷，已分析 {app.labels.size} / {app.analysisExpected()} 句（<span class="err">{st?.error || ''}</span>）。「開始分析」接著做沒做完的，「重新分析」從第 1 批重跑。</p>
+        {/if}
+      {/if}
     {/snippet}
     {#snippet actions()}
       {#if app.analyzing}
@@ -33,6 +40,9 @@
         {#if done || interrupted}
           <button class="btn" id="redo-analysis" type="button" disabled={!canStart} onclick={() => app.askRedo('analysis')}>重新分析</button>
         {/if}
+        {#if app.canRedoReplies}
+          <button class="btn" id="redo-replies" type="button" disabled={!canStart} onclick={() => app.startAnalysis('replies')}>只重做回應分析</button>
+        {/if}
         {#if app.labels.size}
           <button class="btn" type="button" data-export="csv" onclick={() => exportData(app, 'csv')}>下載 CSV</button>
           <button class="btn" type="button" data-export="json" onclick={() => exportData(app, 'json')}>下載 JSON</button>
@@ -41,6 +51,7 @@
       {/if}
     {/snippet}
     {#snippet notes()}
+      {#if app.repliesStale}<p class="muted" id="replies-stale">段落在回應分析之後改過了：回應連結、回答判斷和追問還是用舊的段落做的。按「只重做回應分析」更新（分類和你的修正都會留著）。</p>{/if}
       {#if !app.unitsDone && !app.analyzing}<p class="muted" id="analyze-needs-units">要先完成「切分單位」。<button class="btn small" type="button" id="go-units" onclick={() => app.setStep('units')}>前往切分單位</button></p>{/if}
       {#if app.publishAsk}
         <div class="confirm" id="publish-ask" role="alertdialog" aria-label="發佈到公開網站">
