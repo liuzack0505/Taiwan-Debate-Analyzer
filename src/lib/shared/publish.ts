@@ -5,7 +5,8 @@ import type { Section } from './exchanges.ts';
 import { effFollowUp, effJudgment, effParent, withEdits, type JudgmentValue, type LabelEdits } from './label-edits.ts';
 import type { Candidate, Label, Sentence, SummaryFile } from './types.ts';
 
-// 第 2 版：加上言語行為、回應哪一個單位、追問的反應、段落、問題對每位候選人的判斷；拿掉具體證據和承諾
+// 第 2 版：加上言語行為、回應哪一個單位、追問的反應、段落、問題對每位候選人的判斷；拿掉具體證據和承諾。
+// 防禦對攻擊的配對（links）拿掉了：攻擊的回應從回應哪一個單位（repliesTo）算
 export const BUNDLE_VERSION = 2;
 
 export interface BundleLabel {
@@ -24,7 +25,6 @@ export interface BundleSentence {
   end: number;
   speaker: string;
   text: string;
-  display?: string;
 }
 export interface BundleSummary {
   candidates: { id: string; directions: { title: string; ideas: { text: string; sentenceIds: string[] }[] }[] }[];
@@ -38,9 +38,8 @@ export interface Bundle {
   candidates: { id: string; number: number | null; name: string }[];
   sentences: BundleSentence[];
   labels: Record<string, BundleLabel>;
-  links: Record<string, string>;
   summary: BundleSummary | null;
-  /** 第 2 版、有分析提問與交叉詰問時才有 */
+  /** 有回應連結（分析過提問與交叉詰問）時才有 */
   sections?: Section[];
   /** 「問題:候選人」→ 回答、隱含回答或沒有回答；沒有回答時的方式 */
   judgments?: Record<string, JudgmentValue>;
@@ -55,7 +54,6 @@ export interface BundleInput {
   labels: Iterable<[string, Label]>;
   overrides?: Iterable<[string, string]>;
   edits?: LabelEdits | null; // 使用者改的細節（主題、攻擊對象、防禦方式）
-  links?: Iterable<[string, string]>;
   summary?: SummaryFile | null;
   // 第 4 版單位的提問與交叉詰問（模型的結果；使用者的修正在 edits）
   replies?: Iterable<[string, string | null]> | null;
@@ -85,9 +83,7 @@ export function buildBundle(input: BundleInput): Bundle {
       if (j) outJudgments[k] = j;
     }
   }
-  const links: Record<string, string> = {};
-  for (const [reply, attack] of input.links ?? []) links[reply] = attack;
-  const sentences = input.sentences.map((s) => ({ id: s.id, start: s.start, end: s.end, speaker: s.speaker, text: s.text, ...(s.display && s.display !== s.text ? { display: s.display } : {}) }));
+  const sentences = input.sentences.map((s) => ({ id: s.id, start: s.start, end: s.end, speaker: s.speaker, text: s.text }));
   const summary: BundleSummary | null = input.summary
     ? { candidates: input.summary.candidates.filter((c) => !c.error && c.directions.length).map((c) => ({ id: c.id, directions: c.directions.map((d) => ({ title: d.title, ideas: d.ideas.map((i) => ({ text: i.text, sentenceIds: [...i.sentenceIds] })) })) })) }
     : null;
@@ -100,7 +96,6 @@ export function buildBundle(input: BundleInput): Bundle {
     candidates: input.candidates.map((c) => ({ id: c.id, number: c.number ?? null, name: c.name })),
     sentences,
     labels,
-    links,
     summary: summary && summary.candidates.length ? summary : null,
     ...(exchanges ? { sections: input.sections ?? [], judgments: outJudgments } : {}),
   };

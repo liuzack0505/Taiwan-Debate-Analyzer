@@ -73,7 +73,7 @@ test('publish writes the bundle and the index; the bundle has the public fields 
   assert.ok(b.sentences.length > 20);
   assert.ok(Object.keys(b.labels).length > 10);
   // 新的分析（第 4 版）有交鋒：段落和判斷也在裡面
-  assert.deepEqual(Object.keys(b).sort(), ['candidates', 'duration', 'id', 'judgments', 'labels', 'links', 'sections', 'sentences', 'summary', 'title', 'version', 'videoId']);
+  assert.deepEqual(Object.keys(b).sort(), ['candidates', 'duration', 'id', 'judgments', 'labels', 'sections', 'sentences', 'summary', 'title', 'version', 'videoId']);
   assert.ok(!JSON.stringify(b).includes('secret reference'));
   assert.ok(!/hasEvidence|isPromise|onfidence/.test(JSON.stringify(b)));
   const e = indexFile()[0];

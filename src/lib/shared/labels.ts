@@ -45,3 +45,14 @@ export const FOLLOW_UP_LABELS: Record<string, string> = { accepts: '接受回答
 
 // 辯論的段落
 export const SECTION_LABELS: Record<string, string> = { statement: '申論', question: '提問', cross: '交叉詰問' };
+
+/** 回應連結的種類（規則算的，見 shared/exchanges.ts） */
+export const LINK_KIND_LABELS: Record<string, string> = { answer: '回答', follow_up: '追問', rebut: '反駁' };
+
+/** 回應鏈裡每個單位前面的角色標籤：第一個單位是問題（問）或其他發言（發言），其他的是連結的種類 */
+export const CHAIN_ROLE_LABELS: Record<string, string> = { question: '問', start: '發言', answer: '答', follow_up: '追問', rebut: '反駁' };
+
+/** 回答判斷的圖示（和類別的顏色分開：中性的底色，只靠形狀和文字分） */
+export const VERDICT_ICONS: Record<string, string> = { reply: '✓', implicit: '◐', none: '✕' };
+/** 「隱含回答」的說明 */
+export const IMPLICIT_NOTE = '隱含：沒有直接說，但從內容可推出答案';

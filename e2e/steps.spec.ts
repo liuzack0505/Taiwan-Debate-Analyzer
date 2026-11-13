@@ -129,7 +129,28 @@ test('the unit step lists every turn, splits on request, and shows the units rea
   await expect(page.locator('#to-analysis')).toBeVisible({ timeout: 30000 });
   await expect(page.locator('#units-list .u-turn.unsplit')).toHaveCount(0);
   expect(await page.locator('#units-list .u-unit').count()).toBeGreaterThan(0);
-  await expect(page.locator('#units-list select, #units-list button, #units-list input')).toHaveCount(0); // 只能看，不能改
+  await expect(page.locator('#units-list select, #units-list button:not([data-fold]), #units-list input')).toHaveCount(0); // 只能看，不能改（只有收起／展開）
+  // 每一輪收起來只有第一個單位；展開一輪、全部展開、全部收起
+  const turns = await page.locator('#units-list [data-fold]').count(); // 只有一個短單位的輪次沒有按鈕，本來就只有一行
+  expect(turns).toBeGreaterThan(0);
+  await expect(page.locator('#units-list .u-turn.folded')).toHaveCount(turns);
+  const first = await page.locator('#units-list .u-turn').filter({ has: page.locator('[data-fold]', { hasText: /展開 [2-9]/ }) }).first().getAttribute('data-turn');
+  const multi = page.locator(`#units-list .u-turn[data-turn="${first}"]`); // 按了之後按鈕的字會變，用輪次的編號找
+  await expect(multi.locator('.u-unit')).toHaveCount(1);
+  const n = Number((await multi.locator('[data-fold]').textContent())!.match(/\d+/)![0]);
+  const folded = (await page.locator('#units-list').boundingBox())!.height;
+  await multi.locator('[data-fold]').click();
+  await expect(multi.locator('.u-unit')).toHaveCount(n);
+  await expect(multi.locator('[data-fold]')).toHaveAttribute('aria-expanded', 'true');
+  await page.click('#units-toggle-all');
+  await expect(page.locator('#units-list .u-turn.folded')).toHaveCount(0);
+  expect((await page.locator('#units-list').boundingBox())!.height).toBeGreaterThan(folded);
+  await page.click('#units-toggle-all');
+  await expect(page.locator('#units-list .u-turn.folded')).toHaveCount(turns);
+  // 鍵盤也可以展開
+  await multi.locator('[data-fold]').focus();
+  await page.keyboard.press('Enter');
+  await expect(multi.locator('.u-unit')).toHaveCount(n);
   await expect(page.locator('#redo-units-all')).toHaveText('全部重新切分'); // 重做在卡片裡
   await page.click('#to-analysis');
   await expect(page.locator('#analyze')).toBeEnabled();

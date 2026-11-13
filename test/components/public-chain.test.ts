@@ -1,11 +1,11 @@
 // 公開頁：第 2 版的資料包有交鋒，卡片寫出「提問」和每位候選人的回答，滑鼠、鍵盤、手機點一下都會顯示整條回應鏈；
-// 第 1 版的舊資料包照樣讀得出來，沒有交鋒也不出錯；一個很長的單位整段時間都是目前這一個
+// 沒有交鋒的資料包不顯示交鋒；一個很長的單位整段時間都是目前這一個
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import PublicAnalysis from '../../src/public/components/PublicAnalysis.svelte';
 import SentenceStage from '../../src/public/components/SentenceStage.svelte';
 import { toView } from '../../src/public/lib/adapt.ts';
-import { fixtureBundle, fixtureBundleExchanges, fixtureBundleV1 } from '../helpers/examples.ts';
+import { fixtureBundle, fixtureBundleExchanges } from '../helpers/examples.ts';
 
 let target: HTMLElement;
 let comp: Record<string, unknown> | null = null;
@@ -103,20 +103,6 @@ test('keyboard focus and a tap on a phone show the chain; a tap elsewhere closes
   expect(q('#hover-card')).toBeNull();
 });
 
-test('a version 1 bundle is read: no speech acts, no judgments, no chains, and the old flags are not shown', async () => {
-  const b = fixtureBundleV1('y', '舊的');
-  expect(b.version).toBe(1);
-  const v = toView(b);
-  expect(v.hasExchanges).toBe(false);
-  expect([...v.labels.values()].every((l) => l.speechAct === undefined)).toBe(true);
-  await show(b);
-  hover('s1');
-  const card = q('#hover-card')!.textContent!;
-  expect(card).not.toContain('具體證據');
-  expect(card).not.toContain('提問');
-  expect(q('#hc-chain')).toBeNull();
-});
-
 test('a long unit stays current for its whole time range', async () => {
   const b = fixtureBundle('z', '長');
   // 第二個單位講了很久（到 200 秒），後面的單位都往後移
@@ -130,14 +116,14 @@ test('a long unit stays current for its whole time range', async () => {
   }
 });
 
-test('the analysis page shows the exchanges read-only for a bundle with chains, and no panel for an old bundle', async () => {
+test('the analysis page shows the exchanges read-only for a bundle with chains, and no panel for a bundle without them', async () => {
   comp = mount(PublicAnalysis, { target, props: { bundle: fixtureBundleExchanges('x', '辯論') } });
   flushSync();
   expect(q('#exchanges')).not.toBeNull();
   expect(target.querySelectorAll('#exchanges select')).toHaveLength(0);
   expect(q('#section-filter')).not.toBeNull();
   unmount(comp);
-  comp = mount(PublicAnalysis, { target, props: { bundle: fixtureBundleV1('y', '舊的') } });
+  comp = mount(PublicAnalysis, { target, props: { bundle: fixtureBundle('y', '沒有交鋒') } });
   flushSync();
   expect(q('#exchanges')).toBeNull();
   expect(q('#section-filter')).toBeNull();

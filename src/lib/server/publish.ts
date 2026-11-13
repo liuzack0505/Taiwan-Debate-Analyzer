@@ -55,7 +55,7 @@ export async function bundleOf(id: string): Promise<Bundle> {
   const got = await runs.getRun(id);
   const a = got.analysis;
   if (got.run.stages.analysis?.status !== 'done' || !a || a.complete === false || !got.transcript || !got.speakers) throw new runs.RunError('分析還沒做完，不能發佈', 409);
-  const built = buildItems({ transcript: got.transcript, speakers: got.speakers, units: a.units ?? 1, ends: a.ends, marks: a.marks, groups: a.groups, ...savedBuild(a) });
+  const built = buildItems({ transcript: got.transcript, speakers: got.speakers, groups: a.groups, ...savedBuild(a) });
   return buildBundle({
     id,
     title: got.run.source.title || got.transcript.title || '分析',
@@ -65,7 +65,6 @@ export async function bundleOf(id: string): Promise<Bundle> {
     labels: a.labels as [string, Label][],
     overrides: a.overrides,
     edits: a.edits,
-    links: a.links,
     summary: got.run.stages.summary?.status === 'done' ? got.summary : null,
     replies: a.replies ?? null,
     judgments: a.judgments ?? null,

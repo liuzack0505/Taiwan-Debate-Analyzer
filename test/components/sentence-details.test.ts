@@ -44,6 +44,15 @@ test('the columns are time, speaker, unit text, category, detail, speech act and
   unmount(c);
 });
 
+test('every cell names its column, so a narrow screen can show each row as a card with the names', () => {
+  const c = show();
+  const cells = [...row('b').querySelectorAll('td')];
+  expect(cells.map((td) => td.dataset.label)).toEqual(['時間', '講者', '發言', '類別', '細項', '提問／陳述', '信心']);
+  // 卡片的排法靠這些 class：第一行時間、講者、類別，發言全寬，其他在下面（見 app.css 的 .sent-table）
+  expect(cells.map((td) => td.className.split(' ').find((k) => k.endsWith('-cell') || k === 'conf'))).toEqual(['time-cell', 'who-cell', 'text-cell', 'cat-cell', 'detail-cell', 'act-cell', 'conf']);
+  unmount(c);
+});
+
 test('the detail control follows the category: topic, target, defense method, nothing for other', () => {
   const c = show();
   const a = row('a').querySelector<HTMLSelectElement>('select[data-detail]')!;

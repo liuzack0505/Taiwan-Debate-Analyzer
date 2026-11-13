@@ -14,6 +14,7 @@
     index = 0,
     who,
     labels,
+    eff,
     L,
     onIndex,
     onSeek = () => {},
@@ -24,6 +25,7 @@
     index?: number;
     who: (id: string) => Who;
     labels: ReadonlyMap<string, Label>;
+    eff: (id: string) => string | undefined;
     L: (kind: string, key: string) => string;
     onIndex: (i: number) => void;
     onSeek?: (t: number) => void;
@@ -39,9 +41,11 @@
     else return;
     e.preventDefault();
   };
+  // 回應的類別（任何類別都可能是回應），防禦再加上防禦方式：「防禦・否認」
   const how = (id: string) => {
+    const fn = eff(id);
     const t = labels.get(id)?.defenseType;
-    return t && t !== 'not_defense' ? L('defense', t) : '';
+    return fn === 'defense' && t && t !== 'not_defense' ? `${L('function', fn)}・${L('defense', t)}` : fn ? L('function', fn) : '';
   };
 </script>
 
@@ -67,18 +71,18 @@
     <div class="ap-pair">
       <div class="ap-line">
         <button class="ts" type="button" data-seek={item.attack.start} onclick={() => onSeek(item.attack.start)}>{fmtTime(item.attack.start)}</button>
-        <span class="sent attack">{item.attack.display ?? item.attack.text}</span>
+        <span class="sent attack">{item.attack.text}</span>
       </div>
       {#each item.replies as d (d.id)}
         <div class="ap-reply">
           <span class="ap-who"><i></i>{who(d.speaker).name || who(d.speaker).label}的回應{#if how(d.id)}（{how(d.id)}）{/if}</span>
           <div class="ap-line">
             <button class="ts" type="button" data-seek={d.start} onclick={() => onSeek(d.start)}>{fmtTime(d.start)}</button>
-            <span class="sent defense">{d.display ?? d.text}</span>
+            <span class="sent {eff(d.id) ?? 'other'}">{d.text}</span>
           </div>
         </div>
       {:else}
-        <p class="noreply" id="atk-noreply">沒有找到回應這句話的防禦。</p>
+        <p class="noreply" id="atk-noreply">沒有找到回應這句話的發言。</p>
       {/each}
     </div>
   {/if}

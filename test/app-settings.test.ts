@@ -30,6 +30,8 @@ test('keys in .env after a build: not mock mode, and the speaker search is avail
   expect(c.mode).toBe('jev');
   expect(c.model).toBe('jev-from-file');
   expect(c.speakers).toEqual({ available: true, model: 'anthropic/claude-haiku-5.5' });
+  expect(c.links).toEqual({ model: 'anthropic/claude-haiku-5.5' }); // 有兩把金鑰：回應連結問模型
+  expect('maxLinkCandidates' in c).toBe(false);
 });
 
 test('no Jev key: mock mode, as before', async () => {
@@ -49,6 +51,7 @@ test('no .env at all: mock mode and no speaker search', async () => {
   const c = await config(app);
   expect(c.mode).toBe('mock');
   expect(c.speakers.available).toBe(false);
+  expect(c.links).toEqual({ model: null }); // 模擬的回應連結，不送請求
 });
 
 // 請求內容上限（8 MB）在 speakers-server.test.ts 用 6,000 段的逐字稿測

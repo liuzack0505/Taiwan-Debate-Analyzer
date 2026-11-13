@@ -177,7 +177,7 @@
             onmouseenter={(e) => open(i, e.currentTarget)}
             onpointerup={(e) => e.pointerType === 'touch' && open(i, e.currentTarget)}
             onfocus={(e) => open(i, e.currentTarget)}
-            onblur={(e) => !card?.contains(e.relatedTarget as Node | null) && close()}>{s.display ?? s.text}</button
+            onblur={(e) => !card?.contains(e.relatedTarget as Node | null) && close()}>{s.text}</button
           >
         </div>
       {/each}

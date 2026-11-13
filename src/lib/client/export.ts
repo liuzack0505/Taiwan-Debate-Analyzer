@@ -1,5 +1,5 @@
 // 下載分析結果（CSV 或 JSON）：每個單位一列，類別和細項是手動修正後的，另外保留模型原本的類別。
-// 提問與交叉詰問：言語行為、回應哪一個單位、追問的反應；問題對每位候選人的判斷寫在問題那一列（「候選人=回答了多少/方式」，用分號隔開）
+// 提問與交叉詰問：言語行為、回應哪一個單位和連結的種類（回答、追問、反駁）、追問的反應；問題對每位候選人的判斷寫在問題那一列（「候選人=回答了多少/方式」，用分號隔開）
 import type { AppState } from './app.svelte.ts';
 
 export function exportRows(app: AppState) {
@@ -17,9 +17,9 @@ export function exportRows(app: AppState) {
       topic: l?.topic ?? '',
       target: l?.target ? (l.target.startsWith('c') ? app.who(l.target).label : l.target) : '',
       defense_type: l?.defenseType ?? '',
-      responds_to: app.links.get(s.id) ?? '',
       speech_act: l?.speechAct ?? '',
       replies_to: app.parentOf(s.id) ?? '',
+      reply_kind: app.kindOf(s.id) ?? '',
       follow_up: app.followUpOf(s.id) ?? '',
       answers: app.judgmentKeys
         .filter((k) => k.startsWith(`${s.id}:`))

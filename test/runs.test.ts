@@ -201,6 +201,20 @@ test('redoing the analysis, the speakers or the transcript removes the summary f
   }
 });
 
+test('completing the analysis with keepLater keeps the summary (state and file)', async () => {
+  const { id } = await createRun({ source: youtube });
+  await completeStage(id, 'transcript', { cues });
+  await completeStage(id, 'speakers', { speakers: ['mod'] });
+  await completeStage(id, 'analysis', { labels: [] });
+  await completeStage(id, 'summary', { model: 'm', at: 't', candidates: [] });
+  const run = await completeStage(id, 'analysis', { labels: [1] }, { keepLater: true });
+  assert.equal(run.stages.analysis.status, 'done');
+  assert.equal(run.stages.summary.status, 'done');
+  const g = await getRun(id);
+  assert.deepEqual(g.analysis, { labels: [1] });
+  assert.equal(g.summary.model, 'm');
+});
+
 test('completing the summary resets nothing else; a summary left running is marked failed (interrupted) after a restart', async () => {
   const { id } = await createRun({ source: youtube });
   await completeStage(id, 'transcript', { cues });

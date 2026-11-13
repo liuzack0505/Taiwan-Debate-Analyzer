@@ -138,3 +138,58 @@ test('CSV and JSON exports download', async ({ page }) => {
   expect(data.candidates.length).toBe(3);
   expect(data.sentences.length).toBeGreaterThan(20);
 });
+
+// 範例資料自帶講者：講者那一步沒有換人點的操作，點一句也不會出現選單
+test('a sample run opens with its fixed speakers and cannot be edited', async ({ page }) => {
+  const errors = consoleErrors(page);
+  const sample = JSON.parse(readFileSync('static/sample.json', 'utf8')) as { cues: unknown[] };
+  await page.goto(site.url + '/');
+  await page.click('#load-sample');
+  await expect(page).toHaveURL(/\/runs\//);
+  const id = new URL(page.url()).pathname.split('/runs/')[1];
+  await page.goto(`${site.url}/runs/${id}?step=speakers`);
+  await expect(page.locator('#transcript .line')).toHaveCount(sample.cues.length);
+  await expect(page.locator('[data-point], [data-first], #suggest')).toHaveCount(0);
+  await page.locator('#transcript .line[data-i="3"] .txt').click();
+  await expect(page.locator('#turn-menu')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+// 手機（390 px）：步驟列只有一列；發言清單的每一列是一張卡片（時間、講者、類別一行，發言全寬，類別不會跑出畫面）；
+// 有兩位以上候選人的卡片填滿一列；發佈是外框按鈕（openspec polish-layout）
+test('on a phone the banner is one row and each unit of the list is a card; on a desktop the candidate cards fill the row', async ({ page }) => {
+  const errors = consoleErrors(page);
+  await openSample(page);
+  await page.click('#analyze');
+  await toResults(page);
+  // 桌面：三位候選人三欄，在同一列
+  const tops = await page.locator('#comp .comp-card').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+  expect(new Set(tops).size).toBe(1);
+  await expect(page.locator('#publish')).toHaveClass(/\boutline\b/);
+  await expect(page.locator('#to-summary')).toHaveClass(/\bprimary\b/);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const banner = (await page.locator('#step-banner').boundingBox())!;
+  expect(banner.height).toBeLessThan(70);
+  expect(banner.x + banner.width).toBeLessThanOrEqual(390);
+  await expect(page.locator('#step-banner .bstep.open .blabel')).toBeVisible();
+  await expect(page.locator('#step-banner .bstep:not(.open) .blabel').first()).toBeHidden();
+  await expect(page.locator('[data-step="units"]')).toHaveAttribute('aria-label', /切分單位/);
+  // 卡片：類別在畫面裡、和時間同一行；發言差不多是全寬
+  const row = page.locator('#sentence-list tbody tr[data-sentence]').first();
+  await row.scrollIntoViewIfNeeded();
+  const time = (await row.locator('td.time-cell').boundingBox())!;
+  const cat = (await row.locator('td.cat-cell').boundingBox())!;
+  const text = (await row.locator('td.text-cell').boundingBox())!;
+  expect(cat.x + cat.width).toBeLessThanOrEqual(390);
+  expect(Math.abs(cat.y + cat.height / 2 - (time.y + time.height / 2))).toBeLessThan(12);
+  expect(text.y).toBeGreaterThan(time.y + time.height - 1);
+  expect(text.width).toBeGreaterThan(280);
+  await expect(page.locator('#sentence-list thead')).toBeHidden();
+  // 細項和提問／陳述還在，可以改
+  await expect(row.locator('select.fn-select')).toBeVisible();
+  await expect(row.locator('select[data-speech-act]')).toBeVisible();
+  // 頁面不會左右捲
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(errors).toEqual([]);
+});

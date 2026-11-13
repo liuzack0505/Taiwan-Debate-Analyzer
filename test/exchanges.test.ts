@@ -1,7 +1,7 @@
 // 段落、回應鏈、一個問題的回答範圍、追問
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { buildChains, defaultSections, followUpTargets, kindAt, replyWindows, sectionAt, sectionsFromTurns, validateSections, fillKinds } from '../src/lib/shared/exchanges.ts';
+import { buildChains, defaultSections, exchangeView, kindAt, replyWindows, sectionAt, sectionsFromTurns, validateSections, fillKinds, sameSections } from '../src/lib/shared/exchanges.ts';
 import type { Sentence } from '../src/lib/shared/types.ts';
 
 let n = 0;
@@ -79,12 +79,12 @@ test('in a cross-examination the asker may finish their turn; the window is the 
   assert.deepEqual(replyWindows(gone, ['s0'], ['c2'], parents({})), []);
 });
 
-test('follow-ups are the asker’s units that reply to an answer to their own question', () => {
+test('follow-ups are the asker’s units in the same cross-examination round that reply to an answer to their own question', () => {
   n = 0;
   const units = [u('c1', '問題？'), u('c2', '回答。'), u('c1', '你說錯了。'), u('c1', '另外的話。')];
   const p = parents({ s1: 's0', s2: 's1' });
-  const w = replyWindows(units, ['s0'], ['c1', 'c2'], p);
-  assert.deepEqual(followUpTargets(units, w, p), [{ unit: 's2', question: 's0', reply: 's1' }]);
+  const view = exchangeView(units, [{ from: 0, to: 3, kind: 'cross' }], { speechActOf: (id) => (id === 's0' ? 'question' : 'assertion'), hostActOf: () => undefined, isAttack: () => false, parentOf: p });
+  assert.deepEqual(view.followUpTargets(), [{ unit: 's2', question: 's0', reply: 's1' }]);
 });
 
 test('the kind of each turn is the user\'s: neighbouring turns of one kind become one section, unclassified turns are not saved', () => {
@@ -135,4 +135,14 @@ test('several questions in one turn of the asker share the reply window', () => 
     ['s1', 'c1', 's2'],
     ['s1', 'c2', 's4'],
   ]);
+});
+
+test('sameSections compares from, to and kind in order; none, null and an empty list are the same', () => {
+  const a = [{ from: 0, to: 4, kind: 'cross' as const }, { from: 5, to: 9, kind: 'question' as const }];
+  assert.ok(sameSections(a, a.map((s) => ({ kind: s.kind, to: s.to, from: s.from }))));
+  assert.ok(sameSections(null, undefined));
+  assert.ok(sameSections([], null));
+  assert.ok(!sameSections(a, [a[0]]));
+  assert.ok(!sameSections(a, [a[0], { ...a[1], kind: 'statement' }]));
+  assert.ok(!sameSections(a, null));
 });

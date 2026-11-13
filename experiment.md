@@ -149,3 +149,34 @@ Scored against the human transcript (HackMD): character error rate on content ch
 | No hints | 20.41% | 739 / 956 | 0.632 / 0.488 / 0.551 | $0.164 | none |
 
 Candidate and moderator names are written the same number of times in both transcripts (侯友宜 9, 賴清德 17, 柯文哲 7, 李進勇 1 content matches; the human text has far more because it writes the speaker labels in full), so the model already writes these names correctly without hints. Hints did not make anything worse, so names-only hints stay on; the benefit seen in section 5 is for rare or misheard words, not these names.
+
+## 8. Reply links: Haiku proposes, rules type them (2026 Taipei mayoral debate, TVBS / 三立)
+
+Test data: run `46c98b66` (TVBS / 三立 2026 臺北市長辯論, 361 units, 269 candidate units, 92 moderator and media units). Gold: `test/fixtures/tvbs-links-2026.json`, labelled by Claude; the owner decided the 19 doubtful items and three rules (comment and rebut are one type; a parent anywhere in the same opponent turn counts as correct; in a cross-examination round, a reply to a question or attack in the asker's turns is an answer, and rebut is only for replies outside the round). 162 candidate units have a parent; the other parents listed for a unit also count. Speakers as fixed in the gold (the run has 7 units with a wrong speaker). Script: `scripts/measure-links.ts` (`--rescore` scores a saved result again without calling any service).
+
+Flow: (0) Jev labels each moderator and media unit question / procedural / context. (1) Haiku 5.5, one request per candidate turn, gets the whole transcript in a cached prefix and lists the parents of each unit in the turn (rules: earlier, another speaker, a host unit only when it is a question; checked, one retry with the reasons). (2) Link type by rules only: cross-examination rounds come from the turn order (a new round when the same candidate speaks twice in a row or after four turns; turns 1 and 3 are the asker's); in the same round, the answerer linking to a question or attack in the asker's turns → answer, the asker linking to the answerer's reply → follow_up; a candidate linking to a media question inside its reply window → answer; everything else → rebut. Only questions in the asker's turns and media questions open a reply window, not rhetorical questions inside answers. The first measurement also asked Jev to check and type the links that the window rule did not cover; that step is removed (row below).
+
+Precision = units with a predicted parent whose parent is correct; recall = gold units with a parent that got a correct one. Main score: a parent in the same opponent turn as a gold parent is correct; strict: only the listed units.
+
+| Method | Precision | Recall | Strict P / R | No parent where gold has none | Problem |
+|---|---|---|---|---|---|
+| Current analysis (stage 3, Jev picks from recent units) | 0.812 | 0.586 | 0.812 / 0.586 | not measured | misses most later parts of an answer; greetings chained to the moderator |
+| Jev host acts (step 0) | 98.9% of 92 host units right | | | | finds all 7 media questions, including 「市府將如何…介入」 and 「請兩位…告訴國人…願景」 |
+| Haiku proposals (step 1) | 0.947 | 1.000 | 0.895 / 0.944 | 0.916 | extra parents on new questions or attacks, linked to the last thing the rival said |
+| Haiku + Jev check (removed) | 0.946 | 0.975 | 0.898 / 0.926 | 0.916 | Jev dropped 5 links: 3 correct, 2 wrong, so the check is removed |
+| App implementation (2026-11-09, `reply-links.ts`, all parents) | 0.925 | 0.988 | 0.902 / 0.963 | 0.888 | same prompt, transcript and checks as 「Haiku proposals」 (the transcript text is byte-identical); the difference is run-to-run variation of the model (no temperature is sent, as measured); 173 units got a parent, the gold has 162 |
+| App implementation, first parent only (what the app keeps) | 0.919 | 0.981 | 0.844 / 0.901 | 0.888 | the first measurement gave 0.93 / 0.98 |
+
+Link type on the 239 correct links (answer / rebut / follow_up):
+
+| Type method | Accuracy | Problem |
+|---|---|---|
+| Reply windows from every question + Jev for the rest (first measurement) | 0.739 | rhetorical questions inside answers open their own windows: follow-ups called answers and the reverse; Jev calls answers to cross-examination questions "rebut" |
+| Rules, windows only from the asker's turns | 0.837 | follow-up rule fires across rounds (even in the closing statements); attacks without a question mark in the asker's turn give "rebut" |
+| Rules, same round only, asker's attacks count as questions (before the third rule) | 0.891 | all 37 follow-ups right; 23 of 55 gold rebuttals called answer: in cross-examination the asker's turn is both a question and an attack, and the gold is not consistent on which one a reply answers |
+| Same rules, gold relabelled with the third rule (current) | 0.962 | 9 errors: 6 where Haiku picks the question in the asker's turn but the gold parent is the asker's record or defense in the same turn (scored as the same parent, different type), 1 media answer, and the closing statement answering an earlier question (`s319`), typed rebut because it is outside the round |
+| App implementation (`exchangeView` in `shared/exchanges.ts`, the same rules: identical kinds on all 29,904 candidate-unit pairs) | 0.975 (all parents, 244 links); 0.994 (first parent only, 159 links) | 4 rebuttals typed answer, 2 answers typed rebut |
+
+Cost of the whole run (with the removed Jev check): US$0.066 in 119 s; without it the flow costs Haiku US$0.060 plus at most US$0.005 for the 92 Jev host-act requests. Haiku: 53 requests (42 turns, 11 retries), 2.02 M prompt tokens of which 1.97 M from the cache (38 K written), 71 K output tokens (64 K reasoning), US$0.060 (OpenRouter `usage.cost`). Jev: 138 requests (92 host acts, 46 link types), 128 K input tokens, about US$0.005 (estimate at US$0.042 per million tokens; Jev returns no cost).
+
+App implementation run (2026-11-09, `scripts/measure-links.ts` now calls the app code: `hostActs` in `jev.ts`, `linkTranscript` / `linkTurn` in `reply-links.ts`, `exchangeView`): Jev host acts 98.9% right (all 7 media questions found). Haiku: 55 requests (42 turns, 13 retries, no turn failed after its retry), 2.09 M prompt tokens of which 2.05 M from the cache (38 K written), 72 K output tokens (65 K reasoning), US$0.0615. Jev: 92 requests, 94 K input tokens, about US$0.004. Total US$0.066 in 118 s. Raw result: `test-results/measure-links-2026-11-08T18-23-39-674Z.json` (`--rescore` scores it again).

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { buildBundle, type Bundle } from '../../src/lib/shared/publish.ts';
 import type { Candidate, Label, Sentence, SummaryFile } from '../../src/lib/shared/types.ts';
 
-// 第一筆：現在的格式（沒有分析提問與交叉詰問）；第二筆：第 1 版的舊格式（有具體證據和承諾的旗標）；第三筆：有交鋒的第 2 版
+// 第一筆和第二筆：沒有分析提問與交叉詰問；第三筆：有交鋒
 export const FIXTURE_IDS = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333'];
 const candidates: Candidate[] = [{ id: 'c1', number: 1, name: '林志明' }, { id: 'c2', number: 2, name: '陳美玲' }, { id: 'c3', number: 3, name: '張建國' }];
 
@@ -39,14 +39,7 @@ export function fixtureBundle(id: string, title: string): Bundle {
       { id: 'c3', inputIds: [], directions: [{ title: '產業', ideas: [{ text: '港區青年創業基地', sentenceIds: ['s7'] }] }] },
     ],
   };
-  return buildBundle({ id, title, videoId: 'Uu0abOLw5bs', candidates, sentences, labels, links: [['s4', 's3']], summary });
-}
-
-// 第 1 版的舊資料包：一樣的內容，標記多了具體證據和承諾兩個旗標，沒有言語行為
-export function fixtureBundleV1(id: string, title: string): Bundle {
-  const b = fixtureBundle(id, title);
-  const labels = Object.fromEntries(Object.entries(b.labels).map(([k, l]) => [k, { ...l, hasEvidence: k === 's1', isPromise: k === 's9' }]));
-  return { ...b, version: 1, labels } as unknown as Bundle;
+  return buildBundle({ id, title, videoId: 'Uu0abOLw5bs', candidates, sentences, labels, summary });
 }
 
 // 有交鋒的第 2 版：申論、媒體提問（兩位候選人回答，分岔）、交叉詰問（追問），還有一個跨段落的回應
@@ -77,7 +70,6 @@ export function fixtureBundleExchanges(id: string, title: string): Bundle {
     candidates: candidates.slice(0, 2),
     sentences,
     labels,
-    links: [['s6', 's2']],
     replies,
     judgments: [['s3:c1', { answered: 'reply', nonReply: null }], ['s3:c2', { answered: 'none', nonReply: 'political_point' }], ['s7:c1', { answered: 'none', nonReply: 'incomplete_reply' }]],
     followUps: [['s9', { kind: 'challenges' }]],
@@ -89,7 +81,7 @@ export function fixtureBundleExchanges(id: string, title: string): Bundle {
 export function writeExamples(dir = path.join(mkdtempSync(path.join(tmpdir(), 'debate-examples-fixture-')), 'examples')): string {
   mkdirSync(dir, { recursive: true });
   const titles = ['新港市長候選人電視政見發表會', '鄉長補選政見發表會', '市長候選人辯論會'];
-  const make = [fixtureBundle, fixtureBundleV1, fixtureBundleExchanges];
+  const make = [fixtureBundle, fixtureBundle, fixtureBundleExchanges];
   const entries = FIXTURE_IDS.map((id, i) => {
     const b = make[i](id, titles[i]);
     writeFileSync(path.join(dir, `${id}.json`), JSON.stringify(b));

@@ -57,6 +57,13 @@ export function validateSections(x: unknown, n: number): Section[] {
   });
 }
 
+// 兩份段落一不一樣（依序比 from、to、種類；null、沒有和空的都是「沒有段落」）：
+// 分析存著回應那幾個階段用的段落，和現在的不一樣，回應的結果就過時了
+export function sameSections(a: Section[] | null | undefined, b: Section[] | null | undefined): boolean {
+  const key = (x: Section[] | null | undefined) => JSON.stringify((x ?? []).map((s) => [s.from, s.to, s.kind]));
+  return key(a) === key(b);
+}
+
 // ---- 回應鏈 ----
 
 export interface Chain {
@@ -146,42 +153,168 @@ export function replyWindows(units: Pick<Sentence, 'id' | 'idx' | 'speaker'>[], 
   return out;
 }
 
+// ---- 回合和連結的種類（規則，讀的時候算：使用者改了上層、言語行為、類別或段落，種類跟著變） ----
+
+/** 一輪發言：同一位講者連續的單位（略過的內容不算） */
+export interface DebateTurn {
+  speaker: string;
+  ids: string[];
+  /** 第一個單位所在的段落（沒分類算申論） */
+  section: SectionKind;
+  /** 回合（交叉詰問、媒體提問）；申論沒有 */
+  round: number | null;
+  /** 交叉詰問：回合裡的第幾輪（0 起） */
+  pos: number | null;
+  /** 提問的人的輪次：交叉詰問回合的第 1、3 輪 */
+  asking: boolean;
+}
+
+type TurnUnit = Pick<Sentence, 'id' | 'speaker' | 'cue'>;
+
+// 交叉詰問：候選人的輪次依序排成回合，同一位候選人連續兩輪、或一個回合滿四輪就是新的回合（提問、回答、追問、回答），
+// 段落裡主持人的輪次不算。媒體提問：段落開始和主持人或媒體每一輪有提問的發言都開始新的回合。申論沒有回合
+export function debateTurns(units: TurnUnit[], sections: Section[] | null | undefined, isQ: (id: string) => boolean): DebateTurn[] {
+  const turns: DebateTurn[] = [];
+  for (const u of units) {
+    if (u.speaker === 'trimmed') continue;
+    const last = turns.at(-1);
+    if (last && last.speaker === u.speaker) last.ids.push(u.id);
+    else turns.push({ speaker: u.speaker, ids: [u.id], section: sectionAt(sections, u.cue), round: null, pos: null, asking: false });
+  }
+  let round = -1;
+  let pos = 0;
+  let prev: string | null = null;
+  let sec: SectionKind | null = null;
+  for (const t of turns) {
+    if (t.section !== sec) {
+      sec = t.section;
+      prev = null;
+      pos = 0;
+      if (sec === 'question') round++;
+    }
+    if (t.section === 'cross' && isCandidate(t.speaker)) {
+      if (prev === null || t.speaker === prev || pos === 4) (pos = 0), round++;
+      t.round = round;
+      t.pos = pos;
+      t.asking = pos === 0 || pos === 2;
+      prev = t.speaker;
+      pos++;
+    } else if (t.section === 'question') {
+      if (!isCandidate(t.speaker) && t.ids.some(isQ)) round++;
+      t.round = round;
+    }
+  }
+  return turns;
+}
+
+/** 連結的種類：回答、追問、反駁（回合以外的回應、評論都算反駁） */
+export type LinkKind = 'answer' | 'follow_up' | 'rebut';
+export const LINK_KINDS: LinkKind[] = ['answer', 'follow_up', 'rebut'];
+
+/** 一個單位是不是問題：候選人看言語行為（使用者改過的優先），主持人和媒體看 Jev 判斷的作用 */
+export function isQuestion(unit: Pick<Sentence, 'id' | 'speaker'>, speechActOf: (id: string) => string | undefined, hostActOf: (id: string) => string | undefined): boolean {
+  return isCandidate(unit.speaker) ? speechActOf(unit.id) === 'question' : hostActOf(unit.id) === 'question';
+}
+
 /** 追問：提問的人回應「別人對自己問題的回答」的單位 */
 export interface FollowUpTarget {
   unit: string;
+  /** 提問的人的問題 */
   question: string;
+  /** 被回應的回答單位（上層） */
   reply: string;
 }
 
-export function followUpTargets(units: Pick<Sentence, 'id' | 'speaker'>[], windows: ReplyWindow[], parentOf: (id: string) => string | null | undefined): FollowUpTarget[] {
-  const speakerOf = new Map(units.map((u) => [u.id, u.speaker]));
-  const inWindow = new Map<string, string>(); // 回答的單位 → 問題
-  for (const w of windows) for (const id of w.units) if (!inWindow.has(id)) inWindow.set(id, w.question);
-  const out: FollowUpTarget[] = [];
-  for (const u of units) {
-    const p = parentOf(u.id);
-    const q = p ? inWindow.get(p) : undefined;
-    if (p && q && speakerOf.get(q) === u.speaker) out.push({ unit: u.id, question: q, reply: p });
-  }
-  return out;
+export interface ExchangeView {
+  turns: DebateTurn[];
+  /** 略過的內容拿掉、重新編號的單位（idx 是陣列位置，replyWindows 用） */
+  units: { id: string; idx: number; speaker: string }[];
+  /** 開始一個回答範圍的問題：交叉詰問提問輪次裡的問題，和主持人、媒體的問題（回答裡的反問不算） */
+  openers: string[];
+  isQ: (id: string) => boolean;
+  /** 一個連結的種類（child → parent） */
+  linkKind: (child: string, parent: string) => LinkKind;
+  /** 這個單位連到上層的種類；沒有上層是 null */
+  kindOf: (child: string) => LinkKind | null;
+  /** 追問：提問的人的哪一個問題（上層在那個問題的回答範圍裡）；不是追問是 null */
+  followUpQuestion: (child: string) => string | null;
+  /** 要判斷「有沒有回答」的問題 */
+  questionsToJudge: () => string[];
+  /** 種類是追問的連結（第五階段要判斷的） */
+  followUpTargets: () => FollowUpTarget[];
 }
 
-/** 主持人和媒體提問人的單位沒有分類：有問號或「請問」就當成問題 */
-export const hostAsks = (text: string) => /[？?]|請問/.test(text);
-
-/** 一個單位是不是問題：候選人看分類的言語行為（使用者改過的優先），其他人看文字 */
-export function isQuestion(unit: Pick<Sentence, 'id' | 'speaker' | 'text'>, speechActOf: (id: string) => string | undefined): boolean {
-  return isCandidate(unit.speaker) ? speechActOf(unit.id) === 'question' : hostAsks(unit.text);
+export interface ExchangeInput {
+  speechActOf: (id: string) => string | undefined;
+  hostActOf: (id: string) => string | undefined;
+  /** 有效類別是攻擊（使用者改過的優先） */
+  isAttack: (id: string) => boolean;
+  parentOf: (id: string) => string | null | undefined;
 }
 
-// 要判斷「有沒有回答」的問題：提問段和交叉詰問段裡的問題，以及有人直接回應的問題（申論裡的反問通常不用回答）
-export function questionsToJudge(units: Pick<Sentence, 'id' | 'speaker' | 'text' | 'cue'>[], sections: Section[] | null | undefined, speechActOf: (id: string) => string | undefined, parentOf: (id: string) => string | null | undefined): string[] {
-  const answered = new Set<string>();
-  for (const u of units) {
-    const p = parentOf(u.id);
-    if (p) answered.add(p);
-  }
-  return units.filter((u) => isQuestion(u, speechActOf) && (sectionAt(sections, u.cue) !== 'statement' || answered.has(u.id))).map((u) => u.id);
+export function exchangeView(all: TurnUnit[], sections: Section[] | null | undefined, { speechActOf, hostActOf, isAttack, parentOf }: ExchangeInput): ExchangeView {
+  const kept = all.filter((u) => u.speaker !== 'trimmed');
+  const byId = new Map(kept.map((u) => [u.id, u]));
+  const isQ = (id: string) => {
+    const u = byId.get(id);
+    return Boolean(u && isQuestion(u, speechActOf, hostActOf));
+  };
+  const turns = debateTurns(kept, sections, isQ);
+  const turnOf = new Map<string, DebateTurn>();
+  for (const t of turns) for (const id of t.ids) turnOf.set(id, t);
+  const units = kept.map((u, idx) => ({ id: u.id, idx, speaker: u.speaker }));
+  const candidates = [...new Set(kept.map((u) => u.speaker).filter(isCandidate))];
+  const openers = kept.filter((u) => isQ(u.id) && (!isCandidate(u.speaker) || turnOf.get(u.id)!.asking)).map((u) => u.id);
+  // 回答範圍只從開始回答的問題算（不加上連到問題的單位，和量測一樣）；回答的單位 → 這些問題
+  const windows = replyWindows(units, openers, candidates, () => null);
+  const questionsOf = new Map<string, string[]>();
+  for (const w of windows) for (const x of w.units) questionsOf.set(x, [...(questionsOf.get(x) ?? []), w.question]);
+  const sameRound = (a: DebateTurn, b: DebateTurn) => a.round !== null && a.round === b.round;
+  const fromAsker = (id: string) => turnOf.get(id)!.asking || (!isCandidate(turnOf.get(id)!.speaker) && isQ(id));
+  const askedBy = (child: string, parent: string) => (questionsOf.get(parent) ?? []).find((q) => byId.get(q)!.speaker === byId.get(child)!.speaker) ?? null;
+  const linkKind = (child: string, parent: string): LinkKind => {
+    const c = turnOf.get(child);
+    const p = turnOf.get(parent);
+    if (!c || !p || !sameRound(c, p)) return 'rebut';
+    if (fromAsker(parent) && !c.asking && (isQ(parent) || isAttack(parent))) return 'answer';
+    if (c.asking && askedBy(child, parent)) return 'follow_up';
+    return 'rebut';
+  };
+  const kindOf = (child: string) => {
+    const p = parentOf(child);
+    return p ? linkKind(child, p) : null;
+  };
+  const followUpQuestion = (child: string) => {
+    const p = parentOf(child);
+    return p && kindOf(child) === 'follow_up' ? askedBy(child, p) : null;
+  };
+  return {
+    turns,
+    units,
+    openers,
+    isQ,
+    linkKind,
+    kindOf,
+    followUpQuestion,
+    // 開始回答範圍的問題，加上申論（或沒分類）裡有別人回應的問題
+    questionsToJudge() {
+      const replied = new Set<string>();
+      for (const u of kept) {
+        const p = parentOf(u.id);
+        if (p && byId.get(p) && byId.get(p)!.speaker !== u.speaker) replied.add(p);
+      }
+      const open = new Set(openers);
+      return kept.filter((u) => open.has(u.id) || (isQ(u.id) && turnOf.get(u.id)!.section === 'statement' && replied.has(u.id))).map((u) => u.id);
+    },
+    followUpTargets() {
+      const out: FollowUpTarget[] = [];
+      for (const u of kept) {
+        const q = followUpQuestion(u.id);
+        if (q) out.push({ unit: u.id, question: q, reply: parentOf(u.id)! });
+      }
+      return out;
+    },
+  };
 }
 
 /** 判斷的鍵：「問題單位:候選人」 */

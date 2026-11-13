@@ -1,4 +1,4 @@
-// 回應哪一個單位、問題被回答了多少、追問：送給 Jev 的內容和讀回來的結果（假的 Jev）
+// 主持人和媒體單位的作用、問題被回答了多少、追問：送給 Jev 的內容和讀回來的結果（假的 Jev）
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -22,26 +22,21 @@ process.env.TYPESAFE_API_KEY = 'test';
 delete process.env.MOCK;
 after(() => fake.close());
 
-const { cutText, judgeAnswers, judgeFollowUps, replyParents } = await import('../src/lib/server/jev.ts');
+const { cutText, hostActs, judgeAnswers, judgeFollowUps } = await import('../src/lib/server/jev.ts');
 const { TURN_CHARS } = await import('../src/lib/server/questions.ts');
 const cands = [{ id: 'c1', number: 1, name: '甲', label: '1號 甲' }, { id: 'c2', number: 2, name: '乙', label: '2號 乙' }];
 
-test('the parent question lists the options with their speakers; the chosen option becomes the parent', async () => {
+test('the host act sends the speaker and the context; the answer becomes the act, and an unknown answer is procedural', async () => {
   bodies = [];
-  answer = () => ({ choice: 'u1', confidence: 0.8 });
-  const r = await replyParents([{ id: 's9', speakerId: 'c2', text: '我沒有不出席。', options: [{ id: 's3', speakerLabel: '主持人', text: '請問？' }, { id: 's5', speakerLabel: '1號 甲', text: '你都不出席。' }] }], cands);
-  assert.deepEqual(r.results, [{ id: 's9', parentId: 's5', confidence: 0.8 }]);
-  assert.deepEqual(bodies[0].state, { speaker: '2號 乙', sentence: '我沒有不出席。' });
-  assert.deepEqual(bodies[0].questions.replies_to.criteria, { u0: '主持人: 請問？', u1: '1號 甲: 你都不出席。', none: '`sentence` does not reply to any of these' });
+  answer = () => ({ choice: 'question', confidence: 0.9 });
+  const item = { id: 's4', speaker: '媒體提問人', text: '請兩位候選人告訴國人您的願景。', context: ['主持人：接下來是媒體提問。'], contextAfter: ['沈伯洋：謝謝。'] };
+  const r = await hostActs([item]);
+  assert.deepEqual(r.results, [{ id: 's4', act: 'question', confidence: 0.9 }]);
+  assert.deepEqual(bodies[0].state, { speaker: '媒體提問人', context_before: ['主持人：接下來是媒體提問。'], sentence: '請兩位候選人告訴國人您的願景。', context_after: ['沈伯洋：謝謝。'] });
+  assert.deepEqual(Object.keys(bodies[0].questions.speech_act.criteria), ['question', 'procedural', 'context']);
   assert.equal(r.inputTokens, 7);
-});
-
-test('a parent with low confidence, or none, counts as no parent', async () => {
-  const item = { id: 's9', speakerId: 'c2', text: '…', options: [{ id: 's3', speakerLabel: '主持人', text: '請問？' }] };
-  answer = () => ({ choice: 'u0', confidence: 0.2 });
-  assert.equal((await replyParents([item], cands)).results[0]!.parentId, null);
-  answer = () => ({ choice: 'none', confidence: 0.9 });
-  assert.equal((await replyParents([item], cands)).results[0]!.parentId, null);
+  answer = () => ({});
+  assert.equal((await hostActs([item])).results[0]!.act, 'procedural');
 });
 
 test('the answer judgment sends the question and the reply, cut at the start and the end; only "none" has a non-reply type', async () => {

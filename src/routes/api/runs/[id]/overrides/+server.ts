@@ -12,7 +12,7 @@ async function checkParents(runId: string, edits: LabelEdits) {
   const got = await runs.getRun(runId);
   const a = got.analysis;
   if (!a || !got.transcript || !got.speakers) throw new runs.RunError('這筆還沒有分析結果', 409);
-  const { sents } = buildItems({ transcript: got.transcript, speakers: got.speakers, units: a.units ?? 1, ends: a.ends, marks: a.marks, groups: a.groups, ...savedBuild(a) });
+  const { sents } = buildItems({ transcript: got.transcript, speakers: got.speakers, groups: a.groups, ...savedBuild(a) });
   const byId = new Map(sents.map((s) => [s.id, s]));
   for (const [id, e] of asked) {
     const u = byId.get(id);

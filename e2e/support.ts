@@ -20,7 +20,7 @@ export function wavFile(dir: string, seconds: number, name = 'audio.wav') {
   return file;
 }
 
-// 假的 OpenRouter：/chat 回候選人名單（chatDelay 毫秒後）；/audio 回簡體帶標點的辨識結果（audioDelay 毫秒後）
+// 假的 OpenRouter：/chat 回候選人名單（chatDelay 毫秒後）、政見摘要、回應連結（每個單位都沒有上層）；/audio 回簡體帶標點的辨識結果（audioDelay 毫秒後）
 export class Fakes {
   server!: Server;
   base = '';
@@ -28,6 +28,7 @@ export class Fakes {
   audio: any[] = [];
   chat: string[] = [];
   summaries: string[] = [];
+  links: string[] = [];
   audioDelay = 0;
   chatDelay = 0;
   summaryDelay = 0;
@@ -65,6 +66,13 @@ export class Fakes {
           const first = /^(s\d+)\|/m.exec(user)?.[1];
           return res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ directions: [{ title: '交通', ideas: [{ text: '興建捷運綠線', sentenceIds: first ? [first] : [] }] }] }) } }] }));
         }
+        // 找回應連結：每個單位都沒有上層（請求的最後一段是「單位 s1、s2。」）
+        if (String(body.messages?.[0]?.content ?? '').includes('回應先前的哪些單位')) {
+          const parts = body.messages[1].content as { text: string }[];
+          this.links.push(parts.at(-1)!.text);
+          const ids = /單位 (.+)。$/.exec(parts.at(-1)!.text)?.[1].split('、') ?? [];
+          return res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ units: ids.map((id) => ({ id, parents: [] })) }) } }], usage: { cost: 0.001 } }));
+        }
         this.chat.push(body.messages?.at(-1)?.content ?? '');
         if (this.chatDelay) await sleep(this.chatDelay);
         res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ candidates: this.candidates, moderator: this.moderator }) } }] }));
@@ -78,6 +86,7 @@ export class Fakes {
     this.audio = [];
     this.chat = [];
     this.summaries = [];
+    this.links = [];
     this.audioDelay = 0;
     this.chatDelay = 0;
     this.summaryDelay = 0;

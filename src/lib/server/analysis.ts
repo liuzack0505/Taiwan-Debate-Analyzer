@@ -6,11 +6,12 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { applyCorrections, buildSentences, CURRENT_UNITS, hasSentencePunctuation, markTrimmed, MIN_UNIT_CHARS } from '../shared/segment.ts';
 import type { Candidate, Cue, Label, Run, Sentence } from '../shared/types.ts';
-import { followUpTargets, judgmentKey, questionsToJudge, replyWindows, isQuestion, type Section } from '../shared/exchanges.ts';
-import { classify, jevModel, judgeAnswers, judgeFollowUps, link, replyParents, type ClassifyItem } from './jev.ts';
+import { exchangeView, judgmentKey, replyWindows, sameSections, type Section } from '../shared/exchanges.ts';
+import { classify, hostActs, jevModel, judgeAnswers, judgeFollowUps, mapPool, type ClassifyItem, type HostItem } from './jev.ts';
 import { settingNum } from './settings.ts';
-import type { DefenseItem, ReplyItem } from './mock.ts';
-import { CONTEXT_AFTER, CONTEXT_BEFORE, MAX_LINK_CANDIDATES, REPLY_QA, REPLY_RECENT } from './questions.ts';
+import { mockLinks } from './mock.ts';
+import { CONTEXT_AFTER, CONTEXT_BEFORE } from './questions.ts';
+import { candidateTurns, canLink, linkConcurrency, linkIndex, linkModel, linkTranscript, linkTurn, roleName, type LinkUnit } from './reply-links.ts';
 import * as runs from './runs.ts';
 import { state } from './state.ts';
 import type { SplitResult } from './unit-split.ts';
@@ -31,9 +32,8 @@ export function candidateLabels(candidates: Pick<Candidate, 'id' | 'name' | 'num
   });
 }
 
-// 從這筆分析存好的逐字稿與講者結果，重建要分類的句子（和網頁看到的是同一份）
-// units：句子單位的版本（沒有就是第 1 版；現在的是第 4 版，一件事一個單位）；ends：第 2 版（舊分析）要用的每個 cue 的句尾機率；
-// groups：第 4 版每個單位開頭的 cue 編號
+// 從這筆分析存好的逐字稿與講者結果，重建要分類的單位（第 4 版，一件事一個單位；和網頁看到的是同一份）
+// groups：每個單位開頭的 cue 編號（沒有就是一句一個單位）
 /** speakers.json 裡分析會用到的部分 */
 export interface SpeakersFile {
   candidates?: Candidate[];
@@ -45,9 +45,6 @@ export interface SpeakersFile {
 export interface BuildInput {
   transcript: { cues: Cue[] };
   speakers: SpeakersFile;
-  units?: number;
-  ends?: number[];
-  marks?: string[];
   groups?: number[];
   /** 這份分析用的設定（短句字數、前後文句數）；沒給就用預設值 */
   minChars?: number;
@@ -64,11 +61,11 @@ export interface Built {
   who: string[];
 }
 
-export function buildItems({ transcript, speakers, units = 1, ends, marks, groups, minChars, contextBefore = CONTEXT_BEFORE, contextAfter = CONTEXT_AFTER }: BuildInput): Built {
+export function buildItems({ transcript, speakers, groups, minChars, contextBefore = CONTEXT_BEFORE, contextAfter = CONTEXT_AFTER }: BuildInput): Built {
   const cands = candidateLabels(speakers.candidates || []);
   const cues = markTrimmed(applyCorrections(transcript.cues, speakers.corrections || []), speakers.segments || []);
   const who = speakers.speakers.map((sp, i) => (cues[i]?.trimmed ? 'trimmed' : sp));
-  const sents = buildSentences(cues, who, { version: units, ends, marks, groups, minChars });
+  const sents = buildSentences(cues, who, { version: CURRENT_UNITS, groups, minChars });
   const ids = new Set(cands.map((c) => c.id));
   const name = (id: string): string => ({ mod: '主持人', other: '其他', trimmed: '略過內容' } as Record<string, string>)[id] ?? cands.find((c) => c.id === id)?.label ?? '未知';
   const items = sents
@@ -94,6 +91,9 @@ export interface AnalysisSettings {
   contextBefore: number;
   contextAfter: number;
   minUnitChars: number;
+  /** 找回應連結的模型；null 是模擬（模擬模式或沒有 OpenRouter 金鑰） */
+  linkModel: string | null;
+  linkConcurrency: number;
 }
 /** 用存好的分析重建單位和前後文（摘要、發佈、改類別都用這個，單位才和分析時一樣） */
 export const savedBuild = (a: { settings?: AnalysisSettings } | null | undefined) => ({ minChars: a?.settings?.minUnitChars, contextBefore: a?.settings?.contextBefore, contextAfter: a?.settings?.contextAfter });
@@ -104,14 +104,13 @@ interface JobInput {
   labels: Map<string, Label>;
   tokens: number;
   mode: string;
-  units: number;
-  ends?: number[];
-  marks?: string[];
-  groups?: number[];
+  groups: number[];
   split?: Omit<SplitResult, 'groups'>;
   source: BuildInput;
-  /** 接續時已經做好的第三到第五階段 */
-  done?: { replies?: [string, string | null][]; judgments?: [string, Judgment][]; followUps?: [string, FollowUp][] };
+  /** 接續時已經做好的第二到第五階段，和回應連結的花費 */
+  done?: { hostActs?: [string, HostAct][]; replies?: [string, string | null][]; judgments?: [string, Judgment][]; followUps?: [string, FollowUp][]; linkCost?: number };
+  /** 接續或只重做回應時：存著的分類是哪個服務、哪個模型做的（這次沒有再分類就照舊） */
+  savedMeta?: { mode?: string; model?: string };
 }
 
 /** 一個問題、一位候選人：回答、隱含回答或沒有回答；沒有回答時的方式 */
@@ -124,44 +123,53 @@ export interface FollowUp {
   kind: string;
   confidence: number;
 }
+/** 主持人或媒體的一個單位：提問、程序或背景 */
+export interface HostAct {
+  act: string;
+  confidence: number;
+}
 
-async function runJob(runId: string, { signal, cfg, labels, tokens, mode, units, ends, marks, groups: savedGroups, split: savedSplit, source, done }: JobInput): Promise<void> {
-  // 第 4 版的單位在「切分單位」那一步就切好了（startAnalysis 從 units.json 拿分組）；分析只依單位分類
-  const groups = savedGroups;
-  const split = savedSplit;
-  const { cands, sents, items, fingerprint, name } = buildItems({ ...source, units, ends, marks, groups, minChars: cfg.minUnitChars, contextBefore: cfg.contextBefore, contextAfter: cfg.contextAfter });
+async function runJob(runId: string, { signal, cfg, labels, tokens, mode, groups, split, source, done, savedMeta }: JobInput): Promise<void> {
+  // 單位在「切分單位」那一步就切好了（startAnalysis 從 units.json 拿分組）；分析只依單位分類
+  const { cands, sents, items, fingerprint, name } = buildItems({ ...source, groups, minChars: cfg.minUnitChars, contextBefore: cfg.contextBefore, contextAfter: cfg.contextAfter });
   const BATCH = cfg.batch;
   const jev = { signal, model: cfg.jevModel, concurrency: cfg.concurrency };
   const candPayload = cands.map(({ id, number, name: n, label }) => ({ id, number, name: n, label }));
   const ids = new Set(cands.map((c) => c.id));
-  const meta: { mode: string; model: string | undefined; tokens: number; at: string | undefined } = { mode, model: undefined, tokens, at: undefined };
-  // 第三到第五階段（只有第 4 版）：回應哪一個單位、問題被回答了多少、追問
+  const meta: { mode: string; model: string | undefined; tokens: number; at: string | undefined; linkModel: string | null; linkCost: number } = { mode: savedMeta?.mode ?? mode, model: savedMeta?.model, tokens, at: undefined, linkModel: cfg.linkModel, linkCost: done?.linkCost ?? 0 };
+  // 回應那幾個階段用的段落（開始時讀的）：和講者那一步現在的段落不一樣，網頁就把回應的結果標成過時
+  const sections = source.speakers.sections ?? null;
+  // 第二到第五階段：主持人和媒體的單位是不是提問、回應哪一個單位、問題被回答了多少、追問
+  const hosts = new Map<string, HostAct>(done?.hostActs ?? []);
   const replies = new Map<string, string | null>(done?.replies ?? []);
   const judgments = new Map<string, Judgment>(done?.judgments ?? []);
   const followUps = new Map<string, FollowUp>(done?.followUps ?? []);
-  const body = (links: [string, string][], complete: boolean) => (cur: { overrides?: unknown[]; edits?: unknown } | null) => ({
+  const body = (complete: boolean) => (cur: { overrides?: unknown[]; edits?: unknown } | null) => ({
     candidates: candPayload,
     labels: [...labels.entries()],
-    links,
     overrides: cur?.overrides ?? [], // 使用者中途改的類別不會被蓋掉
     edits: cur?.edits ?? {}, // 改的細節也一樣
     meta: { ...meta, at: new Date().toISOString() },
     complete,
     fingerprint,
-    units,
+    units: CURRENT_UNITS,
     settings: cfg,
-    ...(ends ? { ends } : {}),
-    ...(marks ? { marks } : {}),
-    ...(groups ? { groups } : {}),
+    groups,
     ...(split ? { split } : {}),
-    ...(units === 4 ? { replies: [...replies.entries()], judgments: [...judgments.entries()], followUps: [...followUps.entries()] } : {}),
+    sections,
+    hostActs: [...hosts.entries()],
+    replies: [...replies.entries()],
+    judgments: [...judgments.entries()],
+    followUps: [...followUps.entries()],
   });
   const cancelled = () => Object.assign(new Error('已取消'), { cancelled: true });
 
-  // 句尾機率、單位的分組先存起來：接續時不用再問
-  if ((ends || groups) && !labels.size) await runs.updateStageFile(runId, 'analysis', body([], false));
+  // 單位的分組先存起來：接續時用同一份
+  if (!labels.size) await runs.updateStageFile(runId, 'analysis', body(false));
   await runs.setProgress(runId, 'analysis', progressOf('classify', labels.size, items.length));
   const todo = items.filter((it) => !labels.has(it.id));
+  // 這次一句都沒有分類（只重做回應，或接續時只剩回應的階段）：類別沒變，做完時政見摘要留著
+  const keepLater = todo.length === 0;
   for (let i = 0; i < todo.length; i += BATCH) {
     if (signal.aborted) throw cancelled();
     if (BATCH_DELAY_MS) await sleep(BATCH_DELAY_MS);
@@ -170,119 +178,138 @@ async function runJob(runId: string, { signal, cfg, labels, tokens, mode, units,
     meta.tokens += r.inputTokens || 0;
     meta.mode = r.mode;
     meta.model = r.model;
-    await runs.updateStageFile(runId, 'analysis', body([], false));
+    await runs.updateStageFile(runId, 'analysis', body(false));
     await runs.setProgress(runId, 'analysis', progressOf('classify', labels.size, items.length));
     if (signal.aborted) throw cancelled();
   }
   if (labels.size < items.length || items.some((it) => !labels.has(it.id))) throw new Error('分析結果不完整');
 
-  // 第二階段：每句防禦，從先前針對他的攻擊裡挑出在回應哪一句
-  const attacks = sents.filter((s) => labels.get(s.id)?.function === 'attack' && ids.has(labels.get(s.id)!.target));
-  const defenses: DefenseItem[] = sents
-    .filter((s) => labels.get(s.id)?.function === 'defense')
-    .map((s) => ({
-      id: s.id,
-      speakerId: s.speaker,
-      text: s.text,
-      options: attacks
-        .filter((a) => a.idx < s.idx && labels.get(a.id)!.target === s.speaker)
-        .slice(-MAX_LINK_CANDIDATES)
-        .map((a) => ({ id: a.id, speakerLabel: name(a.speaker), text: a.text })),
-    }))
-    .filter((d) => d.options.length);
-  const links = new Map<string, string>();
-  for (let i = 0; i < defenses.length; i += BATCH) {
-    if (signal.aborted) throw cancelled();
-    await runs.setProgress(runId, 'analysis', progressOf('link', i, defenses.length));
-    const r = await link(defenses.slice(i, i + BATCH), candPayload, jev);
-    for (const x of r.results) if (x?.attackId) links.set(x.id, x.attackId);
-    meta.tokens += r.inputTokens || 0;
-    if (signal.aborted) throw cancelled();
-  }
+  const save = () => runs.updateStageFile(runId, 'analysis', body(false));
+  const step = async <T, R>(phase: string, list: T[], run: (batch: T[]) => Promise<{ inputTokens?: number; results: (R | undefined)[] }>, keep: (x: R) => void) => {
+    for (let i = 0; i < list.length; i += BATCH) {
+      if (signal.aborted) throw cancelled();
+      if (BATCH_DELAY_MS) await sleep(BATCH_DELAY_MS);
+      await runs.setProgress(runId, 'analysis', progressOf(phase, i, list.length));
+      const r = await run(list.slice(i, i + BATCH));
+      for (const x of r.results) if (x) keep(x);
+      meta.tokens += r.inputTokens || 0;
+      await save();
+      if (signal.aborted) throw cancelled();
+    }
+  };
+  const kept = sents.filter((s) => s.speaker !== 'trimmed');
+  const role = roleName(cands);
+  const line = (p: Sentence) => `${role(p.speaker)}：${p.text}`;
 
-  if (units === 4) {
-    const linkList = [...links.entries()];
-    const save = () => runs.updateStageFile(runId, 'analysis', body(linkList, false));
-    const step = async <T, R>(phase: string, list: T[], run: (batch: T[]) => Promise<{ inputTokens?: number; results: (R | undefined)[] }>, keep: (x: R) => void) => {
-      for (let i = 0; i < list.length; i += BATCH) {
-        if (signal.aborted) throw cancelled();
-        await runs.setProgress(runId, 'analysis', progressOf(phase, i, list.length));
-        const r = await run(list.slice(i, i + BATCH));
-        for (const x of r.results) if (x) keep(x);
-        meta.tokens += r.inputTokens || 0;
+  // 第二階段：主持人和媒體的每個單位是提問、程序還是背景（前後文和分類一樣多）
+  const hostItems: HostItem[] = kept
+    .map((s, k) => ({ s, k }))
+    .filter(({ s }) => !ids.has(s.speaker) && !hosts.has(s.id))
+    .map(({ s, k }) => ({ id: s.id, speaker: role(s.speaker), text: s.text, context: kept.slice(Math.max(0, k - cfg.contextBefore), k).map(line), contextAfter: kept.slice(k + 1, k + 1 + cfg.contextAfter).map(line) }));
+  await step('host', hostItems, (b) => hostActs(b, jev), (x) => hosts.set(x.id, { act: x.act, confidence: x.confidence }));
+
+  const speechActOf = (id: string) => labels.get(id)?.speechAct;
+  const hostActOf = (id: string) => hosts.get(id)?.act;
+  const parentOf = (id: string) => replies.get(id) ?? null;
+  const view = () => exchangeView(sents, source.speakers.sections, { speechActOf, hostActOf, isAttack: (id) => labels.get(id)?.function === 'attack', parentOf });
+
+  // 第三階段：每一輪候選人的發言，模型讀整場逐字稿找出每個單位回應哪一個單位（只留第一個上層）；做完一輪存一次。
+  // 第一輪先單獨送（寫進快取），其他的同時送；模擬模式或沒有金鑰：只看輪次的結構
+  const ctx = { units: sents as LinkUnit[], sections: source.speakers.sections, hostActOf, nameOf: role };
+  const todoTurns = candidateTurns(ctx.units).filter((t) => t.some((u) => !replies.has(u.id)));
+  if (!cfg.linkModel) {
+    for (const [id, p] of mockLinks(view(), (id) => labels.get(id))) if (!replies.has(id)) replies.set(id, p);
+    await save();
+  } else if (todoTurns.length) {
+    const transcript = linkTranscript(ctx);
+    const index = linkIndex(ctx);
+    let doneTurns = 0;
+    await runs.setProgress(runId, 'analysis', progressOf('link', 0, todoTurns.length));
+    // 一輪失敗（OpenRouter 自己重試之後還是不行）就停掉其他輪，分析失敗；做完的輪次已經存了，接續時只做剩下的
+    const stop = new AbortController();
+    const onAbort = () => stop.abort();
+    signal.addEventListener('abort', onAbort, { once: true });
+    let failure: unknown = null;
+    const one = async (t: LinkUnit[]) => {
+      if (stop.signal.aborted) return;
+      try {
+        const r = await linkTurn(t, transcript, index, role(t[0].speaker), { signal: stop.signal, model: cfg.linkModel! });
+        meta.linkCost = (meta.linkCost ?? 0) + r.cost;
+        // 別的輪失敗時已經回來的結果也存（花了錢）；工作要等每一輪都停了才結束，所以不會在失敗之後才寫
+        for (const [id, p] of r.parents) if (!replies.has(id)) replies.set(id, p);
         await save();
-        if (signal.aborted) throw cancelled();
+        await runs.setProgress(runId, 'analysis', progressOf('link', ++doneTurns, todoTurns.length));
+      } catch (e) {
+        failure ??= e;
+        stop.abort();
       }
     };
-    const speechActOf = (id: string) => labels.get(id)?.speechAct;
-    const isQ = (s: Sentence) => isQuestion(s, speechActOf);
-    const parentOf = (id: string) => replies.get(id) ?? null;
-
-    // 第三階段：每個候選人的單位在回應哪一個先前別人的單位（選項：最近別人的單位，加上最近別人的提問或攻擊）
-    const replyItems: ReplyItem[] = sents
-      .filter((s) => ids.has(s.speaker) && !replies.has(s.id))
-      .map((s) => {
-        const before = sents.slice(0, s.idx).filter((p) => p.speaker !== s.speaker && p.speaker !== 'trimmed');
-        const recent = before.slice(-REPLY_RECENT);
-        const qa = before.filter((p) => isQ(p) || labels.get(p.id)?.function === 'attack').slice(-REPLY_QA);
-        const opts = [...new Set([...qa, ...recent])].sort((a, b) => a.idx - b.idx);
-        return { id: s.id, speakerId: s.speaker, text: s.text, options: opts.map((p) => ({ id: p.id, speakerLabel: name(p.speaker), text: p.text })) };
-      });
-    for (const it of replyItems) if (!it.options.length) replies.set(it.id, null);
-    await step('reply', replyItems.filter((it) => it.options.length), (b) => replyParents(b, candPayload, jev), (x) => replies.set(x.id, x.parentId));
-
-    // 第四階段：每個問題，每位回答的候選人：有沒有回答、沒有回答時的方式
-    const byId = new Map(sents.map((s) => [s.id, s]));
-    const textOf = (ids2: string[]) => ids2.map((id) => byId.get(id)!.text).join('');
-    const windows = replyWindows(sents, questionsToJudge(sents, source.speakers.sections, speechActOf, parentOf), [...ids], parentOf);
-    const answerItems = windows.filter((w) => !judgments.has(judgmentKey(w.question, w.candidate))).map((w) => ({ key: judgmentKey(w.question, w.candidate), speakerId: w.candidate, question: byId.get(w.question)!.text, reply: textOf(w.units) }));
-    await step('answer', answerItems, (b) => judgeAnswers(b, candPayload, jev), (x) => judgments.set(x.key, { answered: x.answered, nonReply: x.nonReply, confidence: x.confidence }));
-
-    // 第五階段：提問的人聽完回答之後的反應
-    const windowOf = new Map(windows.map((w) => [judgmentKey(w.question, w.candidate), w]));
-    const followItems = followUpTargets(sents, windows, parentOf)
-      .filter((f) => !followUps.has(f.unit))
-      .map((f) => {
-        const w = windowOf.get(judgmentKey(f.question, byId.get(f.reply)!.speaker));
-        return { id: f.unit, speakerId: byId.get(f.unit)!.speaker, question: byId.get(f.question)!.text, reply: w ? textOf(w.units) : byId.get(f.reply)!.text, text: byId.get(f.unit)!.text };
-      });
-    await step('followup', followItems, (b) => judgeFollowUps(b, candPayload, jev), (x) => followUps.set(x.id, { kind: x.kind, confidence: x.confidence }));
+    await one(todoTurns[0]);
+    if (!failure) await mapPool(todoTurns.slice(1), cfg.linkConcurrency, one, stop.signal);
+    signal.removeEventListener('abort', onAbort);
+    if (signal.aborted) throw cancelled();
+    if (failure) throw failure;
   }
-  await runs.completeStage(runId, 'analysis', body([...links.entries()], true));
+
+  // 第四階段：每個問題，每位回答的候選人：有沒有回答、沒有回答時的方式。
+  // 問題：交叉詰問提問輪次裡的問題、主持人和媒體的問題，和申論裡有人回應的問題
+  const ex = view();
+  const byId = new Map(sents.map((s) => [s.id, s]));
+  const textOf = (ids2: string[]) => ids2.map((id) => byId.get(id)!.text).join('');
+  const windows = replyWindows(ex.units, ex.questionsToJudge(), [...ids], parentOf);
+  const answerItems = windows.filter((w) => !judgments.has(judgmentKey(w.question, w.candidate))).map((w) => ({ key: judgmentKey(w.question, w.candidate), speakerId: w.candidate, question: byId.get(w.question)!.text, reply: textOf(w.units) }));
+  await step('answer', answerItems, (b) => judgeAnswers(b, candPayload, jev), (x) => judgments.set(x.key, { answered: x.answered, nonReply: x.nonReply, confidence: x.confidence }));
+
+  // 第五階段：種類是追問的連結：提問的人聽完回答之後的反應
+  const windowOf = new Map(windows.map((w) => [judgmentKey(w.question, w.candidate), w]));
+  const followItems = ex
+    .followUpTargets()
+    .filter((f) => !followUps.has(f.unit))
+    .map((f) => {
+      const w = windowOf.get(judgmentKey(f.question, byId.get(f.reply)!.speaker));
+      return { id: f.unit, speakerId: byId.get(f.unit)!.speaker, question: byId.get(f.question)!.text, reply: w ? textOf(w.units) : byId.get(f.reply)!.text, text: byId.get(f.unit)!.text };
+    });
+  await step('followup', followItems, (b) => judgeFollowUps(b, candPayload, jev), (x) => followUps.set(x.id, { kind: x.kind, confidence: x.confidence }));
+  await runs.completeStage(runId, 'analysis', body(true), { keepLater });
 }
 
-// mode: 'restart' 從第 1 批重跑（丟掉舊結果）；'continue' 只分類還沒有標記的句子
+// mode: 'restart' 從第 1 批重跑（丟掉舊結果）；'continue' 只做還沒做的（分類、回應的階段）；
+// 'replies' 只重做回應的四個階段（主持人和媒體的作用、回應連結、回答的判斷、追問）：單位、分類和使用者的修正都留著，不再問分類
+export const ANALYSIS_MODES = ['restart', 'continue', 'replies'];
 export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?: string } = {}): Promise<Run> {
-  if (!['restart', 'continue'].includes(mode)) throw new runs.RunError("mode 必須是 'restart' 或 'continue'", 400);
+  if (!ANALYSIS_MODES.includes(mode)) throw new runs.RunError("mode 必須是 'restart'、'continue' 或 'replies'", 400);
   if (jobs.has(runId)) throw new runs.RunError('這筆分析正在進行中', 409);
   const got = await runs.getRun(runId);
   const st = got.run.stages;
   if (st.transcript?.status !== 'done' || st.speakers?.status !== 'done' || !got.transcript || !got.speakers) throw new runs.RunError('請先完成抓字幕和切分講者', 409);
 
-  // 新的分析用最新版的句子單位（在強標點切，不需要問 Jev 句尾）；接續用存下來的版本（舊版有存句尾機率）
+  // 重跑：分組來自「切分單位」這一步；接續和只重做回應：用這份分析存好的分組，單位和指紋才對得上
   const a = got.analysis;
-  const units = mode === 'continue' ? a?.units ?? 1 : CURRENT_UNITS;
-  const ends = mode === 'continue' ? a?.ends : undefined;
-  const marks = mode === 'continue' ? a?.marks : undefined;
-  let groups: number[] | undefined = mode === 'continue' ? a?.groups : undefined;
-  let split = mode === 'continue' ? a?.split : undefined;
-  if (mode !== 'continue' && !hasSentencePunctuation(got.transcript.cues.map((c: Cue) => c.text).join(''))) {
-    // 這份逐字稿是舊版做的（沒有標點）：新版的句子單位在標點切，切不出句子
+  // 只重做回應：要有一份分析（單位的分組存在裡面）
+  if (mode === 'replies' && !a?.groups) throw new runs.RunError('沒有可以只重做回應的分析，請按「開始分析」', 409);
+  const keep = mode === 'continue' || mode === 'replies'; // 用這份分析存好的單位
+  let groups: number[] | undefined = keep ? a?.groups : undefined;
+  let split = keep ? a?.split : undefined;
+  if (mode === 'restart' && !hasSentencePunctuation(got.transcript.cues.map((c: Cue) => c.text).join(''))) {
+    // 單位從強標點切出的句子開始，沒有標點就切不出句子
     throw new runs.RunError('這份逐字稿沒有標點，無法切成句子；請用「來源」重新取得這部影片的逐字稿', 409);
   }
-  if (units === 2 && !ends) throw new runs.RunError('這份分析缺少句尾資料，請重跑', 409);
   const source: BuildInput = { transcript: got.transcript, speakers: got.speakers };
   // 這次分析的設定：接續時用原本那份（單位和前後文才一樣），重跑時從設定頁讀；短句字數跟著切分單位那一步
+  // 只重做回應：單位和分類的前後文照這份分析的（單位才一樣），模型和流程參數用現在的（換模型、改設定就是要重做的原因）
+  const now: AnalysisSettings = { jevModel: jevModel(), concurrency: settingNum('JEV_CONCURRENCY'), batch: settingNum('ANALYSIS_BATCH'), contextBefore: settingNum('CONTEXT_BEFORE'), contextAfter: settingNum('CONTEXT_AFTER'), minUnitChars: got.units?.minUnitChars ?? MIN_UNIT_CHARS, linkModel: canLink() ? linkModel() : null, linkConcurrency: linkConcurrency() };
   const cfg: AnalysisSettings =
     mode === 'continue' && a?.settings
       ? a.settings
-      : { jevModel: jevModel(), concurrency: settingNum('JEV_CONCURRENCY'), batch: settingNum('ANALYSIS_BATCH'), contextBefore: settingNum('CONTEXT_BEFORE'), contextAfter: settingNum('CONTEXT_AFTER'), minUnitChars: got.units?.minUnitChars ?? MIN_UNIT_CHARS };
-  // 第 4 版：分組來自「切分單位」這一步（每一輪都要有單位）；接續時用這份分析存好的分組，指紋才對得上
-  if (units === 4 && !groups) {
+      : mode === 'replies' && a?.settings
+        ? { ...now, minUnitChars: a.settings.minUnitChars, contextBefore: a.settings.contextBefore, contextAfter: a.settings.contextAfter }
+        : now;
+  // 重跑：分組來自「切分單位」這一步（每一輪都要有單位）
+  if (mode === 'restart') {
     const { turns } = currentTurns(source, cfg.minUnitChars);
     const fromStep = st.units?.status === 'done' ? groupsFrom(got.units, turns) : null;
     if (!fromStep) {
-      // 舊紀錄的「切分單位」標成做完、但其實沒有單位：改回還沒做，網頁會帶使用者去那一步
+      // 「切分單位」標成做完、但有輪次沒有單位：改回還沒做，網頁會帶使用者去那一步
       if (st.units?.status === 'done') await runs.setStage(runId, 'units', { status: 'pending' });
       throw new runs.RunError('請先完成「切分單位」這一步', 409);
     }
@@ -290,15 +317,22 @@ export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?
     const asked = turns.filter((t) => t.cues.length > 1);
     split = { turns: asked.length, fallback: unitsOf(got.units, turns).filter((u, k) => turns[k].cues.length > 1 && u!.fallback).length, model: got.units?.model ?? null };
   }
-  const built = buildItems({ ...source, units, ends, marks, groups, minChars: cfg.minUnitChars, contextBefore: cfg.contextBefore, contextAfter: cfg.contextAfter });
+  const built = buildItems({ ...source, groups, minChars: cfg.minUnitChars, contextBefore: cfg.contextBefore, contextAfter: cfg.contextAfter });
   if (!built.items.length) throw new runs.RunError('沒有候選人的發言可以分析', 409);
 
   const labels = new Map<string, Label>();
   let tokens = 0;
   if (mode === 'continue') {
-    if (!a || a.complete !== false) throw new runs.RunError('沒有可以接續的分析，請重跑', 409);
-    if (a.fingerprint !== built.fingerprint && !(units === 4 && !a.groups)) throw new runs.RunError('逐字稿或講者切分和這份分析不一樣，無法接續，請重跑', 409);
+    if (!a?.groups || a.complete !== false) throw new runs.RunError('沒有可以接續的分析，請重跑', 409);
+    if (a.fingerprint !== built.fingerprint) throw new runs.RunError('逐字稿或講者切分和這份分析不一樣，無法接續，請重跑', 409);
     for (const [id, l] of a.labels) labels.set(id, l);
+    tokens = a.meta?.tokens ?? 0;
+  }
+  if (mode === 'replies') {
+    if (a.fingerprint !== built.fingerprint) throw new runs.RunError('逐字稿或講者切分和這份分析不一樣，無法只重做回應，請重新分析', 409);
+    for (const [id, l] of a.labels) labels.set(id, l);
+    const missing = built.items.filter((it) => !labels.has(it.id)).length;
+    if (missing) throw new runs.RunError(`還有 ${missing} 句沒有分類，請先按「開始分析」接著分類`, 409);
     tokens = a.meta?.tokens ?? 0;
   }
 
@@ -306,7 +340,14 @@ export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?
   const ac = new AbortController();
   jobs.set(runId, { abort: ac });
   try {
-    if (mode === 'restart') await runs.discardStageFile(runId, 'analysis');
+    if (mode === 'restart') {
+      await runs.discardStageFile(runId, 'analysis');
+      // 重跑會重新分類，舊的政見摘要不再對：一開始就作廢（不等分析做完），和網頁一致
+      if (st.summary?.status !== 'pending') await runs.setStage(runId, 'summary', { status: 'pending' });
+      await runs.discardStageFile(runId, 'summary');
+    }
+    // 只重做回應：舊的回應結果先拿掉（分類、使用者的修正留著），取消之後就是一份可以接續的部分結果
+    if (mode === 'replies') await runs.updateStageFile(runId, 'analysis', (cur) => ({ ...cur, complete: false, hostActs: [], replies: [], judgments: [], followUps: [], meta: { ...cur?.meta, linkCost: 0 } }));
     await runs.setProgress(runId, 'analysis', progressOf('classify', labels.size, built.items.length));
   } catch (e) {
     jobs.delete(runId);
@@ -314,8 +355,15 @@ export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?
     throw e;
   }
 
-  const done = mode === 'continue' && a ? { replies: a.replies, judgments: a.judgments, followUps: a.followUps } : undefined;
-  const job = () => runJob(runId, { signal: ac.signal, cfg, labels, tokens, mode, units, ends, marks, groups, split, source, done });
+  // 接續：存好的回應結果留著；但段落在那之後改過了，回應連結、判斷和追問要用現在的段落重做（主持人和媒體的作用不看段落，留著）
+  const done =
+    mode === 'continue' && a
+      ? sameSections(a.sections, source.speakers.sections)
+        ? { hostActs: a.hostActs, replies: a.replies, judgments: a.judgments, followUps: a.followUps, linkCost: a.meta?.linkCost }
+        : { hostActs: a.hostActs }
+      : undefined;
+  const savedMeta = keep && a?.meta ? { mode: a.meta.mode, model: a.meta.model } : undefined;
+  const job = () => runJob(runId, { signal: ac.signal, cfg, labels, tokens, mode, groups: groups!, split, source, done, savedMeta });
   job()
     .catch((e: Error & { cancelled?: boolean }) => {
       const counts = `已標記 ${labels.size} / 預期 ${built.items.length} 句`;

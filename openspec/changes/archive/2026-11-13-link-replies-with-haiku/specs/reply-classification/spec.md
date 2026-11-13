@@ -1,0 +1,66 @@
+## MODIFIED Requirements
+
+### Requirement: Each unit has a speech act
+The system SHALL ask for each candidate unit whether it is a question, an assertion or something else. The system SHALL ask Jev, for each unit of the moderator and of media askers, with four units before it and two after it as context, whether it asks the candidates for an answer (question), runs the debate (procedural) or gives background (context). Such a unit SHALL count as a question only when its act is question. The analysis SHALL save these acts.
+
+#### Scenario: A rhetorical question that attacks
+- **WHEN** a candidate says "你知道你在說什麼嗎？"
+- **THEN** the speech act is question, and the unit can also be an attack
+
+#### Scenario: A plain statement
+- **WHEN** a unit states a fact or a plan
+- **THEN** the speech act is assertion
+
+#### Scenario: A media request without a question mark
+- **WHEN** a media asker says 「請兩位候選人告訴國人您的願景」
+- **THEN** the act of the unit is question
+
+#### Scenario: An invitation to speak
+- **WHEN** the moderator says 「請沈伯洋候選人發言？」
+- **THEN** the act of the unit is procedural, and it is not a question
+
+### Requirement: Each question is judged against the reply of each candidate who answers it
+The questions to judge SHALL be the questions in the asker's turns of a cross-examination round, the moderator and media questions, and the questions in statements that a unit of another speaker has as its parent. A question inside an answer SHALL NOT be judged. For each question and each candidate who replies after it, the system SHALL ask whether the candidate replied (gave the information asked for), replied by implication, or did not reply (gave part or none of it). The reply SHALL be that candidate's first turn after the question, ended when the asker speaks again after someone else has spoken (a moderator or media asker: asks the next question), plus that candidate's units whose parent is the question. The asker SHALL NOT be judged.
+
+#### Scenario: Reply
+- **WHEN** a candidate says what they will do about the question asked
+- **THEN** the question is replied to by that candidate
+
+#### Scenario: Reply by implication
+- **WHEN** a candidate does not state a position but makes it clear without saying it
+- **THEN** the question is replied to by implication, and it has no type of non-reply
+
+#### Scenario: Partial answer
+- **WHEN** a candidate answers one part of a two-part question
+- **THEN** the question is not replied to, and the type of non-reply is an incomplete answer
+
+#### Scenario: Two candidates answer one question
+- **WHEN** a media asker asks one question and both candidates answer in turn
+- **THEN** the question has one judgment for each candidate
+
+#### Scenario: A complete dodge
+- **WHEN** a candidate's next turn after a question has no unit that replies to it
+- **THEN** the question is still judged for that candidate, and it is not replied to
+
+#### Scenario: The moderator hands over
+- **WHEN** the moderator asks, the first candidate answers, the moderator says "請乙回答", and the second candidate answers
+- **THEN** both answers are judged against the question
+
+#### Scenario: One of two questions
+- **WHEN** a turn has two question units and the answer covers only the first
+- **THEN** the first question is replied to and the second is not
+
+#### Scenario: A rhetorical question in an answer
+- **WHEN** the answerer of a cross-examination round asks a rhetorical question in the answer
+- **THEN** that question is not judged
+
+### Requirement: A follow-up unit has a kind
+For a unit whose link has the kind follow-up, the system SHALL ask whether it accepts the answer, challenges it, asks again, or moves on.
+
+#### Scenario: Challenge
+- **WHEN** A asks, B answers, and A says in the same round that the answer is not true
+- **THEN** A's unit is a follow-up that challenges
+
+#### Scenario: Not a follow-up
+- **WHEN** a unit's link is an answer or a rebuttal, for example a link from a closing statement to an answer in a cross-examination
+- **THEN** it has no follow-up kind

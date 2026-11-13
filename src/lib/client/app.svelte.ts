@@ -5,10 +5,8 @@ import { SvelteMap } from 'svelte/reactivity';
 import {
   applyCorrections,
   buildSentences,
-  hasSentencePunctuation,
   markTrimmed,
   MIN_UNIT_CHARS,
-  marksFromSpeakers,
   MOD,
   moveTurnPoint,
   OTHER,
@@ -17,14 +15,13 @@ import {
   segmentsFromMarks,
   SKIP,
   speakersFromMarks,
-  trimmedFlags,
 } from '../shared/segment.ts';
 import { fillNumbers, moveCandidate, nextNumber } from '../shared/candidates.ts';
 import { effFollowUp, effJudgment, effParent, trimEdit, trimJudgment, withEdits, type JudgmentValue, type LabelEdit } from '../shared/label-edits.ts';
-import type { Section } from '../shared/exchanges.ts';
+import { exchangeView, sameSections, type Section } from '../shared/exchanges.ts';
 import { splitTurns, unitsOf, type UnitsFile } from '../shared/units.ts';
 import { capInputs, policyInputs, staleCandidates } from '../shared/policy.ts';
-import { classifyEstimate, formatEstimate, summaryEstimate, turnModelEstimate } from '../shared/estimates.ts';
+import { classifyEstimate, formatEstimate, linkEstimate, replyJevEstimate, summaryEstimate, turnModelEstimate } from '../shared/estimates.ts';
 import type { Candidate, Cue, Label, Mark, Progress, Run, Segment, Sentence, SummaryFile } from '../shared/types.ts';
 import { defaultStep, redoWarning, type StepId, stepStates, type StepState } from './util.ts';
 import { api, labeled, whoOf } from './util.ts';
@@ -85,27 +82,38 @@ export class AppState {
 
   // 分析
   sentences = $state<Sentence[]>([]);
-  units = $state<number | null>(null); // 這份分析的句子單位版本（還沒有分析是 null）
-  ends = $state<number[] | null>(null);
-  groups = $state<number[] | null>(null); // 第 4 版：每個單位開頭的 cue 編號
+  groups = $state<number[] | null>(null); // 這份分析每個單位開頭的 cue 編號（還沒有分析是 null）
   analysisMinChars = $state<number | null>(null); // 這份分析用的「短句併入鄰句的字數」（存在 analysis.json 的 settings）
   sections = $state<Section[] | null>(null); // 使用者給每一輪發言分的段落；沒分類的地方不存（分析時當成申論）
-  marks = $state<string[] | null>(null); // 第 2 版的每個 cue 後面 Jev 預測的標點（只給畫面看）
   labels = new SvelteMap<string, Label>();
   overrides = new SvelteMap<string, string>();
   edits = new SvelteMap<string, LabelEdit>(); // 使用者改的細節，模型原本的判斷在 labels、replies、judgments、followUps
   // 改過細節之後的標記：統計、攻擊面板、摘要、下載都用這個
   viewLabels = $derived(withEdits(this.labels, this.edits));
-  links = new SvelteMap<string, string>();
-  // 第 4 版：每個候選人的單位回應哪一個單位（null 是沒有）、問題對每位候選人的判斷（鍵是「問題:候選人」）、追問的反應
+  // 第 4 版：主持人和媒體單位的作用（提問、程序、背景）、每個候選人的單位回應哪一個單位（null 是沒有）、
+  // 問題對每位候選人的判斷（鍵是「問題:候選人」）、追問的反應
+  hostActs = new SvelteMap<string, { act: string; confidence?: number }>();
   replies = new SvelteMap<string, string | null>();
   judgments = new SvelteMap<string, JudgmentValue & { confidence?: number }>();
   followUps = new SvelteMap<string, { kind: string; confidence?: number }>();
   /** 有沒有分析過提問與交叉詰問（第 4 版以前的分析沒有） */
   hasExchanges = $derived(this.replies.size > 0);
+  /** 這份分析回應那幾個階段用的段落（analysis.json 的 sections） */
+  analysisSections = $state<Section[] | null>(null);
   parentOf = (id: string) => effParent(id, this.replies, this.edits);
   judgmentOf = (key: string) => effJudgment(key, this.judgments, this.edits);
   followUpOf = (id: string) => effFollowUp(id, this.followUps, this.edits);
+  // 回合和連結的種類（回答、追問、反駁）：用改過之後的上層、言語行為、類別和段落算，使用者一改就跟著變
+  exchanges = $derived(
+    exchangeView(this.sentences, this.sections, {
+      speechActOf: (id) => this.viewLabels.get(id)?.speechAct,
+      hostActOf: (id) => this.hostActs.get(id)?.act,
+      isAttack: (id) => this.eff(id) === 'attack',
+      parentOf: this.parentOf,
+    })
+  );
+  linkKind = (child: string, parent: string) => this.exchanges.linkKind(child, parent);
+  kindOf = (id: string) => this.exchanges.kindOf(id);
   /** 有判斷的「問題:候選人」（模型的，加上使用者自己判斷的） */
   judgmentKeys = $derived([...new Set([...this.judgments.keys(), ...[...this.edits.keys()].filter((k) => k.includes(':'))])]);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -133,6 +141,12 @@ export class AppState {
   // 現在會送出的句子和做摘要時不一樣的候選人（手動改了類別）：摘要可能過時
   summaryStale = $derived(staleCandidates(this.summary, policyInputs({ sentences: this.sentences, labels: this.viewLabels, overrides: this.overrides, candidates: this.candidates })));
   #summaryPoll: ReturnType<typeof setInterval> | null = null;
+  /** 每個候選人的單位都有分類了（取消在回應的階段時也是） */
+  labelsComplete = $derived(this.labels.size > 0 && this.sentences.filter((s) => this.cands.some((c) => c.id === s.speaker)).every((s) => this.labels.has(s.id)));
+  /** 可以只重做回應：有分析的單位、分類都做完了、沒有工作在跑 */
+  canRedoReplies = $derived(this.sentences.length > 0 && this.labelsComplete && !this.analyzing && !this.summaryRunning);
+  /** 段落在回應分析之後改過了：回應連結、回答判斷和追問還是用舊的段落做的（舊的結果照樣顯示，標成過時） */
+  repliesStale = $derived(this.sentences.length > 0 && this.labelsComplete && !this.partial && !this.analyzing && !sameSections(this.analysisSections, this.sections));
 
   #loadToken = 0; // 每次打開／載入別筆就加一：舊的回應不再改畫面
   #splitTimer: ReturnType<typeof setInterval> | null = null;
@@ -488,8 +502,7 @@ export class AppState {
       this.segments = speakers.segments || [];
       this.speakers = speakers.speakers;
       this.corrections = speakers.corrections || [];
-      // 舊的紀錄（模型切分）沒有 marks：從每個 cue 的講者與略過算出換人點，第一次改動時存下來
-      this.turnMarks = this.fixedSpeakers ? [] : (speakers.marks ?? marksFromSpeakers(speakers.speakers, trimmedFlags(speakers.segments, speakers.speakers.length)));
+      this.turnMarks = this.fixedSpeakers ? [] : speakers.marks;
       this.sections = speakers.sections ?? null;
       this.warning = null;
       this.cues = markTrimmed(applyCorrections(this.rawCues, this.corrections), this.segments);
@@ -668,7 +681,7 @@ export class AppState {
     this.showResults = false;
   }
 
-  // change() 修改 turnMarks / candidates；flagsOnly：只是確認或清除建議的標記，不改變任何人的發言
+  // change() 修改 turnMarks / candidates / sections；flagsOnly：只是確認或清除建議的標記、或只改段落種類，不改變任何人的發言
   editAssignment(change: () => void, { flagsOnly = false }: { flagsOnly?: boolean } = {}) {
     if (!this.canEditSpeakers) return;
     if (this.analyzing) return this.setSaveStatus('分析進行中，請先取消分析再改講者', true);
@@ -727,9 +740,10 @@ export class AppState {
     await api('PUT', `/api/runs/${runId}/speakers`, body);
   }
 
-  // 段落清單：選一輪發言的種類。改種類等於重做講者這一步（已完成的分析要確認後作廢）
+  // 段落清單：選一輪發言的種類。只改種類不會讓分析作廢（單位和分類不看段落），也不用先確認；
+  // 回應的結果是用舊的段落做的，分析那一步和結果會標成過時（repliesStale），可以「只重做回應分析」
   setSections(sections: Section[]) {
-    this.editAssignment(() => (this.sections = sections));
+    this.editAssignment(() => (this.sections = sections), { flagsOnly: true });
   }
 
   // 換人點：第 i 句開始是 speaker，前面的句子不變，到下一個換人點為止都是 speaker；已經是換人點就改那個點的講者
@@ -775,7 +789,8 @@ export class AppState {
       this.turnMarks = r.speakers.marks;
       this.sections = r.speakers.sections ?? null;
       this.applyTurnMarks();
-      if (hasAnalysis) {
+      // 建議可能只改了段落種類：伺服器沒有讓分析作廢就留著
+      if (hasAnalysis && r.run?.stages?.analysis?.status === 'pending') {
         this.resetAnalysis();
         this.showResults = false;
       }
@@ -859,17 +874,9 @@ export class AppState {
   // 分析用的講者：略過的 cue 一律當成 'trimmed'，不是候選人，所以不會被送去分類
   analysisSpeakers = () => this.speakers.map((sp, i) => (this.cues[i]?.trimmed ? 'trimmed' : sp));
 
-  #punctCache: { cues: Cue[] | null; has: boolean } = { cues: null, has: false };
-  transcriptHasPunctuation() {
-    if (this.#punctCache.cues !== this.cues) this.#punctCache = { cues: this.cues, has: hasSentencePunctuation((this.cues || []).map((c) => c.text).join('')) };
-    return this.#punctCache.has;
-  }
-  // 這份分析用的句子單位：存檔裡的版本與句尾機率（舊檔沒有 units，是第 1 版）；還沒有分析時，逐字稿有標點就用第 3 版估算，沒有就用第 1 版
+  // 這份分析用的單位：存檔裡的分組（第 4 版）；還沒有分析時用強標點切出的句子（第 3 版）估算
   unitOpts() {
-    if (this.units === 2 && this.ends) return { version: 2, ends: this.ends, marks: this.marks ?? undefined };
-    if (this.units === 4) return { version: 4, groups: this.groups ?? undefined, minChars: this.unitMinChars };
-    if (this.units === 3 || (this.units === null && this.transcriptHasPunctuation())) return { version: 3, minChars: this.unitMinChars };
-    return {};
+    return this.groups ? { version: 4 as const, groups: this.groups, minChars: this.unitMinChars } : { version: 3 as const, minChars: this.unitMinChars };
   }
   currentSentences = () => buildSentences(this.cues, this.analysisSpeakers(), this.unitOpts());
   analysisExpected() {
@@ -891,8 +898,32 @@ export class AppState {
     const chars = items.reduce((n, s) => n + s.text.length + ctx(s).join('').length, 0);
     const skipped = sents.filter((s) => s.speaker === 'trimmed').length;
     const counts = `候選人發言共 ${items.length} 句，主持人等其他 ${sents.length - items.length - skipped} 句不分析${skipped ? `，略過的內容 ${skipped} 句也不分析` : ''}。`;
-    const estimate = formatEstimate(classifyEstimate(chars, items.length));
+    const estimate = formatEstimate(classifyEstimate(chars, items.length)) + this.#linkText(sents, ids);
     return { text: counts + estimate, counts, estimate, items: items.length };
+  });
+  // 第 4 版另外要找回應連結（OpenRouter）：整場逐字稿的字數、候選人的輪數；沒有用模型（模擬）就沒有這一段
+  #linkText(sents: Sentence[], ids: Set<string>): string {
+    const linkModel = this.config?.links?.model;
+    if (!linkModel) return '';
+    const kept = sents.filter((s) => s.speaker !== 'trimmed');
+    const linkTurns = kept.filter((s, k) => ids.has(s.speaker) && kept[k - 1]?.speaker !== s.speaker).length;
+    const linkChars = kept.reduce((n, s) => n + s.text.length, 0);
+    return `找回應連結${formatEstimate(linkEstimate(linkChars, linkTurns, linkModel))}`;
+  }
+  // 「只重做回應分析」的粗估：主持人和媒體的單位（本文和前後文）、這份分析的判斷和追問數目（Jev），加上找回應連結
+  repliesInfo = $derived.by(() => {
+    if (!this.sentences.length) return '';
+    const ids = new Set(this.cands.map((c) => c.id));
+    const kept = this.sentences.filter((s) => s.speaker !== 'trimmed');
+    const before = this.config?.contextBefore ?? 4;
+    let hostChars = 0;
+    let hostUnits = 0;
+    kept.forEach((s, k) => {
+      if (ids.has(s.speaker)) return;
+      hostUnits++;
+      hostChars += kept.slice(Math.max(0, k - before), k + 3).reduce((n, p) => n + p.text.length, 0);
+    });
+    return `只重做回應分析${formatEstimate(replyJevEstimate(hostChars, hostUnits, this.judgments.size, this.followUps.size))}${this.#linkText(this.sentences, ids)}`;
   });
 
   // 第 2 步的說明：換人點和輪次，加上講者模型的粗估（送整份逐字稿的文字）
@@ -923,18 +954,16 @@ export class AppState {
     this.partial = false;
     this.analysisProgress = null;
     this.sentences = [];
-    this.units = null;
-    this.ends = null;
     this.groups = null;
     this.analysisMinChars = null;
-    this.marks = null;
     this.labels.clear();
     this.overrides.clear();
     this.edits.clear();
-    this.links.clear();
+    this.hostActs.clear();
     this.replies.clear();
     this.judgments.clear();
     this.followUps.clear();
+    this.analysisSections = null;
     this.meta = null;
     this.stale = false;
   }
@@ -954,25 +983,23 @@ export class AppState {
   applyAnalysis(a: any) {
     this.labels.clear();
     for (const [k, v] of a.labels) this.labels.set(k, v);
-    this.links.clear();
-    for (const [k, v] of a.links) this.links.set(k, v);
     this.overrides.clear();
     for (const [k, v] of a.overrides) this.overrides.set(k, v);
     this.edits.clear();
     for (const [k, v] of Object.entries(a.edits ?? {})) this.edits.set(k, v as LabelEdit);
+    this.hostActs.clear();
+    for (const [k, v] of a.hostActs ?? []) this.hostActs.set(k, v);
     this.replies.clear();
     for (const [k, v] of a.replies ?? []) this.replies.set(k, v);
     this.judgments.clear();
     for (const [k, v] of a.judgments ?? []) this.judgments.set(k, v);
     this.followUps.clear();
     for (const [k, v] of a.followUps ?? []) this.followUps.set(k, v);
+    this.analysisSections = a.sections ?? null;
     this.meta = a.meta;
     this.partial = a.complete === false; // 舊版網頁存的檔沒有 complete，視為完成
-    this.units = a.units ?? 1;
-    this.ends = a.ends ?? null;
-    this.groups = a.groups ?? null;
+    this.groups = a.groups;
     this.analysisMinChars = a.settings?.minUnitChars ?? null;
-    this.marks = a.marks ?? null;
     this.sentences = this.currentSentences();
     if (!this.cands.some((c) => c.id === this.activeCand)) this.activeCand = this.cands[0]?.id ?? null;
   }
@@ -980,7 +1007,7 @@ export class AppState {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   showAnalysisProgress(p: any) {
     if (!p?.total) this.analysisProgress = { done: 0, total: 1, text: '分析開始中…' };
-    else this.analysisProgress = { done: p.done, total: p.total, text: p.phase === 'split' ? `切分單位 ${p.done} / ${p.total} 輪發言（可以關掉網頁，伺服器會繼續跑）` : p.phase === 'link' ? `配對質疑與回應 ${p.done} / ${p.total}` : p.phase === 'reply' ? `找出每個單位在回應誰 ${p.done} / ${p.total}` : p.phase === 'answer' ? `判斷問題有沒有被回答 ${p.done} / ${p.total}` : p.phase === 'followup' ? `判斷追問 ${p.done} / ${p.total}` : `分類中 ${p.done} / ${p.total} 句（可以關掉網頁，伺服器會繼續跑）` };
+    else this.analysisProgress = { done: p.done, total: p.total, text: p.phase === 'split' ? `切分單位 ${p.done} / ${p.total} 輪發言（可以關掉網頁，伺服器會繼續跑）` : p.phase === 'host' ? `判斷主持人和媒體的發言 ${p.done} / ${p.total}` : p.phase === 'link' ? `找出每個單位在回應誰 ${p.done} / ${p.total} 輪（可以關掉網頁，伺服器會繼續跑）` : p.phase === 'answer' ? `判斷問題有沒有被回答 ${p.done} / ${p.total}` : p.phase === 'followup' ? `判斷追問 ${p.done} / ${p.total}` : `分類中 ${p.done} / ${p.total} 句（可以關掉網頁，伺服器會繼續跑）` };
   }
 
   // 讀這一筆目前的狀態並顯示；還在跑就繼續定時讀
@@ -1122,7 +1149,8 @@ export class AppState {
     }
   }
 
-  async startAnalysis(mode: 'restart' | 'continue') {
+  // restart：從第 1 批重跑；continue：只做沒做完的；replies：只重做回應的四個階段（分類和修正留著，政見摘要也留著）
+  async startAnalysis(mode: 'restart' | 'continue' | 'replies') {
     if (!this.runId) return;
     const runId = this.runId;
     this.analyzeError = '';
@@ -1133,6 +1161,13 @@ export class AppState {
         this.resetAnalysis();
         this.showResults = false;
         this.#forgetAfter('analysis');
+      }
+      if (mode === 'replies') {
+        // 伺服器已經拿掉舊的回應結果：畫面也不再顯示
+        this.hostActs.clear();
+        this.replies.clear();
+        this.judgments.clear();
+        this.followUps.clear();
       }
       this.stale = false;
       await this.syncAnalysis(runId, { scroll: true });

@@ -57,3 +57,23 @@ test('the side list jumps to each section with its title below the site header',
     await expect.poll(() => page.locator(`#${id} h2`).evaluate((h) => Math.round(h.getBoundingClientRect().top))).toBeLessThan(200);
   }
 });
+
+// 手機：沒有變更時，儲存列不浮在畫面上（在頁面最後）；有變更才浮在下面，而且只有一行；鍵盤走得到（openspec polish-layout）
+test('on a phone the save bar floats only with unsaved changes and is one line', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(site.url + '/settings');
+  await page.waitForSelector('[data-key="OPENROUTER_API_KEY"]');
+  const bar = page.locator('.save-bar');
+  await expect(bar).toHaveAttribute('data-floating', 'false');
+  expect((await bar.boundingBox())!.y).toBeGreaterThan(844); // 在頁面最後，不在第一個畫面裡
+  await page.locator('[data-setting="ANALYSIS_BATCH"]').getByRole('button', { name: '增加每批句數' }).click();
+  await expect(bar).toHaveAttribute('data-floating', 'true');
+  const row = (await page.locator('.save-bar .save-row').boundingBox())!;
+  expect(row.y + row.height).toBeLessThanOrEqual(844);
+  expect(row.height).toBeLessThan(72);
+  await expect(page.locator('#save-summary')).toContainText('1 項變更還沒儲存');
+  await page.locator('#settings-save').focus();
+  await expect(page.locator('#settings-save')).toBeFocused();
+  await page.locator('[data-setting="ANALYSIS_BATCH"]').getByRole('button', { name: '減少每批句數' }).click();
+  await expect(bar).toHaveAttribute('data-floating', 'false');
+});

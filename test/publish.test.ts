@@ -16,7 +16,7 @@ const summary: SummaryFile = {
     { id: 'c2', inputIds: [], directions: [], error: '沒做成' },
   ],
 };
-const base = { id: 'abc', title: '政見會', videoId: 'Uu0abOLw5bs', candidates, sentences, labels, links: [['s3', 's2']] as [string, string][] };
+const base = { id: 'abc', title: '政見會', videoId: 'Uu0abOLw5bs', candidates, sentences, labels };
 
 test('title, video, candidates, sentences with times and speakers, and the duration', () => {
   const b = buildBundle(base);
@@ -25,12 +25,12 @@ test('title, video, candidates, sentences with times and speakers, and the durat
   expect(b.sentences.map((x) => [x.id, x.speaker, x.start, x.end])).toEqual([['s0', 'mod', 0, 4], ['s1', 'c1', 10, 14], ['s2', 'c2', 20, 24], ['s3', 'c1', 30, 34]]);
 });
 
-test('labels keep the plain fields; links point from a reply to its attack', () => {
+test('labels keep the plain fields; the bundle has no defense links', () => {
   const b = buildBundle(base);
   expect(b.labels.s1).toEqual({ function: 'acclaim', topic: 'policy', target: 'none', defenseType: 'not_defense' });
   expect(b.labels.s2).toMatchObject({ function: 'attack', target: 'c1' });
   expect(b.labels.s3).toMatchObject({ function: 'defense', defenseType: 'denial' });
-  expect(b.links).toEqual({ s3: 's2' });
+  expect('links' in b).toBe(false);
   expect(b.labels.s0).toBeUndefined(); // 主持人的句子沒有分類
 });
 
@@ -56,19 +56,13 @@ test('the summary keeps directions and ideas only; a candidate that failed is le
 
 test('nothing private or model-related is in the bundle: the exact list of keys', () => {
   const b = buildBundle({ ...base, summary });
-  expect(Object.keys(b).sort()).toEqual(['candidates', 'duration', 'id', 'labels', 'links', 'sentences', 'summary', 'title', 'version', 'videoId']);
+  expect(Object.keys(b).sort()).toEqual(['candidates', 'duration', 'id', 'labels', 'sentences', 'summary', 'title', 'version', 'videoId']);
   expect(Object.keys(b.labels.s1).sort()).toEqual(['defenseType', 'function', 'target', 'topic']);
   expect(Object.keys(b.sentences[1]).sort()).toEqual(['end', 'id', 'speaker', 'start', 'text']);
   const text = JSON.stringify(b);
   for (const secret of ['secret/model', 'functionProbs', 'Confidence', '2026-10-31T00:00:00Z', 'inputIds']) expect(text).not.toContain(secret);
   const _check: Bundle = b;
   expect(_check.version).toBe(2);
-});
-
-test('display text is kept only when it differs from the text', () => {
-  const b = buildBundle({ ...base, sentences: [{ ...sentences[1], display: '我要蓋捷運。' }, { ...sentences[2], display: sentences[2].text }] });
-  expect(b.sentences[0].display).toBe('我要蓋捷運。');
-  expect('display' in b.sentences[1]).toBe(false);
 });
 
 test('version 2 with exchanges: speech acts, parents and follow-ups on the units, the sections and the judgments, all with corrections applied', () => {

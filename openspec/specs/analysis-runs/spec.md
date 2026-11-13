@@ -37,7 +37,7 @@ A run SHALL have five steps: fetching the transcript, assigning speakers, splitt
 
 #### Scenario: Analysis step result saved
 - **WHEN** the Jev analysis finishes
-- **THEN** the run folder contains the labels, response links, manual overrides and model/token information, and the analysis step is done
+- **THEN** the run folder contains the labels, the acts of the moderator and media units, the reply links, the answer judgments, the follow-up kinds, manual overrides, and the model, token and link cost information, and the analysis step is done
 
 #### Scenario: Summary step result saved
 - **WHEN** the policy summary finishes for every candidate
@@ -349,3 +349,21 @@ A job that stops because of the delete SHALL NOT write to the run again, SHALL N
 #### Scenario: Bad or unknown id
 - **WHEN** a delete asks for an id that is not a UUID, or for a UUID that has no folder
 - **THEN** the answer is 400 for the bad id and 404 for the unknown id, and nothing is removed
+
+### Requirement: The reply links are saved after every turn
+The analysis SHALL save the reply links of each candidate turn when that turn is done, and the acts of the moderator and media units after every batch. It SHALL send the first turn alone and then the other turns at the same time, up to the link concurrency setting. A continued analysis SHALL send only the turns without saved links and the host units without a saved act. When OpenRouter fails for a turn after its own retries, the analysis SHALL fail with the message and keep the saved links.
+
+#### Scenario: Cancel during the links
+- **WHEN** the user cancels the analysis after 20 of 42 turns have links and then continues it
+- **THEN** only the 22 other turns are sent, and the links of the 20 turns are not changed
+
+#### Scenario: Progress
+- **WHEN** the analysis is in the link pass
+- **THEN** the progress names the pass and counts the turns
+
+### Requirement: The link cost is saved
+The analysis SHALL save the link model and the sum of the costs that OpenRouter gives for the link requests, in US dollars.
+
+#### Scenario: Cost
+- **WHEN** the analysis is done with the default link model
+- **THEN** the saved analysis has the link model and the link cost

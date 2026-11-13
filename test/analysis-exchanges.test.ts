@@ -73,7 +73,7 @@ test('a media question to both candidates and the cross-examination: replies, ju
   const g = await waitFor(id, status('done'), 'done');
   const a = g.analysis;
   assert.equal(a.units, 4);
-  const built = buildItems({ transcript, speakers, units: 4, groups: a.groups });
+  const built = buildItems({ transcript, speakers, groups: a.groups });
   const units = built.sents;
   const replies = new Map<string, string | null>(a.replies);
   // 每個候選人的單位都問過一次（沒有選項的記成沒有上層）；接續沒有改掉之前的答案
@@ -89,6 +89,15 @@ test('a media question to both candidates and the cross-examination: replies, ju
   }
   // 交叉詰問裡有追問
   assert.ok((a.followUps as unknown[]).length > 0);
+  // 主持人和媒體的每個單位都有作用；媒體的問題是提問
+  const hostActs = new Map<string, { act: string }>(a.hostActs);
+  assert.equal(hostActs.size, units.filter((x) => !x.speaker.startsWith('c')).length);
+  assert.equal(hostActs.get(tvbs.id)?.act, 'question');
+  assert.equal('links' in a, false);
+  // 模擬的回應連結只看結構：問題 ← 回答 ← 追問，最多兩層（以前的字詞重疊會一個接一個串成很深的鏈）
+  const depth = (x: string): number => (replies.get(x) ? 1 + depth(replies.get(x)!) : 0);
+  const deepest = Math.max(...units.map((x) => depth(x.id)));
+  assert.ok(deepest >= 1 && deepest <= 2, `deepest ${deepest}`);
 
   // 和文字紀錄比：候選人回應的單位，落在「期待的上一輪」裡的比例（模擬模式只是字詞重疊，記下來當基準，不當成品質）
   const rowOfUnit = (u: { cue: number }) => rowOf[u.cue];

@@ -160,7 +160,7 @@ test('at 375 px neither page scrolls sideways', async ({ page }) => {
 
 test.describe('touch', () => {
 test.use({ hasTouch: true });
-test('phone width: a debate with exchanges shows them; tapping a question shows its whole chain and a tap elsewhere closes it; an old bundle opens', async ({ page }) => {
+test('phone width: a debate with exchanges shows them; tapping a question shows its whole chain and a tap elsewhere closes it; a debate without exchanges shows no panel', async ({ page }) => {
   await watch(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${base}/a/${FIXTURE_IDS[2]}/`);
@@ -176,7 +176,7 @@ test('phone width: a debate with exchanges shows them; tapping a question shows 
   expect(box!.x + box!.width).toBeLessThanOrEqual(390 + 1); // 卡片不會超出手機畫面
   await page.locator('h1').tap();
   await expect(page.locator('#hover-card')).toHaveCount(0);
-  // 第 1 版的舊資料包照樣打開
+  // 沒有交鋒的一筆：沒有交鋒的區塊
   await page.goto(`${base}/a/${FIXTURE_IDS[1]}/`);
   await expect(page.locator('h1')).toHaveText('鄉長補選政見發表會');
   await expect(page.locator('#exchanges')).toHaveCount(0);

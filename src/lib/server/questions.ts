@@ -2,13 +2,9 @@
 // 分類依據：Benoit 政治競選論述功能理論（自我宣揚／攻擊／防禦 × 政策／人格）
 // 防禦方式參考 Benoit 形象修復理論。
 
-export const LINK_MIN_CONFIDENCE = 0.4; // 配對「回應哪一句質疑」時，低於此值視為未配對
-export const CONTEXT_BEFORE = 4; // 每句附上前面幾句作為上下文
+export const CONTEXT_BEFORE = 4; // 每句附上前面幾句作為上下文（主持人和媒體的單位也一樣）
 export const CONTEXT_AFTER = 2; // 也附上後面幾句：一句可能只是一段話的一部分
-export const MAX_LINK_CANDIDATES = 30; // 配對時最多提供幾句先前的攻擊作為選項
-
-export const REPLY_RECENT = 6; // 找「回應哪一個單位」時，提供最近幾個別人的單位
-export const REPLY_QA = 24; // 再加上最近幾個別人的提問或攻擊
+// 「回應哪一個單位」不問 Jev：由 OpenRouter 上的模型讀整場逐字稿決定（src/lib/server/reply-links.ts），連結的種類用規則（shared/exchanges.ts）
 export const TURN_CHARS = 1200; // 判斷回答時，一輪發言最多送這麼多字（留頭和尾）
 
 export { ANSWERED_LABELS, DEFENSE_LABELS, FOLLOW_UP_LABELS, FUNCTION_LABELS, NON_REPLY_LABELS, SECTION_LABELS, SPEECH_ACT_LABELS, TOPIC_LABELS } from '../shared/labels.ts';
@@ -88,19 +84,21 @@ export function buildClassifyQuestions(speakerId: string, candidates: { id: stri
   };
 }
 
-// 第三階段：一個候選人的單位在回應哪一個先前的單位（別人說的）
-export function buildReplyQuestion(options: { speakerLabel?: string; text: string }[]): Record<string, Question> {
-  const criteria: Record<string, string> = {};
-  options.forEach((o, i) => {
-    criteria[`u${i}`] = `${o.speakerLabel}: ${o.text}`;
-  });
-  criteria.none = '`sentence` does not reply to any of these';
+/** 主持人和媒體單位的作用：提問（可以當回應的對象）、程序、背景 */
+export const HOST_ACTS = ['question', 'procedural', 'context'] as const;
+
+// 第二階段：主持人或媒體的單位是不是在提問（2026-11 在 TVBS 那場量過：92 個單位對 98.9%，7 個媒體提問都找到，見 experiment.md 第 8 節）。
+// 狀態：speaker（主持人或媒體提問人）、context_before、sentence、context_after
+export function buildHostQuestions(): Record<string, Question> {
   return {
-    replies_to: {
+    speech_act: {
       type: 'choice',
-      instructions:
-        'This is a Taiwanese election debate. `speaker` says `sentence`. Which earlier statement listed in the options does `sentence` reply to: does it answer that question, answer or rebut that attack, or comment on that answer? Choose none if `sentence` replies to none of them.',
-      criteria,
+      instructions: 'This is a Taiwanese election debate. `speaker` is the moderator or a journalist, not a candidate. What does `sentence` do?',
+      criteria: {
+        question: 'Asks the candidates for an answer on a topic: a view, a plan, a fact, or a reply. It can be a direct question or a request such as "please tell us your vision for…"',
+        procedural: 'Runs the debate: introduces, greets, thanks, invites someone to greet or to speak, gives the time or the rules, announces a break',
+        context: 'Gives background or a premise for a question, but does not ask anything itself',
+      },
     },
   };
 }
@@ -155,23 +153,6 @@ export function buildFollowUpQuestion(): Record<string, Question> {
         re_asks: 'Asks the same question again, or presses for a direct answer',
         moves_on: 'Moves on to another topic or a new question',
       },
-    },
-  };
-}
-
-// 第二階段：「挑一張牌」——從先前針對他的攻擊中，選出這句防禦在回應哪一句
-export function buildLinkQuestion(attackOptions: { speakerLabel?: string; text: string }[]): Record<string, Question> {
-  const criteria: Record<string, string> = {};
-  attackOptions.forEach((a, i) => {
-    criteria[`a${i}`] = `${a.speakerLabel}: ${a.text}`;
-  });
-  criteria.none = 'It answers none of these criticisms';
-  return {
-    responds_to: {
-      type: 'choice',
-      instructions:
-        'Which earlier criticism listed in the options does `sentence`, said by `speaker`, answer? Choose none if it answers none of them.',
-      criteria,
     },
   };
 }

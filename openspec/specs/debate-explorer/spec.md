@@ -108,7 +108,7 @@ The panel SHALL list the units of the selected chain (time, speaker and first wo
 ### Requirement: Hovering a line shows the connection
 When the user hovers on a line or focuses it, a floating card SHALL show near the pointer. The card SHALL show these items:
 - The two units that the line connects: speaker, time and text.
-- The type of the connection: a reply, or 回應攻擊 when the reply is the defense of an attack. A reply that the user changed SHALL be marked.
+- The kind of the link: 回答, 追問 or 反駁 (see `reply-chains`). A reply that the user changed SHALL be marked.
 - When the earlier unit is a judged question for the speaker of the later unit: the answer verdict (有回答, 隱含 or 沒有回答). For 沒有回答, the card SHALL also show the non-reply type.
 - When the later unit is the reaction of the asker to an answer: the follow-up kind.
 
@@ -116,7 +116,11 @@ The values SHALL include the changes of the user. The card SHALL go away when th
 
 #### Scenario: A question not answered
 - **WHEN** the user hovers on the line from the reply of a candidate to a question of the opponent, and the question was judged not answered with the type 轉移話題
-- **THEN** the card shows both units, 「沒有回答」 and 「轉移話題」
+- **THEN** the card shows both units, 「回答」, 「沒有回答」 and 「轉移話題」
+
+#### Scenario: A rebuttal
+- **WHEN** the user hovers on the line from a closing statement to a claim of the rival
+- **THEN** the card shows 「反駁」
 
 ### Requirement: A mini-map shows the whole debate
 A mini-map in a corner of the window SHALL show the whole article at a small size. It SHALL show the sections, a frame for the visible part, and marks for the units that the current mode highlights: the selected chain, the source units of the selected idea, or the selected attack and its replies. A click or a drag in the mini-map SHALL move the canvas to that location.
@@ -160,7 +164,7 @@ In the 攻擊 mode, the panel SHALL show the 「攻擊誰」 matrix. The counts 
 A click on a cell SHALL change the panel to the list of the attacks of that attacker on that target, in time order. The list SHALL show one attack at a time, with these items:
 - A 「‹ attacker → target i / n ›」 row (for example 「1 / 5」).
 - The attack unit with its time.
-- Every defense unit that is linked to the attack, with its speaker and time. When there is no defense unit, the panel SHALL tell the user that no reply was found.
+- Every reply to the attack (each unit of the attacked candidate whose parent is the attack, of any category), with its speaker, time and category. When there is no reply, the panel SHALL tell the user that no reply was found.
 
 The shown attack SHALL be highlighted on the canvas together with its replies, and the other text SHALL fade. A line SHALL go from each reply to the attack. The canvas SHALL move to the attack when the user selects it with the panel. A click on a reply in the panel SHALL move the canvas to that reply.
 

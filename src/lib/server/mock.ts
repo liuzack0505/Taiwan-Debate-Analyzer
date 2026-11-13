@@ -1,5 +1,6 @@
 // 模擬模式：沒有 TYPESAFE_API_KEY 時使用的關鍵字分類器。
 // 只用來測試介面流程，結果不具分析價值。
+import type { DebateTurn, ExchangeView } from '../shared/exchanges.ts';
 import type { Candidate, Label } from '../shared/types.ts';
 
 function hash(s: string): number {
@@ -55,61 +56,45 @@ function bigrams(s: string): Set<string> {
   return set;
 }
 
-export interface LinkOption {
-  id: string;
-  speakerLabel?: string;
-  text: string;
-}
-export interface DefenseItem {
-  id: string;
-  speakerId?: string;
-  text: string;
-  options: LinkOption[];
-}
-export interface LinkResult {
-  id: string;
-  attackId: string | null;
-  confidence: number;
-}
-
-export function mockLink(defense: DefenseItem): LinkResult {
-  if (!defense.options.length) return { id: defense.id, attackId: null, confidence: 0 };
-  const mine = bigrams(defense.text);
-  let best: LinkOption | null = null;
-  let bestScore = 0;
-  for (const o of defense.options) {
-    let n = 0;
-    for (const b of bigrams(o.text)) if (mine.has(b)) n++;
-    if (n > bestScore) {
-      bestScore = n;
-      best = o;
-    }
-  }
-  return best && bestScore >= 2
-    ? { id: defense.id, attackId: best.id, confidence: Math.min(0.95, 0.4 + bestScore * 0.08) }
-    : { id: defense.id, attackId: null, confidence: 0.2 };
-}
-
 // ---- 提問與交叉詰問（第 4 版） ----
 
-export interface ReplyItem {
-  id: string;
-  speakerId: string;
-  text: string;
-  options: LinkOption[];
+/** 模擬：主持人和媒體的單位有問號、「請問」或「請…說明／告訴」是提問；串場話是程序；其他是背景 */
+export function mockHostAct(text: string): { act: string; confidence: number } {
+  if (/[？?]|請問|請.{0,12}(說明|告訴|分享|談談|回答)/.test(text)) return { act: 'question', confidence: 0.6 };
+  if (/歡迎|謝謝|感謝|大家好|晚安|請.{0,12}(發言|開始|上台|結論|申論)|時間|規則|休息|接下來|進行/.test(text)) return { act: 'procedural', confidence: 0.6 };
+  return { act: 'context', confidence: 0.5 };
 }
-export interface ReplyResult {
-  id: string;
-  parentId: string | null;
-  confidence: number;
-}
-// 模擬：選字最像的選項；都不像就選最後一個問題；沒有問題就不選
-export function mockReply(item: ReplyItem): ReplyResult {
-  if (!item.options.length) return { id: item.id, parentId: null, confidence: 0 };
-  const best = mockLink({ id: item.id, text: item.text, options: item.options });
-  if (best.attackId) return { id: item.id, parentId: best.attackId, confidence: best.confidence };
-  const q = [...item.options].reverse().find((o) => /[？?]/.test(o.text));
-  return q ? { id: item.id, parentId: q.id, confidence: 0.5 } : { id: item.id, parentId: null, confidence: 0.2 };
+
+// 模擬的回應連結（沒有 OpenRouter 金鑰或模擬模式）：只看輪次的結構，結果都符合 validateLinks 的規則。
+// 交叉詰問：回答的人的單位 → 這個回合提問輪次裡在它之前的第一個問題；提問的人第二次發言（第 3 輪）→ 剛才那輪回答的第一個單位；
+// 媒體提問：候選人的單位 → 開始這個回合的問題；回合以外（申論）的防禦 → 前面最近一句攻擊這位候選人的話（範例資料只有申論，才看得到回應鏈）；
+// 其他都沒有上層
+export function mockLinks(view: ExchangeView, labelOf: (id: string) => Pick<Label, 'function' | 'target'> | undefined = () => undefined): [string, string | null][] {
+  const out: [string, string | null][] = [];
+  const pos = new Map(view.units.map((u) => [u.id, u.idx]));
+  const lastAttackOn = (id: string, speaker: string) => {
+    for (let i = pos.get(id)! - 1; i >= 0; i--) {
+      const u = view.units[i];
+      const l = labelOf(u.id);
+      if (u.speaker !== speaker && l?.function === 'attack' && l.target === speaker) return u.id;
+    }
+    return null;
+  };
+  const rounds = new Map<number, DebateTurn[]>();
+  for (const t of view.turns) if (t.round !== null) rounds.set(t.round, [...(rounds.get(t.round) ?? []), t]);
+  for (const t of view.turns) {
+    if (!/^c\d+$/.test(t.speaker)) continue;
+    const before = t.round === null ? [] : rounds.get(t.round)!.slice(0, rounds.get(t.round)!.indexOf(t));
+    let parent: string | null = null;
+    if (t.section === 'cross' && t.round !== null) {
+      if (!t.asking) parent = before.filter((x) => x.asking).flatMap((x) => x.ids).find(view.isQ) ?? null;
+      else if (t.pos === 2) parent = before.find((x) => x.pos === 1)?.ids[0] ?? null;
+    } else if (t.section === 'question' && t.round !== null) {
+      parent = before.filter((x) => !/^c\d+$/.test(x.speaker)).flatMap((x) => x.ids).find(view.isQ) ?? null;
+    }
+    for (const id of t.ids) out.push([id, t.round === null && labelOf(id)?.function === 'defense' ? lastAttackOn(id, t.speaker) : parent]);
+  }
+  return out;
 }
 
 export interface AnswerItem {

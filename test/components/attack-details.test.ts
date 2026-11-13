@@ -19,7 +19,8 @@ const sentences = [
   sent('a2', 3, 'c2', 20, '乙的第二次攻擊'), sent('x1', 4, 'c2', 30, '乙攻擊政府'), sent('n1', 5, 'c3', 40, '丙談政見'),
 ];
 const labels = new SvelteMap<string, Label>([lab('a1', 'attack', 'c1'), lab('d1', 'defense'), lab('d2', 'defense'), lab('a2', 'attack', 'c1'), lab('x1', 'attack', 'other_actor'), lab('n1', 'acclaim')]);
-const links = new Map([['d1', 'a1'], ['d2', 'a1']]);
+const parents: Record<string, string> = { d1: 'a1', d2: 'a1' };
+const parentOf = (id: string) => parents[id] ?? null;
 
 let target: HTMLElement;
 let comp: Record<string, unknown> | null = null;
@@ -33,7 +34,7 @@ beforeEach(() => {
   seeks = [];
   fetchSpy = vi.fn(() => Promise.reject(new Error('no network')));
   vi.stubGlobal('fetch', fetchSpy);
-  comp = mount(Stats, { target, props: { sentences, labels, eff: (id: string) => overrides.get(id) ?? labels.get(id)?.function, links, cands, who, L, onSeek: (t: number) => seeks.push(t) } });
+  comp = mount(Stats, { target, props: { sentences, labels, eff: (id: string) => overrides.get(id) ?? labels.get(id)?.function, parentOf, cands, who, L, onSeek: (t: number) => seeks.push(t) } });
   flushSync();
 });
 afterEach(() => {

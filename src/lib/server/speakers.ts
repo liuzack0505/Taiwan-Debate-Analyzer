@@ -189,7 +189,33 @@ export function buildDiscoveryUserPrompt({ meta, opening }: { meta?: MetaLike | 
 
 // 第一層：只看標題和說明（幾秒鐘）。第二層（第一層找不到人，或沒有說明，例如貼上的逐字稿）：加上逐字稿開頭。
 // 回傳 { candidates, moderator, tier }；兩層都找不到就丟 502
+/** 一段文字；cache_control 讓供應商快取到這一段為止的前段（回應連結把整場逐字稿放在快取的前段） */
+export type ContentPart = { type: 'text'; text: string; cache_control?: { type: 'ephemeral' } };
 export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string };
+/** chatFull 收的訊息：內容可以分成好幾段（標快取用） */
+export type ChatInput = { role: 'system' | 'user' | 'assistant'; content: string | ContentPart[] };
+/** OpenRouter 回報的用量；cost 是這個請求的花費（美元） */
+export interface ChatUsage {
+  prompt_tokens?: number;
+  completion_tokens?: number;
+  cost?: number;
+  prompt_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number };
+  completion_tokens_details?: { reasoning_tokens?: number };
+}
+export interface ChatResult {
+  content: string;
+  usage: ChatUsage;
+}
+export interface ChatOptions {
+  signal?: AbortSignal;
+  model?: string;
+  /** null：不送 temperature（用模型的預設值）；沒給是 0 */
+  temperature?: number | null;
+  /** 併進請求的其他欄位（例如 max_tokens） */
+  extra?: Record<string, unknown>;
+  fetchImpl?: FetchLike;
+  sleepImpl?: (ms: number, signal?: AbortSignal) => Promise<unknown>;
+}
 
 export async function identifyCandidates({ meta, cues = [], onProgress = () => {}, signal, chatFn = chat, retries = 2 }: { meta?: MetaLike | null; cues?: Pick<Cue, 'start' | 'text'>[]; onProgress?: (p: Progress) => void; signal?: AbortSignal; chatFn?: (messages: ChatMessage[], opts: { signal?: AbortSignal }) => Promise<string>; retries?: number }): Promise<Found & { tier: number }> {
   const metaText = [meta?.title, meta?.description].filter(Boolean).join('\n');
@@ -260,7 +286,13 @@ export function parseJsonLoose(raw: unknown): any {
 /** chat 用到的 fetch：只看 ok、status、json()、text() */
 export type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal }) => Promise<{ ok: boolean; status?: number; json?: () => Promise<any>; text?: () => Promise<string> }>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-export async function chat(messages: ChatMessage[], { signal, model: modelOption, fetchImpl = fetch as unknown as FetchLike, sleepImpl = sleep }: { signal?: AbortSignal; model?: string; fetchImpl?: FetchLike; sleepImpl?: (ms: number, signal?: AbortSignal) => Promise<unknown> } = {}): Promise<string> {
+// 只要文字：找候選人、講者模型、切單位、政見摘要
+export async function chat(messages: ChatMessage[], opts: ChatOptions = {}): Promise<string> {
+  return (await chatFull(messages, opts)).content;
+}
+
+// 文字和用量（回應連結要記下花費）
+export async function chatFull(messages: ChatInput[], { signal, model: modelOption, temperature = 0, extra, fetchImpl = fetch as unknown as FetchLike, sleepImpl = sleep }: ChatOptions = {}): Promise<ChatResult> {
   const key = process.env.OPENROUTER_API_KEY;
   const model = modelOption || modelName();
   if (!key) throw new SpeakerError('缺少 OPENROUTER_API_KEY：請在 .env 設定後重啟伺服器', 503);
@@ -268,7 +300,8 @@ export async function chat(messages: ChatMessage[], { signal, model: modelOption
   const body = JSON.stringify({
     model,
     messages,
-    temperature: 0,
+    ...(temperature === null ? {} : { temperature }),
+    ...extra,
     ...(process.env.OPENROUTER_JSON_MODE === '1' ? { response_format: { type: 'json_object' } } : {}),
     // 進階：OPENROUTER_EXTRA_BODY='{"reasoning":{"enabled":false}}' 之類，直接併進請求（換模型實驗用）
     ...(process.env.OPENROUTER_EXTRA_BODY ? JSON.parse(process.env.OPENROUTER_EXTRA_BODY) : {}),
@@ -292,7 +325,7 @@ export async function chat(messages: ChatMessage[], { signal, model: modelOption
         const why = j.error ? JSON.stringify(j.error).slice(0, 200) : `finish_reason=${ch?.finish_reason}，輸出 ${j.usage?.completion_tokens ?? '?'} token（其中推理 ${j.usage?.completion_tokens_details?.reasoning_tokens ?? '?'}）`;
         throw new SpeakerError(`模型沒有回傳內容：${why}`);
       }
-      return content;
+      return { content, usage: j.usage ?? {} };
     }
     if (res.status === 429 || res.status! >= 500) {
       lastErr = new SpeakerError(`OpenRouter 回傳 ${res.status}（流量限制或暫時故障）`);

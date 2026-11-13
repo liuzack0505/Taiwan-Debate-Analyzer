@@ -42,7 +42,7 @@ async function waitFor(id: string, pred: (g: FullRun) => unknown, what: string) 
 }
 const failed = (g: FullRun) => g.run.stages.analysis.status === 'failed';
 const done = (g: FullRun) => g.run.stages.analysis.status === 'done';
-const total = buildItems({ transcript, speakers, units: 3 }).items.length; // 新的分析用第 4 版；模擬模式退回一句一個單位，所以和第 3 版一樣多
+const total = buildItems({ transcript, speakers }).items.length; // 模擬模式退回一句一個單位，所以和沒有分組時一樣多
 
 test('buildItems: sentences come from the saved files and only candidate sentences are items', () => {
   const { items, sents } = buildItems({ transcript, speakers });

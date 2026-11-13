@@ -14,13 +14,14 @@ test('the classify questions no longer ask for evidence or a promise', () => {
   assert.ok(Object.values(q).every((x) => x.type !== 'noul'));
 });
 
-test('the unit asks for a speech act; the reply, answer and follow-up questions have their options', async () => {
-  const { buildAnswerQuestions, buildFollowUpQuestion, buildReplyQuestion } = await import('../src/lib/server/questions.ts');
+test('the unit asks for a speech act; the host act, answer and follow-up questions have their options', async () => {
+  const { buildAnswerQuestions, buildFollowUpQuestion, buildHostQuestions, HOST_ACTS } = await import('../src/lib/server/questions.ts');
   const q = buildClassifyQuestions('c1', cands);
   assert.deepEqual(Object.keys(q.speech_act.criteria!), ['question', 'assertion', 'other']);
-  const r = buildReplyQuestion([{ speakerLabel: '主持人', text: '請問？' }, { speakerLabel: '2號 乙', text: '你做不到。' }]);
-  assert.deepEqual(Object.keys(r.replies_to.criteria!), ['u0', 'u1', 'none']);
-  assert.match(r.replies_to.criteria!.u0, /^主持人: 請問？$/);
+  const r = buildHostQuestions();
+  assert.deepEqual(Object.keys(r.speech_act.criteria!), ['question', 'procedural', 'context']);
+  assert.deepEqual([...HOST_ACTS], ['question', 'procedural', 'context']);
+  assert.match(r.speech_act.instructions, /moderator or a journalist/);
   const a = buildAnswerQuestions();
   assert.deepEqual(Object.keys(a.answered.criteria!), ['reply', 'implicit', 'none']); // Bull 和 Mayer：回答、隱含回答、沒有回答
   assert.match(a.non_reply_type.criteria!.attack_questioner, /cross-examination/); // 交叉詰問裡攻擊提問的對手算「攻擊提問者」

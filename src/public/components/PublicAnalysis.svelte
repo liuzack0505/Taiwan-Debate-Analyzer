@@ -15,7 +15,7 @@
   let stage = $state<SentenceStage>();
   const day = (t: string) => `${new Date(t).toLocaleDateString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit' }).replaceAll('-', '/')} 發布`;
   const play = (t: number) => stage?.playAt(t);
-  // 有回應鏈才顯示交鋒（舊的資料包、沒有互相回應的發言都不顯示空的區塊）
+  // 有回應鏈才顯示交鋒（沒有段落、沒有互相回應的發言都不顯示空的區塊）
   let hasChains = $derived(Boolean(view?.hasExchanges && view.sentences.some((s) => view!.chainOf(s.id))));
 </script>
 
@@ -36,7 +36,7 @@
     </header>
 
     <PublicSummary summary={bundle.summary} cands={view.cands} {starts} onSeek={play} />
-    <Stats sentences={view.sentences} labels={view.labels} eff={view.eff} links={view.links} cands={view.cands} who={view.who} L={view.L} sections={view.sections} onSeek={play} intro="每位候選人的發言，分成自我宣揚、攻擊、防禦和其他。" />
+    <Stats sentences={view.sentences} labels={view.labels} eff={view.eff} parentOf={view.parentOf} cands={view.cands} who={view.who} L={view.L} sections={view.sections} onSeek={play} intro="每位候選人的發言，分成自我宣揚、攻擊、防禦和其他。" />
     {#if hasChains}
       <Exchanges units={view.sentences} judgmentKeys={view.judgmentKeys} judgmentOf={view.judgmentOf} sections={view.sections} cands={view.cands} L={view.L} analyzed />
     {/if}

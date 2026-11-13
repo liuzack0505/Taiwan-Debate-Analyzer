@@ -2,7 +2,7 @@
 // 發言組成（段落篩選）、攻擊（矩陣的一格、一次一句、回到表格）
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
-import { paragraphs, type ChainRow } from '../../src/lib/shared/explore.ts';
+import { paragraphs, type ChainRow, type TreeRow } from '../../src/lib/shared/explore.ts';
 import type { Label, Sentence, SummaryFile } from '../../src/lib/shared/types.ts';
 import ExploreArticle from '../../src/lib/components/explore/ExploreArticle.svelte';
 import ExplorePanel from '../../src/lib/components/explore/ExplorePanel.svelte';
@@ -59,7 +59,7 @@ test('the article fades all but the lit units and marks the focused one', () => 
   expect(q('.u.focus').dataset.unit).toBe('s4');
 });
 
-test('the panel has four tabs in order, marks the current one, reports a tab change and folds up', () => {
+test('the panel has four tabs in order, marks the current one, reports a tab change and folds up, also with the handle of the phone sheet', () => {
   const onMode = vi.fn();
   const children = createRawSnippet((open: () => boolean) => ({ render: () => `<p id="body-probe">${open() ? 'open' : 'folded'}</p>` }));
   put(ExplorePanel, { mode: 'composition', onMode, children });
@@ -74,21 +74,47 @@ test('the panel has four tabs in order, marks the current one, reports a tab cha
   flushSync();
   expect(q('#panel-fold').getAttribute('aria-expanded')).toBe('false');
   expect(q('#explore-panel').classList.contains('folded')).toBe(true);
+  // 手機的把手（鍵盤和讀螢幕的人用收起按鈕）：點一下切換，往下滑收起、往上滑展開
+  const handle = q('#sheet-handle');
+  expect(handle.getAttribute('aria-hidden')).toBe('true');
+  const swipe = (dy: number) => {
+    handle.dispatchEvent(new MouseEvent('pointerdown', { clientY: 500, bubbles: true }));
+    handle.dispatchEvent(new MouseEvent('pointerup', { clientY: 500 + dy, bubbles: true }));
+    flushSync();
+  };
+  swipe(0);
+  expect(q('#panel-fold').getAttribute('aria-expanded')).toBe('true');
+  swipe(80);
+  expect(q('#panel-fold').getAttribute('aria-expanded')).toBe('false');
+  swipe(80);
+  expect(q('#panel-fold').getAttribute('aria-expanded')).toBe('false'); // 已經收起來，往下滑還是收起
+  swipe(-80);
+  expect(q('#panel-fold').getAttribute('aria-expanded')).toBe('true');
 });
 
 const rows: ChainRow[] = [
-  { id: 's3', start: 30, speaker: 'c2', preview: '請問捷運錢從哪裡來？', size: 2, verdicts: [{ cand: 'c1', answered: 'none' }] },
+  { id: 's3', start: 30, speaker: 'c2', preview: '請問捷運錢從哪裡來？', size: 2, verdicts: [{ key: 's3:c1', question: 's3', cand: 'c1', answered: 'none' }] },
   { id: 's7', start: 70, speaker: 'c1', preview: '另一條', size: 3, verdicts: [] },
+];
+const tree: TreeRow[] = [
+  { id: 's3', parent: null, depth: 0, role: 'question', edited: false, verdicts: [] },
+  { id: 's4', parent: 's3', depth: 1, role: 'answer', edited: false, verdicts: [rows[0].verdicts[0]] },
 ];
 const chainProps = { rows, analyzed: true, who, L, all: units, judgmentKeys: ['s3:c1'], judgmentOf: () => ({ answered: 'none' as const }), sections, cands: [who('c1'), who('c2')] };
 
-test('the chain mode: the exchange table without a chain and no hint, then one chain at a time with its units; folded keeps the counter', () => {
+test('the chain mode: the chain list and the exchange table without a chain, then one chain at a time as a tree; folded keeps the counter', () => {
   const onSelect = vi.fn();
   const onUnit = vi.fn();
   put(ChainMode, { ...chainProps, selectedId: null, units: [], focusId: null, onSelect, onUnit });
   expect(q('#chain-count').textContent).toBe('2 條');
   expect(q('#chain-hint')).toBeNull();
   expect(q('#exchange-counts [data-cand="c1"] [data-kind="cross"]').textContent).toContain('沒有回答 1');
+  // 全部回應鏈的清單：點一條就選它
+  expect(all('[data-chain-row]').map((x) => x.dataset.chainRow)).toEqual(['s3', 's7']);
+  expect(q('[data-chain-row="s3"] .vd-ico').textContent).toBe('✕');
+  expect(q('#verdict-legend').textContent).toContain('隱含：沒有直接說，但從內容可推出答案');
+  q('[data-chain-row="s7"]').click();
+  expect(onSelect).toHaveBeenLastCalledWith('s7');
   q('#chain-next').click();
   expect(onSelect).toHaveBeenLastCalledWith('s3');
   q('#chain-prev').click();
@@ -96,11 +122,17 @@ test('the chain mode: the exchange table without a chain and no hint, then one c
   unmount(c!);
   target.remove();
 
-  put(ChainMode, { ...chainProps, selectedId: 's3', units: [units[3], units[4]], focusId: 's4', onSelect, onUnit });
+  put(ChainMode, { ...chainProps, selectedId: 's3', units: [units[3], units[4]], tree, focusId: 's4', onSelect, onUnit });
   expect(q('#chain-count').textContent).toBe('1 / 2');
   expect(q('#exchanges')).toBeNull();
+  expect(q('#chain-list')).toBeNull();
   expect(q('#chain-current .pv').textContent).toBe('請問捷運錢從哪裡來？');
-  expect(q('#chain-current .vd').textContent).toBe('林志明：沒有回答');
+  expect(q('#chain-current .vd-sum').getAttribute('aria-label')).toBe('回答判斷：沒有回答 1');
+  expect(all('[data-tree-row] .role').map((x) => x.textContent)).toEqual(['問', '答']);
+  // 唯讀（沒給 onUnlink、onVerdict）：判斷只顯示，沒有「這不是回應」
+  expect(q('[data-tree-row="s4"] .vd-edit').textContent).toContain('林志明');
+  expect(q('[data-verdict]')).toBeNull();
+  expect(q('[data-unlink]')).toBeNull();
   q('#chain-prev').click();
   expect(onSelect).toHaveBeenLastCalledWith(null);
   q('#chain-next').click();
@@ -112,7 +144,7 @@ test('the chain mode: the exchange table without a chain and no hint, then one c
   unmount(c!);
   target.remove();
 
-  put(ChainMode, { ...chainProps, selectedId: 's3', units: [units[3], units[4]], focusId: null, onSelect, onUnit, open: false });
+  put(ChainMode, { ...chainProps, selectedId: 's3', units: [units[3], units[4]], tree, focusId: null, onSelect, onUnit, open: false });
   expect(q('#chain-body')).toBeNull();
   expect(q('#chain-count').textContent).toBe('1 / 2');
   expect(q('#chain-next')).not.toBeNull();
@@ -210,9 +242,10 @@ test('the composition counts only the chosen section', () => {
 });
 
 test('the attack mode: the matrix; a cell shows one attack at a time with its replies, previous and next, and back', () => {
-  const links = new Map([['s3', 's2']]);
+  const parentOf = (id: string) => (id === 's3' ? 's2' : null);
+  const L = (kind: string, key: string) => `${kind}:${key}`;
   const fns = { onCell: vi.fn(), onIndex: vi.fn(), onBack: vi.fn(), onUnit: vi.fn() };
-  const base = { sentences: units, labels, eff, links, cands: [who('c1'), who('c2')], who, focusId: null };
+  const base = { sentences: units, labels, eff, L, cands: [who('c1'), who('c2')], who, focusId: null };
   put(AttackMode, { ...base, cell: null, items: [], index: 0, ...fns });
   expect(q('[data-cell="c1:c2"]').textContent).toBe('2');
   q('[data-cell="c1:c2"]').click();
@@ -220,7 +253,7 @@ test('the attack mode: the matrix; a cell shows one attack at a time with its re
   unmount(c!);
   target.remove();
 
-  const items = attackPairs({ sentences: units, labels, eff, links, attacker: 'c1', target: 'c2' });
+  const items = attackPairs({ sentences: units, labels, eff, parentOf, attacker: 'c1', target: 'c2' });
   put(AttackMode, { ...base, cell: { a: 'c1', t: 'c2' }, items, index: 0, ...fns });
   expect(q('#attack-head').textContent).toContain('林志明 → 陳美玲');
   expect(q('#attack-count').textContent).toBe('1 / 2');

@@ -268,7 +268,7 @@ export interface StagePatch {
   error?: string;
 }
 
-async function applyStage(id: string, run: Run, stage: StageName, patch: StagePatch): Promise<Run> {
+async function applyStage(id: string, run: Run, stage: StageName, patch: StagePatch, { keepLater = false }: { keepLater?: boolean } = {}): Promise<Run> {
   checkStage(stage);
   const status = patch?.status;
   if (!STATUSES.includes(status)) throw new RunError(`status 必須是 ${STATUSES.join('、')}`);
@@ -282,7 +282,7 @@ async function applyStage(id: string, run: Run, stage: StageName, patch: StagePa
   }
   if (status === 'failed') next.error = String(patch.error || '失敗').slice(0, 500);
   run.stages[stage] = next;
-  if (status === 'done') {
+  if (status === 'done' && !keepLater) {
     for (const later of STAGES.slice(STAGES.indexOf(stage) + 1)) {
       run.stages[later] = fresh();
       // 講者改了：切好的單位留著，沒有改到的輪次還用得上（refreshUnitsStage 再決定這一步算不算做完）
@@ -377,6 +377,8 @@ export interface StageExtra {
   candidates?: Candidate[];
   moderator?: string;
   source?: Partial<RunSource>;
+  /** 後面的步驟不作廢（分析只重做回應、沒有重新分類時：政見摘要只用類別，還是對的） */
+  keepLater?: boolean;
 }
 
 export function completeStage(id: string, stage: StageName, data: unknown, extra: StageExtra = {}): Promise<Run> {
@@ -388,7 +390,7 @@ export function completeStage(id: string, stage: StageName, data: unknown, extra
     if (Array.isArray(extra.candidates)) run.candidates = extra.candidates;
     if (typeof extra.moderator === 'string') run.moderator = extra.moderator.slice(0, 40);
     if (extra.source && typeof extra.source === 'object') run.source = { ...run.source, ...extra.source };
-    return applyStage(id, run, stage, { status: 'done' });
+    return applyStage(id, run, stage, { status: 'done' }, { keepLater: extra.keepLater });
   });
 }
 

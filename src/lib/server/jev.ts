@@ -1,8 +1,8 @@
 import './env.ts';
 import { settingNum, settingText } from './settings.ts';
 import type { Candidate, Label } from '../shared/types.ts';
-import { mockAnswer, mockClassify, mockFollowUp, mockLink, mockReply, type AnswerItem, type AnswerResult, type DefenseItem, type FollowUpItem, type FollowUpResult, type LinkResult, type ReplyItem, type ReplyResult } from './mock.ts';
-import { buildAnswerQuestions, buildClassifyQuestions, buildFollowUpQuestion, buildLinkQuestion, buildReplyQuestion, LINK_MIN_CONFIDENCE, TURN_CHARS, type Question } from './questions.ts';
+import { mockAnswer, mockClassify, mockFollowUp, mockHostAct, type AnswerItem, type AnswerResult, type FollowUpItem, type FollowUpResult } from './mock.ts';
+import { buildAnswerQuestions, buildClassifyQuestions, buildFollowUpQuestion, buildHostQuestions, HOST_ACTS, TURN_CHARS, type Question } from './questions.ts';
 
 const ENDPOINT = process.env.JEV_ENDPOINT || 'https://api.typesafe.ai/v1/systemone';
 /** 一次分析用的 Jev 設定：分析開始時讀一次（設定頁存的值），一直用到這次分析做完 */
@@ -124,36 +124,6 @@ export async function classify(items: ClassifyItem[], candidates: Candidate[], o
   return { mode: 'jev', model, inputTokens: usage, results };
 }
 
-// defenses: [{ id, speakerId, text, options: [{ id, speakerLabel, text }] }]
-export interface LinkResponse {
-  mode: 'mock' | 'jev';
-  model: string;
-  inputTokens?: number;
-  results: (LinkResult | undefined)[];
-}
-
-export async function link(defenses: DefenseItem[], candidates: Candidate[], o: JevOpts = {}): Promise<LinkResponse> {
-  const { signal, model: jm, concurrency } = opts(o);
-  if (isMock()) return { mode: 'mock', model: 'mock', results: defenses.map((d) => mockLink(d)) };
-
-  let usage = 0;
-  const results = await mapPool(defenses, concurrency, async (d): Promise<LinkResult> => {
-    if (!d.options.length) return { id: d.id, attackId: null, confidence: 0 };
-    const speaker = candidates.find((c) => c.id === d.speakerId);
-    const res = await callJev(
-      { speaker: speaker?.label ?? d.speakerId, sentence: d.text },
-      buildLinkQuestion(d.options),
-      jm
-    );
-    usage += res.usage?.input_tokens ?? 0;
-    const ans = res.answers.responds_to;
-    const idx = ans?.choice?.startsWith('a') ? Number(ans.choice.slice(1)) : -1;
-    const ok = idx >= 0 && (ans?.confidence ?? 0) >= LINK_MIN_CONFIDENCE;
-    return { id: d.id, attackId: ok ? d.options[idx].id : null, confidence: ans?.confidence ?? 0 };
-  }, signal);
-  return { mode: 'jev', model: jm, inputTokens: usage, results };
-}
-
 // ---- 提問與交叉詰問（第 4 版） ----
 
 /** 太長的發言只留頭和尾（中間用「……」接起來），讓回答的判斷看得到開場和結論 */
@@ -170,19 +140,32 @@ export interface Batch<R> {
 }
 const labelOf = (candidates: Candidate[], id: string) => (candidates.find((c) => c.id === id) as { label?: string } | undefined)?.label ?? id;
 
-// 第三階段：每個候選人的單位在回應哪一個先前別人的單位；信心太低算沒有
-export async function replyParents(items: ReplyItem[], candidates: Candidate[], o: JevOpts = {}): Promise<Batch<ReplyResult>> {
+/** 主持人或媒體的一個單位：說話者（主持人、媒體提問人）、前後文（「主持人：……」） */
+export interface HostItem {
+  id: string;
+  speaker: string;
+  text: string;
+  context: string[];
+  contextAfter: string[];
+}
+export interface HostActResult {
+  id: string;
+  /** question / procedural / context */
+  act: string;
+  confidence: number;
+}
+
+// 第二階段：主持人和媒體的單位是提問、程序還是背景（只有提問可以當回應的對象）；沒有答案算程序
+export async function hostActs(items: HostItem[], o: JevOpts = {}): Promise<Batch<HostActResult>> {
   const { signal, model: jm, concurrency } = opts(o);
-  if (isMock()) return { mode: 'mock', results: items.map(mockReply) };
+  if (isMock()) return { mode: 'mock', results: items.map((it) => ({ id: it.id, ...mockHostAct(it.text) })) };
   let usage = 0;
-  const results = await mapPool(items, concurrency, async (it): Promise<ReplyResult> => {
-    if (!it.options.length) return { id: it.id, parentId: null, confidence: 0 };
-    const res = await callJev({ speaker: labelOf(candidates, it.speakerId), sentence: it.text }, buildReplyQuestion(it.options), jm);
+  const results = await mapPool(items, concurrency, async (it): Promise<HostActResult> => {
+    const res = await callJev({ speaker: it.speaker, context_before: it.context, sentence: it.text, context_after: it.contextAfter }, buildHostQuestions(), jm);
     usage += res.usage?.input_tokens ?? 0;
-    const ans = res.answers.replies_to;
-    const idx = ans?.choice?.startsWith('u') ? Number(ans.choice.slice(1)) : -1;
-    const ok = idx >= 0 && idx < it.options.length && (ans?.confidence ?? 0) >= LINK_MIN_CONFIDENCE;
-    return { id: it.id, parentId: ok ? it.options[idx].id : null, confidence: ans?.confidence ?? 0 };
+    const a = pick(res.answers.speech_act);
+    const act = (HOST_ACTS as readonly string[]).includes(a.value as string) ? (a.value as string) : 'procedural';
+    return { id: it.id, act, confidence: a.confidence };
   }, signal);
   return { mode: 'jev', inputTokens: usage, results };
 }
