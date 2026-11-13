@@ -132,11 +132,12 @@ test('explore an analyzed run: fit, chains with lines and their details, units, 
   const fr = await page.locator(`[data-unit="${first}"]`).evaluate((el) => { const r = el.getClientRects()[0]; return r.top + r.height / 2; });
   expect(Math.abs(fr - (stage.y + stage.height / 2))).toBeLessThan(2);
 
-  // 滑鼠移到連線上：浮動卡片寫著回應和兩個單位
+  // 滑鼠移到連線上：浮動卡片寫著連結的種類和兩個單位（範例只有申論：回應都是反駁）
   const m = await midOf(page, 0);
   await page.mouse.move(m.x, m.y);
   await expect(page.locator('#edge-card')).toBeVisible();
-  await expect(page.locator('#edge-card')).toContainText('回應');
+  await expect(page.locator('#edge-card .chip[data-kind]')).toHaveText('反駁');
+  await expect(page.locator('#edge-card .ec-arrow')).toHaveText('↓ 反駁'); // 連結的種類，不是籠統的「回應」
   await page.mouse.move(stage.x + stage.width - 300, stage.y + 20);
   await expect(page.locator('#edge-card')).toHaveCount(0);
 
@@ -266,6 +267,89 @@ test('explore an analyzed run: fit, chains with lines and their details, units, 
   await expect(page).toHaveURL(runUrl + '?step=summary');
   await expect(page.locator('.site-head')).toBeVisible();
   await expect(page.locator('#open-explore')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('review a chain: the chain list, the tree with role tags, 這不是回應 saves the correction and 復原 puts the unit back', async ({ page }) => {
+  const errors = consoleErrors(page);
+  await page.goto(site.url + '/');
+  await page.click('#load-sample');
+  await expect(page).toHaveURL(/\/runs\//);
+  const runUrl = page.url().split('?')[0];
+  const runId = runUrl.split('/runs/')[1];
+  await splitUnits(page);
+  await page.click('#analyze');
+  await expect(page.locator('[data-step="analysis"] .bc[data-state="done"]')).toHaveCount(1, { timeout: 30000 });
+  await page.goto(runUrl + '/explore');
+  await expect(page.locator('[data-unit]').first()).toBeVisible();
+  await page.click('[data-mode="chains"]');
+
+  // 鏈裡的單位在文章裡有記號；清單列出全部的鏈，點一條（三段以上）就跳過去
+  await expect(page.locator('.u.chain').first()).toBeVisible();
+  const sizes = await page.locator('[data-chain-row] .cl-size').allTextContents();
+  const pick = sizes.findIndex((t) => Number(t.replace(/\D/g, '')) >= 3);
+  expect(pick).toBeGreaterThanOrEqual(0);
+  const row = page.locator('[data-chain-row]').nth(pick);
+  const root = (await row.getAttribute('data-chain-row'))!;
+  await row.click();
+  await expect(page.locator('#chain-current')).toHaveAttribute('data-chain', root);
+  await expect(page.locator('#chain-count')).toHaveText(new RegExp(`^${pick + 1} / \\d+$`));
+  const size = Number(await page.locator('#chain-current .size').getAttribute('data-size'));
+  await expect(page.locator('[data-tree-row]')).toHaveCount(size);
+  await expect(page.locator('[data-tree-row]').first().locator('.role')).toHaveText(/^(問|發言)$/);
+  await expect(page.locator('[data-tree-row]').nth(1)).toHaveAttribute('data-depth', '1');
+  await expect(page.locator('[data-tree-row]').nth(1).locator('.role')).toHaveText(/^(答|追問|反駁)$/);
+
+  // 這不是回應：點一句（畫布移過去）才出現；存成修正，那一句離開這條鏈（文章裡不再標出），提示可以復原
+  await expect(page.locator('[data-unlink]')).toHaveCount(0);
+  const id = (await page.locator('[data-tree-row]').last().getAttribute('data-tree-row'))!;
+  await page.click(`[data-chain-unit="${id}"]`);
+  await expect(page.locator(`[data-unit="${id}"]`)).toHaveClass(/focus/);
+  const unlink = page.locator(`[data-unlink="${id}"]`);
+  const saved = page.waitForResponse((r) => r.url().endsWith(`/api/runs/${runId}/overrides`) && r.request().method() === 'PUT');
+  await unlink.click();
+  expect((await saved).ok()).toBe(true);
+  await expect(page.locator(`[data-tree-row="${id}"]`)).toHaveCount(0);
+  await expect(page.locator(`[data-unit="${id}"]`)).not.toHaveClass(/\blit\b/);
+  await expect(page.locator('#chain-undo')).toContainText('移出回應鏈');
+  await expect(page.locator(`[data-removed="${id}"] .edit-mark`)).toHaveText('已修改');
+  const run = await (await fetch(`${site.url}/api/runs/${runId}`)).json();
+  expect(run.analysis.edits[id]).toEqual({ repliesTo: 'none' });
+
+  // 重新打開：修正還在，移出的單位列在這條鏈下面；復原之後回到樹裡，修正拿掉
+  await page.reload();
+  await expect(page.locator('[data-unit]').first()).toBeVisible();
+  await page.click('[data-mode="chains"]');
+  await page.click(`[data-chain-row="${root}"]`);
+  await expect(page.locator(`[data-tree-row="${id}"]`)).toHaveCount(0);
+  await expect(page.locator(`[data-removed="${id}"]`)).toBeVisible();
+  const back = page.waitForResponse((r) => r.url().endsWith(`/api/runs/${runId}/overrides`) && r.request().method() === 'PUT');
+  await page.locator(`[data-removed="${id}"] [data-restore]`).click();
+  await back;
+  await expect(page.locator(`[data-tree-row="${id}"]`)).toHaveCount(1);
+  await expect(page.locator('#chain-removed')).toHaveCount(0);
+  const after = await (await fetch(`${site.url}/api/runs/${runId}`)).json();
+  expect(after.analysis.edits[id]).toBeUndefined();
+
+  // 鍵盤：Enter 選一句，Tab 到「這不是回應」，Enter 按下去
+  await page.locator(`[data-chain-unit="${id}"]`).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator(`[data-unlink="${id}"]`)).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(page.locator(`[data-unlink="${id}"]`)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#chain-undo')).toBeVisible();
+  await expect(page.locator('#chain-undo-btn')).toBeFocused(); // 那一列不見了，焦點移到「復原」
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#chain-undo')).toHaveCount(0);
+  await expect(page.locator('[data-tree-row]')).toHaveCount(size);
+
+  // 改完馬上回到政見摘要：修正還是存好了
+  await page.click(`[data-chain-unit="${id}"]`);
+  await page.click(`[data-unlink="${id}"]`);
+  await page.click('#explore-back');
+  await expect(page).toHaveURL(runUrl + '?step=summary');
+  await expect.poll(async () => (await (await fetch(`${site.url}/api/runs/${runId}`)).json()).analysis.edits[id]).toEqual({ repliesTo: 'none' });
   expect(errors).toEqual([]);
 });
 
@@ -508,5 +592,181 @@ test('the unit card: a 1-second rest on a candidate unit shows its category and 
   await expect(card.locator('[data-field="function"] .uc-v')).toHaveAttribute('data-value', other);
   await expect(card.locator('[data-model="function"]')).toContainText(`使用者改過，模型：`);
   await expect(card.locator('[data-model="function"]')).toContainText(conf);
+  expect(errors).toEqual([]);
+});
+
+// 範例切好單位、分析完，打開探索頁
+async function analyzedExplore(page: Page) {
+  await page.goto(site.url + '/');
+  await page.click('#load-sample');
+  await expect(page).toHaveURL(/\/runs\//);
+  const runUrl = page.url().split('?')[0];
+  await splitUnits(page);
+  await page.click('#analyze');
+  await expect(page.locator('[data-step="analysis"] .bc[data-state="done"]')).toHaveCount(1, { timeout: 30000 });
+  await page.goto(runUrl + '/explore');
+  await expect(page.locator('[data-unit]').first()).toBeVisible();
+  await page.waitForTimeout(500);
+  return runUrl;
+}
+const zoomPct = async (page: Page) => Number((await page.locator('#zoom-pct').textContent())!.replace('%', ''));
+// 最長的一條鏈在清單裡的位置
+async function longestChain(page: Page) {
+  const sizes = (await page.locator('[data-chain-row] .cl-size').allTextContents()).map((t) => Number(t.replace(/\D/g, '')));
+  return sizes.indexOf(Math.max(...sizes));
+}
+
+test('on a phone: the panel is a bottom sheet that folds to a peek, the top bar stays on one line, and a selected chain stays readable', async ({ page }) => {
+  const errors = consoleErrors(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await analyzedExplore(page);
+
+  // 上面一列不換行：標題一行（太長是「…」），縮放按鈕是圖示（名稱在 aria-label），都在畫面裡
+  const bar = (await page.locator('.ex-bar').boundingBox())!;
+  expect(bar.height).toBeLessThan(64);
+  const h1 = (await page.locator('.ex-bar h1').boundingBox())!;
+  expect(h1.height).toBeLessThan(28);
+  expect(h1.width).toBeGreaterThan(60);
+  for (const id of ['#explore-back', '#zoom-out', '#zoom-in', '#fit-all']) {
+    const b = (await page.locator(id).boundingBox())!;
+    expect(b.height).toBeLessThanOrEqual(40);
+    expect(b.x).toBeGreaterThanOrEqual(0);
+    expect(b.x + b.width).toBeLessThanOrEqual(390);
+  }
+  await expect(page.locator('#fit-all')).toHaveAccessibleName('全部顯示');
+  await expect(page.locator('#explore-back')).toHaveAccessibleName('回到政見摘要');
+  // 沒有小地圖；文章欄在畫面裡，字看得清楚
+  await expect(page.locator('#ex-minimap')).toHaveCount(0);
+  const col = (await page.locator('#ex-article').boundingBox())!;
+  expect(col.x).toBeGreaterThanOrEqual(0);
+  expect(col.x + col.width).toBeLessThanOrEqual(390);
+  expect(await zoomPct(page)).toBeGreaterThanOrEqual(65);
+
+  // 面板是底部的抽屜：全寬、貼著下面；收起來只露出把手、分頁和 ‹ › 那一列
+  const sheet = page.locator('#explore-panel');
+  let sb = (await sheet.boundingBox())!;
+  expect(sb.x).toBe(0);
+  expect(sb.width).toBe(390);
+  expect(Math.abs(sb.y + sb.height - 844)).toBeLessThan(1);
+  expect(sb.height).toBeGreaterThan(300);
+  await page.click('#panel-fold');
+  await expect(page.locator('#composition-body')).toHaveCount(0);
+  await expect(page.locator('#panel-fold')).toHaveAttribute('aria-expanded', 'false');
+  sb = (await sheet.boundingBox())!;
+  expect(sb.height).toBeLessThan(160);
+  expect(Math.abs(sb.y + sb.height - 844)).toBeLessThan(1);
+  await expect(page.locator('[data-mode="chains"]')).toBeVisible();
+  // 點把手展開；往下滑收起；再點收起按鈕展開
+  await page.click('#sheet-handle');
+  await expect(page.locator('#composition-body')).toBeVisible();
+  const hb = (await page.locator('#sheet-handle').boundingBox())!;
+  await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2 + 80, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.locator('#composition-body')).toHaveCount(0);
+  await page.click('#panel-fold');
+  await expect(page.locator('#composition-body')).toBeVisible();
+
+  // 鍵盤 Tab 到抽屜下面的一句：畫布把它移到抽屜上面，有焦點框
+  const sheetTop = (await sheet.boundingBox())!.y;
+  const under = await page.locator('[data-unit]').evaluateAll((els, top) => {
+    const i = els.findIndex((e) => e.getBoundingClientRect().top > top);
+    return i > 0 ? [(els[i - 1] as HTMLElement).dataset.unit!, (els[i] as HTMLElement).dataset.unit!] : null;
+  }, sheetTop);
+  expect(under).not.toBeNull();
+  await page.locator(`[data-unit="${under![0]}"]`).focus();
+  await page.keyboard.press('Tab');
+  await expect(page.locator(`[data-unit="${under![1]}"]`)).toBeFocused();
+  await page.waitForTimeout(500);
+  const kb = (await page.locator(`[data-unit="${under![1]}"]`).boundingBox())!;
+  expect(kb.y + kb.height).toBeLessThan(sheetTop);
+  expect(kb.y).toBeGreaterThan(bar.y + bar.height - 1);
+  expect(await page.locator(`[data-unit="${under![1]}"]`).evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
+
+  // 選最長的一條鏈：縮放不小於看得清楚的 65%，第一句在抽屜上面看得到
+  await page.click('[data-mode="chains"]');
+  const pick = await longestChain(page);
+  const row = page.locator('[data-chain-row]').nth(pick);
+  const root = (await row.getAttribute('data-chain-row'))!;
+  await row.click();
+  await expect(page.locator('#chain-current')).toHaveAttribute('data-chain', root);
+  await page.waitForTimeout(500);
+  expect(await zoomPct(page)).toBeGreaterThanOrEqual(65);
+  const top = (await sheet.boundingBox())!.y;
+  const fb = (await page.locator(`[data-unit="${root}"]`).boundingBox())!;
+  expect(fb.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
+  expect(fb.y).toBeLessThan(top);
+  // 點樹裡的一句：也一樣看得清楚，在抽屜上面
+  const last = (await page.locator('[data-tree-row]').last().getAttribute('data-tree-row'))!;
+  await page.click(`[data-chain-unit="${last}"]`);
+  await page.waitForTimeout(500);
+  expect(await zoomPct(page)).toBeGreaterThanOrEqual(65);
+  const lb = (await page.locator(`[data-unit="${last}"]`).boundingBox())!;
+  expect(lb.y + lb.height / 2).toBeLessThan(top);
+  expect(lb.y).toBeGreaterThan(bar.y + bar.height - 1);
+  expect(errors).toEqual([]);
+});
+
+test('on a wide screen: the column clears the mini-map, a selected chain fits at a readable zoom, the line card stays in the window, and only keyboard focus shows a ring', async ({ page }) => {
+  const errors = consoleErrors(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await analyzedExplore(page);
+
+  // 一打開：100%，文章欄在面板右邊、小地圖左邊（不跑到小地圖下面）
+  expect(await zoomPct(page)).toBe(100);
+  const col = (await page.locator('#ex-article').boundingBox())!;
+  const map = (await page.locator('#ex-minimap').boundingBox())!;
+  const panel = (await page.locator('#explore-panel').boundingBox())!;
+  expect(col.x + col.width).toBeLessThanOrEqual(map.x - 16);
+  expect(col.x).toBeGreaterThanOrEqual(panel.x + panel.width + 16);
+
+  // 鍵盤的焦點：焦點色 2 px 的框；滑鼠點一句沒有框
+  const ids = await page.locator('[data-unit]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.unit!));
+  await page.locator(`[data-unit="${ids[2]}"]`).focus();
+  await page.keyboard.press('Tab');
+  const ring = await page.evaluate(() => { const cs = getComputedStyle(document.activeElement!); return { id: (document.activeElement as HTMLElement).dataset.unit, style: cs.outlineStyle, width: cs.outlineWidth }; });
+  expect(ring).toEqual({ id: ids[3], style: 'solid', width: '2px' });
+  const ub = (await page.locator(`[data-unit="${ids[3]}"]`).boundingBox())!;
+  expect(ub.y).toBeGreaterThan(0); // 焦點移過去的那一句在畫面裡
+  expect(ub.y + ub.height).toBeLessThan(900);
+  await page.locator(`[data-unit="${ids[4]}"]`).click();
+  expect(await page.locator(`[data-unit="${ids[4]}"]`).evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('none');
+
+  // 矮的視窗，選最長的一條鏈：整條鏈放進畫面；放不下就停在 65%，第一句在畫面裡
+  await page.setViewportSize({ width: 1440, height: 520 });
+  await page.waitForTimeout(300);
+  await page.click('[data-mode="chains"]');
+  const pick = await longestChain(page);
+  await page.locator('[data-chain-row]').nth(pick).click();
+  await page.waitForTimeout(500);
+  const k = await zoomPct(page);
+  expect(k).toBeGreaterThanOrEqual(65);
+  const stage = (await page.locator('.ex-stage').boundingBox())!;
+  const lit = await page.locator('.u.lit').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; }));
+  const allIn = lit.every((r) => r.top >= stage.y - 1 && r.bottom <= stage.y + stage.height + 1);
+  expect(allIn || k === 65).toBe(true);
+  const root = (await page.locator('#chain-current').getAttribute('data-chain'))!;
+  const rb = (await page.locator(`[data-unit="${root}"]`).boundingBox())!;
+  expect(rb.y).toBeGreaterThanOrEqual(stage.y - 1);
+  expect(rb.y).toBeLessThan(stage.y + stage.height);
+
+  // 線的卡片：線靠近畫面下面時，卡片翻到上面，整張在視窗裡
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForTimeout(300);
+  let m = await midOf(page, 0);
+  await page.mouse.move(1000, 450);
+  await page.mouse.wheel(0, m.y - (900 - 40));
+  await page.waitForTimeout(300);
+  m = await midOf(page, 0);
+  await page.mouse.move(m.x, m.y);
+  const card = page.locator('#edge-card');
+  await expect(card).toBeVisible();
+  await expect(card).toHaveCSS('visibility', 'visible');
+  const cb = (await card.boundingBox())!;
+  expect(cb.y).toBeGreaterThanOrEqual(0);
+  expect(cb.y + cb.height).toBeLessThanOrEqual(900);
+  expect(cb.x + cb.width).toBeLessThanOrEqual(1440);
+  expect(cb.y + cb.height).toBeLessThan(m.y); // 在指標上面
   expect(errors).toEqual([]);
 });

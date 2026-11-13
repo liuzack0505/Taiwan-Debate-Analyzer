@@ -46,7 +46,10 @@ function show(props: Record<string, unknown> = {}) {
 
 test('the counts per candidate and section use the judgments of questions in question rounds and cross-examination', () => {
   const { c } = show();
-  expect(q('[data-cand="c1"] [data-kind="question"]')!.textContent).toContain('有回答 1・隱含 0・沒有回答 0');
+  expect(q('[data-cand="c1"] [data-kind="question"]')!.textContent).toContain('✓有回答 1・◐隱含回答 0・✕沒有回答 0');
+  // 判斷用中性的圖示（不是類別的顏色），表下面說明「隱含」
+  expect([...target.querySelectorAll<HTMLElement>('[data-cand="c1"] [data-kind="question"] .vd-ico')].map((i) => i.dataset.answered)).toEqual(['reply', 'implicit', 'none']);
+  expect(q('#exchanges-legend')!.textContent).toBe('隱含：沒有直接說，但從內容可推出答案');
   expect(q('[data-cand="c2"] [data-kind="question"]')!.textContent).toContain('沒有回答 1');
   expect(q('[data-cand="c2"] [data-kind="question"]')!.textContent).toContain('轉而談自己的政治論點 1');
   expect(q('[data-cand="c2"] [data-kind="cross"]')!.textContent).toContain('—');
@@ -67,7 +70,7 @@ test('only the table is shown: no chains, no units and no controls; an analysis 
 test('the statistics can be limited to one kind of section; the counts follow it', () => {
   const lab = (id: string): [string, Label] => [id, { id, function: 'acclaim', functionConfidence: 0.9, functionProbs: {}, topic: 'policy', topicConfidence: 1, target: 'none', targetConfidence: 1, defenseType: 'not_defense', defenseConfidence: 1 }];
   const labels = new Map([lab('s1'), lab('s2'), lab('s3'), lab('s4')]);
-  const c = mount(Stats, { target, props: { sentences: units, labels, eff: (id: string) => labels.get(id)?.function, links: new Map(), cands, who, L, sections } });
+  const c = mount(Stats, { target, props: { sentences: units, labels, eff: (id: string) => labels.get(id)?.function, parentOf: () => null, cands, who, L, sections } });
   flushSync();
   const total = (cid: string) => q(`#comp .comp-card:nth-child(${cid === 'c1' ? 1 : 2}) .comp-total`)!.textContent;
   expect([total('c1'), total('c2')]).toEqual(['共 2 段', '共 2 段']);

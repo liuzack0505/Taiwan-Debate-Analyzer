@@ -8,12 +8,12 @@
   import Switcher from './Switcher.svelte';
 
   // 面板的「攻擊」模式：「攻擊誰」矩陣；點一格，面板換成這一格的攻擊（一次一句、上一句、下一句、回到表格），
-  // 每一句附上連到它的防禦句。點攻擊句或回應，畫布就移到那裡
+  // 每一句附上回應它的單位（被攻擊的人連到這句攻擊的，任何類別，標出類別）。點攻擊句或回應，畫布就移到那裡
   let {
     sentences,
     labels,
     eff,
-    links,
+    L,
     cands,
     who,
     cell,
@@ -30,7 +30,7 @@
     sentences: Sentence[];
     labels: ReadonlyMap<string, Label>;
     eff: (id: string) => string | undefined;
-    links: ReadonlyMap<string, string>;
+    L: (kind: string, key: string) => string;
     cands: Who[];
     who: (id: string) => Who;
     /** 選了的格子（攻擊者、對象） */
@@ -68,14 +68,14 @@
 {#if open}
   <div class="ep-body" id="attack-body">
     {#if !cell}
-      <div class="ep-matrix"><AttackMatrix {sentences} {labels} {eff} {links} {cands} {who} selected={null} {onCell} /></div>
+      <div class="ep-matrix"><AttackMatrix {sentences} {labels} {eff} {cands} {who} selected={null} {onCell} /></div>
     {:else}
       <button type="button" class="ep-back" id="attack-back" onclick={onBack}>← 回到表格</button>
     {/if}
     {#if cell && item}
       <button type="button" class="ep-card atk" class:focus={focusId === item.attack.id} id="attack-current" data-attack={item.attack.id} data-attack-unit={item.attack.id} onclick={() => onUnit(item.attack.id)} ondblclick={() => onPlay(item.attack.id)}>
         <span class="ep-meta"><span class="dot" style="--c:{who(item.attack.speaker).color}"></span>{nameOf(item.attack.speaker)}・{fmtTime(item.attack.start)}</span>
-        <span class="tx">{preview(item.attack.display ?? item.attack.text, 80)}</span>
+        <span class="tx">{preview(item.attack.text, 80)}</span>
       </button>
       {#if item.replies.length}
         <p class="rh">回應</p>
@@ -83,7 +83,7 @@
           {#each item.replies as r (r.id)}
             <li>
               <button type="button" class="ep-unit" class:focus={focusId === r.id} data-attack-unit={r.id} onclick={() => onUnit(r.id)} ondblclick={() => onPlay(r.id)}>
-                <span class="dot" style="--c:{who(r.speaker).color}"></span><span class="t">{fmtTime(r.start)}</span><span class="tx">{nameOf(r.speaker)}：{preview(r.display ?? r.text, 16)}</span>
+                <span class="dot" style="--c:{who(r.speaker).color}"></span><span class="t">{fmtTime(r.start)}</span><span class="tx">{nameOf(r.speaker)}：{preview(r.text, 16)}</span>{#if eff(r.id)}<span class="cat" data-category={eff(r.id)}>{L('function', eff(r.id)!)}</span>{/if}
               </button>
             </li>
           {/each}
@@ -103,4 +103,5 @@
   .atk.focus { box-shadow: inset 0 0 0 1.5px var(--accent); }
   .atk .tx { font-size: 15px; line-height: 1.55; }
   .rh { margin: 8px 8px 2px; font-size: 12px; color: var(--muted); }
+  .cat { flex: 0 0 auto; margin-left: 6px; font-size: 12px; color: var(--muted); }
 </style>

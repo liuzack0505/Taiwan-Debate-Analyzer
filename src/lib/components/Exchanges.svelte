@@ -3,6 +3,7 @@
   import type { JudgmentValue } from '../shared/label-edits.ts';
   import type { Sentence } from '../shared/types.ts';
   import type { Who } from '../client/util.ts';
+  import { IMPLICIT_NOTE, VERDICT_ICONS } from '../shared/labels.ts';
   import Badge from './Badge.svelte';
 
   // 交鋒：每位候選人在提問段和交叉詰問段被問的問題，有回答、隱含回答、沒有回答各幾個，沒有回答時最常見的方式。
@@ -29,6 +30,7 @@
 
   // 統計：每位候選人在提問段、交叉詰問段，被問的問題有沒有回答，沒有回答時的方式
   const KINDS = ['question', 'cross'] as const;
+  const ANSWERS = ['reply', 'implicit', 'none'] as const;
   let counts = $derived.by(() => {
     const out: Record<string, Record<string, { reply: number; implicit: number; none: number; types: Record<string, number> }>> = {};
     for (const c of cands) out[c.id] = Object.fromEntries(KINDS.map((k) => [k, { reply: 0, implicit: 0, none: 0, types: {} }]));
@@ -67,8 +69,8 @@
                 {@const b = counts[c.id][k]}
                 <td data-kind={k}>
                   {#if b.reply + b.implicit + b.none}
-                    <span class="ex-n">有回答 {b.reply}・隱含 {b.implicit}・沒有回答 {b.none}</span>
-                    {#each top(b.types) as [t, n] (t)}<small class="ex-type">{L('nonReply', t)} {n}</small>{/each}
+                    <span class="ex-n">{#each ANSWERS as a, i (a)}{#if i}・{/if}<span class="ex-v" data-answered={a}><i class="vd-ico" data-answered={a} aria-hidden="true">{VERDICT_ICONS[a]}</i>{L('answered', a)} {b[a]}</span>{/each}</span>
+                    {#each top(b.types) as [t, n] (t)}<small class="ex-type">{L('nonReply', t)}<span class="ex-tn">{' '}{n}</span></small>{/each}
                   {:else}<span class="none-mark">—</span>{/if}
                 </td>
               {/each}
@@ -77,5 +79,12 @@
         </tbody>
       </table>
     </div>
+    <p class="ex-legend" id="exchanges-legend">{IMPLICIT_NOTE}</p>
   {/if}
 </section>
+
+<style>
+  .ex-v { white-space: nowrap; }
+  .ex-v .vd-ico { margin-right: 2px; }
+  .ex-legend { margin: 8px 6px 0; font-size: var(--fs-2xs); color: var(--muted); }
+</style>

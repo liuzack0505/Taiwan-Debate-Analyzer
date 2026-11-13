@@ -5,7 +5,8 @@
   import { FN_VAR } from '../../client/util.ts';
 
   // 探索頁的逐字稿：像一篇文章，一段是一位講者連續說的話；段落種類換的地方有標題。
-  // 每個單位是段落裡自己一行的文字，底線是它的類別顏色（只有候選人的單位有類別），可以點；連點兩下從那裡播影片（不會選到文字）
+  // 每個單位是段落裡自己一行的文字，底線是它的類別顏色（只有候選人的單位有類別），可以點；連點兩下從那裡播影片（不會選到文字）。
+  // 回應鏈模式下，在鏈裡的單位（inChain）左邊有一條細的記號
   let {
     paras,
     who,
@@ -74,7 +75,7 @@
             onpointerenter={(e) => e.pointerType !== 'touch' && onHover(u.id, e.currentTarget)}
             onpointerleave={() => onLeave(u.id)}
             onmousedown={(e) => e.detail > 1 && e.preventDefault()}
-            onkeydown={(e) => key(e, u.id)}>{u.display ?? u.text}</span
+            onkeydown={(e) => key(e, u.id)}>{u.text}</span
           >
         {/each}
       </p>
@@ -95,7 +96,10 @@
   .u { display: block; width: fit-content; max-width: 100%; border-radius: 4px; cursor: pointer; transition: background 0.15s, color 0.15s, opacity 0.15s; }
   .u + .u { margin-top: 6px; }
   .u.fn { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--fn) 65%, transparent); text-decoration-thickness: 2px; text-underline-offset: 6px; }
-  .u:hover, .u:focus-visible { background: var(--accent-tint); outline: none; }
+  .u:hover { background: var(--accent-tint); }
+  /* 回應鏈模式：在鏈裡的單位左邊有一條細的記號（不佔位置，文字不會移動），看得出哪些句子可以點開一條鏈 */
+  .u.chain { position: relative; }
+  .u.chain::after { content: ''; position: absolute; left: -7px; top: 0.5em; height: 1em; width: 3px; border-radius: 2px; background: color-mix(in srgb, var(--accent) 60%, transparent); pointer-events: none; }
   .has-lit .u:not(.lit) { opacity: 0.28; }
   .has-lit .ex-who, .has-lit .ex-section { opacity: 0.45; }
   .u.lit { background: color-mix(in srgb, var(--accent) 14%, transparent); }
@@ -104,4 +108,8 @@
   .u.playing::before { content: '▶'; position: absolute; left: -1.1em; top: 0.1em; font-size: 0.7em; color: var(--accent); pointer-events: none; }
   .has-lit .u.playing:not(.lit) { opacity: 0.7; }
   .u.focus { background: color-mix(in srgb, var(--accent) 30%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
+  /* 鍵盤的焦點：2 px 的焦點色外框（亮、暗兩種都看得清楚），比選了、正在播的標示優先；滑鼠點不會有框 */
+  .u:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+  /* 手機：欄比較窄，縮放才不用小到看不清楚 */
+  @media (max-width: 699px) { .ex-article { width: 400px; } }
 </style>

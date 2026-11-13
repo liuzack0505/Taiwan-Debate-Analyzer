@@ -69,6 +69,15 @@
     return () => el.removeEventListener('wheel', onWheel);
   });
 
+  // 鍵盤把焦點移到畫面外的單位或連線時，瀏覽器會捲動畫布（overflow: hidden 也會），畫布的座標（view）就不對了。
+  // 捲回 0；要不要移動畫布由外面決定（探索頁把有焦點的單位移到沒被面板蓋住的地方）
+  function scrolled() {
+    const el = viewport;
+    if (!el || (!el.scrollLeft && !el.scrollTop)) return;
+    el.scrollLeft = 0;
+    el.scrollTop = 0;
+  }
+
   // 拖曳移動；兩根手指縮放。移動超過 4 點才算拖曳，拖曳後放開不算點擊
   const pointers = new Map<number, { x: number; y: number }>();
   let dragFrom: { x: number; y: number; vx: number; vy: number } | null = null;
@@ -145,6 +154,7 @@
   onpointerup={up}
   onpointercancel={up}
   onclickcapture={clickCapture}
+  onscroll={scrolled}
   role="application"
   aria-label="辯論的畫布：拖曳移動，Ctrl 加滾輪縮放"
 >
