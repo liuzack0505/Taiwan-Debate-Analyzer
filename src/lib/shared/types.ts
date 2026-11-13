@@ -51,7 +51,7 @@ export interface Segment {
   note: string | null;
 }
 
-/** 一個句子單位：同一位講者的一個或多個 cue。cue 是第一個 cue 的索引；display 是第 2 版加上預測標點的文字 */
+/** 一個句子單位：同一位講者的一個或多個 cue。cue 是第一個 cue 的索引 */
 export interface Sentence {
   id: string;
   idx: number;
@@ -60,7 +60,6 @@ export interface Sentence {
   end: number;
   text: string;
   cue: number;
-  display?: string;
 }
 
 export interface Label {

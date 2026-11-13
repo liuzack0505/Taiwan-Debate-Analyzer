@@ -33,9 +33,6 @@ export const FOLLOW_UP_OPTIONS = ['accepts', 'challenges', 're_asks', 'moves_on'
 const UNIT_ID = /^s\d{1,6}$/;
 const JUDGMENT_KEY = /^s\d{1,6}:c\d{1,3}$/;
 
-// 舊版存過的「具體證據」修正：讀的時候丟掉，不當成錯誤
-const LEGACY_KEYS = ['hasEvidence'];
-
 // 改過後的標記（新的 Map，原本的不動）
 export function withEdits(labels: Iterable<[string, Label]>, edits: LabelEdits | ReadonlyMap<string, LabelEdit> | null | undefined): Map<string, Label> {
   const get = (id: string): LabelEdit | undefined => (edits instanceof Map ? edits.get(id) : (edits as LabelEdits | null | undefined)?.[id]);
@@ -66,7 +63,7 @@ export interface JudgmentValue {
   nonReply: string | null;
 }
 
-// 問題對某位候選人的判斷：只留下和模型不一樣的；模型沒有判斷（舊的分析）時，使用者選的都留著
+// 問題對某位候選人的判斷：只留下和模型不一樣的；模型沒有判斷這一題時，使用者選的都留著
 export function trimJudgment(edit: LabelEdit, model: JudgmentValue | undefined): LabelEdit | null {
   const out: LabelEdit = {};
   if (edit.answered !== undefined && edit.answered !== model?.answered) out.answered = edit.answered;
@@ -123,7 +120,6 @@ export function parseEdits(x: unknown): LabelEdits | null {
       else if (k === 'topic' && typeof v === 'string' && KNOWN_TOPICS.includes(v)) e.topic = v;
       else if (k === 'defenseType' && typeof v === 'string' && KNOWN_DEFENSE.includes(v)) e.defenseType = v;
       else if (k === 'target' && typeof v === 'string' && (KNOWN_TARGETS.includes(v) || /^c\d{1,3}$/.test(v))) e.target = v;
-      else if (LEGACY_KEYS.includes(k)) continue;
       else return null;
     }
     if (Object.keys(e).length) out[id] = e;

@@ -21,7 +21,8 @@ const candidates = sample.candidates.map((c, i): Candidate => ({ id: `c${i + 1}`
 const transcript = { cues: sample.cues };
 const speakers = { candidates, speakers: truth, corrections: [], segments: [] };
 const file = (id: string, name: string) => path.join(runs.dataDir(), id, name);
-const built = buildItems({ transcript, speakers, units: 3 });
+const built = buildItems({ transcript, speakers });
+const groups = built.sents.map((s) => s.cue); // 一句一個單位（和沒有模型時切分單位的結果一樣）
 
 const label = (id: string, fn: string, topic: string): Label => ({
   id, function: fn, functionConfidence: 0.9, functionProbs: {}, topic, topicConfidence: 0.9, target: 'none', targetConfidence: 0.9, defenseType: 'not_defense', defenseConfidence: 0.9,
@@ -34,7 +35,7 @@ async function readyRun({ complete = true, overrides = [] as [string, string][],
   const { id } = await runs.createRun({ source: { kind: 'sample' } });
   await runs.completeStage(id, 'transcript', transcript);
   await runs.completeStage(id, 'speakers', speakers, { candidates });
-  await runs.completeStage(id, 'analysis', { candidates, labels: labelsFor(), links: [], overrides, edits, meta: { mode: 'jev', tokens: 1 }, complete, fingerprint: built.fingerprint, units: 3 });
+  await runs.completeStage(id, 'analysis', { candidates, labels: labelsFor(), overrides, edits, meta: { mode: 'jev', tokens: 1 }, complete, fingerprint: built.fingerprint, units: 4, groups });
   return id;
 }
 const waitFor = async (id: string, pred: (g: Awaited<ReturnType<typeof runs.getRun>>) => unknown, what: string) => {
@@ -200,7 +201,7 @@ test('a manual topic fix is respected: a character sentence corrected to policy 
   await runs.completeStage(id, 'transcript', transcript);
   await runs.completeStage(id, 'speakers', speakers, { candidates });
   const c1First = built.items.find((it) => it.speakerId === 'c1')!.id;
-  await runs.completeStage(id, 'analysis', { candidates, labels, links: [], overrides: [], edits: { [c1First]: { topic: 'policy' } }, meta: { mode: 'jev', tokens: 1 }, complete: true, fingerprint: built.fingerprint, units: 3 });
+  await runs.completeStage(id, 'analysis', { candidates, labels, overrides: [], edits: { [c1First]: { topic: 'policy' } }, meta: { mode: 'jev', tokens: 1 }, complete: true, fingerprint: built.fingerprint, units: 4, groups });
   calls.length = 0;
   useChat(fakeChat());
   await startSummary(id);

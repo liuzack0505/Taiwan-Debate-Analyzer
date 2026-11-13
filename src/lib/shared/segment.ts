@@ -33,14 +33,10 @@ export function markTrimmed(cues: Cue[], segments: Pick<Segment, 'from' | 'to' |
   return out;
 }
 
-const TERMINAL = /[。！？!?；;]$/;
 const isAscii = (ch: string | undefined) => /[A-Za-z0-9]/.test(ch || '');
 const join = (a: string, b: string) => (a && isAscii(a.at(-1)) && isAscii(b[0]) ? `${a} ${b}` : a + b);
 
-// 第 2 版斷句（Jev 找句子結尾）的參數；可以在這裡一次調整，因為機率有存起來，不用重問 Jev
-export const END_P = 0.7; // 這個 cue 後面是句尾的機率至少這麼高才切
-export const UNIT_MIN = 40; // 一個單位至少這麼多字才可以切
-export const UNIT_CAP = 70; // 超過這麼多字就一定要切（切在先前機率最高的 cue）
+// 句子單位的版本：第 3 版是強標點切出的句子（切分單位那一步的起點），第 4 版是每一份分析的單位（一件事一個單位）
 export const CURRENT_UNITS = 4;
 
 // 第 3 版斷句：只在強標點（。？！）或換講者的地方切，沒有長度上限、不在逗號切；太短的單位併進同一位講者的鄰居。
@@ -127,89 +123,18 @@ function buildUnitsV4(cues: Cue[], speakers: SpeakerId[], groups: number[] | und
 /** 每個單位開頭的 cue 編號（第 4 版存的 groups 就是這個） */
 export const unitStarts = (units: Pick<Sentence, 'cue'>[]): number[] => units.map((u) => u.cue);
 
-// 第 2 版：依 Jev 對每個 cue 的「句尾機率」（ends[i]）切；不看標點。換講者一定切；每個 cue 的文字只出現在一個單位裡
-function buildUnits(cues: Cue[], speakers: SpeakerId[], ends: number[] | undefined, marks: string[] | undefined): Unit[] {
-  if (!Array.isArray(ends) || ends.length !== cues.length) throw new Error('句尾機率的筆數和逐字稿不一樣');
-  const out: Unit[] = [];
-  let parts: Part[] = [];
-  const textOf = (ps: Part[]) => ps.reduce((t, p) => join(t, p.text), '');
-  const emit = (ps: Part[]) => {
-    if (!ps.length) return;
-    const unit: Unit = { speaker: ps[0].speaker, start: ps[0].start, end: ps.at(-1)!.end, text: textOf(ps), cue: ps[0].i };
-    // display：每個 cue 後面接上 Jev 預測的標點（只給畫面看；text、id、指紋、分類都不受影響）
-    if (marks) unit.display = ps.reduce((t, p) => join(t, p.text + (marks[p.i] || '')), '');
-    out.push(unit);
-  };
-  for (let i = 0; i < cues.length; i++) {
-    const text = cues[i].text.trim();
-    if (!text) continue;
-    if (parts.length && parts[0].speaker !== speakers[i]) (emit(parts), (parts = []));
-    parts.push({ i, text, start: cues[i].start, end: cues[i].end, speaker: speakers[i] });
-    if (textOf(parts).length >= UNIT_MIN && ends[i] >= END_P) (emit(parts), (parts = []));
-    while (textOf(parts).length >= UNIT_CAP) {
-      // 到上限了：切在「已經超過最小長度」的 cue 之中機率最高的（同分取後面的）；沒有就切在目前這個 cue
-      let best = -1;
-      for (let k = 0; k < parts.length - 1; k++) if (textOf(parts.slice(0, k + 1)).length >= UNIT_MIN && (best < 0 || ends[parts[k].i] >= ends[parts[best].i])) best = k;
-      const cut = best < 0 ? parts.length - 1 : best;
-      emit(parts.slice(0, cut + 1));
-      parts = parts.slice(cut + 1);
-    }
-  }
-  emit(parts);
-  return out;
-}
-
 export interface BuildOptions {
-  gap?: number;
-  soft?: number;
-  hard?: number;
-  version?: number;
-  ends?: number[];
-  marks?: string[];
+  /** 3：強標點切出的句子；4（預設）：依 groups 分組的單位，沒有 groups 就和第 3 版一樣 */
+  version?: 3 | 4;
   groups?: number[];
-  /** 第 3、4 版：少於這麼多字的單位併進鄰近的單位（預設 MIN_UNIT_CHARS） */
+  /** 少於這麼多字的單位併進鄰近的單位（預設 MIN_UNIT_CHARS） */
   minChars?: number;
 }
 
-// 斷句。version 1：有標點就依標點；自動字幕通常沒有標點，就依停頓與長度切。version 2：依 ends（Jev 的句尾機率）切；version 3：強標點；
-// version 4：一件事一個單位（依 groups）
-export function buildSentences(cues: Cue[], speakers: SpeakerId[], { gap = 0.9, soft = 70, hard = 100, version = 1, ends, marks, groups, minChars = MIN_UNIT_CHARS }: BuildOptions = {}): Sentence[] {
-  if (version === 4) return buildUnitsV4(cues, speakers, groups, minChars).map((s, idx) => ({ ...s, id: `s${idx}`, idx }));
-  if (version === 3) return buildUnitsV3(cues, speakers, minChars).map((s, idx) => ({ ...s, id: `s${idx}`, idx }));
-  if (version === 2) return buildUnits(cues, speakers, ends, marks).map((s, idx) => ({ ...s, id: `s${idx}`, idx }));
-  const out: Unit[] = [];
-  let buf: Unit | null = null;
-  const flush = () => {
-    if (buf && buf.text.trim()) out.push(buf);
-    buf = null;
-  };
-  for (let i = 0; i < cues.length; i++) {
-    const cue = cues[i];
-    const text = cue.text.trim();
-    if (!text) continue;
-    if (buf && (buf as Unit).speaker !== speakers[i]) flush();
-    if (buf && cue.start - (buf as Unit).end > gap && (buf as Unit).text.length >= 10) flush();
-    for (const piece of text.split(/(?<=[。！？!?；;])/)) {
-      if (!piece.trim()) continue;
-      if (!buf) buf = { speaker: speakers[i], start: cue.start, end: cue.end, text: '', cue: i };
-      const b: Unit = buf;
-      b.text = join(b.text, piece.trim());
-      b.end = cue.end;
-      if (TERMINAL.test(piece.trim())) flush();
-      else if (b.text.length >= soft) {
-        const cut = Math.max(b.text.lastIndexOf('，'), b.text.lastIndexOf(','));
-        if (cut >= 20 && cut < b.text.length - 1) {
-          const rest = b.text.slice(cut + 1);
-          b.text = b.text.slice(0, cut + 1);
-          const sp = b.speaker;
-          flush();
-          buf = { speaker: sp, start: cue.start, end: cue.end, text: rest, cue: i };
-        } else if (b.text.length >= hard) flush();
-      }
-    }
-  }
-  flush();
-  return out.map((s, idx) => ({ ...s, id: `s${idx}`, idx }));
+// 斷句。version 3：強標點；version 4：一件事一個單位（依 groups）
+export function buildSentences(cues: Cue[], speakers: SpeakerId[], { version = CURRENT_UNITS, groups, minChars = MIN_UNIT_CHARS }: BuildOptions = {}): Sentence[] {
+  const units = version === 3 ? buildUnitsV3(cues, speakers, minChars) : buildUnitsV4(cues, speakers, groups, minChars);
+  return units.map((s, idx) => ({ ...s, id: `s${idx}`, idx }));
 }
 
 // 貼上的逐字稿：支援 SRT / VTT、「[mm:ss] 文字」或純文字
@@ -412,14 +337,14 @@ export function segmentsFromMarks(marks: Mark[], candidates: Pick<Candidate, 'id
 export const trimmedSeconds = (segments: Pick<Segment, 'trimmed' | 'time'>[]): number =>
   Math.round(segments.filter((g) => g.trimmed).reduce((sum, g) => sum + Math.max(0, g.time.end - g.time.start), 0));
 
-// 每個 cue 是否被建議略過（舊的 LLM 切分存在 segments 裡）
+// 每個 cue 是否被略過（段落的 trimmed）
 export function trimmedFlags(segments: Pick<Segment, 'from' | 'to' | 'trimmed'>[] | null | undefined, n: number): boolean[] {
   const out: boolean[] = new Array(n).fill(false);
   for (const g of segments || []) if (g.trimmed) for (let i = g.from; i <= g.to && i < n; i++) out[i] = true;
   return out;
 }
 
-// 舊的分析（沒有 marks）：從每個 cue 的講者與略過旗標算出換人點。略過的 cue 變成 skip
+// 從每個 cue 的講者與略過旗標算出換人點（範例資料存的講者沒有 marks；測試也用它做 marks）。略過的 cue 變成 skip
 export function marksFromSpeakers(speakers: SpeakerId[], trimmed: boolean[] = []): Mark[] {
   const out: Mark[] = [];
   let prev: SpeakerId = MOD;

@@ -176,25 +176,6 @@ The system SHALL let the user add a candidate with a name and an optional ballot
 - **WHEN** the speaker segmentation step is open
 - **THEN** the candidates are shown as plain chips with their speaking time, with no control to add, rename or remove a candidate
 
-### Requirement: The assignment is saved as it is made
-The system SHALL save the marks and candidates with the run when they change, in a form from which every cue's speaker and the list of turns (speaker, first and last cue, start and end time taken from the cues, and whether it is skipped) can be derived. Changing the marks of a run that has an analysis SHALL discard that analysis, after the user has been asked to confirm.
-
-#### Scenario: Save after a mark
-- **WHEN** the user marks a turn start
-- **THEN** the page shows that the assignment was saved, and reopening the run shows the same turns
-
-#### Scenario: Changing a run with an analysis
-- **WHEN** the user changes a mark of a run whose analysis is done
-- **THEN** the page asks for confirmation, and after the user confirms, the analysis result is discarded and the analysis step is pending
-
-#### Scenario: Declined
-- **WHEN** the user declines the confirmation
-- **THEN** the mark is not changed and the analysis is kept
-
-#### Scenario: Run saved before this change
-- **WHEN** the user opens a run whose speakers were assigned by the earlier automatic split
-- **THEN** its speakers, corrections and trim flags are shown as saved, and the first edit converts its turns to marks without losing them
-
 ### Requirement: Skipped stretches are shown and not analyzed
 The system SHALL let the user mark stretches such as advertisements, music or off-topic parts as skipped, SHALL NOT delete any cue because of it, SHALL show the skipped stretches to the user, and SHALL leave them out of the analysis.
 
@@ -364,3 +345,18 @@ A suggested turn point whose voice the model does not name SHALL be marked as ha
 #### Scenario: Next step waits
 - **WHEN** the user tries to start the unit step while a turn point has no known speaker
 - **THEN** the unit step does not start and the page says how many turn points still need a speaker
+
+### Requirement: The turn points are saved as they are made
+The system SHALL save the marks and candidates with the run when they change, in a form from which every cue's speaker and the list of turns (speaker, first and last cue, start and end time taken from the cues, and whether it is skipped) can be derived. Changing the marks of a run that has an analysis SHALL discard that analysis, after the user has been asked to confirm.
+
+#### Scenario: Save after a mark
+- **WHEN** the user marks a turn start
+- **THEN** the page shows that the assignment was saved, and reopening the run shows the same turns
+
+#### Scenario: Changing a run with an analysis
+- **WHEN** the user changes a mark of a run whose analysis is done
+- **THEN** the page asks for confirmation, and after the user confirms, the analysis result is discarded and the analysis step is pending
+
+#### Scenario: Declined
+- **WHEN** the user declines the confirmation
+- **THEN** the mark is not changed and the analysis is kept

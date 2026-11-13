@@ -19,7 +19,7 @@ export const isSplittingUnits = (runId: string) => jobs.has(runId);
 
 /** 目前講者分段下要切的輪次（和分析用的一樣：同一位講者連續、有文字、沒略過的 cue） */
 export function currentTurns(source: BuildInput, minChars?: number): { turns: SplitTurn[]; cues: Cue[]; name: (id: SpeakerId) => string } {
-  const pre = buildItems({ ...source, units: 3, minChars });
+  const pre = buildItems({ transcript: source.transcript, speakers: source.speakers, minChars }); // 只要逐字稿、講者和名稱：沒有分組（一句一個單位）
   return { turns: splitTurns(pre.cues, pre.who, minChars), cues: pre.cues, name: pre.name };
 }
 

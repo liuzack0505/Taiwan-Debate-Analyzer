@@ -29,9 +29,9 @@ test('parseEdits accepts known values and refuses everything else', () => {
   for (const bad of [null, [], 'x', { s1: { topic: 'weather' } }, { s1: { defenseType: 'lie' } }, { s1: { target: 'zz' } }, { s1: { function: 'attack' } }, { s1: 3 }, { '': { topic: 'policy' } }]) assert.equal(parseEdits(bad), null);
 });
 
-test('parseEdits drops an old evidence correction instead of refusing the whole object', () => {
-  // 舊版存過「具體證據」的修正：讀的時候丟掉，同一句的其他修正照樣保留
-  assert.deepEqual(parseEdits({ s1: { topic: 'character', hasEvidence: true }, s2: { hasEvidence: false }, s3: { hasEvidence: 'yes' } }), { s1: { topic: 'character' } });
+test('parseEdits refuses a field it does not know, such as the removed evidence field', () => {
+  assert.equal(parseEdits({ s1: { topic: 'character', hasEvidence: true } }), null);
+  assert.equal(parseEdits({ s2: { isPromise: false } }), null);
 });
 
 test('the speech act, the parent and the follow-up of a unit are kept only when they differ from the model', async () => {
@@ -40,7 +40,7 @@ test('the speech act, the parent and the follow-up of a unit are kept only when 
   assert.deepEqual(trimEdit({ speechAct: 'question', repliesTo: 's2', followUp: 'challenges' }, m, { parent: 's2', followUp: 'moves_on' }), { speechAct: 'question', followUp: 'challenges' });
   assert.equal(trimEdit({ speechAct: 'assertion', repliesTo: 'none' }, m, { parent: null }), null); // 和模型一樣（沒有上層）
   assert.deepEqual(trimEdit({ repliesTo: 'none' }, m, { parent: 's2' }), { repliesTo: 'none' });
-  // 舊的分析沒有言語行為：使用者選的就留著
+  // 模型沒有給言語行為：使用者選的就留著
   assert.deepEqual(trimEdit({ speechAct: 'question' }, label('s6')), { speechAct: 'question' });
   assert.equal(withEdits([['s5', m]], { s5: { speechAct: 'question' } }).get('s5')!.speechAct, 'question');
   const replies = new Map<string, string | null>([['s5', 's2'], ['s6', null]]);
@@ -50,7 +50,7 @@ test('the speech act, the parent and the follow-up of a unit are kept only when 
   assert.equal(effFollowUp('s5', new Map([['s5', { kind: 'moves_on' }]]), { s5: { followUp: 're_asks' } }), 're_asks');
 });
 
-test('a judgment of a question for a candidate: the edit wins; only "none" has a non-reply type; an old analysis can be judged by hand', async () => {
+test('a judgment of a question for a candidate: the edit wins; only "none" has a non-reply type; a question the model did not judge can be judged by hand', async () => {
   const { effJudgment, trimJudgment } = await import('../src/lib/shared/label-edits.ts');
   const model = { answered: 'none', nonReply: 'ignore_question' };
   assert.deepEqual(trimJudgment({ answered: 'none', nonReply: 'attack_questioner' }, model), { nonReply: 'attack_questioner' });

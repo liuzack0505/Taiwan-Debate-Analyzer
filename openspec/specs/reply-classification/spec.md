@@ -97,8 +97,8 @@ The user SHALL be able to change the speech act of a unit, the answered value an
 - **THEN** the change is saved and shown, and the model's value is unchanged
 
 #### Scenario: Not analyzed
-- **WHEN** a run was made before reply judgments existed
-- **THEN** the reply judgments show no value chosen
+- **WHEN** the model did not judge a question for a candidate
+- **THEN** no judgment is shown for that question and candidate until the user saves one
 
 ### Requirement: The reply judgments are counted per candidate and section
 The results SHALL show, for each candidate and each kind of section, how many questions they replied to, replied to by implication, or did not reply to, and how often each type of non-reply occurred.

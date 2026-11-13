@@ -62,10 +62,9 @@ test('the groups saved from a build rebuild the same units (browser and server b
   assert.deepEqual(b, a);
 });
 
-test('versions 1 to 3 are unchanged by version 4', () => {
+test('version 3 cuts the starting sentences at strong punctuation or a speaker change', () => {
   const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.meta.url), 'utf8')) as { cues: Cue[]; speakers: string[] };
   const v3 = buildSentences(sample.cues, sample.speakers, { version: 3 });
   assert.ok(v3.length > 10);
   assert.ok(v3.slice(0, -1).every((s, i) => /[。？！]["”’」』）)]*$/.test(s.text) || v3[i + 1].speaker !== s.speaker));
-  assert.deepEqual(buildSentences(sample.cues, sample.speakers, { version: 1 }).length > 0, true);
 });

@@ -312,7 +312,7 @@ A candidate without a ballot number SHALL get the smallest number that no other 
 - **THEN** the numbers are still 3, 5 and 7, handed out in the new order
 
 ### Requirement: The unit list shows and edits the details and the speech act of a unit
-Each row of the unit list SHALL show, after the category, a detail column that depends on the category (the topic for self-promotion, the target for attack, the defense method for defense, nothing for other), and then a speech-act column (question, assertion or other). The category, the detail and the speech act SHALL all be editable in the list, and the model's own values SHALL stay unchanged. For an analysis of versions 1 to 3, the rows are its sentences.
+Each row of the unit list SHALL show, after the category, a detail column that depends on the category (the topic for self-promotion, the target for attack, the defense method for defense, nothing for other), and then a speech-act column (question, assertion or other). The category, the detail and the speech act SHALL all be editable in the list, and the model's own values SHALL stay unchanged.
 
 #### Scenario: Self-promotion
 - **WHEN** a unit has the category self-promotion
@@ -331,7 +331,7 @@ Each row of the unit list SHALL show, after the category, a detail column that d
 - **THEN** the speech-act column offers question, assertion and other, with the value of the unit chosen
 
 #### Scenario: Speech act not analyzed
-- **WHEN** a row is from an analysis made before speech acts existed
+- **WHEN** a unit has no speech act from the model
 - **THEN** the speech-act column shows no value chosen until the user chooses one
 
 #### Scenario: Other

@@ -81,13 +81,6 @@ The system SHALL accept a change of the parent of a unit, including to none. The
 - **WHEN** the user chooses the parent that the model gave
 - **THEN** no correction is kept
 
-### Requirement: Older analyses show the chains as not analyzed
-The system SHALL open saved analyses of units versions 1 to 3, which have no reply links, and SHALL show the chains as not analyzed. Doing the analysis step again SHALL make units and chains.
-
-#### Scenario: Old run
-- **WHEN** the user opens a run whose analysis was saved with version 3
-- **THEN** the page shows the same sentences and labels as before, the exchanges say that they are not analyzed, and nothing fails
-
 ### Requirement: Each link has a kind
 Each link from a unit to its parent SHALL have one kind, from rules on the rounds. In the same round, a link SHALL be 回答 (answer) when a unit outside the asker's turns links to a question or an attack in the asker's turns, or to a moderator or media question, and 追問 (follow-up) when a unit in the asker's turns links to the reply to the asker's own question. Every other link SHALL be 反駁 (rebut).
 

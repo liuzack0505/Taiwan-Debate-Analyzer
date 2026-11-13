@@ -230,60 +230,6 @@ The system SHALL refuse to start an analysis step, or any other step, for a run 
 - **WHEN** a second analysis is requested for a run whose analysis step is running
 - **THEN** the request is refused with an error and the first analysis continues
 
-### Requirement: Manual corrections do not replace the analysis
-The system SHALL save the user's manual corrections of the category, the topic, the target, the defense method, the speech act and the parent of a unit, the answered value and the type of non-reply of a question for a candidate, and the follow-up kind of a unit, through a request that changes only the corrections, and SHALL NOT accept labels from the page. A correction that equals the model's value SHALL NOT be kept. Saved corrections of the old evidence field SHALL be ignored, not rejected.
-
-#### Scenario: Correct a category
-- **WHEN** the user changes the category of a sentence in a finished or partial analysis
-- **THEN** the correction is saved in the run and the saved labels are unchanged
-
-#### Scenario: Correct a detail
-- **WHEN** the user changes the target, the topic, the defense method or the speech act of a unit
-- **THEN** the correction is saved in the run and the saved labels are unchanged
-
-#### Scenario: Correct a link or a judgment
-- **WHEN** the user changes the parent of a unit, the answered value or the type of non-reply of a question, or the follow-up kind of a unit
-- **THEN** the correction is saved in the run and the saved model values are unchanged
-
-#### Scenario: Value that does not exist
-- **WHEN** a request carries a topic, defense method, target, speech act, type of non-reply or other value that the system does not know, or a parent that is not an earlier unit by another speaker
-- **THEN** the request is rejected and the saved corrections are unchanged
-
-#### Scenario: Labels sent by the page
-- **WHEN** a request tries to write labels for a run
-- **THEN** the request is rejected and the saved labels are unchanged
-
-#### Scenario: Old evidence correction
-- **WHEN** a run was saved with a correction of the evidence of a sentence
-- **THEN** the run opens, the old correction is not used, and no error is shown
-
-### Requirement: A saved analysis keeps its sentence units
-The system SHALL record in each saved analysis the version of the sentence units its labels were built for and, for the version that used Jev's sentence ends, those probabilities, and for version 4 the grouping of every turn into units, and SHALL rebuild the units of a saved analysis from them when it is reopened, continued or corrected, so its labels stay attached to the same text. An analysis saved before versions existed SHALL be treated as the first version. A new or restarted analysis SHALL use the current version (version 4: units made per turn from the sentences cut at strong punctuation), which makes no request to Jev for sentence ends, and SHALL be refused for a transcript that has no sentence punctuation.
-
-#### Scenario: Reopening an old analysis
-- **WHEN** the user reopens a run whose analysis was saved with the first, the Jev-based or the third version
-- **THEN** the results show the same sentences and labels as before, and none of the labels moves to a different sentence
-
-#### Scenario: Continuing an old partial analysis
-- **WHEN** the user continues a partial analysis saved with an older version
-- **THEN** it is continued with that version and its saved data, and is not refused as a mismatch
-
-#### Scenario: New analysis
-- **WHEN** the user runs an analysis on a run that has none
-- **THEN** it uses version 4, saves the grouping of every turn before classifying, and records the version, without asking Jev for sentence ends
-
-#### Scenario: Re-running
-- **WHEN** the user restarts an analysis that was saved with an older version
-- **THEN** the old labels are discarded and the new analysis uses version 4
-
-#### Scenario: Transcript without punctuation
-- **WHEN** the user starts a new analysis on a run whose transcript has no sentence punctuation, such as a run made before punctuated transcripts
-- **THEN** the request is refused with a message to load the video again through the source form, nothing is changed, and an older partial analysis of that run can still be continued
-
-#### Scenario: Same units in the browser and on the server
-- **WHEN** the page rebuilds the units of a saved analysis
-- **THEN** they have the same ids and text as the units the server classified
-
 ### Requirement: Saving a run file survives concurrent reads
 The system SHALL save a run's files (record, transcript, speakers, analysis) successfully even when the same file is being read at that moment by another program, on every supported operating system. A reader SHALL always see either the previous complete file or the new complete file, never a partial one. If the file stays locked for longer than a short wait, the save SHALL fail with the underlying error.
 
@@ -400,3 +346,56 @@ The user SHALL be able to cancel the reply passes. A cancelled or failed run SHA
 #### Scenario: Continue after a kind change
 - **WHEN** the reply passes were cancelled, the user then changed the kind of a turn, and continues
 - **THEN** the links, judgments and follow-ups are made again with the new sections
+
+### Requirement: Manual corrections do not replace the analysis and unknown fields are refused
+The system SHALL save the user's manual corrections through a request that changes only the corrections, and SHALL NOT accept labels from the page. A correction SHALL cover the category, topic, target, defense method, speech act, parent or follow-up kind of a unit, or the answered value or type of non-reply of a question for a candidate. A correction that equals the model's value SHALL NOT be kept. A correction with an unknown field or value SHALL be rejected.
+
+#### Scenario: Correct a category
+- **WHEN** the user changes the category of a sentence in a finished or partial analysis
+- **THEN** the correction is saved in the run and the saved labels are unchanged
+
+#### Scenario: Correct a detail
+- **WHEN** the user changes the target, the topic, the defense method or the speech act of a unit
+- **THEN** the correction is saved in the run and the saved labels are unchanged
+
+#### Scenario: Correct a link or a judgment
+- **WHEN** the user changes the parent of a unit, the answered value or the type of non-reply of a question, or the follow-up kind of a unit
+- **THEN** the correction is saved in the run and the saved model values are unchanged
+
+#### Scenario: Value that does not exist
+- **WHEN** a request carries a field that the system does not know, such as the removed evidence field, or a topic, defense method, target, speech act, type of non-reply or other value that the system does not know, or a parent that is not an earlier unit by another speaker
+- **THEN** the request is rejected and the saved corrections are unchanged
+
+#### Scenario: Labels sent by the page
+- **WHEN** a request tries to write labels for a run
+- **THEN** the request is rejected and the saved labels are unchanged
+
+### Requirement: A saved analysis keeps its units
+Each saved analysis SHALL record its unit version (version 4) and the grouping of every turn into units. The system SHALL rebuild the units of a saved analysis from that grouping when it is reopened, continued, corrected, summarized or published, so its labels stay on the same text. It SHALL NOT rebuild the units of other versions: an analysis that has no grouping SHALL NOT be continued, and its reply passes SHALL NOT be done again alone.
+
+#### Scenario: Continuing a partial analysis
+- **WHEN** the user continues a partial analysis
+- **THEN** it rebuilds the units from the saved grouping, keeps every saved label on the same unit, and does not ask for the grouping again
+
+#### Scenario: Analysis without a grouping
+- **WHEN** the user continues an analysis whose file has no grouping, or asks to do only its reply passes again
+- **THEN** the request is refused with a message to start the analysis, and nothing is changed
+
+#### Scenario: Same units in the browser and on the server
+- **WHEN** the page rebuilds the units of a saved analysis
+- **THEN** they have the same ids and text as the units the server classified
+
+### Requirement: A new analysis uses version 4 units
+A new or restarted analysis SHALL use version 4: the units of the unit step, made per turn from the sentences cut at strong punctuation. It SHALL make no request to Jev for sentence ends, and SHALL be refused for a transcript that has no sentence punctuation.
+
+#### Scenario: New analysis
+- **WHEN** the user runs an analysis on a run that has none
+- **THEN** it uses version 4, saves the grouping of every turn before classifying, and records the version, without asking Jev for sentence ends
+
+#### Scenario: Re-running
+- **WHEN** the user restarts an analysis
+- **THEN** the old labels are discarded and the new analysis takes the grouping of the unit step
+
+#### Scenario: Transcript without punctuation
+- **WHEN** the user starts a new analysis on a run whose transcript has no sentence punctuation
+- **THEN** the request is refused with a message to load the video again through the source form, and nothing is changed

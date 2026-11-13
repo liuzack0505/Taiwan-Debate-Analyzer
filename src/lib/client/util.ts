@@ -64,12 +64,11 @@ export function progressText(p: Progress | null | undefined): string {
   return '處理中…';
 }
 
-// 逐字稿的來源（舊的紀錄是字幕或本機語音轉文字）
+// 逐字稿的來源
 export const VIA_LABEL: Record<string, string> = {
   cloud: '雲端語音辨識（機器辨識，可能有錯字）',
   'cloud+reference': '對照逐字稿，時間或標點用影片的語音補',
   reference: '對照逐字稿',
-  whisper: '語音轉文字（機器辨識，可能有錯字）',
 };
 
 // ---------- 畫面上的五個步驟（和伺服器記的五個步驟一一對應）----------

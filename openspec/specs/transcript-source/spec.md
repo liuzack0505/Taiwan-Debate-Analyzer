@@ -148,17 +148,6 @@ Transcription SHALL start only when the user starts it. The confirmed list SHALL
 - **WHEN** the user has entered a URL and has not pressed the start button
 - **THEN** no run is created and no audio is downloaded
 
-### Requirement: Runs saved before this source form still open
-A run saved from pasted text or from a caption-based or local-transcription YouTube source SHALL open, be listed and be analyzed as before, including its saved cues, speakers and analysis.
-
-#### Scenario: Old pasted run
-- **WHEN** the user reopens a run that was made from pasted text
-- **THEN** it opens with its saved cues and no video, and can be analyzed
-
-#### Scenario: Old YouTube run
-- **WHEN** the user reopens a run whose cues came from captions or the local speech model
-- **THEN** it opens with its saved cues and can be analyzed
-
 ### Requirement: A new run keeps its video and title from the start
 When a transcription creates a new run, the run SHALL record the video id and the title of the video at once, before the audio is processed, using the title that the candidate search already read when it is available. A reload during the transcription SHALL show them.
 
