@@ -117,11 +117,13 @@ test('tiles: the empty state, then one tile per run in the given (newest first) 
   expect(target.querySelector('#runs-empty')).toBeNull();
 });
 
-test('the home page shows the five steps as cards', async () => {
+test('the home page shows the five steps as a plain numbered list with one line each, and none of them is a control', async () => {
   const { default: HowSteps } = await import('../../src/lib/components/HowSteps.svelte');
   comp = mount(HowSteps, { target });
   flushSync();
   expect([...target.querySelectorAll('.how li p')].map((p) => p.textContent)).toEqual(['影片來源', '講者與段落', '切分單位', '逐句分類', '政見摘要']);
+  expect([...target.querySelectorAll('.how li small')].every((e) => e.textContent!.length > 5)).toBe(true);
+  expect(target.querySelectorAll('.how a, .how button, .how [tabindex], .how [role="button"]')).toHaveLength(0);
 });
 
 const okFetch = () => vi.fn(async () => new Response(JSON.stringify({ deleted: true }), { status: 200, headers: { 'Content-Type': 'application/json' } }));

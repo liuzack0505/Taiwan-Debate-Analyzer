@@ -56,6 +56,12 @@
     <span>段落</span>
     <small class="muted" id="sections-count">已分類 {done} / {rows.length} 段發言。{#if done < rows.length}沒分類的發言，分析時當成申論。{/if}</small>
   </div>
+  <!-- 圖例：段落帶的記號是灰色和花紋，不是候選人的顏色 -->
+  <ul class="sb-legend" id="sections-legend" aria-label="段落帶的圖例">
+    {#each [...SECTION_KINDS, 'none'] as k (k)}
+      <li data-legend={k}><span class="sb-seg k-{k}" aria-hidden="true"></span>{SECTION_LABELS[k] ?? '未分類'}</li>
+    {/each}
+  </ul>
   <div class="sb-bar" aria-hidden="true">
     {#each rows as r, k (r.from)}
       <span class="sb-seg k-{kinds[k] ?? 'none'}" style="flex:{Math.max(0.5, endTime(r.to) - time(r.from))}" title="{r.label} {fmtTime(time(r.from))}：{kinds[k] ? SECTION_LABELS[kinds[k]] : '未分類'}"></span>

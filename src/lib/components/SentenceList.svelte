@@ -5,9 +5,9 @@
   import { DEFENSE_OPTIONS, HOST, NO_TARGET, OTHER_ACTOR, SPEECH_ACT_OPTIONS, TOPIC_OPTIONS, type LabelEdit } from '../shared/label-edits.ts';
   import Badge from './Badge.svelte';
 
-  // 發言清單：一列是一個單位（第 4 版以前的分析是一句）。可以依候選人、類別、低信心篩選，一次顯示一部分（顯示更多）。
+  // 發言清單：一列是一個單位（窄的畫面一列是一張卡片：時間、講者、類別一行，發言全寬在下面，其他欄位前面寫欄名，見 app.css 的 .sent-table）。可以依候選人、類別、低信心篩選，一次顯示一部分（顯示更多）。
   // 每列有類別、依類別而定的細項（自我宣揚＝主題、攻擊＝攻擊對象、防禦＝防禦方式、其他＝空）和言語行為（提問、陳述、其他；
-  // 舊的分析沒有，顯示未分析）。editable 時這些都是下拉選單，
+  // 沒有值時顯示未分析）。editable 時這些都是下拉選單，
   // 可以手動修改（類別 onOverride、其他 onEdit）；唯讀時只顯示。不呼叫 API
   let {
     sentences,
@@ -105,10 +105,10 @@
             {@const d = detail(s.id, fn)}
             {@const act = labels.get(s.id)!.speechAct ?? ''}
             <tr data-sentence={s.id} class:low={conf < low}>
-              <td><button class="ts" type="button" data-seek={s.start} onclick={() => onSeek(s.start)}>{fmtTime(s.start)}</button></td>
-              <td class="who-cell"><Badge who={who(s.speaker)} variant="dot" /></td>
-              <td class="text-cell">{s.display ?? s.text}</td>
-              <td class="cat-cell">
+              <td class="time-cell" data-label="時間"><button class="ts" type="button" data-seek={s.start} onclick={() => onSeek(s.start)}>{fmtTime(s.start)}</button></td>
+              <td class="who-cell" data-label="講者"><Badge who={who(s.speaker)} variant="dot" /></td>
+              <td class="text-cell" data-label="發言">{s.text}</td>
+              <td class="cat-cell" data-label="類別">
                 <span class="fn-pill" style="--k:{FN_VAR[fn]}">
                   <i></i>
                   {#if editable}
@@ -118,7 +118,7 @@
                   {:else}{L('function', fn)}{/if}
                 </span>
               </td>
-              <td class="detail-cell">
+              <td class="detail-cell" data-label="細項">
                 {#if !d}<span class="none-mark">—</span>
                 {:else if editable}
                   <select class="mini-select" data-detail={d.kind} data-sentence-detail={s.id} aria-label={d.name} value={d.value} onchange={(e) => onEdit(s.id, { [d.kind]: e.currentTarget.value })}>
@@ -127,7 +127,7 @@
                   </select>
                 {:else}{d.options.find((o) => o.value === d.value)?.label ?? '未選'}{/if}
               </td>
-              <td class="detail-cell">
+              <td class="act-cell" data-label="提問／陳述">
                 {#if editable}
                   <select class="mini-select" data-speech-act={s.id} aria-label="提問或陳述" value={act} onchange={(e) => onEdit(s.id, { speechAct: e.currentTarget.value })}>
                     {#if !act}<option value="" disabled hidden>未分析</option>{/if}
@@ -135,7 +135,7 @@
                   </select>
                 {:else}{act ? L('speechAct', act) : '未分析'}{/if}
               </td>
-              <td class="conf"><b>{Math.round(conf * 100)}%</b>{#if conf < low}<small>建議複查</small>{/if}</td>
+              <td class="conf" data-label="信心"><b>{Math.round(conf * 100)}%</b>{#if conf < low}<small>建議複查</small>{/if}</td>
             </tr>
           {:else}
             <tr><td colspan="7" class="empty">沒有符合條件的句子。</td></tr>

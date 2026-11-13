@@ -13,7 +13,7 @@
     sentences,
     labels,
     eff,
-    links,
+    parentOf,
     cands,
     who,
     L,
@@ -24,7 +24,8 @@
     sentences: Sentence[];
     labels: Map<string, Label>;
     eff: (id: string) => string | undefined;
-    links: Map<string, string>;
+    /** 改過之後的上層（回應連結）：攻擊的回應是被攻擊的人連到這句攻擊的單位 */
+    parentOf: (id: string) => string | null;
     cands: Who[];
     who: (id: string) => Who;
     L: (kind: string, key: string) => string;
@@ -38,7 +39,7 @@
   let inView = $derived(only === 'all' ? sentences : sentences.filter((s) => sectionAt(sections, s.cue) === only));
 
   let targets = $derived([...cands.map((c) => c.id), 'other_actor']);
-  const pairsOf = (a: string, t: string) => attackPairs({ sentences: inView, labels, eff, links, attacker: a, target: t });
+  const pairsOf = (a: string, t: string) => attackPairs({ sentences: inView, labels, eff, parentOf, attacker: a, target: t });
   const attackCount = (a: string, t: string) => pairsOf(a, t).length;
 
   // 選到的格子（攻擊者、對象）。沒選、或那一格已經沒有攻擊（手動改了類別）就用第一個有攻擊的格子；一格也沒有就是 null
@@ -68,8 +69,8 @@
   <h2 id="h-matrix">攻擊誰</h2>
   <div class="matrix-wrap">
     <div class="matrix-main">
-      <AttackMatrix sentences={inView} {labels} {eff} {links} {cands} {who} selected={cell} onCell={pickCell} />
+      <AttackMatrix sentences={inView} {labels} {eff} {cands} {who} selected={cell} onCell={pickCell} />
     </div>
-    <AttackDetails attacker={cell ? who(cell.a) : null} target={targetInfo} items={pairItems} index={atkAt} {who} {labels} {L} onIndex={(i) => (atkIndex = i)} {onSeek} />
+    <AttackDetails attacker={cell ? who(cell.a) : null} target={targetInfo} items={pairItems} index={atkAt} {who} {labels} {eff} {L} onIndex={(i) => (atkIndex = i)} {onSeek} />
   </div>
 </section>

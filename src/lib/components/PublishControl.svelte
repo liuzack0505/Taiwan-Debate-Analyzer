@@ -20,7 +20,7 @@
       <span class="muted" id="publish-state">已發佈的版本不是最新的</span>
     {/if}
     {#if app.publish.state !== 'current'}
-      <button class="btn primary" id="publish" type="button" disabled={app.publishBusy} onclick={() => app.askPublish()}>{app.publish.state === 'changed' ? '重新發佈' : '發佈到公開網站'}</button>
+      <button class="btn outline" id="publish" type="button" disabled={app.publishBusy} onclick={() => app.askPublish()}>{app.publish.state === 'changed' ? '重新發佈' : '發佈到公開網站'}</button>
     {/if}
     {#if app.publish.state !== 'none'}
       <button class="btn" id="unpublish" type="button" disabled={app.publishBusy} onclick={() => app.unpublish()}>取消發佈</button>

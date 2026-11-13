@@ -3,9 +3,11 @@
   import { buildSentences, fmtTime } from "../shared/segment.ts";
   import { formatEstimate, unitSplitEstimate } from "../shared/estimates.ts";
   import StepHead from "./StepHead.svelte";
+  import { SvelteSet } from "svelte/reactivity";
 
   // 第 3 步「切分單位」：使用者按了才把每一輪發言送給語言模型切成單位（一個問題、一個主張或一個回答）。
-  // 只看不改：每一輪一個標題，下面一行一個單位（行前面的線就是單位的開頭）；還沒切的輪次照句子顯示、標「還沒切」
+  // 只看不改：每一輪一個標題，下面一行一個單位（行前面的線就是單位的開頭）；還沒切的輪次照句子顯示、標「還沒切」。
+  // 一輪預設收起來，只顯示第一個單位的第一行（整頁才不會很長）；標題的按鈕展開這一輪，「全部展開」「全部收起」一次改全部
   let turns = $derived(app.unitTurns);
   let have = $derived(app.unitsHave);
   let st = $derived(app.currentRun?.stages?.units);
@@ -30,6 +32,19 @@
     rows.filter((r) => r.split).reduce((n, r) => n + r.units.length, 0),
   );
   let missing = $derived(rows.filter((r) => !r.split).length);
+  // 展開的輪次（用這一輪第一句的編號記）。只有一個短單位的輪次本來就只有一行，不用收起
+  const opened = new SvelteSet<number>();
+  const SHORT = 24;
+  const foldable = (r: (typeof rows)[number]) => r.units.length > 1 || (r.units[0]?.text.length ?? 0) > SHORT;
+  let allOpen = $derived(rows.some(foldable) && rows.filter(foldable).every((r) => opened.has(r.turn.cues[0])));
+  function toggle(cue: number) {
+    if (opened.has(cue)) opened.delete(cue);
+    else opened.add(cue);
+  }
+  function toggleAll() {
+    if (allOpen) opened.clear();
+    else for (const r of rows.filter(foldable)) opened.add(r.turn.cues[0]);
+  }
   let fallbacks = $derived(
     rows.filter((r) => r.split && r.fallback && r.turn.cues.length > 1).length,
   );
@@ -83,12 +98,21 @@
     {/snippet}
   </StepHead>
 
+  {#if rows.some(foldable)}
+    <div class="units-tools">
+      <button class="btn small" id="units-toggle-all" type="button" aria-controls="units-list" onclick={toggleAll}>{allOpen ? "全部收起" : "全部展開"}</button>
+    </div>
+  {/if}
   <div class="units-list" id="units-list">
     {#each rows as r (r.turn.cues[0])}
       {@const w = app.who(r.turn.speaker)}
+      {@const cue = r.turn.cues[0]}
+      {@const canFold = foldable(r)}
+      {@const open = !canFold || opened.has(cue)}
       <section
         class="u-turn"
         class:unsplit={!r.split}
+        class:folded={!open}
         style="--c:{w.color}"
         data-turn={r.turn.cues[0]}
       >
@@ -105,10 +129,15 @@
               app.cues[r.turn.cues.at(-1)!].end,
             )}</span
           >
+          {#if canFold}
+            <button class="u-fold" type="button" data-fold={cue} aria-expanded={open} aria-controls="units-{cue}" onclick={() => toggle(cue)}>{open ? "收起" : r.units.length > 1 ? `展開 ${r.units.length} 個單位` : "展開全文"}</button>
+          {/if}
         </div>
-        {#each r.units as u (u.id)}
-          <p class="u-unit" data-unit={u.cue}>{u.text}</p>
-        {/each}
+        <div class="u-body" id="units-{cue}">
+          {#each open ? r.units : r.units.slice(0, 1) as u (u.id)}
+            <p class="u-unit" data-unit={u.cue}>{u.text}</p>
+          {/each}
+        </div>
       </section>
     {/each}
   </div>

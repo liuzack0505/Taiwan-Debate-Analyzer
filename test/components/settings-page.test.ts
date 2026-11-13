@@ -111,3 +111,19 @@ test('全部恢復預設 puts every setting except the keys back to its default;
   await vi.waitFor(() => expect(calls.some((x) => x.method === 'PUT')).toBe(true));
   expect(calls.find((x) => x.method === 'PUT')!.body).toEqual({ JEV_CONCURRENCY: 8 });
 });
+
+test('the save bar floats at the bottom only while there are unsaved changes; with none it is a plain row at the end', () => {
+  const barEl = () => q('.save-bar');
+  expect(barEl().dataset.floating).toBe('false');
+  expect(barEl().classList.contains('floating')).toBe(false);
+  // 沒有變更時按鈕還在（鍵盤還是走得到），只是不能存
+  expect(q<HTMLButtonElement>('#settings-save').disabled).toBe(true);
+  row('ANALYSIS_BATCH').querySelector<HTMLButtonElement>('[aria-label="增加每批句數"]')!.click();
+  flushSync();
+  expect(barEl().classList.contains('floating')).toBe(true);
+  expect(q('.save-names').textContent).toBe('：每批句數。'); // 手機上浮著的列只寫數目，名稱藏起來
+  expect(q<HTMLButtonElement>('#settings-save').disabled).toBe(false);
+  row('ANALYSIS_BATCH').querySelector<HTMLButtonElement>('[aria-label="減少每批句數"]')!.click();
+  flushSync();
+  expect(barEl().classList.contains('floating')).toBe(false);
+});

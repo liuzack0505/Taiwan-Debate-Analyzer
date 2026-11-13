@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { attackPairs } from '../shared/attacks.ts';
+  import { attacksOf } from '../shared/attacks.ts';
   import type { Label, Sentence } from '../shared/types.ts';
   import type { Who } from '../client/util.ts';
   import Badge from './Badge.svelte';
@@ -10,7 +10,6 @@
     sentences,
     labels,
     eff,
-    links,
     cands,
     who,
     selected = null,
@@ -19,7 +18,6 @@
     sentences: Sentence[];
     labels: ReadonlyMap<string, Label>;
     eff: (id: string) => string | undefined;
-    links: ReadonlyMap<string, string>;
     cands: Who[];
     who: (id: string) => Who;
     selected?: { a: string; t: string } | null;
@@ -27,7 +25,7 @@
   } = $props();
 
   let targets = $derived([...cands.map((c) => c.id), 'other_actor']);
-  const count = (a: string, t: string) => attackPairs({ sentences, labels, eff, links, attacker: a, target: t }).length;
+  const count = (a: string, t: string) => attacksOf({ sentences, labels, eff, attacker: a, target: t }).length;
 </script>
 
 <div class="matrix-box">

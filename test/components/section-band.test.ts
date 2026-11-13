@@ -67,3 +67,13 @@ test('read only: the kinds are text and there are no selects', () => {
   expect(target.textContent).toContain('未分類');
   unmount(c);
 });
+
+test('the band has a legend that names each mark: the three kinds and unclassified', () => {
+  const { c } = show({});
+  const items = [...target.querySelectorAll<HTMLElement>('#sections-legend li')];
+  expect(items.map((li) => li.dataset.legend)).toEqual(['statement', 'question', 'cross', 'none']);
+  expect(items.map((li) => li.textContent!.trim())).toEqual(['申論', '提問', '交叉詰問', '未分類']);
+  // 圖例的記號和段落帶的記號是同一個 class
+  expect(items.map((li) => li.querySelector('.sb-seg')!.className)).toEqual(['sb-seg k-statement', 'sb-seg k-question', 'sb-seg k-cross', 'sb-seg k-none']);
+  unmount(c);
+});

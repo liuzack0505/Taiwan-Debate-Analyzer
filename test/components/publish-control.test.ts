@@ -59,6 +59,9 @@ test('not published: a publish button; it asks first and only the confirmation p
   await show();
   expect(q('#publish')!.textContent).toBe('發佈到公開網站');
   expect(q('#unpublish')).toBeNull();
+  // 發佈是次要的動作：外框按鈕，不是和「下一步」一樣的實心按鈕
+  expect(q('#publish')!.classList.contains('outline')).toBe(true);
+  expect(q('#publish')!.classList.contains('primary')).toBe(false);
   q('#publish')!.click();
   flushSync();
   expect(app.publishAsk).toBe(true);

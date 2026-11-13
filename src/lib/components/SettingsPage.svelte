@@ -3,7 +3,8 @@
   import { app } from '../client/app.svelte.ts';
   import { api } from '../client/util.ts';
 
-  // 設定頁（依設計稿的「設定」）：API 金鑰、模型、流程參數三區，下面一條固定的列寫還有幾項沒存。
+  // 設定頁（依設計稿的「設定」）：API 金鑰、模型、流程參數三區，最後一列寫還有幾項沒存。
+  // 有還沒存的變更（或存的時候出錯）時，這一列浮在視窗下面；沒有變更時只是頁面最後的一列，不佔畫面
   // 金鑰：伺服器只回「有沒有設定」和最後 4 個字；欄位空著就保留存好的金鑰，打了新的才換。
   // 存的時候伺服器寫進 .env、馬上生效（已經在跑的步驟用原本的值）
   interface Def {
@@ -64,6 +65,8 @@
     error = '';
   };
   const step = (d: Def, by: number) => set(d, Math.min(d.max!, Math.max(d.min!, Number(current(d)) + by)));
+  // 儲存列要不要浮在視窗下面
+  let floating = $derived(changed.length > 0 || Boolean(error));
   // 金鑰以外的設定和預設值不一樣的（包括還沒存的改動）
   let notDefault = $derived(defs.filter((d) => d.kind !== 'key' && String(current(d)) !== String(d.default)));
   // 全部恢復預設：金鑰以外的設定都改回預設值，打到一半的金鑰也清掉；和其他改動一樣要按「儲存設定」才會存
@@ -231,11 +234,11 @@
         </div>
       </section>
 
-      <div class="save-bar" role="region" aria-label="儲存設定">
+      <div class="save-bar" class:floating role="region" aria-label="儲存設定" data-floating={floating}>
         <div class="save-row">
           <p id="save-summary">
             {#if error}<span class="status error" role="alert">{error}</span>
-            {:else if changed.length}<strong>{changed.length} 項變更</strong>還沒儲存：{changed.map((d) => (d.kind === 'key' ? keyName(d) : d.label)).join('、')}。
+            {:else if changed.length}<strong>{changed.length} 項變更</strong>還沒儲存<span class="save-names">：{changed.map((d) => (d.kind === 'key' ? keyName(d) : d.label)).join('、')}。</span>
             {:else}沒有還沒儲存的變更。{/if}
           </p>
           <div class="save-acts">
@@ -252,17 +255,17 @@
   .settings { padding-bottom: 40px; }
   .settings-layout { margin-top: 48px; display: flex; gap: 48px; align-items: flex-start; flex-wrap: wrap; }
   .settings-toc { flex: 0 0 200px; position: sticky; top: 84px; display: flex; flex-direction: column; gap: 4px; }
-  .settings-toc a { display: block; padding: 10px 16px; border-radius: 12px; text-decoration: none; font-size: 16px; color: var(--muted); }
+  .settings-toc a { display: block; padding: 10px 16px; border-radius: 12px; text-decoration: none; font-size: var(--fs-m); color: var(--muted); }
   .settings-toc a:hover { background: var(--accent-tint); color: var(--ink); }
   .settings-body { flex: 1 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 56px; }
   .settings-body > section { scroll-margin-top: 84px; }
-  .settings-body h2 { margin: 0 0 6px; font-size: 30px; line-height: 1.2; letter-spacing: -0.015em; }
-  .sec-sub { margin: 0 0 20px; font-size: 15px; color: var(--muted); max-width: 640px; }
-  .sec-sub code { font-size: 14px; background: var(--line); padding: 1px 6px; border-radius: 6px; }
+  .settings-body h2 { margin: 0 0 6px; font-size: var(--fs-2xl); line-height: 1.2; letter-spacing: -0.015em; }
+  .sec-sub { margin: 0 0 20px; font-size: var(--fs-m); color: var(--muted); max-width: 640px; }
+  .sec-sub code { font-size: var(--fs-s); background: var(--line); padding: 1px 6px; border-radius: 6px; }
   .key-cards { display: flex; flex-direction: column; gap: 20px; }
   .key-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
-  .key-head h3 { margin: 0; font-size: 20px; }
-  .key-chip { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 14px 3px 10px; border-radius: 999px; }
+  .key-head h3 { margin: 0; font-size: var(--fs-l); }
+  .key-chip { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-xs); padding: 3px 14px 3px 10px; border-radius: 999px; }
   .key-chip .dot { width: 8px; height: 8px; border-radius: 50%; }
   .key-chip.ok { background: var(--acclaim-tint); }
   .key-chip.ok .dot { background: var(--acclaim); }
@@ -271,45 +274,52 @@
   .key-chip.bad { background: var(--attack-tint); }
   .key-chip.bad .dot { background: var(--stamp); }
   .key-row { margin-top: 18px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  .key-row input { flex: 1 1 320px; min-width: 0; min-height: 48px; padding: 0 16px; border: 1px solid var(--rule); border-radius: 14px; font-size: 16px; background: var(--paper); color: var(--ink); letter-spacing: 0.04em; }
+  .key-row input { flex: 1 1 320px; min-width: 0; min-height: 48px; padding: 0 16px; border: 1px solid var(--rule); border-radius: 14px; font-size: var(--fs-m); background: var(--paper); color: var(--ink); letter-spacing: 0.04em; }
   .key-row .btn { min-height: 48px; }
-  .key-foot { margin-top: 14px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 14px; color: var(--muted); }
+  .key-foot { margin-top: 14px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: var(--fs-s); color: var(--muted); }
   .key-foot a { color: var(--accent); text-decoration: none; }
   .set-list { padding: 0; overflow: hidden; }
   .set-row { display: flex; justify-content: space-between; align-items: center; gap: 24px; padding: 20px 28px; flex-wrap: wrap; }
   .set-list > .set-row + .set-row, .set-list > .set-row + #advanced, #advanced > .set-row { border-top: 1px solid var(--line); }
   .set-text { flex: 1 1 300px; max-width: 460px; }
-  .set-label { margin: 0; font-size: 17px; font-weight: 500; }
-  .set-desc { margin: 2px 0 0; font-size: 14px; color: var(--muted); }
+  .set-label { margin: 0; font-size: var(--fs-body); font-weight: 500; }
+  .set-desc { margin: 2px 0 0; font-size: var(--fs-s); color: var(--muted); }
   .model-field { flex: 1 1 320px; display: flex; align-items: center; gap: 10px; justify-content: flex-end; }
-  .model-field input { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 14px; border: 1px solid var(--rule); border-radius: 12px; font-size: 15px; background: var(--paper); color: var(--ink); }
-  .link-btn { min-height: 36px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--accent); font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+  .model-field input { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 14px; border: 1px solid var(--rule); border-radius: 12px; font-size: var(--fs-m); background: var(--paper); color: var(--ink); }
+  .link-btn { min-height: 36px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--accent); font-size: var(--fs-xs); font-weight: 500; cursor: pointer; white-space: nowrap; }
   .link-btn:disabled { color: var(--muted); opacity: 0.6; cursor: default; }
   .stepper { display: flex; align-items: center; gap: 12px; }
-  .stepper button { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--line); color: var(--ink); font-size: 22px; line-height: 1; cursor: pointer; }
+  .stepper button { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--line); color: var(--ink); font-size: var(--fs-xl); line-height: 1; cursor: pointer; }
   .stepper button:disabled { opacity: 0.4; cursor: default; }
-  .step-val { min-width: 76px; text-align: center; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .unit { font-size: 13px; font-weight: 400; color: var(--muted); }
+  .step-val { min-width: 76px; text-align: center; font-size: var(--fs-l); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .unit { font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
   .slider-row { display: block; }
   .slider-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
   .slider-row input { width: 100%; margin: 14px 0 0; accent-color: var(--accent); }
-  .slider-ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
-  .save-bar { position: sticky; bottom: 0; z-index: 10; margin-top: -24px; padding-bottom: 20px; pointer-events: none; }
-  .save-row { pointer-events: auto; padding: 12px 12px 12px 28px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; background: color-mix(in srgb, var(--surface) 90%, transparent); backdrop-filter: saturate(160%) blur(20px); border: 1px solid var(--line); border-radius: 24px; box-shadow: var(--shadow); }
-  .save-row p { margin: 0; min-width: 0; flex: 1 1 260px; font-size: 15px; color: var(--muted); }
+  .slider-ends { display: flex; justify-content: space-between; font-size: var(--fs-2xs); color: var(--muted); }
+  /* 沒有變更：頁面最後的一列（平的，不浮）。有變更或出錯：浮在視窗下面 */
+  .save-bar { position: static; }
+  .save-row { padding: 12px 0; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; border-top: 1px solid var(--line); }
+  .save-bar.floating { position: sticky; bottom: 0; z-index: 10; margin-top: -24px; padding-bottom: 20px; pointer-events: none; }
+  .save-bar.floating .save-row { pointer-events: auto; padding: 12px 12px 12px 28px; background: color-mix(in srgb, var(--surface) 90%, transparent); backdrop-filter: saturate(160%) blur(20px); border: 1px solid var(--line); border-radius: 24px; box-shadow: var(--shadow); }
+  .save-row p { margin: 0; min-width: 0; flex: 1 1 260px; font-size: var(--fs-m); color: var(--muted); }
   .save-row strong { color: var(--ink); font-weight: 500; }
   .save-acts { display: flex; align-items: center; gap: 10px; }
-  .save-acts .btn { width: 136px; min-height: 48px; padding: 0; font-size: 16px; }
-  .reset-all { min-height: 48px; padding: 0 16px; font-size: 15px; }
+  .save-acts .btn { width: 136px; min-height: 48px; padding: 0; font-size: var(--fs-m); }
+  .reset-all { min-height: 48px; padding: 0 16px; font-size: var(--fs-m); }
   @media (max-width: 980px) {
     .settings-toc { position: static; flex: 1 1 100%; flex-direction: row; flex-wrap: wrap; }
-    .settings-toc a { padding: 8px 14px; font-size: 15px; }
+    .settings-toc a { padding: 8px 14px; font-size: var(--fs-m); }
   }
+  /* 手機：浮著的列只有一行（變更的名稱藏起來，數目還在），按鈕小一點 */
   @media (max-width: 640px) {
-    .save-bar { padding-bottom: 12px; }
-    .save-row { padding: 12px 12px 12px 18px; }
-    .save-acts { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-end; }
-    .save-acts .btn { flex: 1 1 0; width: auto; }
-    .reset-all { flex: 1 1 100%; min-height: 40px; }
+    .save-bar.floating { padding-bottom: 8px; }
+    .save-row { flex-wrap: nowrap; gap: 8px; }
+    .save-bar.floating .save-row { padding: 6px 6px 6px 16px; border-radius: 18px; }
+    .save-row p { flex: 1 1 auto; font-size: var(--fs-s); }
+    .save-bar.floating .save-names { display: none; }
+    .save-acts { flex: none; gap: 4px; }
+    .save-acts .btn { width: auto; min-height: 44px; padding: 0 16px; font-size: var(--fs-m); }
+    .reset-all { min-height: 44px; padding: 0 8px; font-size: var(--fs-xs); }
   }
 </style>
