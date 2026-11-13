@@ -9,7 +9,7 @@
     cues,
     speakers,
     turnMarks = [],
-    punct = null,
+    checkAt = new Set<number>(),
     who,
     editable = false,
     current = -1,
@@ -24,7 +24,7 @@
     cues: Cue[];
     speakers: string[];
     turnMarks?: Mark[];
-    punct?: string[] | null; // 第 2 版的分析：每個 cue 後面 Jev 預測的標點
+    checkAt?: Set<number>; // 發言順序的提醒：這幾輪的標題旁加「請檢查」
     who: (id: string) => Who;
     editable?: boolean;
     current?: number;
@@ -170,7 +170,7 @@
           onkeydown={(e) => headKey(e, t.from, false)}
           ondragstart={(e) => dragStart(e, t.from)}
         >
-          <span class="b">{w.short}</span><strong>{unk ? '未知講者' : w.mod ? '主持人' : w.name || w.label}</strong>{#if t.trimmed}<span class="trim-tag">略過{skipWhy(cues[t.from])}</span>{/if}{#if unk}{@render unknownTag(t.from)}{:else if sug}<span class="sug-tag">建議</span>{/if}<span class="tp-x">取消換人點</span><span class="span">{fmtTime(cues[t.from].start)}–{fmtTime(cues[t.to].end)}</span>
+          <span class="b">{w.short}</span><strong>{unk ? '未知講者' : w.mod ? '主持人' : w.name || w.label}</strong>{#if t.trimmed}<span class="trim-tag">略過{skipWhy(cues[t.from])}</span>{/if}{#if unk}{@render unknownTag(t.from)}{:else if sug}<span class="sug-tag">建議</span>{/if}{#if checkAt.has(t.from)}<span class="check-tag" title="前一輪也是候選人：可能少了主持人的一輪，或講者標錯">請檢查</span>{/if}<span class="tp-x">取消換人點</span><span class="span">{fmtTime(cues[t.from].start)}–{fmtTime(cues[t.to].end)}</span>
         </div>
       {:else if first}
         <div class="turn-head removable" data-first="1" role="button" tabindex="0" title="點一下選擇一開始的發言者" onclick={(e) => onPick(0, e.currentTarget)} onkeydown={(e) => headKey(e, 0, true)}>
@@ -185,7 +185,7 @@
         {@const i = t.from + k}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
         <p class="line" class:current={i === current} class:drop-target={i === dropAt} class:focused={i === focusAt} data-i={i} tabindex="-1" onclick={(e) => clickLine(e, i)}>
-          <button class="ts" type="button" data-seek={cues[i].start}>{fmtTime(cues[i].start)}</button><span class="txt" title={editable ? '點一下：從這一句開始換人' : undefined}>{cues[i].text}{punct?.[i] || ''}</span>
+          <button class="ts" type="button" data-seek={cues[i].start}>{fmtTime(cues[i].start)}</button><span class="txt" title={editable ? '點一下：從這一句開始換人' : undefined}>{cues[i].text}</span>
         </p>
       {/each}
     </section>

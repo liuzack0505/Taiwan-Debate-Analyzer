@@ -2,12 +2,14 @@
   import { tick } from "svelte";
   import { app } from "../client/app.svelte.ts";
   import { findCueIndex, fmtTime, turns } from "../shared/segment.ts";
+  import { turnOrderChecks } from "../shared/turn-order.ts";
   import EditConfirm from "./EditConfirm.svelte";
   import StepHead from "./StepHead.svelte";
   import SectionBand from "./SectionBand.svelte";
   import Player from "./Player.svelte";
   import Transcript from "./Transcript.svelte";
   import TurnMenu from "./TurnMenu.svelte";
+  import TurnChecks from "./TurnChecks.svelte";
 
   // ---- 影片與逐字稿同步 ----
   let player = $state<Player>();
@@ -120,6 +122,15 @@
   );
   let spoke = $derived(new Set(app.speakers));
 
+  // 發言順序的提醒：講者模型建議完、使用者改過換人點或段落種類之後都重算；沒問題的先收起來（只在這個畫面）
+  let dismissed = $state(new Set<number>());
+  let orderChecks = $derived(
+    !editable || running || app.split.state !== "ok"
+      ? []
+      : turnOrderChecks(ts, app.sections).filter((c) => !dismissed.has(c.at)),
+  );
+  let checkAt = $derived(new Set(orderChecks.map((c) => c.at)));
+
   // ---- 換人選單 ----
   let menuAt = $state<{ i: number; anchor: HTMLElement } | null>(null);
 </script>
@@ -209,6 +220,13 @@
           >{fmtTime((total * k) / 6)}</span
         >{/each}
     </div>
+    <TurnChecks
+      checks={orderChecks}
+      cues={app.cues}
+      who={app.who}
+      onJump={focusTurn}
+      onDismiss={(cue) => (dismissed = new Set(dismissed).add(cue))}
+    />
     {#if app.cues.length}
       <SectionBand
         cues={app.cues}
@@ -254,7 +272,7 @@
         cues={app.cues}
         speakers={app.speakers}
         turnMarks={app.turnMarks}
-        punct={app.marks}
+        {checkAt}
         who={app.who}
         {editable}
         {current}

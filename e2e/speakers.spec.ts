@@ -227,6 +227,49 @@ test('sections: every turn starts unclassified, the user classifies turns, kinds
   expect(Array.isArray(g.analysis.replies)).toBe(true);
 });
 
+test('a kind change after the analysis asks nothing and keeps the analysis; the reply results are marked out of date until 只重做回應分析 runs', async ({ page }) => {
+  const id = await newRun();
+  await page.goto(`${site.url}/runs/${id}?step=speakers`);
+  await mark(page, 5, 'c1');
+  await mark(page, 10, 'c2');
+  await mark(page, 15, 'c1');
+  await saved(page);
+  await page.locator('[data-turn-kind="5"]').selectOption('cross');
+  await saved(page);
+  await unitsThenAnalysis(page);
+  await page.click('#analyze');
+  await expect.poll(async () => (await post('GET', `/api/runs/${id}`)).run.stages.analysis.status, { timeout: 30000 }).toBe('done');
+  await expect(page.locator('#comp .comp-name')).toHaveCount(3);
+  const labels = (await post('GET', `/api/runs/${id}`)).analysis.labels;
+  await expect(page.locator('#replies-info')).toContainText('只重做回應分析粗估約');
+  await expect(page.locator('#replies-stale')).toHaveCount(0);
+
+  // 改一輪的種類：不用確認，分析還是做完的
+  await page.click('[data-step="speakers"]');
+  await page.locator('[data-turn-kind="10"]').selectOption('cross');
+  await expect(page.locator('#edit-confirm')).toHaveCount(0);
+  await saved(page);
+  const g = await post('GET', `/api/runs/${id}`);
+  expect(g.run.stages.analysis.status).toBe('done');
+  expect(g.run.stages.units.status).toBe('done');
+  expect(g.analysis.labels).toEqual(labels);
+
+  // 分析那一步和結果都說回應的結果過時了
+  await page.click('[data-step="analysis"]');
+  await expect(page.locator('#replies-stale')).toBeVisible();
+  await expect(page.locator('#results-replies-stale')).toBeVisible();
+  const before = await page.locator('#comp .comp-meta').allTextContents();
+  await page.click('#redo-replies');
+  await expect.poll(async () => (await post('GET', `/api/runs/${id}`)).run.stages.analysis.status, { timeout: 30000 }).toBe('done');
+  await expect(page.locator('#progress')).toHaveCount(0, { timeout: 30000 });
+  await expect(page.locator('#replies-stale')).toHaveCount(0);
+  await expect(page.locator('#results-replies-stale')).toHaveCount(0);
+  expect(await page.locator('#comp .comp-meta').allTextContents()).toEqual(before); // 分類沒有變，統計也一樣
+  const after = await post('GET', `/api/runs/${id}`);
+  expect(after.analysis.labels).toEqual(labels);
+  expect(after.analysis.sections).toEqual(after.speakers.sections);
+});
+
 test('a turn point that needs a speaker is tagged; the next step waits until the user chooses one', async ({ page }) => {
   const id = await newRun();
   const g = await post('GET', `/api/runs/${id}`);
@@ -246,4 +289,45 @@ test('a turn point that needs a speaker is tagged; the next step waits until the
   expect((await post('GET', `/api/runs/${id}`)).speakers.marks).toEqual([{ cue: 5, speaker: 'c1' }, { cue: 12, speaker: 'c2' }]);
   await page.click('#to-units');
   await expect(page.locator('#step-units')).toBeVisible();
+});
+
+test('two candidates in a row are listed as a reminder with a tag on the turn; look jumps there, no problem hides it, a cross-examination kind makes it normal', async ({ page }) => {
+  const id = await newRun();
+  await page.goto(`${site.url}/runs/${id}?step=speakers`);
+  await expect(page.locator('#transcript .line')).toHaveCount(30);
+  await expect(page.locator('#turn-checks')).toHaveCount(0); // 沒有換人點：沒有提醒
+  await mark(page, 5, 'c1');
+  await mark(page, 10, 'c2'); // 主持人 → 1 → 2：兩位候選人直接接著講
+  await mark(page, 15, 'mod');
+  await mark(page, 20, 'c1');
+  await mark(page, 25, 'c1');
+  await saved(page);
+  await expect(page.locator('#turn-checks li')).toHaveCount(1);
+  await expect(page.locator('#turn-checks li')).toHaveAttribute('data-at', '10');
+  await expect(page.locator('#turn-checks')).toContainText('1 處發言順序可能有誤');
+  await expect(page.locator('#turn-checks li')).toContainText('（沒分類）');
+  await expect(page.locator('.check-tag')).toHaveCount(1);
+  await expect(page.locator('#turn-10 .check-tag')).toBeVisible();
+  // 提醒不擋下一步
+  await expect(page.locator('#to-units')).toBeEnabled();
+
+  // 「看這裡」：捲到逐字稿那一輪
+  await page.locator('[data-look="10"]').click();
+  await expect(page.locator('.line[data-i="10"]')).toHaveClass(/focused/);
+
+  // 把那一輪分類成交叉詰問：兩位候選人直接接著講就是正常的
+  await page.locator('[data-turn-kind="10"]').selectOption('cross');
+  await saved(page);
+  await expect(page.locator('#turn-checks')).toHaveCount(0);
+  await expect(page.locator('.check-tag')).toHaveCount(0);
+
+  // 改回沒分類：又出現；「沒問題」收起來，重新整理後會再出現
+  await page.locator('[data-turn-kind="10"]').selectOption('');
+  await saved(page);
+  await expect(page.locator('#turn-checks li')).toHaveCount(1);
+  await page.locator('[data-dismiss="10"]').click();
+  await expect(page.locator('#turn-checks')).toHaveCount(0);
+  await expect(page.locator('.check-tag')).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('#turn-checks li')).toHaveCount(1);
 });
