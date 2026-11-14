@@ -1,9 +1,11 @@
 <script lang="ts">
   import { fmtTime } from '../shared/segment.ts';
-  import type { Label, Sentence } from '../shared/types.ts';
+  import type { Label, RecheckField, Sentence } from '../shared/types.ts';
   import { FN, FN_VAR, type Who } from '../client/util.ts';
   import { DEFENSE_OPTIONS, HOST, NO_TARGET, OTHER_ACTOR, SPEECH_ACT_OPTIONS, TOPIC_OPTIONS, type LabelEdit } from '../shared/label-edits.ts';
   import Badge from './Badge.svelte';
+
+  const RECHECK_NAMES: Record<RecheckField, string> = { function: '類別', topic: '主題', target: '對象', defenseType: '防禦方式', speechAct: '提問／陳述' };
 
   // 發言清單：一列是一個單位（窄的畫面一列是一張卡片：時間、講者、類別一行，發言全寬在下面，其他欄位前面寫欄名，見 app.css 的 .sent-table）。可以依候選人、類別、低信心篩選，一次顯示一部分（顯示更多）。
   // 每列有類別、依類別而定的細項（自我宣揚＝主題、攻擊＝攻擊對象、防禦＝防禦方式、其他＝空）和言語行為（提問、陳述、其他；
@@ -104,6 +106,8 @@
             {@const fn = eff(s.id) ?? 'other'}
             {@const d = detail(s.id, fn)}
             {@const act = labels.get(s.id)!.speechAct ?? ''}
+            {@const lab = labels.get(s.id)!}
+            {@const changed = (Object.entries(lab.recheck ?? {}) as [RecheckField, string][]).filter(([f, was]) => lab[f] !== was)}
             <tr data-sentence={s.id} class:low={conf < low}>
               <td class="time-cell" data-label="時間"><button class="ts" type="button" data-seek={s.start} onclick={() => onSeek(s.start)}>{fmtTime(s.start)}</button></td>
               <td class="who-cell" data-label="講者"><Badge who={who(s.speaker)} variant="dot" /></td>
@@ -135,7 +139,7 @@
                   </select>
                 {:else}{act ? L('speechAct', act) : '未分析'}{/if}
               </td>
-              <td class="conf" data-label="信心"><b>{Math.round(conf * 100)}%</b>{#if conf < low}<small>建議複查</small>{/if}</td>
+              <td class="conf" data-label="信心"><b>{Math.round(conf * 100)}%</b>{#if conf < low}<small>建議複查</small>{/if}{#if changed.length}<small class="rechecked" data-rechecked={s.id}>Haiku 重選：{changed.map(([f]) => RECHECK_NAMES[f]).join('、')}{#if lab.recheck?.function !== undefined && lab.recheck.function !== lab.function}（Jev：{L('function', lab.recheck.function)} {Math.round(conf * 100)}%）{/if}</small>{/if}</td>
             </tr>
           {:else}
             <tr><td colspan="7" class="empty">沒有符合條件的句子。</td></tr>

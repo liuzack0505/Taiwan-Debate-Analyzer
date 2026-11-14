@@ -59,8 +59,9 @@ test('the chain mode is read-only: role tags from the same rules, verdicts as te
   expect(q('[data-tree-row="s6"]').dataset.role).toBe('start');
   click('[data-chain-unit="s4"]');
   expect(all('[data-unlink], [data-restore], select, #chain-edit-hint, #chain-undo, .edit-mark, [data-point-picker], #chain-body a').length).toBe(0);
-  expect(all('[data-verdict-key]').length).toBeGreaterThan(0);
-  expect(q('[data-verdict-key="s3:c2"]').textContent).toContain('沒有回答');
+  // 判斷只在卡片的摘要和連線的卡片，樹的列上沒有
+  expect(all('[data-verdict-key]').length).toBe(0);
+  expect(q('#chain-body .vd-sum, #chain-body .vd-ico, #verdict-legend')).toBeNull();
 });
 
 test('nothing on the page starts work or changes data, and no request is made', () => {

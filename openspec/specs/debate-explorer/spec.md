@@ -63,9 +63,9 @@ In the 討論點 mode, the previous and next buttons SHALL step through a set of
 - When the user chose a unit that is in one chain or more (see "Selecting a chain shows its lines"), the set is only the chains that hold that unit, in time order. The panel SHALL show the line 「這個單位的討論點」, and the position in this set (an example is 「1 / 2」). The buttons go around in a loop in this set only, without the statistics. When the unit is in one chain, the row SHALL show only the title. The set SHALL be all chains again when no unit is chosen: after Escape, a click on empty canvas, or a click on a unit that is in no chain.
 
 The panel SHALL also show:
-- Only the selected chain: its title, the time and the speaker of its first unit, the number of units and, when units of the chain are judged questions, a summary of their answer verdicts (the number of each verdict, with its icon).
+- Only the selected chain: its title, the time and the speaker of its first unit, the number of units. The card SHALL NOT show answer verdicts.
 
-When no chain is selected, the panel SHALL show a list of all chains in time order, which the user can scroll. Each row SHALL show the number of the chain, the speaker colour and the time of its first unit, its title, the icons and numbers of its verdicts, and the number of units. A click on a row SHALL select that chain, as the next button does. Below the list, the panel SHALL show the exchange table: for each candidate and section, the number of questions answered, answered implicitly and not answered. When the run has no discussion points, the panel SHALL tell the user that the points were not analyzed. A chain is a discussion point (see `discussion-points`).
+When no chain is selected, the panel SHALL show a list of all chains in time order, which the user can scroll. Each row SHALL show the number of the chain, the speaker colour and the time of its first unit, its title and the number of units. A row SHALL NOT show answer verdicts. A click on a row SHALL select that chain, as the next button does. Below the list, the panel SHALL show the exchange table: for each candidate and section, the number of questions answered, answered implicitly and not answered. When the run has no discussion points, the panel SHALL tell the user that the points were not analyzed. A chain is a discussion point (see `discussion-points`).
 
 #### Scenario: Next chain
 - **WHEN** chain 3 is selected and the user presses the next button
@@ -320,7 +320,7 @@ When the canvas moves to a unit because of the panel or because of 跟隨, the c
 - **THEN** the zoom is not below 65 % and the unit is above the sheet
 
 ### Requirement: A hover card shows the classification of a unit
-When the pointer rests on a unit of a candidate for 1 second, a floating card SHALL appear next to the unit. The card SHALL show the speaker and the time of the unit, the category (類別) and the topic (主題), each with the confidence of the model as a percentage. The card SHALL show only the results of the classification call of JEV. It SHALL NOT show results of the reply, answer or follow-up calls.
+When the pointer rests on a unit of a candidate for 1 second, a floating card SHALL appear next to the unit. The card SHALL show the speaker and the time of the unit, the category (類別) and the topic (主題), each with the confidence of the model as a percentage. The card SHALL show only the results of the classification of the unit. It SHALL NOT show results of the reply, answer or follow-up calls. When the recheck model chose the category or the topic again (see `confidence-recheck`) and the value changed, the card SHALL show the line 「Haiku 重選，Jev：」 with the value and the confidence of Jev.
 
 #### Scenario: Rest on a unit
 - **WHEN** the pointer stays on a candidate's attack unit about policy for 1 second
@@ -329,6 +329,10 @@ When the pointer rests on a unit of a candidate for 1 second, a floating card SH
 #### Scenario: Short hover
 - **WHEN** the pointer moves over a unit and leaves it before 1 second
 - **THEN** no card appears
+
+#### Scenario: A rechecked category
+- **WHEN** Jev chose 防禦 with 42 %, the recheck model chose 攻擊, and the pointer rests on the unit for 1 second
+- **THEN** the card shows 類別 攻擊 and the line 「Haiku 重選，Jev：防禦 42%」
 
 ### Requirement: Only candidate units under the pointer get a hover card
 The card SHALL NOT appear for units of the moderator or of other speakers, and SHALL NOT appear when a unit gets keyboard focus. Units SHALL NOT have a browser tooltip.
@@ -359,16 +363,16 @@ The card SHALL close when the pointer leaves the unit, and when the canvas is dr
 - **WHEN** the card is open and the user drags the canvas
 - **THEN** the card closes and does not open again during the drag
 
-### Requirement: The chain panel explains the verdicts and the corrections
-When the selected chain or the chain list has verdicts, the panel SHALL show a one-line legend of the verdict icons with the text 「隱含：沒有直接說，但從內容可推出答案」. The verdicts SHALL be shown as text with their icons and SHALL NOT be menus. The panel SHALL NOT have a control or a link to correct them; the user corrects them in the 討論點 tab of step 4.
+### Requirement: The chain panel shows no answer verdicts
+The 討論點 tab of the panel SHALL NOT show answer verdicts: not on the card of the selected chain, not on a row of the chain list, not on a row of the tree, and not as a legend of the verdict icons. The verdict of a question for a candidate is shown on the line card (see "Hovering a line shows the connection"). The panel SHALL NOT have a control or a link to correct a verdict; the user corrects them in the 討論點 tab of step 4. The exchange table of the panel, which counts the verdicts per candidate and section, is not changed.
 
 #### Scenario: Legend
 - **WHEN** the user selects a chain with a judged question
-- **THEN** the panel shows ✓ 有回答, ◐ 隱含回答, ✕ 沒有回答 and the line that explains 隱含
+- **THEN** the card, the tree rows and the chain list show no verdict icon, no verdict count and no legend, and the line card of the answer shows the verdict
 
 #### Scenario: Read-only
 - **WHEN** the user selects a chain with a judged question, in the app or on the public explore page
-- **THEN** the panel shows the title, the units and the verdicts as text, and no menu, button or link that corrects them
+- **THEN** the panel shows the title, the units and no menu, button or link that corrects a verdict
 
 ### Requirement: Chain units are marked on the canvas
 In the 討論點 mode, every unit that is part of a chain SHALL have a thin mark at its left on the canvas, in a theme colour, that does not move the text. Other modes SHALL NOT show the mark.

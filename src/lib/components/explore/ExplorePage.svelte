@@ -390,7 +390,7 @@
       if (!card || !r) return;
       // 放在這一句開頭的下面；下面放不下就放上面；不超出視窗，也不蓋到展開的面板
       const W = 300;
-      const H = card.fn.changed || card.topic.changed ? 190 : 140;
+      const H = card.fn.changed || card.topic.changed || card.fn.jev || card.topic.jev ? 190 : 140;
       const panel = panelOpen && !phone ? document.getElementById('explore-panel')?.getBoundingClientRect() : null;
       const minLeft = panel ? panel.right + 8 : 8;
       const left = Math.max(minLeft, Math.min(r.left, window.innerWidth - W - 8));
@@ -541,6 +541,7 @@
           <span class="uc-v" data-value={f.value}>{app.L(kind, f.value)}</span>
           {#if f.conf !== undefined}<span class="uc-conf">信心 {pct(f.conf)}</span>{/if}
         </div>
+        {#if f.jev !== undefined}<p class="uc-model" data-jev={kind}>Haiku 重選，Jev：{app.L(kind, f.jev)}{f.conf !== undefined ? ` ${pct(f.conf)}` : ''}</p>{/if}
         {#if f.changed}<p class="uc-model" data-model={kind}>使用者改過，模型：{app.L(kind, f.model)}{f.conf !== undefined ? ` ${pct(f.conf)}` : ''}</p>{/if}
       {/each}
     </div>

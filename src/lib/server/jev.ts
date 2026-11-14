@@ -181,7 +181,7 @@ export async function judgeAnswers(items: AnswerItem[], candidates: Candidate[],
     const answered = pick(res.answers.answered);
     const non = pick(res.answers.non_reply_type);
     const value = (answered.value as string) ?? 'none';
-    return { key: it.key, answered: value, nonReply: value === 'none' ? ((non.value as string) ?? null) : null, confidence: answered.confidence };
+    return { key: it.key, answered: value, nonReply: value === 'none' ? ((non.value as string) ?? null) : null, confidence: answered.confidence, ...(value === 'none' ? { nonReplyConfidence: non.confidence } : {}) };
   }, signal);
   return { mode: 'jev', inputTokens: usage, results };
 }

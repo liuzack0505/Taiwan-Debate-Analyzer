@@ -7,12 +7,13 @@ import { readFile } from 'node:fs/promises';
 import { applyCorrections, buildSentences, CURRENT_UNITS, hasSentencePunctuation, markTrimmed, MIN_UNIT_CHARS } from '../shared/segment.ts';
 import type { Candidate, Cue, Label, Point, Run, Sentence } from '../shared/types.ts';
 import { exchangeView, judgmentKey, replyWindows, sameSections, type Section } from '../shared/exchanges.ts';
-import { classify, hostActs, jevModel, judgeAnswers, judgeFollowUps, mapPool, type ClassifyItem, type HostItem } from './jev.ts';
+import { classify, cutText, hostActs, jevModel, judgeAnswers, judgeFollowUps, mapPool, type ClassifyItem, type HostItem } from './jev.ts';
 import { settingNum } from './settings.ts';
 import { POINT_ID, type LabelEdits } from '../shared/label-edits.ts';
 import { mockLinks, mockPoints } from './mock.ts';
 import { findPoints } from './discussion-points.ts';
-import { CONTEXT_AFTER, CONTEXT_BEFORE } from './questions.ts';
+import { buildClassifyQuestions, buildFollowUpQuestion, CONTEXT_AFTER, CONTEXT_BEFORE } from './questions.ts';
+import { applyFollowUpRecheck, applyJudgmentRecheck, applyLabelRecheck, canRecheck, judgmentQuestions, lowFields, recheckAll, recheckModel, type RecheckItem } from './recheck.ts';
 import { candidateTurns, canLink, linkConcurrency, linkIndex, linkModel, linkTranscript, linkTurn, roleName, type LinkUnit } from './reply-links.ts';
 import * as runs from './runs.ts';
 import { state } from './state.ts';
@@ -96,6 +97,10 @@ export interface AnalysisSettings {
   /** 找回應連結的模型；null 是模擬（模擬模式或沒有 OpenRouter 金鑰） */
   linkModel: string | null;
   linkConcurrency: number;
+  /** 信心門檻（0 到 1）：Jev 的信心低於它的答案交給複查模型重選；開始時讀一次 */
+  lowConfidence: number;
+  /** 複查低信心的模型；null 是不複查（模擬模式或沒有 OpenRouter 金鑰） */
+  recheckModel: string | null;
 }
 /** 用存好的分析重建單位和前後文（摘要、發佈、改類別都用這個，單位才和分析時一樣） */
 export const savedBuild = (a: { settings?: AnalysisSettings } | null | undefined) => ({ minChars: a?.settings?.minUnitChars, contextBefore: a?.settings?.contextBefore, contextAfter: a?.settings?.contextAfter });
@@ -120,10 +125,16 @@ export interface Judgment {
   answered: string;
   nonReply: string | null;
   confidence: number;
+  /** 沒有回答時，「哪一種不回答」的信心（Jev 的；沒有回答才有） */
+  nonReplyConfidence?: number;
+  /** 複查模型重選過：Jev 原本的答案（有這個欄位就是問過了） */
+  recheck?: { answered: string; nonReply: string | null };
 }
 export interface FollowUp {
   kind: string;
   confidence: number;
+  /** 複查模型重選過：Jev 原本的種類 */
+  recheck?: { kind: string };
 }
 /** 主持人或媒體的一個單位：提問、程序或背景 */
 export interface HostAct {
@@ -214,9 +225,40 @@ async function runJob(runId: string, { signal, cfg, labels, tokens, mode, groups
     .map(({ s, k }) => ({ id: s.id, speaker: role(s.speaker), text: s.text, context: kept.slice(Math.max(0, k - cfg.contextBefore), k).map(line), contextAfter: kept.slice(k + 1, k + 1 + cfg.contextAfter).map(line) }));
   await step('host', hostItems, (b) => hostActs(b, jev), (x) => hosts.set(x.id, { act: x.act, confidence: x.confidence }));
 
+  // 複查：Jev 信心低於門檻的答案，由複查模型讀整場逐字稿重選（沒有複查模型就跳過）。放在回應連結之前：連結的種類、要判斷的問題和追問都看新的分類
+  const low = cfg.lowConfidence;
   const speechActOf = (id: string) => labels.get(id)?.speechAct;
   const hostActOf = (id: string) => hosts.get(id)?.act;
   const parentOf = (id: string) => replies.get(id) ?? null;
+  const recheckCtx = () => ({ units: sents as LinkUnit[], sections: source.speakers.sections, hostActOf: (id: string) => hosts.get(id)?.act, nameOf: role });
+  const recheckPass = async (phase: string, items: RecheckItem[], apply: (id: string, answers: Record<string, string>) => void) => {
+    if (!cfg.recheckModel || !items.length) return;
+    if (signal.aborted) throw cancelled();
+    await runs.setProgress(runId, 'analysis', progressOf(phase, 0, Math.ceil(items.length / BATCH)));
+    await recheckAll(items, linkTranscript(recheckCtx()), {
+      signal,
+      model: cfg.recheckModel,
+      batch: BATCH,
+      concurrency: cfg.linkConcurrency,
+      onBatch: async (b, done, total) => {
+        meta.linkCost = (meta.linkCost ?? 0) + b.cost;
+        for (const [id, got] of b.answers) apply(id, got);
+        await save();
+        await runs.setProgress(runId, 'analysis', progressOf(phase, done, total));
+      },
+    });
+  };
+  const byUnit = new Map(sents.map((s) => [s.id, s]));
+  const labelItems: RecheckItem[] = [];
+  for (const [id, l] of labels) {
+    const u = byUnit.get(id);
+    const fields = lowFields(l, low);
+    if (!u || !fields.length) continue;
+    const all = buildClassifyQuestions(u.speaker, cands);
+    labelItems.push({ id, state: { candidates: cands.map((c) => c.label), speaker: cands.find((c) => c.id === u.speaker)?.label ?? u.speaker, sentence: u.text }, questions: Object.fromEntries(fields.map((f) => [f.qid, all[f.qid]])) });
+  }
+  await recheckPass('recheck-labels', labelItems, (id, got) => labels.set(id, applyLabelRecheck(labels.get(id)!, got)));
+
   const view = () => exchangeView(sents, source.speakers.sections, { speechActOf, hostActOf, isAttack: (id) => labels.get(id)?.function === 'attack', parentOf });
 
   // 第三階段：每一輪候選人的發言，模型讀整場逐字稿找出每個單位回應哪一個單位（只留第一個上層）；做完一輪存一次。
@@ -281,7 +323,16 @@ async function runJob(runId: string, { signal, cfg, labels, tokens, mode, groups
   const textOf = (ids2: string[]) => ids2.map((id) => byId.get(id)!.text).join('');
   const windows = replyWindows(ex.units, ex.questionsToJudge(), [...ids], parentOf);
   const answerItems = windows.filter((w) => !judgments.has(judgmentKey(w.question, w.candidate))).map((w) => ({ key: judgmentKey(w.question, w.candidate), speakerId: w.candidate, question: byId.get(w.question)!.text, reply: textOf(w.units) }));
-  await step('answer', answerItems, (b) => judgeAnswers(b, candPayload, jev), (x) => judgments.set(x.key, { answered: x.answered, nonReply: x.nonReply, confidence: x.confidence }));
+  await step('answer', answerItems, (b) => judgeAnswers(b, candPayload, jev), (x) => judgments.set(x.key, { answered: x.answered, nonReply: x.nonReply, confidence: x.confidence, ...(x.nonReplyConfidence !== undefined ? { nonReplyConfidence: x.nonReplyConfidence } : {}) }));
+  const answerRecheck: RecheckItem[] = windows.flatMap((w) => {
+    const key = judgmentKey(w.question, w.candidate);
+    const j = judgments.get(key);
+    const ask = j ? judgmentQuestions(j, low) : null;
+    if (!j || !ask) return [];
+    const who = cands.find((c) => c.id === w.candidate)?.label ?? w.candidate;
+    return [{ id: key, where: `問題單位 ${w.question}；${who}的回答單位 ${w.units.join('、')}`, state: { speaker: who, question: cutText(byId.get(w.question)!.text), reply: cutText(textOf(w.units)) }, questions: ask }];
+  });
+  await recheckPass('recheck-answers', answerRecheck, (id, got) => judgments.set(id, applyJudgmentRecheck(judgments.get(id)!, got)));
 
   // 第五階段：種類是追問的連結：提問的人聽完回答之後的反應
   const windowOf = new Map(windows.map((w) => [judgmentKey(w.question, w.candidate), w]));
@@ -293,6 +344,14 @@ async function runJob(runId: string, { signal, cfg, labels, tokens, mode, groups
       return { id: f.unit, speakerId: byId.get(f.unit)!.speaker, question: byId.get(f.question)!.text, reply: w ? textOf(w.units) : byId.get(f.reply)!.text, text: byId.get(f.unit)!.text };
     });
   await step('followup', followItems, (b) => judgeFollowUps(b, candPayload, jev), (x) => followUps.set(x.id, { kind: x.kind, confidence: x.confidence }));
+  const followRecheck: RecheckItem[] = ex.followUpTargets().flatMap((f) => {
+    const cur = followUps.get(f.unit);
+    if (!cur || cur.recheck || cur.confidence >= low) return [];
+    const w = windowOf.get(judgmentKey(f.question, byId.get(f.reply)!.speaker));
+    const who = cands.find((c) => c.id === byId.get(f.unit)!.speaker)?.label ?? byId.get(f.unit)!.speaker;
+    return [{ id: f.unit, where: `提問的人的問題單位 ${f.question}；回答單位 ${w ? w.units.join('、') : f.reply}`, state: { speaker: who, question: cutText(byId.get(f.question)!.text), reply: cutText(w ? textOf(w.units) : byId.get(f.reply)!.text), sentence: byId.get(f.unit)!.text }, questions: buildFollowUpQuestion() }];
+  });
+  await recheckPass('recheck-followups', followRecheck, (id, got) => followUps.set(id, applyFollowUpRecheck(followUps.get(id)!, got)));
   await runs.completeStage(runId, 'analysis', body(true), { keepLater });
 }
 
@@ -331,7 +390,7 @@ export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?
   const source: BuildInput = { transcript: got.transcript, speakers: got.speakers };
   // 這次分析的設定：接續時用原本那份（單位和前後文才一樣），重跑時從設定頁讀；短句字數跟著切分單位那一步
   // 只重做回應：單位和分類的前後文照這份分析的（單位才一樣），模型和流程參數用現在的（換模型、改設定就是要重做的原因）
-  const now: AnalysisSettings = { jevModel: jevModel(), concurrency: settingNum('JEV_CONCURRENCY'), batch: settingNum('ANALYSIS_BATCH'), contextBefore: settingNum('CONTEXT_BEFORE'), contextAfter: settingNum('CONTEXT_AFTER'), minUnitChars: got.units?.minUnitChars ?? MIN_UNIT_CHARS, linkModel: canLink() ? linkModel() : null, linkConcurrency: linkConcurrency() };
+  const now: AnalysisSettings = { jevModel: jevModel(), concurrency: settingNum('JEV_CONCURRENCY'), batch: settingNum('ANALYSIS_BATCH'), contextBefore: settingNum('CONTEXT_BEFORE'), contextAfter: settingNum('CONTEXT_AFTER'), minUnitChars: got.units?.minUnitChars ?? MIN_UNIT_CHARS, linkModel: canLink() ? linkModel() : null, linkConcurrency: linkConcurrency(), lowConfidence: settingNum('LOW_CONFIDENCE') / 100, recheckModel: canRecheck() ? recheckModel() : null };
   const cfg: AnalysisSettings =
     mode === 'continue' && a?.settings
       ? a.settings

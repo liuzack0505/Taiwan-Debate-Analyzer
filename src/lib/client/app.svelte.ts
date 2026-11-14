@@ -1042,7 +1042,7 @@ export class AppState {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   showAnalysisProgress(p: any) {
     if (!p?.total) this.analysisProgress = { done: 0, total: 1, text: '分析開始中…' };
-    else this.analysisProgress = { done: p.done, total: p.total, text: p.phase === 'split' ? `切分單位 ${p.done} / ${p.total} 輪發言（可以關掉網頁，伺服器會繼續跑）` : p.phase === 'host' ? `判斷主持人和媒體的發言 ${p.done} / ${p.total}` : p.phase === 'link' ? `找出每個單位在回應誰 ${p.done} / ${p.total} 輪（可以關掉網頁，伺服器會繼續跑）` : p.phase === 'points' ? '整理討論點（約一分半；可以關掉網頁，伺服器會繼續跑）' : p.phase === 'answer' ? `判斷問題有沒有被回答 ${p.done} / ${p.total}` : p.phase === 'followup' ? `判斷追問 ${p.done} / ${p.total}` : `分類中 ${p.done} / ${p.total} 句（可以關掉網頁，伺服器會繼續跑）` };
+    else this.analysisProgress = { done: p.done, total: p.total, text: p.phase === 'split' ? `切分單位 ${p.done} / ${p.total} 輪發言（可以關掉網頁，伺服器會繼續跑）` : p.phase === 'host' ? `判斷主持人和媒體的發言 ${p.done} / ${p.total}` : p.phase === 'link' ? `找出每個單位在回應誰 ${p.done} / ${p.total} 輪（可以關掉網頁，伺服器會繼續跑）` : p.phase === 'points' ? '整理討論點（約一分半；可以關掉網頁，伺服器會繼續跑）' : p.phase === 'answer' ? `判斷問題有沒有被回答 ${p.done} / ${p.total}` : p.phase === 'followup' ? `判斷追問 ${p.done} / ${p.total}` : p.phase === 'recheck-labels' ? `複查低信心的分類 ${p.done} / ${p.total} 批` : p.phase === 'recheck-answers' ? `複查低信心的回答判斷 ${p.done} / ${p.total} 批` : p.phase === 'recheck-followups' ? `複查低信心的追問 ${p.done} / ${p.total} 批` : `分類中 ${p.done} / ${p.total} 句（可以關掉網頁，伺服器會繼續跑）` };
   }
 
   // 讀這一筆目前的狀態並顯示；還在跑就繼續定時讀

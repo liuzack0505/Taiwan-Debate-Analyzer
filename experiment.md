@@ -204,3 +204,19 @@ What is still wrong:
 - About 40% to 50% of the candidate units are in no point. Most are statements that nobody replied to, which is the rule, but nobody counted the wrong ones.
 
 The user corrects these in the 討論點 tab of step 4 (checklist of points for each unit, title, 「這不是回應」).
+
+## 10. Recheck of low-confidence Jev answers (2026 Taipei mayoral debate, TVBS / 三立)
+
+2026-11-14. Only the reply passes were done again on the saved analysis (the Jev labels stayed), `LOW_CONFIDENCE` 50 %, `RECHECK_MODEL` Claude Haiku 5.5, whole transcript cached. Compared with the saved analysis from before.
+
+| Pass | Answers | Below 50 % and asked | Changed by Haiku |
+|---|---|---|---|
+| Labels (5 fields) | 267 units, 1335 fields | 197 fields (150 units) | 100 fields: defense type 43, topic 25, target 18, category 9, speech act 5 |
+| Answer judgments | 55 | 35 | 26 (answered or type of non-reply) |
+| Follow-ups | 25 | 2 | 2 |
+
+- Extra cost: US$0.037 (link cost US$0.072 → US$0.109).
+- Defense type and target are the most changed fields. Most of their low confidences are on units where the field does not apply (`not_defense`, `none`), so many changes there are between "does not apply" values. Nobody checked them by hand.
+- **The `s115` case is not fixed by this.** Jev gave its speech act `question` a confidence of 0.74, above the threshold, so it was not asked again. Only its topic was asked (the answer stayed `character`). The wrong "question" label was not low-confidence.
+- The judgment of `s115` for 沈伯洋 was made again by Jev in this run (`none`, attacks the questioner, confidence 0.04), and Haiku changed the type to `political_point`.
+- No accuracy was measured: there is no gold for these fields, only the counts of what changed.

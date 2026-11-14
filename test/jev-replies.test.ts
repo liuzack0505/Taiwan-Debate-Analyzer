@@ -44,7 +44,7 @@ test('the answer judgment sends the question and the reply, cut at the start and
   const long = '開'.repeat(800) + '中'.repeat(800) + '尾'.repeat(800);
   answer = (k) => (k === 'answered' ? { choice: 'none', confidence: 0.7 } : { choice: 'political_point', confidence: 0.6 });
   const r = await judgeAnswers([{ key: 's3:c2', speakerId: 'c2', question: '你知道原因嗎？', reply: long }], cands);
-  assert.deepEqual(r.results, [{ key: 's3:c2', answered: 'none', nonReply: 'political_point', confidence: 0.7 }]);
+  assert.deepEqual(r.results, [{ key: 's3:c2', answered: 'none', nonReply: 'political_point', confidence: 0.7, nonReplyConfidence: 0.6 }]);
   const sent = bodies[0].state.reply as string;
   assert.ok(sent.length <= TURN_CHARS);
   assert.ok(sent.startsWith('開') && sent.endsWith('尾') && sent.includes('……'));

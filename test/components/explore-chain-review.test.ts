@@ -74,7 +74,7 @@ test('the point list jumps to a point; the point is a tree with its title, inden
   expect(all('[data-chain-row]').map((r) => r.dataset.chainRow)).toEqual(['p1', 'p2']);
   expect(q('[data-chain-row="p1"] .tx').textContent).toBe('捷運的經費');
   expect(q('[data-chain-row="p1"]').textContent).toContain('5 段');
-  expect(q('[data-chain-row="p1"]').getAttribute('aria-label')).toContain('沒有回答 1');
+  expect(q('[data-chain-row="p1"]').getAttribute('aria-label')).not.toContain('沒有回答'); // 清單的列上沒有回答判斷
   click('[data-chain-row="p2"]');
   expect(q('#chain-current').dataset.chain).toBe('p2');
   expect(q('#chain-name').textContent).toBe('誰說錯了');
@@ -91,11 +91,9 @@ test('the point list jumps to a point; the point is a tree with its title, inden
   expect(treeIds()).toEqual(['s0', 's1', 's3', 's4', 's2']);
   expect(all('[data-tree-row]').map((r) => r.dataset.depth)).toEqual(['0', '1', '2', '3', '1']);
   expect(all('[data-tree-row] .role').map((r) => r.textContent)).toEqual(['問', '答', '追問', '答', '答']);
-  // 判斷在回答的那一列（陳美玲第一個回答 s0 的單位 s1；追問 s3 的判斷在 s4），是文字不是選單
-  expect(q('[data-tree-row="s1"] [data-verdict-key="s0:c2"]').textContent).toContain('沒有回答');
-  expect(q('[data-tree-row="s4"] [data-verdict-key="s3:c2"]').textContent).toContain('有回答');
-  expect(q('[data-tree-row="s2"] [data-verdict-key]')).toBeNull();
-  expect(q('#verdict-legend').textContent).toContain('隱含：沒有直接說，但從內容可推出答案');
+  // 判斷不在樹的列上（在卡片的摘要和連線的卡片），樹裡沒有判斷的標籤
+  expect(all('[data-tree-row] [data-verdict-key]').length).toBe(0);
+  expect(q('#chain-body .vd-sum, #chain-body .vd-ico, #verdict-legend')).toBeNull(); // 面板裡沒有任何回答判斷
 });
 
 test('the page is read-only: no control or link that changes a link, a point or a verdict, and nothing is saved', async () => {
@@ -116,7 +114,8 @@ test('the points follow the corrections made in step 4: a moved unit, a new titl
   click('[data-chain-row="p1"]');
   expect(treeIds()).toEqual(['s0', 's1', 's3', 's4']);
   expect(all('[data-tree-row]').map((r) => r.dataset.depth)).toEqual(['0', '1', '0', '1']);
-  expect(q('[data-tree-row="s1"] [data-verdict-key="s0:c2"]').textContent).toContain('隱含回答');
+  expect(all('[data-tree-row] [data-verdict-key]').length).toBe(0);
+  expect(q('#chain-body .vd-sum, #chain-body .vd-ico, #verdict-legend')).toBeNull();
   // 一個討論點只剩一個單位就不列出來
   app.setPoints('s5', []);
   app.setPoints('s2', []);

@@ -115,6 +115,8 @@ export interface AnswerResult {
   answered: string;
   nonReply: string | null;
   confidence: number;
+  /** 沒有回答時，「哪一種不回答」的信心 */
+  nonReplyConfidence?: number;
 }
 // 模擬：問題和回答的字重疊越多，越算有回答（重疊一些算隱含回答）；沒有回答一律算「轉而談自己的政治論點」
 export function mockAnswer(item: AnswerItem): AnswerResult {

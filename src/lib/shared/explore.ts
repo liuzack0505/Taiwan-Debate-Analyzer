@@ -389,7 +389,11 @@ export interface CardField {
   /** 模型的信心；公開網站的資料沒有 */
   conf?: number;
   changed: boolean;
+  /** 複查模型重選後和 Jev 不一樣時，Jev 原本的答案（信心 conf 是 Jev 的）；公開網站的資料沒有 */
+  jev?: string;
 }
+/** 複查模型把這個欄位改成和 Jev 不一樣的答案：Jev 原本的答案 */
+const jevOf = (l: Label, f: 'function' | 'topic'): { jev?: string } => (l.recheck?.[f] !== undefined && l.recheck[f] !== l[f] ? { jev: l.recheck[f] } : {});
 /** 滑鼠停在單位上的卡片內容：只有 Jev 分類那一次的類別和主題；沒有分類（主持人、其他人）就是 null */
 export function unitCard(
   id: string,
@@ -400,7 +404,7 @@ export function unitCard(
   const fn = overrides.get(id);
   const topic = edits.get(id)?.topic;
   return {
-    fn: { value: fn ?? l.function, model: l.function, conf: l.functionConfidence, changed: fn !== undefined && fn !== l.function },
-    topic: { value: topic ?? l.topic, model: l.topic, conf: l.topicConfidence, changed: topic !== undefined && topic !== l.topic },
+    fn: { value: fn ?? l.function, model: l.function, conf: l.functionConfidence, changed: fn !== undefined && fn !== l.function, ...jevOf(l, 'function') },
+    topic: { value: topic ?? l.topic, model: l.topic, conf: l.topicConfidence, changed: topic !== undefined && topic !== l.topic, ...jevOf(l, 'topic') },
   };
 }

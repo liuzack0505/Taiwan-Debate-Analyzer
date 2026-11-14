@@ -112,8 +112,8 @@ test('the chain mode: the chain list and the exchange table without a chain, the
   expect(q('#exchange-counts [data-cand="c1"] [data-kind="cross"]').textContent).toContain('沒有回答 1');
   // 全部回應鏈的清單：點一條就選它
   expect(all('[data-chain-row]').map((x) => x.dataset.chainRow)).toEqual(['s3', 's7']);
-  expect(q('[data-chain-row="s3"] .vd-ico').textContent).toBe('✕');
-  expect(q('#verdict-legend').textContent).toContain('隱含：沒有直接說，但從內容可推出答案');
+  expect(q('[data-chain-row="s3"] .vd-ico')).toBeNull(); // 清單的列上沒有回答判斷
+  expect(q('#verdict-legend')).toBeNull();
   q('[data-chain-row="s7"]').click();
   expect(onSelect).toHaveBeenLastCalledWith('s7');
   q('#chain-next').click();
@@ -128,10 +128,11 @@ test('the chain mode: the chain list and the exchange table without a chain, the
   expect(q('#exchanges')).toBeNull();
   expect(q('#chain-list')).toBeNull();
   expect(q('#chain-name').textContent).toBe('捷運的經費');
-  expect(q('#chain-current .vd-sum').getAttribute('aria-label')).toBe('回答判斷：沒有回答 1');
+  expect(q('#chain-current .vd-sum')).toBeNull();
+  expect(q('#chain-body .vd-ico')).toBeNull();
   expect(all('[data-tree-row] .role').map((x) => x.textContent)).toEqual(['問', '答']);
   // 唯讀：判斷只顯示，沒有「這不是回應」
-  expect(q('[data-tree-row="s4"] .vd-edit').textContent).toContain('林志明');
+  expect(q('[data-tree-row] .vd-edit')).toBeNull();
   expect(q('[data-verdict]')).toBeNull();
   expect(q('[data-unlink]')).toBeNull();
   q('#chain-prev').click();

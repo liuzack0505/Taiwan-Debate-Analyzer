@@ -103,7 +103,8 @@ test('the explore button opens the read-only explore page, and its back link ret
   await expect(page.locator('#chain-name')).toHaveText('改善通勤的做法');
   await expect(page.locator('[data-tree-row="s4"]')).toHaveAttribute('data-role', 'answer');
   await page.click('[data-chain-unit="s4"]');
-  await expect(page.locator('[data-verdict-key="s3:c2"]')).toContainText('沒有回答');
+  await expect(page.locator('#chain-body .vd-sum, #chain-body .vd-ico, #verdict-legend')).toHaveCount(0); // 面板裡沒有回答判斷，在連線的卡片裡
+  await expect(page.locator('[data-tree-row] [data-verdict-key]')).toHaveCount(0);
   await expect(page.locator('[data-unlink], [data-restore], #explore select, #chain-edit-hint, .edit-mark, [data-point-picker], #chain-body a')).toHaveCount(0);
   // 其他分頁都打得開
   for (const m of ['attacks', 'conclusion', 'composition']) {

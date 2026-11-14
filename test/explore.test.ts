@@ -298,3 +298,10 @@ test('unitCard: the classification of the model with its confidences, and the va
   // 改回和模型一樣：不算改過
   assert.equal(unitCard('u1', { labels, overrides: new Map([['u1', 'attack']]), edits: none })!.fn.changed, false);
 });
+
+test('unitCard: a field that the recheck model changed shows the answer of Jev; the same answer shows nothing', () => {
+  const l = { id: 'u1', function: 'attack', functionConfidence: 0.42, functionProbs: {}, topic: 'policy', topicConfidence: 0.81, target: 'c2', targetConfidence: 0.7, defenseType: 'none', defenseConfidence: 0.9, recheck: { function: 'defense', topic: 'policy' } };
+  const c = unitCard('u1', { labels: new Map([['u1', l]]), overrides: new Map(), edits: new Map() })!;
+  assert.deepEqual(c.fn, { value: 'attack', model: 'attack', conf: 0.42, changed: false, jev: 'defense' });
+  assert.equal(c.topic.jev, undefined);
+});

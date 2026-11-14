@@ -76,7 +76,11 @@ export interface Label {
   /** 提問、陳述或其他；第 4 版以前的分析沒有 */
   speechAct?: string;
   speechActConfidence?: number;
+  /** 複查模型重選過的欄位：欄位名 → Jev 原本的答案（有這個鍵就是問過了，選的答案一樣也算）。欄位本身放最後的答案，信心是 Jev 的 */
+  recheck?: Partial<Record<RecheckField, string>>;
 }
+/** 分類裡可以複查的五個欄位 */
+export type RecheckField = 'function' | 'topic' | 'target' | 'defenseType' | 'speechAct';
 
 export type StageName = 'transcript' | 'speakers' | 'units' | 'analysis' | 'summary';
 export type StageStatus = 'pending' | 'running' | 'done' | 'failed';

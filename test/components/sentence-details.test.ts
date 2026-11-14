@@ -112,3 +112,15 @@ test('read only: the details are text, with no selects', () => {
   expect(row('c').textContent).toContain('未分析');
   unmount(c);
 });
+
+test('a field that the recheck model chose again is marked, with the answer of Jev for a changed category', () => {
+  const marked = new Map(labels);
+  marked.set('b', label('b', { function: 'attack', functionConfidence: 0.42, speechAct: 'assertion', recheck: { function: 'defense', speechAct: 'question', topic: 'policy' } }));
+  const c = show({ labels: marked });
+  const mark = row('b').querySelector('[data-rechecked="b"]')!;
+  expect(mark.textContent).toContain('Haiku 重選：類別、提問／陳述');
+  expect(mark.textContent).toContain('Jev：防禦 42%');
+  expect(mark.textContent).not.toContain('主題'); // 主題答案一樣，不算改過
+  expect(row('a').querySelector('[data-rechecked]')).toBeNull();
+  unmount(c);
+});
