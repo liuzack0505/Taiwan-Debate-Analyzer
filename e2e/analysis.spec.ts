@@ -1,7 +1,7 @@
 // 分析（模擬模式）：開始、即時進度、取消、接續、重跑；統計；手動改類別；下載
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { consoleErrors, Fakes, startSite, stubYouTube, splitUnits } from './support.ts';
+import { consoleErrors, Fakes, resultsTab, startSite, stubYouTube, splitUnits } from './support.ts';
 
 let fakes: Fakes;
 let site: Awaited<ReturnType<typeof startSite>>;
@@ -51,13 +51,19 @@ test('start shows live progress; cancel keeps the partial result; continue and r
   await expect(page.locator('#step-results .stale')).toHaveCount(0);
   await expect(page.locator('#comp .comp-name')).toHaveCount(3);
   await expect(page.locator('table.matrix tbody tr')).toHaveCount(3);
+  // 結果分三個分頁：先是統計，單位清單在「單位」
+  await expect(page.locator('#results-tabs [role="tab"]')).toHaveText([/^統計$/, /^單位$/, /^討論點\s*\d+$/]);
+  await expect(page.locator('#sentence-list')).toHaveCount(0);
+  await resultsTab(page, 'units');
   await expect(page.locator('#sentence-list tbody tr').first()).toBeVisible();
+  await expect(page.locator('#comp')).toHaveCount(0);
 
   // 重跑：結果先清掉，再重新出現
   await expect(page.locator('#to-summary')).toHaveText('下一步'); // 做完了：下一步和重新分析
   await page.click('#redo-analysis'); // 結果就在這一頁，重跑的按鈕也是
   await expect(page.locator('#progress')).toBeVisible();
   await expect(page.locator('#progress')).toHaveCount(0, { timeout: 30000 });
+  await resultsTab(page, 'stats');
   await expect(page.locator('#comp .comp-name')).toHaveCount(3);
   expect(errors).toEqual([]);
 });
@@ -68,14 +74,18 @@ test('a manual category change updates the statistics, is saved and survives a r
   await toResults(page);
   await expect(page.locator('#comp .comp-name')).toHaveCount(3);
   const before = await stats(page);
+  await resultsTab(page, 'units');
   const row = page.locator('#sentence-list tbody tr').first();
   const sel = row.locator('select.fn-select');
   const was = await sel.inputValue();
   const to = was === 'attack' ? 'acclaim' : 'attack';
   await sel.selectOption(to);
+  await resultsTab(page, 'stats');
   expect(await stats(page)).not.toEqual(before);
+  await resultsTab(page, 'units');
   await page.waitForTimeout(900); // 存檔有 0.5 秒延遲
-  await page.reload();
+  await page.reload(); // 分頁記在網址：重新載入還是「單位」
+  await expect(page).toHaveURL(/tab=units/);
   await expect(page.locator('#sentence-list tbody tr').first().locator('select.fn-select')).toHaveValue(to);
   // 篩選：只看攻擊
   await page.click('[data-filter-fn="attack"]');
@@ -89,14 +99,20 @@ test('the sentence list shows and edits the details; the attack matrix follows a
   await page.click('#analyze');
   await toResults(page);
   await expect(page.locator('#comp .comp-name')).toHaveCount(3);
+  // 攻擊矩陣在「統計」，單位清單在「單位」
+  const matrix = async () => {
+    await resultsTab(page, 'stats');
+    const text = await page.locator('table.matrix').innerText();
+    await resultsTab(page, 'units');
+    return text;
+  };
+  const before = await matrix();
   await page.click('[data-filter-fn="attack"]');
   const row = page.locator('#sentence-list tbody tr').first();
   const id = await row.getAttribute('data-sentence');
   const target = row.locator('select[data-detail="target"]');
   await expect(target).toBeVisible();
   const was = await target.inputValue();
-  const matrix = () => page.locator('table.matrix').innerText();
-  const before = await matrix();
   // 攻擊對象改成「無」：這一句不再算進任何一格
   const to = was === 'none' ? (await target.locator('option').evaluateAll((os) => (os as HTMLOptionElement[]).map((o) => o.value).find((v) => v !== 'none')))! : 'none';
   await target.selectOption(to);
@@ -175,6 +191,10 @@ test('on a phone the banner is one row and each unit of the list is a card; on a
   await expect(page.locator('#step-banner .bstep.open .blabel')).toBeVisible();
   await expect(page.locator('#step-banner .bstep:not(.open) .blabel').first()).toBeHidden();
   await expect(page.locator('[data-step="units"]')).toHaveAttribute('aria-label', /切分單位/);
+  // 三個分頁在一列裡，不超出畫面
+  const tabs = (await page.locator('#results-tabs').boundingBox())!;
+  expect(tabs.x + tabs.width).toBeLessThanOrEqual(390);
+  await resultsTab(page, 'units');
   // 卡片：類別在畫面裡、和時間同一行；發言差不多是全寬
   const row = page.locator('#sentence-list tbody tr[data-sentence]').first();
   await row.scrollIntoViewIfNeeded();

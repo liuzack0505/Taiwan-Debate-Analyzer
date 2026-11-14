@@ -78,6 +78,7 @@ test('the policy summary is its own step after the analysis; redo asks only when
   await page.click('[data-step="analysis"]');
   await expect(page.locator('#redo-analysis')).toBeVisible();
   await expect(page.locator('#comp .comp-name')).toHaveCount(3);
+  await page.click('#results-tabs [data-tab="units"]');
   await expect(page.locator('#sentence-list')).toBeVisible();
   await expect(page.locator('#policy-summary')).toHaveCount(0);
   await page.click('[data-step="summary"]');

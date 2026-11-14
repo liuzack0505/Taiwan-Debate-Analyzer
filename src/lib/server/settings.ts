@@ -31,7 +31,7 @@ export const SETTINGS: SettingDef[] = [
   { env: 'TYPESAFE_API_KEY', group: 'keys', kind: 'key', default: null, label: 'TypeSafe（Jev）', desc: '逐句分類', link: { label: '到 TypeSafe 取得金鑰', href: 'https://typesafe.ai' } },
   { env: 'OPENROUTER_MODEL', group: 'models', kind: 'model', default: DEFAULT_TEXT_MODEL, label: '文字模型', desc: '找候選人、建議每一輪的講者和段落種類、整理政見摘要。' },
   { env: 'SPLIT_MODEL', group: 'models', kind: 'model', default: DEFAULT_TEXT_MODEL, label: '切分單位', desc: '把每一輪發言切成一個問題、一個主張或一個回答。' },
-  { env: 'LINK_MODEL', group: 'models', kind: 'model', default: DEFAULT_TEXT_MODEL, label: '找回應連結', desc: '讀整場逐字稿，找出候選人的每個單位在回應前面哪一句。一場辯論約 US$0.06。' },
+  { env: 'LINK_MODEL', group: 'models', kind: 'model', default: DEFAULT_TEXT_MODEL, label: '找回應連結', desc: '讀整場逐字稿，找出候選人的每個單位在回應前面哪一句，再把談同一件事的單位整理成討論點。一場辯論約 US$0.07。' },
   { env: 'TRANSCRIBE_MODEL', group: 'models', kind: 'model', default: 'microsoft/mai-transcribe-2', label: '語音轉文字', desc: '把影片音訊轉成有標點的逐字稿，也分出不同的說話者。約 US$0.10／音訊小時。' },
   { env: 'JEV_MODEL', group: 'models', kind: 'model', default: 'jev-1.14.0', label: 'Jev 分類模型', desc: '固定版本，不同場次的結果才能互相比較。' },
   { env: 'JEV_CONCURRENCY', group: 'pipeline', kind: 'int', default: 8, min: 1, max: 32, unit: '個', label: '同時送出的分類請求', desc: 'Jev 帳號上限約每秒 80 個請求。調高會比較快，也比較容易被限流。' },

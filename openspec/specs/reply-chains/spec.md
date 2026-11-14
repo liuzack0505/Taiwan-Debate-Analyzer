@@ -40,50 +40,35 @@ Without an OpenRouter key, or in mock mode, the system SHALL make the parents wi
 - **WHEN** a unit answers nothing
 - **THEN** it has no parent
 
-### Requirement: Chains are trees of units made from the links
-The system SHALL make chains from the links: a chain is the set of units that are connected by reply links. A unit SHALL have at most one parent and MAY have several replies, so a chain is a tree and MAY branch. A chain SHALL have an id and its units SHALL be ordered by time. A unit with no parent and no replies SHALL NOT be a chain.
-
-#### Scenario: Question, answer, follow-up
-- **WHEN** A asks, B answers and A challenges the answer
-- **THEN** the three units are in one chain in that order
-
-#### Scenario: One question, several answers
-- **WHEN** a media asker asks and both candidates answer in turn
-- **THEN** the chain has one root and a branch for each candidate
-
-#### Scenario: Over sections
-- **WHEN** the root of a chain is in a statement and a reply is in a cross-examination
-- **THEN** both are in the same chain
-
-#### Scenario: A lone question
-- **WHEN** a question gets no reply link
-- **THEN** it is not part of a chain
-
 ### Requirement: The whole chain can be read from any of its units
-For any unit in a chain, the system SHALL give the whole chain, from its root to its last reply, including the parts before and after that unit.
+For any unit in a chain, the system SHALL give each whole chain of that unit: every unit of each discussion point that holds the unit (see `discussion-points`), in order of time, including the parts before and after that unit.
 
 #### Scenario: From a question
-- **WHEN** the chain of a question is asked for
-- **THEN** it holds the question, all the replies to it and the replies to those, in order of time
+- **WHEN** the chains of a question that is in one point are asked for
+- **THEN** there is one chain, with the question and every other unit of its discussion point, in order of time
 
 #### Scenario: From a reply
-- **WHEN** the chain of a reply in the middle is asked for
-- **THEN** it holds the same whole chain, including the units before it
+- **WHEN** the chains of a reply in the middle are asked for
+- **THEN** each holds its whole chain, including the units before the reply
+
+#### Scenario: Unit in two points
+- **WHEN** the chains of a unit that is in two points are asked for
+- **THEN** there are two chains, in time order of their first units
 
 ### Requirement: A changed link is saved and the chains follow
-The system SHALL accept a change of the parent of a unit, including to none. The parent SHALL be an earlier unit by another speaker. The change SHALL be saved apart from the model's value, the chains SHALL be built again from the changed links, and the model's value SHALL stay unchanged. The 回應鏈 mode of the explore page SHALL let the user change a parent to none (「這不是回應」) and undo that change (see `debate-explorer`). A page control to choose another parent is left to a later change.
+The system SHALL accept a change of the parent of a unit, including to none. The parent SHALL be an earlier unit by another speaker. The change SHALL be saved apart from the model's value, the trees of the chains and the link kinds SHALL follow the changed links, and the model's value SHALL stay unchanged. The 討論點 tab of step 4 SHALL let the user change a parent to none (「這不是回應」) and undo that change (see `discussion-points`). A changed parent SHALL NOT change the points of a unit. A page control to choose another parent is left to a later change.
 
 #### Scenario: Change a parent
 - **WHEN** a changed parent for a unit is saved
-- **THEN** the chains built from the links use it and the saved model value is unchanged
+- **THEN** the trees of the chains use it and the saved model value is unchanged
 
 #### Scenario: Back to the model's value
 - **WHEN** the user chooses the parent that the model gave
 - **THEN** no correction is kept
 
 #### Scenario: Not a reply
-- **WHEN** the user presses 「這不是回應」 on a unit in the explore page
-- **THEN** the correction 'no parent' is saved for that unit, the unit is not in the chain any more, and the link kinds of the other units are computed again
+- **WHEN** the user presses 「這不是回應」 on a unit in the 討論點 tab of step 4
+- **THEN** the correction 'no parent' is saved for that unit, the unit stays in its points, at the top level, and the link kinds of the other units are computed again
 
 ### Requirement: Each link has a kind
 Each link from a unit to its parent SHALL have one kind, from rules on the rounds. In the same round, a link SHALL be 回答 (answer) when a unit outside the asker's turns links to a question or an attack in the asker's turns, or to a moderator or media question, and 追問 (follow-up) when a unit in the asker's turns links to the reply to the asker's own question. Every other link SHALL be 反駁 (rebut).
@@ -127,7 +112,7 @@ The system SHALL compute the kinds when the page or the server reads the run, fr
 - **THEN** the kind of the link changes from answer to rebuttal at once
 
 ### Requirement: The reply links are disclosed and estimated
-The note that tells the user what is sent to OpenRouter SHALL name the step that finds the reply links. When a link model is used, the card of the analysis step SHALL give an estimate of the link step after the Jev estimate.
+The note that tells the user what is sent to OpenRouter SHALL name the step that finds the reply links. When a link model is used, the card of the analysis step SHALL give an estimate of the link step after the Jev estimate. The estimate SHALL include the discussion point request (see `discussion-points`).
 
 #### Scenario: Disclosure
 - **WHEN** the user reads the note about external processing on the home page
@@ -135,4 +120,4 @@ The note that tells the user what is sent to OpenRouter SHALL name the step that
 
 #### Scenario: Estimate
 - **WHEN** the link model is the default Claude Haiku 5.5 and the analysis step is open for a debate of about 29,000 characters and 42 candidate turns
-- **THEN** the card says 「找回應連結粗估約 …」 with a cost of about US$0.06
+- **THEN** the card says 「找回應連結粗估約 …」 with a cost of about US$0.07

@@ -45,16 +45,19 @@ export function summaryEstimate(chars: number, candidates: number, model: string
  * 找回應連結：每一輪候選人的發言一個請求，整場逐字稿（加約 1000 token 的提示詞）放在快取的前段：
  * 第一個請求寫進快取（輸入價 ×1.25），之後的請求從快取讀（輸入價 ×0.1）；約四分之一的輪次要重問一次；
  * 每個請求另有約 300 token 的指定和約 1350 token 的輸出（大多是推理）。
- * 2026-11-08 量 TVBS 那場（28,975 字、42 輪）：53 個請求，US$0.060
+ * 2026-11-08 量 TVBS 那場（28,975 字、42 輪）：53 個請求，US$0.060。
+ * 之後整理討論點再送一個請求：整場逐字稿（不從快取讀，提示詞不一樣）和約 17,000 token 的輸出（大多是推理）。
+ * 2026-11-13 量同一場：37,896 token 進、17,073 出，US$0.012
  */
+const POINT_OUT = 17000;
 export function linkEstimate(chars: number, turns: number, model: string | null | undefined): Estimate {
   if (!turns) return { tokens: 0, usd: model === DEFAULT_TEXT_MODEL ? 0 : null };
   const prefix = chars * TOKENS_PER_CHAR + 1000;
   const requests = turns * 1.25;
   const fresh = requests * 300;
   const out = requests * 1350;
-  const usd = prefix * HAIKU_IN * 1.25 + prefix * (requests - 1) * HAIKU_IN * 0.1 + fresh * HAIKU_IN + out * HAIKU_OUT;
-  return { tokens: Math.round(prefix * requests + fresh + out), usd: model === DEFAULT_TEXT_MODEL ? usd : null };
+  const usd = prefix * HAIKU_IN * 1.25 + prefix * (requests - 1) * HAIKU_IN * 0.1 + fresh * HAIKU_IN + out * HAIKU_OUT + prefix * HAIKU_IN + POINT_OUT * HAIKU_OUT;
+  return { tokens: Math.round(prefix * requests + fresh + out + prefix + POINT_OUT), usd: model === DEFAULT_TEXT_MODEL ? usd : null };
 }
 
 /** 逐句分類（Jev）：每句送本文和前文，加上每句約 520 token 的指示；每百萬 token 約 US$0.042 */

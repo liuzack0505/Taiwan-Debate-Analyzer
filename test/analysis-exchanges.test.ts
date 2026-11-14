@@ -125,4 +125,19 @@ test('a media question to both candidates and the cross-examination: replies, ju
   assert.equal((await put({ [answer.id]: { repliesTo: same.id } })).status, 400);
   assert.equal((await put({ [answer.id]: { repliesTo: tvbs.id }, [`${tvbs.id}:c1`]: { answered: 'implicit' } })).status, 200);
   assert.deepEqual((await runs.getRun(id)).analysis.edits, { [answer.id]: { repliesTo: tvbs.id }, [`${tvbs.id}:c1`]: { answered: 'implicit' } });
+
+  // 討論點：模擬模式下，回應連結連在一起的單位是一個討論點；每個討論點兩個單位以上，編號 p1、p2…
+  const points = (await runs.getRun(id)).analysis.points as { id: string; title: string; units: string[] }[];
+  assert.ok(points.length > 0);
+  assert.deepEqual(points.map((p) => p.id), points.map((_, i) => `p${i + 1}`));
+  assert.ok(points.every((p) => p.title && p.units.length >= 2 && p.units.every((u) => byId.has(u))));
+  // 改討論點：討論點和單位都要存在；一個單位可以在好幾個討論點，也可以都不在；標題只能改存在的討論點
+  assert.equal((await put({ [answer.id]: { points: ['p999'] } })).status, 400);
+  assert.equal((await put({ s99999: { points: ['p1'] } })).status, 400);
+  assert.equal((await put({ p999: { title: '沒有這個' } })).status, 400);
+  assert.equal((await put({ [answer.id]: { points: ['p1', 'p1'] } })).status, 400);
+  const two = points.length > 1 ? ['p1', 'p2'] : ['p1'];
+  assert.equal((await put({ [answer.id]: { points: two }, [later.id]: { points: [] }, [tvbs.id]: { points: ['p1'] }, p1: { title: '新的標題' } })).status, 200);
+  assert.deepEqual((await runs.getRun(id)).analysis.edits, { [answer.id]: { points: two }, [later.id]: { points: [] }, [tvbs.id]: { points: ['p1'] }, p1: { title: '新的標題' } });
+  assert.deepEqual((await runs.getRun(id)).analysis.points, points, 'the model points are not changed');
 });

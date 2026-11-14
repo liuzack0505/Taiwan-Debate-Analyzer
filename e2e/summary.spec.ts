@@ -65,6 +65,7 @@ test('make the summary, check an idea against its sentences, see it go out of da
   const at = await page.locator('.idea .ts').first().getAttribute('data-seek');
   await page.click('[data-step="analysis"]');
   await expect(page.locator('#policy-summary')).toHaveCount(0); // 逐句分類這一頁沒有政見摘要
+  await page.click('#results-tabs [data-tab="units"]');
   const row = page.locator(`#sentence-list tbody tr:has(button.ts[data-seek="${at}"])`).first();
   while ((await row.count()) === 0 && (await page.locator('#sentence-more').isVisible())) await page.click('#sentence-more');
   await row.locator('select.fn-select').selectOption('attack');

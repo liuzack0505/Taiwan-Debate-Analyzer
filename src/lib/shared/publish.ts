@@ -1,12 +1,13 @@
 // 公開網站用的資料包（bundle）：一筆分析裡，公開頁面會顯示的東西，其他都不放。
 // 不放：對照逐字稿、來源網址、影片說明、信心數字、模型的機率、模型名稱。類別是使用者手動修正過的（eff）。
 // 純函式：伺服器（發佈）和測試用同一支；句子由呼叫的人用分析同一支 buildSentences 建好再傳進來
-import type { Section } from './exchanges.ts';
+import { effPoints, type Section } from './exchanges.ts';
 import { effFollowUp, effJudgment, effParent, withEdits, type JudgmentValue, type LabelEdits } from './label-edits.ts';
-import type { Candidate, Label, Sentence, SummaryFile } from './types.ts';
+import type { Candidate, Label, Point, Sentence, SummaryFile } from './types.ts';
 
 // 第 2 版：加上言語行為、回應哪一個單位、追問的反應、段落、問題對每位候選人的判斷；拿掉具體證據和承諾。
-// 防禦對攻擊的配對（links）拿掉了：攻擊的回應從回應哪一個單位（repliesTo）算
+// 防禦對攻擊的配對（links）拿掉了：攻擊的回應從回應哪一個單位（repliesTo）算。
+// 討論點（points）：使用者改過之後的，只放兩個單位以上的
 export const BUNDLE_VERSION = 2;
 
 export interface BundleLabel {
@@ -45,6 +46,8 @@ export interface Bundle {
   judgments?: Record<string, JudgmentValue>;
   /** 主持人和媒體提問人的單位裡是提問的（有回應連結時才有；連結的種類要用） */
   hostQuestions?: string[];
+  /** 討論點（分析整理過才有）：標題和單位（依時間）；一個單位可以在好幾個 */
+  points?: Point[];
 }
 
 export interface BundleInput {
@@ -64,6 +67,8 @@ export interface BundleInput {
   sections?: Section[] | null;
   /** 主持人和媒體單位的作用（question / procedural / context） */
   hostActs?: Iterable<[string, { act: string }]> | null;
+  /** 模型整理的討論點（使用者的修正在 edits） */
+  points?: Point[] | null;
 }
 
 // 段落從 cue 編號換成單位的位置：開頭的 cue 在這一段裡的單位。公開網站把單位的位置當成 cue 用，段落才對得上
@@ -120,5 +125,6 @@ export function buildBundle(input: BundleInput): Bundle {
     labels,
     summary: summary && summary.candidates.length ? summary : null,
     ...(exchanges ? { sections: unitSections(input.sections ?? [], input.sentences), judgments: outJudgments, hostQuestions } : {}),
+    ...(input.points ? { points: effPoints(input.points, input.edits, input.sentences).filter((p) => p.units.length >= 2) } : {}),
   };
 }

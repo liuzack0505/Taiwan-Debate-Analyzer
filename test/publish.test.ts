@@ -110,3 +110,13 @@ test('the sections of the bundle are positions in its units, not cue numbers', (
   const b = buildBundle({ ...base, sentences: units, replies: [['s1', null]], sections: [{ from: 0, to: 8, kind: 'statement' }, { from: 9, to: 20, kind: 'cross' }, { from: 21, to: 30, kind: 'question' }] });
   expect(b.sections).toEqual([{ from: 0, to: 1, kind: 'statement' }, { from: 2, to: 3, kind: 'cross' }]);
 });
+
+test('the bundle holds the discussion points with the corrections applied, and only those with two units or more', () => {
+  const points = [{ id: 'p1', title: '捷運', units: ['s1', 's2'] }, { id: 'p2', title: '誰說謊', units: ['s2', 's3'] }, { id: 'p3', title: '會變小的', units: ['s1', 's3'] }];
+  const plain = buildBundle({ ...base, points });
+  expect(plain.points).toEqual(points); // 一個單位可以在好幾個討論點
+  const b = buildBundle({ ...base, points, edits: { s3: { points: ['p1', 'p2'] }, p2: { title: '說謊的指控' } } });
+  expect(b.points).toEqual([{ id: 'p1', title: '捷運', units: ['s1', 's2', 's3'] }, { id: 'p2', title: '說謊的指控', units: ['s2', 's3'] }]);
+  expect('points' in buildBundle(base)).toBe(false); // 沒有整理過討論點
+  expect(buildBundle({ ...base, points: [] }).points).toEqual([]);
+});

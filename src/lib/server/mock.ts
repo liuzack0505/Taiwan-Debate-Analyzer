@@ -1,7 +1,8 @@
 // 模擬模式：沒有 TYPESAFE_API_KEY 時使用的關鍵字分類器。
 // 只用來測試介面流程，結果不具分析價值。
-import type { DebateTurn, ExchangeView } from '../shared/exchanges.ts';
-import type { Candidate, Label } from '../shared/types.ts';
+import { buildChains, type DebateTurn, type ExchangeView } from '../shared/exchanges.ts';
+import { preview } from '../shared/explore.ts';
+import type { Candidate, Label, Point, Sentence } from '../shared/types.ts';
 
 function hash(s: string): number {
   let h = 2166136261;
@@ -95,6 +96,12 @@ export function mockLinks(view: ExchangeView, labelOf: (id: string) => Pick<Labe
     for (const id of t.ids) out.push([id, t.round === null && labelOf(id)?.function === 'defense' ? lastAttackOn(id, t.speaker) : parent]);
   }
   return out;
+}
+
+// 模擬的討論點（沒有 OpenRouter 金鑰或模擬模式）：回應連結連在一起的單位是一個討論點，標題是第一個單位開頭的字
+export function mockPoints(units: Pick<Sentence, 'id' | 'idx' | 'text'>[], parentOf: (id: string) => string | null | undefined): Point[] {
+  const byId = new Map(units.map((u) => [u.id, u]));
+  return buildChains(units, parentOf).chains.map((c, i) => ({ id: `p${i + 1}`, title: preview(byId.get(c.ids[0])!.text, 15), units: c.ids }));
 }
 
 export interface AnswerItem {

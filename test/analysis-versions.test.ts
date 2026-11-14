@@ -120,6 +120,9 @@ test('with a language model, turns are split once; a continued analysis reuses t
   const realLinks = links.deps.chatFn;
   const fakeLinks = fakeLinkChat();
   links.deps.chatFn = fakeLinks.fn; // 有金鑰、不是模擬模式：回應連結也會問模型
+  const pointsMod = await import('../src/lib/server/discussion-points.ts');
+  const realPoints = pointsMod.deps.chatFn;
+  pointsMod.deps.chatFn = async () => ({ content: '{"points":[]}', usage: {} }) as never; // 討論點也會問模型
   let calls = 0;
   // 假的模型：每兩段一個單位（和句子切法不一樣，才看得出來用的是模型的分組）
   split.deps.chatFn = async (messages) => {
@@ -150,6 +153,7 @@ test('with a language model, turns are split once; a continued analysis reuses t
   } finally {
     split.deps.chatFn = real;
     links.deps.chatFn = realLinks;
+    pointsMod.deps.chatFn = realPoints;
     delete process.env.OPENROUTER_API_KEY;
   }
 });
@@ -191,6 +195,16 @@ test('reply links: the first turn goes alone, then the others; the cost is saved
   const links = await import('../src/lib/server/reply-links.ts');
   const { SpeakerError } = await import('../src/lib/server/speakers.ts');
   const realLinks = links.deps.chatFn;
+  // 討論點：一個請求，整場逐字稿；第一次失敗（分析失敗），接續時只再送這一個請求
+  const pointsMod = await import('../src/lib/server/discussion-points.ts');
+  const realPoints = pointsMod.deps.chatFn;
+  const pointCalls: { transcript: string; extra: unknown }[] = [];
+  let pointAnswer: (() => string) | null = null;
+  pointsMod.deps.chatFn = async (messages, opts) => {
+    pointCalls.push({ transcript: String(messages[1].content), extra: opts.extra });
+    if (!pointAnswer) throw new SpeakerError('模型沒有回傳內容：finish_reason=length');
+    return { content: pointAnswer(), usage: { cost: 0.01 } } as never;
+  };
   const id = await readyRun(); // 單位：沒有金鑰，一句一個單位
   process.env.OPENROUTER_API_KEY = 'test';
   process.env.LINK_CONCURRENCY = '3';
@@ -228,15 +242,32 @@ test('reply links: the first turn goes alone, then the others; the cost is saved
     const again = fakeLinkChat(() => [], 0.002);
     links.deps.chatFn = again.fn;
     await startAnalysis(id, { mode: 'continue' });
-    const g = await waitFor(id, status('done'), 'done after continue');
+    // 連結都做完了，討論點的請求失敗：分析失敗，連結留著，沒有討論點
+    const noPoints = await waitFor(id, status('failed'), 'point failure');
+    assert.match(noPoints.run.stages.analysis.error ?? '', /finish_reason=length/);
+    assert.equal(pointCalls.length, 1);
+    assert.match(pointCalls[0].transcript, /^整場辯論的逐字稿：\n\n## 段落：/);
+    assert.deepEqual(pointCalls[0].extra, { max_tokens: 40000, reasoning: { max_tokens: 12000 }, usage: { include: true } });
+    assert.equal('points' in noPoints.analysis, false);
+    assert.equal(new Map(noPoints.analysis.replies).size, built.items.length);
     assert.equal(again.calls.length, turns.length - doneTurns.length); // 只送沒有連結的輪次
+    // 再接續：連結一輪都不再送，討論點的請求再送一次；兩個候選人的單位做成一個討論點
+    const cands = built.sents.filter((u) => /^c\d+$/.test(u.speaker));
+    const pair = [cands[0], cands.find((u) => u.speaker !== cands[0].speaker)!].map((u) => u.id);
+    pointAnswer = () => JSON.stringify({ points: [{ title: '第一件事', units: pair }] });
+    await startAnalysis(id, { mode: 'continue' });
+    const g = await waitFor(id, status('done'), 'done after continue');
+    assert.equal(pointCalls.length, 2);
+    assert.deepEqual(g.analysis.points, [{ id: 'p1', title: '第一件事', units: pair }]);
+    assert.equal(again.calls.length, turns.length - doneTurns.length);
     assert.deepEqual(new Set(again.calls.flatMap((c) => c.ids)), new Set(turns.filter((t) => !doneTurns.includes(t)).flatMap((t) => t.map((u) => u.id))));
     assert.equal(new Map(g.analysis.replies).size, built.items.length);
     assert.equal(g.analysis.meta.linkModel, 'anthropic/claude-haiku-5.5');
-    assert.ok(Math.abs(g.analysis.meta.linkCost - 0.002 * (good.calls.length + again.calls.length)) < 1e-9, `cost ${g.analysis.meta.linkCost}`);
+    assert.ok(Math.abs(g.analysis.meta.linkCost - 0.002 * (good.calls.length + again.calls.length) - 0.01) < 1e-9, `cost ${g.analysis.meta.linkCost}`); // 連結的請求加上討論點的請求
     assert.equal('links' in g.analysis, false);
   } finally {
     links.deps.chatFn = realLinks;
+    pointsMod.deps.chatFn = realPoints;
     delete process.env.OPENROUTER_API_KEY;
     delete process.env.LINK_CONCURRENCY;
   }

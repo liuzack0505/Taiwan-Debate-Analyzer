@@ -1,8 +1,10 @@
 // 下載分析結果（CSV 或 JSON）：每個單位一列，類別和細項是手動修正後的，另外保留模型原本的類別。
+// 討論點：這個單位在的每個討論點的標題（改過之後的），用「；」隔開；JSON 另外有整份討論點。
 // 提問與交叉詰問：言語行為、回應哪一個單位和連結的種類（回答、追問、反駁）、追問的反應；問題對每位候選人的判斷寫在問題那一列（「候選人=回答了多少/方式」，用分號隔開）
 import type { AppState } from './app.svelte.ts';
 
 export function exportRows(app: AppState) {
+  const titleOf = new Map(app.viewPoints.map((p) => [p.id, p.title]));
   return app.sentences.map((s) => {
     const l = app.viewLabels.get(s.id);
     const model = app.labels.get(s.id);
@@ -21,6 +23,7 @@ export function exportRows(app: AppState) {
       replies_to: app.parentOf(s.id) ?? '',
       reply_kind: app.kindOf(s.id) ?? '',
       follow_up: app.followUpOf(s.id) ?? '',
+      points: (app.unitPoints.get(s.id) ?? []).map((p) => titleOf.get(p) ?? '').join('；'),
       answers: app.judgmentKeys
         .filter((k) => k.startsWith(`${s.id}:`))
         .map((k) => {
@@ -46,7 +49,7 @@ export function exportJudgments(app: AppState) {
 
 // JSON 下載的內容：做過政見摘要就一起放進去（CSV 是每句一列，不放摘要）
 export function exportPayload(app: AppState) {
-  return { source: app.source, candidates: app.cands, meta: app.meta, sentences: exportRows(app), ...(app.sections ? { sections: app.sections } : {}), ...(app.hasExchanges ? { judgments: exportJudgments(app) } : {}), ...(app.summary ? { summary: app.summary } : {}) };
+  return { source: app.source, candidates: app.cands, meta: app.meta, sentences: exportRows(app), ...(app.sections ? { sections: app.sections } : {}), ...(app.hasExchanges ? { judgments: exportJudgments(app) } : {}), ...(app.points ? { points: app.viewPoints.filter((p) => p.units.length) } : {}), ...(app.summary ? { summary: app.summary } : {}) };
 }
 
 export function exportData(app: AppState, kind: 'csv' | 'json') {

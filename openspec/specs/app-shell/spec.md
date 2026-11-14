@@ -172,7 +172,7 @@ The home page, the new analysis page, speaker segmentation and sentence classifi
 
 #### Scenario: Results on the sentence classification page
 - **WHEN** the user opens the sentence classification view of a run with labels
-- **THEN** the parts are in this order: the controls, the download buttons and the publish control, the low-confidence notice (only when some units are below the threshold), the section filter with the composition, attack matrix and panel, the exchanges, the unit list
+- **THEN** the parts are in this order: the controls, the download buttons and the publish control, the notices, and the three tabs 統計, 單位 and 討論點 with the content of the selected tab
 
 #### Scenario: Sentence list
 - **WHEN** the unit list is shown
@@ -180,7 +180,7 @@ The home page, the new analysis page, speaker segmentation and sentence classifi
 
 #### Scenario: Low-confidence notice
 - **WHEN** the user presses "only these N units" in the notice
-- **THEN** the unit list is filtered to the units below the threshold and scrolled into view
+- **THEN** the 單位 tab is selected, and the unit list is filtered to the units below the threshold and scrolled into view
 
 ### Requirement: Step 1 of a saved run shows the candidate card
 The video source view of a saved run SHALL show the candidate card of the design: a row for each candidate with the number circle, name and ballot number, and the host. The card SHALL be editable while no transcription runs and locked while one runs and for the built-in sample. When it is editable it SHALL have a button to find the candidates again, which is the only place to do it.
@@ -545,3 +545,22 @@ The stylesheet SHALL define a type scale of ten sizes as tokens (`--fs-2xs` 12 p
 #### Scenario: Changed component
 - **WHEN** a rule of the unit list, the section band, the banner, the unit step or the settings page is changed
 - **THEN** its font size is one of the tokens
+
+### Requirement: The results of step 4 are in three tabs
+Below the card of the sentence classification step and its notices, the results SHALL be in three tabs in this order: 統計, 單位 and 討論點. Only the selected tab SHALL show its content. 統計 SHALL be selected when the step opens, unless the address names a tab. The 討論點 tab SHALL show the number of points. The tabs SHALL work with the arrow keys, and the selected tab SHALL be in the address so that a reload keeps it.
+
+#### Scenario: Open
+- **WHEN** the user opens step 4 of a run with labels
+- **THEN** the 統計 tab is selected and shows the section filter with the composition, the attack matrix and panel, and the exchanges
+
+#### Scenario: Units
+- **WHEN** the user selects 單位
+- **THEN** the low-confidence notice (when some units are below the threshold) and the unit list show, and the statistics do not
+
+#### Scenario: Link to a tab
+- **WHEN** the user opens the address of step 4 with the 討論點 tab
+- **THEN** the 討論點 tab is selected
+
+#### Scenario: Keyboard
+- **WHEN** the focus is on the 統計 tab and the user presses the right arrow key
+- **THEN** the 單位 tab is selected and has the focus

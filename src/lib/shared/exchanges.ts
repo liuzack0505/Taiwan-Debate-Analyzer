@@ -1,6 +1,7 @@
 // 提問與交叉詰問：段落（申論、提問、交叉詰問）、一個問題的「回答範圍」、回應鏈。
 // 純函式，網頁、伺服器和公開網站共用，三邊算出一樣的結果。
-import type { Sentence, SpeakerId } from './types.ts';
+import type { Point, Sentence, SpeakerId } from './types.ts';
+import type { LabelEdit, LabelEdits } from './label-edits.ts';
 
 export type SectionKind = 'statement' | 'question' | 'cross';
 export const SECTION_KINDS: SectionKind[] = ['statement', 'question', 'cross'];
@@ -67,7 +68,7 @@ export function sameSections(a: Section[] | null | undefined, b: Section[] | nul
 // ---- 回應鏈 ----
 
 export interface Chain {
-  /** 鏈的編號：最前面那個單位的編號 */
+  /** 鏈的編號：討論點的編號（p3）；buildChains 做的鏈是最前面那個單位的編號 */
   id: string;
   /** 依時間排的單位編號 */
   ids: string[];
@@ -106,6 +107,53 @@ export function buildChains(units: Pick<Sentence, 'id' | 'idx'>[], parentOf: (id
   }
   chains.sort((a, b) => idx.get(a.id)! - idx.get(b.id)!);
   return { chains, chainOf };
+}
+
+// ---- 討論點 ----
+
+/** 一個討論點當成一條鏈：有標題；parent 只留「上層也在這個討論點」的連結 */
+export interface PointChain extends Chain {
+  title: string;
+}
+
+const pointNo = (id: string) => Number(id.slice(1));
+/** 討論點的編號依數字排（p2 在 p10 前面），不重複 */
+export const sortPointIds = (ids: readonly string[]): string[] => [...new Set(ids)].sort((a, b) => pointNo(a) - pointNo(b));
+
+/** 單位 → 它在哪些討論點（依討論點的順序） */
+export function pointsOf(points: readonly Point[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const p of points) for (const u of p.units) out.set(u, [...(out.get(u) ?? []), p.id]);
+  return out;
+}
+
+// 改過後的討論點：使用者改過的單位（edits[單位].points 是它全部的討論點）只在列出的討論點；標題用使用者改的。
+// 單位依時間；單位都離開的討論點還在（第 4 步要能復原），用的地方自己挑兩個單位以上的
+export function effPoints(points: readonly Point[], edits: LabelEdits | ReadonlyMap<string, LabelEdit> | null | undefined, units: readonly Pick<Sentence, 'id' | 'idx'>[]): Point[] {
+  const idx = new Map(units.map((u) => [u.id, u.idx]));
+  const sets = new Map(points.map((p) => [p.id, new Set(p.units.filter((u) => idx.has(u)))]));
+  const entries: Iterable<[string, LabelEdit]> = !edits ? [] : edits instanceof Map ? edits : Object.entries(edits as LabelEdits);
+  const titles = new Map<string, string>();
+  for (const [key, e] of entries) {
+    if (e.title !== undefined) titles.set(key, e.title);
+    if (e.points === undefined || !idx.has(key)) continue;
+    for (const s of sets.values()) s.delete(key);
+    for (const pid of e.points) sets.get(pid)?.add(key);
+  }
+  return points.map((p) => ({ id: p.id, title: titles.get(p.id) ?? p.title, units: [...sets.get(p.id)!].sort((a, b) => idx.get(a)! - idx.get(b)!) }));
+}
+
+/** 每個討論點做成一條鏈（單位的順序照討論點裡的）：上層在同一個討論點、而且在前面才留著 */
+export function pointChains(points: readonly Point[], parentOf: (id: string) => string | null | undefined): PointChain[] {
+  return points.map((p) => {
+    const at = new Map(p.units.map((u, i) => [u, i]));
+    const parent: Record<string, string> = {};
+    for (const u of p.units) {
+      const par = parentOf(u);
+      if (par && at.has(par) && at.get(par)! < at.get(u)!) parent[u] = par;
+    }
+    return { id: p.id, title: p.title, ids: [...p.units], parent };
+  });
 }
 
 // ---- 一個問題的回答範圍 ----

@@ -329,6 +329,17 @@ span.unk-tag { cursor: default; }
 .results { padding: 0 0 96px; }
 .step.flush { padding-bottom: 0; }
 #step-summary.results { padding-top: 48px; }
+/* 第 4 步結果的分頁：統計、單位、討論點（一列膠囊，選了的是實心） */
+.rtabs { margin-top: 40px; display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--pill); max-width: 100%; }
+.rtab { min-height: 40px; padding: 0 22px; display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 999px; background: transparent; color: var(--ink); font-size: var(--fs-m); font-weight: 500; white-space: nowrap; cursor: pointer; }
+.rtab:hover { background: color-mix(in srgb, var(--surface) 60%, transparent); }
+.rtab[aria-selected="true"] { background: var(--surface); box-shadow: var(--shadow-s); font-weight: 600; }
+.rtab .n { min-width: 22px; padding: 0 6px; border-radius: 999px; background: var(--accent-tint); font-size: var(--fs-2xs); font-weight: 600; line-height: 1.7; text-align: center; font-variant-numeric: tabular-nums; }
+.rpanel > .sec:first-child { margin-top: 40px; }
+@media (max-width: 760px) {
+  .rtabs { display: flex; margin-top: 28px; }
+  .rtab { flex: 1 1 0; justify-content: center; padding: 0 10px; }
+}
 .sec { margin-top: 72px; }
 .sec:first-of-type { margin-top: 64px; }
 /* 候選人的卡片：兩位就兩欄填滿一列，三位三欄，再多就換行；窄的時候一欄 */

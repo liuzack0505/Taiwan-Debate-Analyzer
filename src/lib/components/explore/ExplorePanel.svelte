@@ -2,7 +2,7 @@
   export type Mode = 'composition' | 'chains' | 'attacks' | 'conclusion' | 'video';
   export const MODES: { id: Mode; label: string }[] = [
     { id: 'composition', label: '發言組成' },
-    { id: 'chains', label: '回應鏈' },
+    { id: 'chains', label: '討論點' },
     { id: 'attacks', label: '攻擊' },
     { id: 'conclusion', label: '結論' },
     { id: 'video', label: '影片' },
@@ -13,7 +13,7 @@
   import type { Snippet } from 'svelte';
 
   // 探索頁左上角浮在畫布上的面板（半透明）：標題列是四個模式的分頁和收起按鈕，下面是目前模式的內容。
-  // 收起來只留標題列；內容自己決定收起時還留什麼（回應鏈留著第幾條和上一條、下一條）。
+  // 收起來只留標題列；內容自己決定收起時還留什麼（討論點留著第幾個和上一個、下一個）。
   // 手機（窄於 700 px）上是底部的抽屜：全寬、固定高度；收起來只露出把手、分頁和 ‹ › 那一列。點把手或往上、往下滑也可以展開、收起
   let {
     mode,

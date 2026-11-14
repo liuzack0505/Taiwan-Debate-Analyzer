@@ -3,7 +3,7 @@
 import type { ExploreSource } from '#lib/client/explore-source.ts';
 import { labeled, whoOf, type Who } from '#lib/client/util.ts';
 import { ANSWERED_LABELS, DEFENSE_LABELS, FOLLOW_UP_LABELS, FUNCTION_LABELS, NON_REPLY_LABELS, SECTION_LABELS, SPEECH_ACT_LABELS, TOPIC_LABELS } from '#lib/shared/labels.ts';
-import { exchangeView, type Section } from '#lib/shared/exchanges.ts';
+import { exchangeView, pointChains, type Section } from '#lib/shared/exchanges.ts';
 import type { JudgmentValue } from '#lib/shared/label-edits.ts';
 import type { Bundle } from '#lib/shared/publish.ts';
 import type { Candidate, Label, Sentence, SummaryFile } from '#lib/shared/types.ts';
@@ -27,7 +27,7 @@ export interface View {
   judgmentOf: (key: string) => JudgmentValue | null;
   /** 政見摘要（共用元件要的形狀）；沒有是 null */
   summary: SummaryFile | null;
-  /** 探索頁要的資料：唯讀（沒有 edit），卡片沒有信心和模型的答案 */
+  /** 探索頁要的資料（唯讀）：卡片沒有信心和模型的答案 */
   explore: ExploreSource;
 }
 
@@ -91,6 +91,7 @@ export function toView(b: Bundle): View {
       linkKind: exchanges.linkKind,
       isQuestion: exchanges.isQ,
       hasExchanges: Array.isArray(b.sections),
+      points: b.points ? pointChains(b.points, parentOf) : null,
       summary,
       videoId: b.videoId ?? '',
       card: (id) => {

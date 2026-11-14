@@ -17,15 +17,15 @@ import {
   speakersFromMarks,
 } from '../shared/segment.ts';
 import { fillNumbers, moveCandidate, nextNumber } from '../shared/candidates.ts';
-import { effFollowUp, effJudgment, effParent, trimEdit, trimJudgment, withEdits, type JudgmentValue, type LabelEdit } from '../shared/label-edits.ts';
-import { exchangeView, sameSections, type Section } from '../shared/exchanges.ts';
+import { effFollowUp, effJudgment, effParent, trimEdit, trimJudgment, trimPointTitle, withEdits, type JudgmentValue, type LabelEdit } from '../shared/label-edits.ts';
+import { effPoints, exchangeView, pointChains, pointsOf, sameSections, type Section } from '../shared/exchanges.ts';
 import { splitTurns, unitsOf, type UnitsFile } from '../shared/units.ts';
 import { capInputs, policyInputs, staleCandidates } from '../shared/policy.ts';
 import { classifyEstimate, formatEstimate, linkEstimate, replyJevEstimate, summaryEstimate, turnModelEstimate } from '../shared/estimates.ts';
-import type { Candidate, Cue, Label, Mark, Progress, Run, Segment, Sentence, SummaryFile } from '../shared/types.ts';
+import type { Candidate, Cue, Label, Mark, Point, Progress, Run, Segment, Sentence, SummaryFile } from '../shared/types.ts';
 import { unitCard } from '../shared/explore.ts';
 import type { ExploreSource } from './explore-source.ts';
-import { defaultStep, redoWarning, type StepId, stepStates, type StepState } from './util.ts';
+import { defaultStep, redoWarning, type ResultsTab, type StepId, stepStates, type StepState } from './util.ts';
 import { api, labeled, whoOf } from './util.ts';
 
 type Split = { state: 'idle' | 'running' | 'ok' | 'error'; error: string };
@@ -116,6 +116,16 @@ export class AppState {
   );
   linkKind = (child: string, parent: string) => this.exchanges.linkKind(child, parent);
   kindOf = (id: string) => this.exchanges.kindOf(id);
+  // 討論點：模型整理的（null 是這份分析沒有整理過），和使用者改過之後的（單位依時間；單位都移走的討論點還在，第 4 步要能復原）
+  points = $state<Point[] | null>(null);
+  viewPoints = $derived(effPoints(this.points ?? [], this.edits, this.sentences));
+  /** 每個討論點當成一條鏈（有標題；上層在同一個討論點才連） */
+  pointChains = $derived(pointChains(this.viewPoints, this.parentOf));
+  /** 單位 → 它在哪些討論點：改過之後的，和模型的 */
+  unitPoints = $derived(pointsOf(this.viewPoints));
+  modelUnitPoints = $derived(pointsOf(this.points ?? []));
+  /** 第 4 步結果的分頁（網址的 ?tab=） */
+  resultsTab = $state<ResultsTab>('stats');
   /** 有判斷的「問題:候選人」（模型的，加上使用者自己判斷的） */
   judgmentKeys = $derived([...new Set([...this.judgments.keys(), ...[...this.edits.keys()].filter((k) => k.includes(':'))])]);
   // 探索頁要的資料和修正（探索頁只讀這個物件，公開網站給它另一份唯讀的）。每一項都是讀的時候才取值，跟著狀態變
@@ -134,20 +144,10 @@ export class AppState {
     linkKind: (child, parent) => a.linkKind(child, parent),
     isQuestion: (id) => a.exchanges.isQ(id),
     get hasExchanges() { return a.hasExchanges; },
+    get points() { return a.points ? a.pointChains.filter((c) => c.ids.length >= 2) : null; },
     get summary() { return a.summary; },
     get videoId() { return a.source?.videoId ?? ''; },
     card: (id) => unitCard(id, { labels: a.labels, overrides: a.overrides, edits: a.edits }),
-    edit: {
-      unlink: (id) => a.setEdit(id, { repliesTo: 'none' }),
-      restore: (id) => a.setEdit(id, { repliesTo: a.replies.get(id) ?? 'none' }),
-      linkEdited: (id) => a.edits.get(id)?.repliesTo !== undefined,
-      modelParent: (id) => a.replies.get(id),
-      userParent: (id) => a.edits.get(id)?.repliesTo,
-      setVerdict: (key, answered) => a.setJudgment(key, { answered }),
-      modelVerdict: (key) => a.judgments.get(key)?.answered ?? null,
-      verdictEdited: (key) => a.edits.get(key)?.answered !== undefined,
-      flush: () => a.flushOverrides(),
-    },
   }))(this);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   meta = $state<any>(null);
@@ -996,6 +996,7 @@ export class AppState {
     this.replies.clear();
     this.judgments.clear();
     this.followUps.clear();
+    this.points = null;
     this.analysisSections = null;
     this.meta = null;
     this.stale = false;
@@ -1028,6 +1029,7 @@ export class AppState {
     for (const [k, v] of a.judgments ?? []) this.judgments.set(k, v);
     this.followUps.clear();
     for (const [k, v] of a.followUps ?? []) this.followUps.set(k, v);
+    this.points = a.points ?? null;
     this.analysisSections = a.sections ?? null;
     this.meta = a.meta;
     this.partial = a.complete === false; // 舊版網頁存的檔沒有 complete，視為完成
@@ -1040,7 +1042,7 @@ export class AppState {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   showAnalysisProgress(p: any) {
     if (!p?.total) this.analysisProgress = { done: 0, total: 1, text: '分析開始中…' };
-    else this.analysisProgress = { done: p.done, total: p.total, text: p.phase === 'split' ? `切分單位 ${p.done} / ${p.total} 輪發言（可以關掉網頁，伺服器會繼續跑）` : p.phase === 'host' ? `判斷主持人和媒體的發言 ${p.done} / ${p.total}` : p.phase === 'link' ? `找出每個單位在回應誰 ${p.done} / ${p.total} 輪（可以關掉網頁，伺服器會繼續跑）` : p.phase === 'answer' ? `判斷問題有沒有被回答 ${p.done} / ${p.total}` : p.phase === 'followup' ? `判斷追問 ${p.done} / ${p.total}` : `分類中 ${p.done} / ${p.total} 句（可以關掉網頁，伺服器會繼續跑）` };
+    else this.analysisProgress = { done: p.done, total: p.total, text: p.phase === 'split' ? `切分單位 ${p.done} / ${p.total} 輪發言（可以關掉網頁，伺服器會繼續跑）` : p.phase === 'host' ? `判斷主持人和媒體的發言 ${p.done} / ${p.total}` : p.phase === 'link' ? `找出每個單位在回應誰 ${p.done} / ${p.total} 輪（可以關掉網頁，伺服器會繼續跑）` : p.phase === 'points' ? '整理討論點（約一分半；可以關掉網頁，伺服器會繼續跑）' : p.phase === 'answer' ? `判斷問題有沒有被回答 ${p.done} / ${p.total}` : p.phase === 'followup' ? `判斷追問 ${p.done} / ${p.total}` : `分類中 ${p.done} / ${p.total} 句（可以關掉網頁，伺服器會繼續跑）` };
   }
 
   // 讀這一筆目前的狀態並顯示；還在跑就繼續定時讀
@@ -1301,10 +1303,32 @@ export class AppState {
   }
   // 改一句的細節：只留下和模型不一樣的欄位，改回模型的值就不留
   setEdit(id: string, patch: LabelEdit) {
-    const edit = trimEdit({ ...this.edits.get(id), ...patch }, this.labels.get(id), { parent: this.replies.get(id) ?? null, followUp: this.followUps.get(id)?.kind ?? null });
+    const edit = trimEdit({ ...this.edits.get(id), ...patch }, this.labels.get(id), { parent: this.replies.get(id) ?? null, followUp: this.followUps.get(id)?.kind ?? null, points: this.modelUnitPoints.get(id) ?? [] });
     if (edit) this.edits.set(id, edit);
     else this.edits.delete(id);
     this.#queueCorrections();
+  }
+  // 改一個單位在哪些討論點（全部列出來；[] 是都不在）。和模型一樣就不留
+  setPoints(id: string, ids: string[]) {
+    this.setEdit(id, { points: ids });
+  }
+  /** 復原：這個單位的討論點回到模型的 */
+  restorePoints(id: string) {
+    this.setEdit(id, { points: this.modelUnitPoints.get(id) ?? [] });
+  }
+  // 改討論點的標題：空的或和模型一樣就不留
+  setPointTitle(id: string, title: string) {
+    const model = this.points?.find((p) => p.id === id);
+    if (!model) return;
+    const edit = trimPointTitle(title, model.title);
+    if (edit) this.edits.set(id, edit);
+    else this.edits.delete(id);
+    this.#queueCorrections();
+  }
+  // 換結果的分頁：記在網址的 ?tab=（重新載入還是同一個分頁）
+  async setResultsTab(tab: ResultsTab) {
+    this.resultsTab = tab;
+    if (this.view === 'run') await goto(`?step=analysis${tab === 'stats' ? '' : `&tab=${tab}`}`, { replace: true, reset: false });
   }
   #queueCorrections() {
     if (this.#overrideTimer) clearTimeout(this.#overrideTimer);

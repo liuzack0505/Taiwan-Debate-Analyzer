@@ -75,6 +75,8 @@ export function fixtureBundleExchanges(id: string, title: string): Bundle {
     followUps: [['s9', { kind: 'challenges' }]],
     hostActs: [['s0', { act: 'procedural' }], ['s3', { act: 'question' }]],
     sections: [{ from: 0, to: 2, kind: 'statement' }, { from: 3, to: 5, kind: 'question' }, { from: 6, to: 9, kind: 'cross' }],
+    // 兩個討論點；s6 在兩個裡面（它回應 s2，也在談通勤）
+    points: [{ id: 'p1', title: '捷運的經費', units: ['s2', 's6'] }, { id: 'p2', title: '改善通勤的做法', units: ['s3', 's4', 's5', 's6', 's7', 's8', 's9'] }],
   });
 }
 

@@ -105,8 +105,12 @@ test("mode 'replies' keeps the labels and the corrections, sends no classificati
   const { id, unit, before } = await analysedRun();
   assert.ok(count.classify > 0);
   const c0 = { ...count };
+  // 使用者也改過討論點和標題：討論點重做之後編號不一樣，這些修正要拿掉
+  assert.ok((before.analysis.points as unknown[]).length > 0, 'the first analysis has points');
+  await runs.updateStageFile(id, 'analysis', (cur) => ({ ...cur, edits: { ...cur.edits, [unit]: { ...cur.edits[unit], points: ['p1'] }, s1: { points: [] }, p1: { title: '我改的標題' } } }));
   await startAnalysis(id, { mode: 'replies' });
   const g = await waitFor(id, status('done'), 'replies done');
+  assert.deepEqual(g.analysis.points, before.analysis.points, 'the points are made again (the same ones in mock mode)');
   assert.equal(count.classify - c0.classify, 0, 'no classification request');
   const hostUnits = (before.analysis.hostActs as unknown[]).length;
   assert.equal(count.host - c0.host, hostUnits, 'every host unit asked again');
@@ -137,6 +141,7 @@ test("mode 'replies' is refused while a job runs, and can be cancelled and conti
   const started = await runs.getRun(id);
   assert.equal(started.analysis.complete, false);
   assert.deepEqual(started.analysis.replies, []);
+  assert.equal(started.analysis.points, undefined, 'the old points are removed too');
   assert.deepEqual(started.analysis.labels, before.analysis.labels);
   await assert.rejects(startAnalysis(id, { mode: 'replies' }), (e: { status: number }) => e.status === 409);
   await assert.rejects(startAnalysis(id, { mode: 'restart' }), (e: { status: number }) => e.status === 409);
@@ -148,12 +153,15 @@ test("mode 'replies' is refused while a job runs, and can be cancelled and conti
   assert.deepEqual(mid.analysis.labels, before.analysis.labels);
   const linksBefore = mid.analysis.replies;
   assert.ok(linksBefore.length > 0);
+  const pointsBefore = mid.analysis.points;
+  assert.ok(pointsBefore.length > 0, 'the points were saved before the answer pass');
   assert.equal(mid.run.stages.summary.status, 'done'); // 取消也不動摘要
 
   await startAnalysis(id, { mode: 'continue' });
   const g = await waitFor(id, status('done'), 'continued');
   assert.equal(count.classify - c0.classify, 0);
   assert.deepEqual(g.analysis.replies, linksBefore); // 做好的連結沒有重做
+  assert.deepEqual(g.analysis.points, pointsBefore);
   assert.ok((g.analysis.judgments as unknown[]).length > 0);
   assert.equal(g.run.stages.summary.status, 'done');
 });
@@ -207,6 +215,7 @@ test('a kind-only speaker save keeps the units, the labels and the summary; cont
   assert.equal(count.host - c0.host, 0, 'host acts kept');
   assert.deepEqual(g.analysis.sections, noCross);
   assert.notDeepEqual(g.analysis.replies, mid.analysis.replies, 'links made again with the new sections');
+  assert.ok(Array.isArray(g.analysis.points), 'points made again with the new links');
 
   // 改換人點：分析作廢（和以前一樣）
   await putSpeakers(id, { candidates, marks: [...marks.slice(0, 2), { cue: marks[2].cue + 1, speaker: marks[2].speaker }, ...marks.slice(3)], sections: noCross });

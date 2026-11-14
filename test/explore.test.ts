@@ -1,8 +1,8 @@
 // 探索頁的純函式：段落、回應鏈的清單、連線的說明、畫布的縮放
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { buildChains, judgmentKey } from '../src/lib/shared/exchanges.ts';
-import { between, boundsOf, centerColumn, centerOn, chainRows, chainTree, chainView, edgeDetail, edgePath, firstView, fitView, isPhone, paragraphs, placeCard, preview, READABLE_K, unitAt, unitCard, unlinkedFrom, zoomAt } from '../src/lib/shared/explore.ts';
+import { buildChains, judgmentKey, pointChains } from '../src/lib/shared/exchanges.ts';
+import { between, boundsOf, centerColumn, centerOn, chainRows, chainTree, chainView, edgeDetail, edgePath, firstView, fitView, isPhone, paragraphs, placeCard, preview, READABLE_K, unitAt, unitCard, movedOutOf, zoomAt } from '../src/lib/shared/explore.ts';
 import { effJudgment } from '../src/lib/shared/label-edits.ts';
 import type { Sentence } from '../src/lib/shared/types.ts';
 
@@ -44,7 +44,7 @@ test('chain rows: first unit, size and the verdicts of the judged units of the c
   const edits = new Map([[judgmentKey('s0', 'c2'), { answered: 'reply' }]]);
   const rows = chainRows(chains, byId, [...judgments.keys()], (k) => effJudgment(k, judgments, edits));
   assert.equal(rows.length, 2);
-  assert.deepEqual(rows[0], { id: 's0', start: 0, speaker: 'c1', preview: '請問你知道斯文裡二期整合了幾年？', size: 4, verdicts: [{ key: 's0:c2', question: 's0', cand: 'c2', answered: 'reply' }] });
+  assert.deepEqual(rows[0], { id: 's0', title: '請問你知道斯文裡二期整合了幾年？', start: 0, speaker: 'c1', preview: '請問你知道斯文裡二期整合了幾年？', size: 4, verdicts: [{ key: 's0:c2', question: 's0', cand: 'c2', answered: 'reply' }] });
   assert.deepEqual(rows[1].verdicts, []);
   // 鏈裡後面的問題（追問）的判斷也算進這條鏈
   const more = chainRows(chains, byId, ['s0:c2', 's2:c2'], (k) => (k === 's2:c2' ? { answered: 'implicit', nonReply: null } : effJudgment(k, judgments, edits)));
@@ -91,13 +91,25 @@ test('chain tree: children under their parent in time order, roles from the link
   assert.deepEqual(t2[0].verdicts.map((v) => v.cand), ['c9']);
 });
 
-test('unlinked units: a unit the user cut from this chain, whose model parent is in it', () => {
-  const units = [u(0, 'c1', '請問？'), u(1, 'c2', '答'), u(2, 'c2', '問候'), u(3, 'c2', '別的')];
-  const model: Record<string, string> = { s1: 's0', s2: 's0', s3: 's9' };
-  const user: Record<string, string> = { s2: 'none', s3: 'none' };
-  const { chains } = buildChains(units, (id) => (user[id] === 'none' ? null : model[id]));
-  assert.deepEqual(chains[0].ids, ['s0', 's1']);
-  assert.deepEqual(unlinkedFrom(chains[0], units, (id) => model[id], (id) => user[id]).map((x) => x.id), ['s2']);
+test('a point as a chain: the title in the row, every unit with no parent in the point is a root, verdicts as before', () => {
+  // 討論點有 s0 問、s1 答（連到 s0）、s3（連到不在討論點的 s2）、s5（沒有連結）
+  const units = [u(0, 'c1', '請問午餐？'), u(1, 'c2', '午餐的回答'), u(2, 'c1', '別的事'), u(3, 'c2', '再談午餐'), u(4, 'c1', '無關'), u(5, 'c1', '午餐的結論')];
+  const parent: Record<string, string> = { s1: 's0', s3: 's2' };
+  const [chain] = pointChains([{ id: 'p1', title: '營養午餐', units: ['s0', 's1', 's3', 's5'] }], (id) => parent[id]);
+  const byId = new Map(units.map((x) => [x.id, x]));
+  const judgmentOf = () => ({ answered: 'reply', nonReply: null });
+  const [row] = chainRows([chain], byId, ['s0:c2'], judgmentOf);
+  assert.deepEqual([row.id, row.title, row.start, row.speaker, row.size], ['p1', '營養午餐', 0, 'c1', 4]);
+  const tree = chainTree(chain, byId, { isQuestion: (id) => id === 's0', linkKind: () => 'answer', edited: (id) => id === 's5', judgmentKeys: ['s0:c2'], judgmentOf });
+  assert.deepEqual(tree.map((r) => [r.id, r.depth, r.role]), [['s0', 0, 'question'], ['s1', 1, 'answer'], ['s3', 0, 'start'], ['s5', 0, 'start']]);
+  assert.deepEqual(tree.map((r) => r.verdicts.length), [0, 1, 0, 0], 'the verdict is on the first answer row of the candidate');
+  assert.equal(tree[3].edited, true, 'a root can be marked as changed (the user said it is not a reply)');
+});
+
+test('moved out: the units the model put in a point and that are not in it now, in time order', () => {
+  const units = [u(0, 'c1', '甲'), u(1, 'c2', '乙'), u(2, 'c2', '丙'), u(3, 'c2', '丁')];
+  assert.deepEqual(movedOutOf(['s0', 's1', 's3'], ['s0', 's2'], units).map((x) => x.id), ['s1', 's3']);
+  assert.deepEqual(movedOutOf(['s0'], ['s0', 's2'], units), []);
 });
 
 test('edge detail: answer verdict for the replying candidate, follow-up, link kind and user edit', () => {

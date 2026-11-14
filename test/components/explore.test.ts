@@ -63,7 +63,7 @@ test('the panel has four tabs in order, marks the current one, reports a tab cha
   const onMode = vi.fn();
   const children = createRawSnippet((open: () => boolean) => ({ render: () => `<p id="body-probe">${open() ? 'open' : 'folded'}</p>` }));
   put(ExplorePanel, { mode: 'composition', onMode, children });
-  expect(all('[role="tab"]').map((t) => t.textContent)).toEqual(['發言組成', '回應鏈', '攻擊', '結論']);
+  expect(all('[role="tab"]').map((t) => t.textContent)).toEqual(['發言組成', '討論點', '攻擊', '結論']);
   expect(q('[data-mode="composition"]').getAttribute('aria-selected')).toBe('true');
   q('[data-mode="attacks"]').click();
   expect(onMode).toHaveBeenCalledWith('attacks');
@@ -93,8 +93,8 @@ test('the panel has four tabs in order, marks the current one, reports a tab cha
 });
 
 const rows: ChainRow[] = [
-  { id: 's3', start: 30, speaker: 'c2', preview: '請問捷運錢從哪裡來？', size: 2, verdicts: [{ key: 's3:c1', question: 's3', cand: 'c1', answered: 'none' }] },
-  { id: 's7', start: 70, speaker: 'c1', preview: '另一條', size: 3, verdicts: [] },
+  { id: 's3', title: '捷運的經費', start: 30, speaker: 'c2', preview: '請問捷運錢從哪裡來？', size: 2, verdicts: [{ key: 's3:c1', question: 's3', cand: 'c1', answered: 'none' }] },
+  { id: 's7', title: '另一個', start: 70, speaker: 'c1', preview: '另一條', size: 3, verdicts: [] },
 ];
 const tree: TreeRow[] = [
   { id: 's3', parent: null, depth: 0, role: 'question', edited: false, verdicts: [] },
@@ -106,7 +106,8 @@ test('the chain mode: the chain list and the exchange table without a chain, the
   const onSelect = vi.fn();
   const onUnit = vi.fn();
   put(ChainMode, { ...chainProps, selectedId: null, units: [], focusId: null, onSelect, onUnit });
-  expect(q('#chain-count').textContent).toBe('2 條');
+  expect(q('#chain-count').textContent).toBe('2 個');
+  expect(q('[data-chain-row="s3"] .tx').textContent).toBe('捷運的經費');
   expect(q('#chain-hint')).toBeNull();
   expect(q('#exchange-counts [data-cand="c1"] [data-kind="cross"]').textContent).toContain('沒有回答 1');
   // 全部回應鏈的清單：點一條就選它
@@ -126,10 +127,10 @@ test('the chain mode: the chain list and the exchange table without a chain, the
   expect(q('#chain-count').textContent).toBe('1 / 2');
   expect(q('#exchanges')).toBeNull();
   expect(q('#chain-list')).toBeNull();
-  expect(q('#chain-current .pv').textContent).toBe('請問捷運錢從哪裡來？');
+  expect(q('#chain-name').textContent).toBe('捷運的經費');
   expect(q('#chain-current .vd-sum').getAttribute('aria-label')).toBe('回答判斷：沒有回答 1');
   expect(all('[data-tree-row] .role').map((x) => x.textContent)).toEqual(['問', '答']);
-  // 唯讀（沒給 onUnlink、onVerdict）：判斷只顯示，沒有「這不是回應」
+  // 唯讀：判斷只顯示，沒有「這不是回應」
   expect(q('[data-tree-row="s4"] .vd-edit').textContent).toContain('林志明');
   expect(q('[data-verdict]')).toBeNull();
   expect(q('[data-unlink]')).toBeNull();
@@ -157,9 +158,46 @@ test('the chain mode: the chain list and the exchange table without a chain, the
   expect(onSelect).toHaveBeenLastCalledWith(null);
 });
 
+test('the chain mode for a clicked unit: the arrows step only through the points of that unit; one point has no arrows', () => {
+  const onSelect = vi.fn();
+  const three: ChainRow[] = [...rows, { id: 's9', title: '第三個', start: 90, speaker: 'c1', preview: '第三', size: 2, verdicts: [] }];
+  const base = { ...chainProps, rows: three, units: [], focusId: null, onSelect, onUnit: () => {} };
+  put(ChainMode, { ...base, selectedId: 's9', scope: ['s3', 's9'] });
+  expect(q('#chain-scope').textContent).toBe('這個單位的討論點');
+  expect(q('#chain-count').textContent).toBe('2 / 2');
+  q('#chain-next').click();
+  expect(onSelect).toHaveBeenLastCalledWith('s3'); // 圈只有這兩個，沒有統計
+  q('#chain-prev').click();
+  expect(onSelect).toHaveBeenLastCalledWith('s3');
+  unmount(c!);
+  target.remove();
+
+  // 收起來：還是這個單位的那一組
+  put(ChainMode, { ...base, selectedId: 's3', scope: ['s3', 's9'], open: false });
+  expect(q('#chain-count').textContent).toBe('1 / 2');
+  q('#chain-next').click();
+  expect(onSelect).toHaveBeenLastCalledWith('s9');
+  unmount(c!);
+  target.remove();
+
+  // 這個單位只在一個討論點：只有標題
+  put(ChainMode, { ...base, selectedId: 's7', scope: ['s7'] });
+  expect(q('#chain-scope').textContent).toBe('這個單位的討論點');
+  expect(q('#chain-count')).toBeNull();
+  expect(q('#chain-prev')).toBeNull();
+  expect(q('#chain-next')).toBeNull();
+  unmount(c!);
+  target.remove();
+
+  // 沒有點單位：全部討論點
+  put(ChainMode, { ...base, selectedId: 's7', scope: null });
+  expect(q('#chain-scope')).toBeNull();
+  expect(q('#chain-count').textContent).toBe('2 / 3');
+});
+
 test('the chain mode without reply links says the chains were not analyzed', () => {
   put(ChainMode, { ...chainProps, rows: [], analyzed: false, selectedId: null, units: [], focusId: null, onSelect: () => {}, onUnit: () => {} });
-  expect(q('#chains-none').textContent).toContain('沒有分析回應鏈');
+  expect(q('#chains-none').textContent).toContain('沒有整理討論點');
 });
 
 const summary: SummaryFile = {

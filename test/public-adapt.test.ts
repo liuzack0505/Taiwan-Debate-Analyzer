@@ -11,9 +11,14 @@ test('the bundle of the fixture names the moderator question', () => {
   expect(b.hostQuestions).toEqual(['s3']);
 });
 
-test('the explore source is read-only and has the units, the sections, the names and the video', () => {
+test('the explore source has the units, the sections, the names, the video and the points as chains', () => {
   const ex = view.explore;
-  expect(ex.edit).toBeUndefined();
+  expect('edit' in ex).toBe(false);
+  expect(ex.points!.map((p) => [p.id, p.title, p.ids])).toEqual([['p1', '捷運的經費', ['s2', 's6']], ['p2', '改善通勤的做法', ['s3', 's4', 's5', 's6', 's7', 's8', 's9']]]);
+  // 上層在同一個討論點才連：s6 回應 s2，在 p1 連著，在 p2 是最上層
+  expect(ex.points![0].parent).toEqual({ s6: 's2' });
+  expect(ex.points![1].parent).toEqual({ s4: 's3', s5: 's3', s7: 's4', s8: 's7', s9: 's8' });
+  expect(toView(fixtureBundle('y', '沒有回應的')).explore.points).toBeNull();
   expect(ex.sentences.map((s) => s.id)).toEqual(b.sentences.map((s) => s.id));
   expect(ex.sections).toEqual(b.sections);
   expect(ex.videoId).toBe('Uu0abOLw5bs');

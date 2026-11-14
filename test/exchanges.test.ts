@@ -1,7 +1,7 @@
 // 段落、回應鏈、一個問題的回答範圍、追問
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { buildChains, defaultSections, exchangeView, kindAt, replyWindows, sectionAt, sectionsFromTurns, validateSections, fillKinds, sameSections } from '../src/lib/shared/exchanges.ts';
+import { buildChains, effPoints, pointChains, pointsOf, sortPointIds, defaultSections, exchangeView, kindAt, replyWindows, sectionAt, sectionsFromTurns, validateSections, fillKinds, sameSections } from '../src/lib/shared/exchanges.ts';
 import type { Sentence } from '../src/lib/shared/types.ts';
 
 let n = 0;
@@ -145,4 +145,42 @@ test('sameSections compares from, to and kind in order; none, null and an empty 
   assert.ok(!sameSections(a, [a[0]]));
   assert.ok(!sameSections(a, [a[0], { ...a[1], kind: 'statement' }]));
   assert.ok(!sameSections(a, null));
+});
+
+// ---- 討論點 ----
+
+const PU = Array.from({ length: 8 }, (_, i) => ({ id: `s${i}`, idx: i }));
+const PTS = [
+  { id: 'p1', title: '營養午餐', units: ['s0', 's2', 's5'] },
+  { id: 'p2', title: '松山機場', units: ['s2', 's3'] },
+  { id: 'p10', title: '都更', units: ['s6', 's7'] },
+];
+
+test('points of a unit: a unit can be in several points, in point order', () => {
+  const of = pointsOf(PTS);
+  assert.deepEqual(of.get('s2'), ['p1', 'p2']);
+  assert.deepEqual(of.get('s0'), ['p1']);
+  assert.equal(of.get('s4'), undefined);
+  assert.deepEqual(sortPointIds(['p10', 'p2', 'p1', 'p2']), ['p1', 'p2', 'p10']);
+});
+
+test('effective points: the list of a corrected unit replaces its points; units stay in time order; titles follow', () => {
+  const ids = (edits: Record<string, { points?: string[]; title?: string }>) => effPoints(PTS, edits, PU).map((p) => p.units);
+  assert.deepEqual(ids({}), [['s0', 's2', 's5'], ['s2', 's3'], ['s6', 's7']], 'no correction: the model points');
+  assert.deepEqual(ids({ s0: { points: ['p1', 'p2'] } }), [['s0', 's2', 's5'], ['s0', 's2', 's3'], ['s6', 's7']], 'add to a second point');
+  assert.deepEqual(ids({ s2: { points: ['p2'] } }), [['s0', 's5'], ['s2', 's3'], ['s6', 's7']], 'take out of one of two points');
+  assert.deepEqual(ids({ s2: { points: [] } }), [['s0', 's5'], ['s3'], ['s6', 's7']], 'take out of all points');
+  assert.deepEqual(ids({ s4: { points: ['p10'] } }), [['s0', 's2', 's5'], ['s2', 's3'], ['s4', 's6', 's7']], 'add a unit that had none, at its place in time');
+  const emptied = effPoints(PTS, new Map([['s6', { points: [] }], ['s7', { points: [] }], ['p10', { title: '都更的同意門檻' }]]), PU);
+  assert.deepEqual(emptied.map((p) => [p.id, p.title, p.units.length]), [['p1', '營養午餐', 3], ['p2', '松山機場', 2], ['p10', '都更的同意門檻', 0]], 'an emptied point keeps its id; the title follows the correction');
+  assert.deepEqual(ids({ s99: { points: ['p1'] }, s0: { points: ['p1', 'p77'] } })[0], ['s0', 's2', 's5'], 'unknown units and unknown points are ignored');
+  assert.deepEqual(PTS[0].units, ['s0', 's2', 's5'], 'the model points are not changed');
+});
+
+test('a point as a chain: the id and title of the point, parents only inside the point', () => {
+  const parent: Record<string, string> = { s2: 's0', s3: 's2', s5: 's4', s7: 's6' };
+  const chains = pointChains(PTS, (id) => parent[id]);
+  assert.deepEqual(chains.map((c) => [c.id, c.title, c.ids]), [['p1', '營養午餐', ['s0', 's2', 's5']], ['p2', '松山機場', ['s2', 's3']], ['p10', '都更', ['s6', 's7']]]);
+  assert.deepEqual(chains[0].parent, { s2: 's0' }, 's5 replies to s4, which is in no point: s5 is a root');
+  assert.deepEqual(chains[1].parent, { s3: 's2' }, 's2 replies to s0, which is in another point');
 });

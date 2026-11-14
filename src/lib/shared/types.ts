@@ -123,6 +123,13 @@ export interface Progress {
   [key: string]: unknown;
 }
 
+/** 一個討論點：整場辯論裡談同一件事的單位（依時間）。一個單位可以在好幾個討論點 */
+export interface Point {
+  id: string;
+  title: string;
+  units: string[];
+}
+
 /** 政見摘要裡的一項具體主張：text 是一句話，sentenceIds 是它依據的句子（候選人的政見句子） */
 export interface SummaryIdea {
   text: string;

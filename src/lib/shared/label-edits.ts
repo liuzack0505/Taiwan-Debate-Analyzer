@@ -1,7 +1,7 @@
 // 使用者在逐句清單改的細節（主題、攻擊對象、防禦方式、言語行為），以及提問與交叉詰問的部分（回應哪一個單位、追問的反應、
 // 問題被某位候選人回答了多少）。類別另外存在 overrides。
 // 模型原本的判斷不動：這裡只放「和模型不一樣」的欄位；伺服器、網頁和發佈都用 withEdits 等函式取得改過後的值。
-// 單位的修正用單位編號（s12），問題對某位候選人的判斷用「問題:候選人」（s12:c1）
+// 單位的修正用單位編號（s12），問題對某位候選人的判斷用「問題:候選人」（s12:c1），討論點的標題用討論點編號（p3）
 import type { Label } from './types.ts';
 
 export interface LabelEdit {
@@ -12,9 +12,13 @@ export interface LabelEdit {
   /** 回應的單位編號；'none' 是不回應任何單位 */
   repliesTo?: string;
   followUp?: string;
+  /** 這個單位全部的討論點（依編號；[] 是不在任何討論點）。主持人和媒體的問題也可以有 */
+  points?: string[];
   /** 只在「問題:候選人」的鍵 */
   answered?: string;
   nonReply?: string;
+  /** 只在討論點的鍵（p3）：使用者改的標題 */
+  title?: string;
 }
 export type LabelEdits = Record<string, LabelEdit>;
 
@@ -32,6 +36,10 @@ export const NON_REPLY_OPTIONS = ['ignore_question', 'acknowledge_only', 'questi
 export const FOLLOW_UP_OPTIONS = ['accepts', 'challenges', 're_asks', 'moves_on'];
 const UNIT_ID = /^s\d{1,6}$/;
 const JUDGMENT_KEY = /^s\d{1,6}:c\d{1,3}$/;
+export const POINT_ID = /^p\d{1,4}$/;
+export const TITLE_MAX = 40;
+const pointNo = (id: string) => Number(id.slice(1));
+const sortIds = (ids: readonly string[]) => [...new Set(ids)].sort((a, b) => pointNo(a) - pointNo(b));
 
 // 改過後的標記（新的 Map，原本的不動）
 export function withEdits(labels: Iterable<[string, Label]>, edits: LabelEdits | ReadonlyMap<string, LabelEdit> | null | undefined): Map<string, Label> {
@@ -44,10 +52,15 @@ export function withEdits(labels: Iterable<[string, Label]>, edits: LabelEdits |
   return out;
 }
 
-// 只留下和模型不一樣的欄位；整句都一樣就拿掉。reply：模型給這個單位的上層（null 是沒有）和追問的反應
-export function trimEdit(edit: LabelEdit, model: Label | undefined, reply: { parent?: string | null; followUp?: string | null } = {}): LabelEdit | null {
-  if (!model) return null;
+// 只留下和模型不一樣的欄位；整句都一樣就拿掉。reply：模型給這個單位的上層（null 是沒有）、追問的反應和討論點。
+// 沒有標記的單位（主持人、媒體）只能改討論點
+export function trimEdit(edit: LabelEdit, model: Label | undefined, reply: { parent?: string | null; followUp?: string | null; points?: readonly string[] } = {}): LabelEdit | null {
   const out: LabelEdit = {};
+  if (edit.points !== undefined) {
+    const ids = sortIds(edit.points);
+    if (ids.join() !== sortIds(reply.points ?? []).join()) out.points = ids;
+  }
+  if (!model) return Object.keys(out).length ? out : null;
   if (edit.topic !== undefined && edit.topic !== model.topic) out.topic = edit.topic;
   if (edit.target !== undefined && edit.target !== model.target) out.target = edit.target;
   if (edit.defenseType !== undefined && edit.defenseType !== model.defenseType) out.defenseType = edit.defenseType;
@@ -55,6 +68,12 @@ export function trimEdit(edit: LabelEdit, model: Label | undefined, reply: { par
   if (edit.repliesTo !== undefined && edit.repliesTo !== (reply.parent ?? 'none')) out.repliesTo = edit.repliesTo;
   if (edit.followUp !== undefined && edit.followUp !== (reply.followUp ?? undefined)) out.followUp = edit.followUp;
   return Object.keys(out).length ? out : null;
+}
+
+/** 討論點的標題：空的或和模型一樣就不留 */
+export function trimPointTitle(title: string, model: string): LabelEdit | null {
+  const t = [...title.trim()].slice(0, TITLE_MAX).join('');
+  return t && t !== model ? { title: t } : null;
 }
 
 /** 模型對「問題:候選人」的判斷 */
@@ -107,7 +126,18 @@ export function parseEdits(x: unknown): LabelEdits | null {
     const e: LabelEdit = {};
     const judgment = id.includes(':');
     if (judgment && !JUDGMENT_KEY.test(id)) return null;
+    const point = POINT_ID.test(id);
     for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      if (point) {
+        if (k === 'title' && typeof v === 'string' && v.trim() && [...v].length <= TITLE_MAX) e.title = v.trim();
+        else return null;
+        continue;
+      }
+      if (k === 'points') {
+        if (!UNIT_ID.test(id) || !Array.isArray(v) || v.length > 200 || !v.every((p) => typeof p === 'string' && POINT_ID.test(p)) || new Set(v).size !== v.length) return null;
+        e.points = sortIds(v as string[]);
+        continue;
+      }
       if (judgment) {
         if (k === 'answered' && typeof v === 'string' && ANSWERED_OPTIONS.includes(v)) e.answered = v;
         else if (k === 'nonReply' && typeof v === 'string' && NON_REPLY_OPTIONS.includes(v)) e.nonReply = v;

@@ -10,7 +10,7 @@ test('the estimates are near the measured costs of the TVBS debate', () => {
   near(unitSplitEstimate(28975, 92, DEFAULT_TEXT_MODEL).usd, 0.03); // 量到約 US$0.03
   near(summaryEstimate(8500, 2, DEFAULT_TEXT_MODEL).usd, 0.0044); // 量到 US$0.0044（15,024 token 進、5,830 出）
   near(transcriptionCost(2 * 3600 + 8 * 60), 0.21); // 64 段約 2 小時 8 分，US$0.22
-  near(linkEstimate(28975, 42, DEFAULT_TEXT_MODEL).usd, 0.06, 0.2); // 2026-11-08 量到 US$0.060（42 輪、53 個請求，逐字稿從快取讀）
+  near(linkEstimate(28975, 42, DEFAULT_TEXT_MODEL).usd, 0.072, 0.2); // 2026-11-08 量到 US$0.060（42 輪、53 個請求，逐字稿從快取讀），加上 2026-11-13 量到的討論點請求 US$0.012
 });
 
 test('with another model there is no price, only tokens; the text has the same shape as the analysis estimate', () => {

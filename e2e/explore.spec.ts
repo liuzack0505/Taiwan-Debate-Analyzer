@@ -90,7 +90,7 @@ test('explore an analyzed run: fit, chains with lines and their details, units, 
   const nChains = Number((await page.locator('#chain-count').textContent())!.split('/')[1]);
   await page.click('#chain-prev');
   await expect(page.locator('#explore-panel #exchange-counts')).toBeVisible();
-  await expect(page.locator('#chain-count')).toHaveText(`${nChains} 條`);
+  await expect(page.locator('#chain-count')).toHaveText(`${nChains} 個`);
   await expect(page.locator('.u.lit')).toHaveCount(0);
   await page.click('#chain-prev');
   await expect(page.locator('#chain-count')).toHaveText(`${nChains} / ${nChains}`);
@@ -164,7 +164,9 @@ test('explore an analyzed run: fit, chains with lines and their details, units, 
   await expect(page.locator('#edge-card')).toContainText('沒有回答');
   await expect(page.locator('#edge-card')).toContainText('轉而談自己的政治論點');
 
-  // 上一條、下一條
+  // 上一個、下一個（先取消點的單位：點了單位，‹ › 只在它的討論點之間換）
+  await page.keyboard.press('Escape');
+  await page.click('#chain-next');
   const sel = await page.locator('#chain-current').getAttribute('data-chain');
   await page.click('#chain-next');
   await expect(page.locator('#chain-current')).not.toHaveAttribute('data-chain', sel!);
@@ -270,7 +272,7 @@ test('explore an analyzed run: fit, chains with lines and their details, units, 
   expect(errors).toEqual([]);
 });
 
-test('review a chain: the chain list, the tree with role tags, 這不是回應 saves the correction and 復原 puts the unit back', async ({ page }) => {
+test('discussion points: corrected in the 討論點 tab of step 4, read-only in the explore page, and the arrows step through the points of a clicked unit', async ({ page }) => {
   const errors = consoleErrors(page);
   await page.goto(site.url + '/');
   await page.click('#load-sample');
@@ -280,76 +282,135 @@ test('review a chain: the chain list, the tree with role tags, 這不是回應 s
   await splitUnits(page);
   await page.click('#analyze');
   await expect(page.locator('[data-step="analysis"] .bc[data-state="done"]')).toHaveCount(1, { timeout: 30000 });
+  const savedEdits = () => page.waitForResponse((r) => r.url().endsWith(`/api/runs/${runId}/overrides`) && r.request().method() === 'PUT');
+  const edits = async () => (await (await fetch(`${site.url}/api/runs/${runId}`)).json()).analysis.edits;
+
+  // 第 4 步的「討論點」分頁（網址的 ?tab= 直接打開）：清單、第一個討論點的樹
+  await page.goto(runUrl + '?step=analysis&tab=points');
+  await expect(page.locator('#results-tabs [data-tab="points"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#points-hint')).toContainText('一個單位可以屬於多個討論點');
+  const n = await page.locator('#point-list [data-point-row]:not([data-point-row="none"])').count();
+  expect(n).toBeGreaterThanOrEqual(2);
+  await expect(page.locator('#points-count')).toHaveText(String(n));
+  await expect(page.locator('[data-point-row="p1"]')).toHaveAttribute('aria-current', 'true');
+  const size = await page.locator('#point-tree [data-point-unit]').count();
+  expect(size).toBeGreaterThanOrEqual(2);
+  await expect(page.locator('#point-tree .role').first()).toHaveText(/^(問|發言)$/);
+  const id = (await page.locator('#point-tree [data-point-unit]').last().getAttribute('data-point-unit'))!;
+
+  // 一個單位放進第二個討論點（用鍵盤）：按鈕上的數字變 2，存成它全部的討論點
+  const picker = page.locator(`[data-point-picker="${id}"]`);
+  await expect(picker).toContainText('討論點 1');
+  await picker.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator(`[data-point-list="${id}"] [data-point-check="p1"]`)).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator(`[data-point-list="${id}"] [data-point-check="p2"]`)).toBeFocused();
+  let saved = savedEdits();
+  await page.keyboard.press('Space');
+  expect((await saved).ok()).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(page.locator(`[data-point-list="${id}"]`)).toHaveCount(0);
+  await expect(picker).toBeFocused();
+  await expect(picker).toContainText('討論點 2');
+  await expect(page.locator(`[data-points-edited="${id}"]`)).toHaveText('已修改');
+  expect((await edits())[id]).toEqual({ points: ['p1', 'p2'] });
+
+  // 改標題
+  saved = savedEdits();
+  await page.fill('#point-title', '我改的標題');
+  await page.keyboard.press('Tab');
+  await saved;
+  await expect(page.locator('[data-point-row="p1"]')).toContainText('我改的標題');
+  await expect(page.locator('#point-title-edited')).toBeVisible();
+
+  // 移出這個討論點：那一列不見，提示拿到焦點，Enter 復原
+  const other = (await page.locator('#point-tree [data-point-unit]').first().getAttribute('data-point-unit'))!;
+  await page.click(`[data-point-picker="${other}"]`);
+  await page.click(`[data-point-list="${other}"] [data-point-check="p1"]`);
+  await expect(page.locator(`#point-tree [data-point-unit="${other}"]`)).toHaveCount(0);
+  await expect(page.locator('#point-undo')).toContainText('移出這個討論點');
+  await expect(page.locator('#point-undo-btn')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#point-undo')).toHaveCount(0);
+  await expect(page.locator(`#point-tree [data-point-unit="${other}"]`)).toHaveCount(1);
+
+  // 這不是回應：留在討論點、到最上層、標已修改；復原
+  const reply = (await page.locator('#point-tree [data-unlink]').first().getAttribute('data-unlink'))!;
+  saved = savedEdits();
+  await page.click(`[data-unlink="${reply}"]`);
+  await saved;
+  await expect(page.locator(`#point-tree [data-point-unit="${reply}"]`)).toHaveAttribute('data-depth', '0');
+  await expect(page.locator(`[data-link-edited="${reply}"]`)).toHaveText('已修改');
+  expect((await edits())[reply]).toMatchObject({ repliesTo: 'none' });
+  saved = savedEdits();
+  await page.click(`[data-restore="${reply}"]`);
+  await saved;
+  await expect(page.locator(`[data-link-edited="${reply}"]`)).toHaveCount(0);
+
+  // 時間：影片從那裡播；不在討論點的單位有同一個勾選單
+  await expect(page.locator(`#point-tree [data-point-unit="${id}"] button.ts`)).toBeVisible();
+  await page.click('[data-point-row="none"]');
+  await expect(page.locator('#point-loose [data-point-picker]').first()).toContainText('討論點 0');
+
+  // 手機：清單在上面，內容在下面，頁面不會左右捲
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.click('[data-point-row="p1"]');
+  const list = (await page.locator('.pt-list').boundingBox())!;
+  const detail = (await page.locator('#point-detail').boundingBox())!;
+  expect(detail.y).toBeGreaterThanOrEqual(list.y + list.height - 1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.setViewportSize({ width: 1400, height: 900 });
+  // 重新載入：還是討論點分頁，修正都在
+  await page.reload();
+  await expect(page.locator('#results-tabs [data-tab="points"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#point-title')).toHaveValue('我改的標題');
+  await expect(page.locator(`[data-point-picker="${id}"]`)).toContainText('討論點 2');
+
+  // 探索頁：同樣的討論點（標題、單位），唯讀
   await page.goto(runUrl + '/explore');
   await expect(page.locator('[data-unit]').first()).toBeVisible();
+  await expect(page.locator('[data-mode="chains"]')).toHaveText('討論點');
   await page.click('[data-mode="chains"]');
-
-  // 鏈裡的單位在文章裡有記號；清單列出全部的鏈，點一條（三段以上）就跳過去
   await expect(page.locator('.u.chain').first()).toBeVisible();
-  const sizes = await page.locator('[data-chain-row] .cl-size').allTextContents();
-  const pick = sizes.findIndex((t) => Number(t.replace(/\D/g, '')) >= 3);
-  expect(pick).toBeGreaterThanOrEqual(0);
-  const row = page.locator('[data-chain-row]').nth(pick);
-  const root = (await row.getAttribute('data-chain-row'))!;
-  await row.click();
-  await expect(page.locator('#chain-current')).toHaveAttribute('data-chain', root);
-  await expect(page.locator('#chain-count')).toHaveText(new RegExp(`^${pick + 1} / \\d+$`));
-  const size = Number(await page.locator('#chain-current .size').getAttribute('data-size'));
+  await expect(page.locator('#chain-count')).toHaveText(`${n} 個`);
+  await expect(page.locator('[data-chain-row="p1"]')).toContainText('我改的標題');
+  await page.click('[data-chain-row="p1"]');
+  await expect(page.locator('#chain-name')).toHaveText('我改的標題');
+  await expect(page.locator('#chain-count')).toHaveText(`1 / ${n}`);
   await expect(page.locator('[data-tree-row]')).toHaveCount(size);
-  await expect(page.locator('[data-tree-row]').first().locator('.role')).toHaveText(/^(問|發言)$/);
-  await expect(page.locator('[data-tree-row]').nth(1)).toHaveAttribute('data-depth', '1');
-  await expect(page.locator('[data-tree-row]').nth(1).locator('.role')).toHaveText(/^(答|追問|反駁)$/);
-
-  // 這不是回應：點一句（畫布移過去）才出現；存成修正，那一句離開這條鏈（文章裡不再標出），提示可以復原
-  await expect(page.locator('[data-unlink]')).toHaveCount(0);
-  const id = (await page.locator('[data-tree-row]').last().getAttribute('data-tree-row'))!;
   await page.click(`[data-chain-unit="${id}"]`);
-  await expect(page.locator(`[data-unit="${id}"]`)).toHaveClass(/focus/);
-  const unlink = page.locator(`[data-unlink="${id}"]`);
-  const saved = page.waitForResponse((r) => r.url().endsWith(`/api/runs/${runId}/overrides`) && r.request().method() === 'PUT');
-  await unlink.click();
-  expect((await saved).ok()).toBe(true);
-  await expect(page.locator(`[data-tree-row="${id}"]`)).toHaveCount(0);
-  await expect(page.locator(`[data-unit="${id}"]`)).not.toHaveClass(/\blit\b/);
-  await expect(page.locator('#chain-undo')).toContainText('移出回應鏈');
-  await expect(page.locator(`[data-removed="${id}"] .edit-mark`)).toHaveText('已修改');
-  const run = await (await fetch(`${site.url}/api/runs/${runId}`)).json();
-  expect(run.analysis.edits[id]).toEqual({ repliesTo: 'none' });
+  await expect(page.locator('#explore select, [data-unlink], [data-restore], [data-point-picker], .edit-mark, #chain-body a')).toHaveCount(0);
 
-  // 重新打開：修正還在，移出的單位列在這條鏈下面；復原之後回到樹裡，修正拿掉
-  await page.reload();
-  await expect(page.locator('[data-unit]').first()).toBeVisible();
-  await page.click('[data-mode="chains"]');
-  await page.click(`[data-chain-row="${root}"]`);
-  await expect(page.locator(`[data-tree-row="${id}"]`)).toHaveCount(0);
-  await expect(page.locator(`[data-removed="${id}"]`)).toBeVisible();
-  const back = page.waitForResponse((r) => r.url().endsWith(`/api/runs/${runId}/overrides`) && r.request().method() === 'PUT');
-  await page.locator(`[data-removed="${id}"] [data-restore]`).click();
-  await back;
+  // 點畫布上在兩個討論點的單位：‹ › 只在這兩個之間換；Esc 回到全部
+  await page.keyboard.press('Escape');
+  await page.locator(`.u[data-unit="${id}"]`).dispatchEvent('click');
+  await expect(page.locator('#chain-scope')).toHaveText('這個單位的討論點');
+  await expect(page.locator('#chain-count')).toHaveText('1 / 2');
+  await expect(page.locator('#chain-current')).toHaveAttribute('data-chain', 'p1');
+  await page.click('#chain-next');
+  await expect(page.locator('#chain-count')).toHaveText('2 / 2');
+  await expect(page.locator('#chain-current')).toHaveAttribute('data-chain', 'p2');
   await expect(page.locator(`[data-tree-row="${id}"]`)).toHaveCount(1);
-  await expect(page.locator('#chain-removed')).toHaveCount(0);
-  const after = await (await fetch(`${site.url}/api/runs/${runId}`)).json();
-  expect(after.analysis.edits[id]).toBeUndefined();
+  await page.click('#chain-next');
+  await expect(page.locator('#chain-current')).toHaveAttribute('data-chain', 'p1');
+  // 收起面板：還是這個單位的那一組
+  await page.click('#panel-fold');
+  await expect(page.locator('#chain-count')).toHaveText('1 / 2');
+  await page.click('#panel-fold');
+  // 只在一個討論點的單位：沒有 ‹ ›
+  await page.locator(`.u[data-unit="${other}"]`).dispatchEvent('click');
+  await expect(page.locator('#chain-scope')).toBeVisible();
+  await expect(page.locator('#chain-prev, #chain-next, #chain-count')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#chain-scope')).toHaveCount(0);
+  await expect(page.locator('#chain-count')).toHaveText(`${n} 個`);
 
-  // 鍵盤：Enter 選一句，Tab 到「這不是回應」，Enter 按下去
-  await page.locator(`[data-chain-unit="${id}"]`).focus();
-  await page.keyboard.press('Enter');
-  await expect(page.locator(`[data-unlink="${id}"]`)).toBeVisible();
-  await page.keyboard.press('Tab');
-  await expect(page.locator(`[data-unlink="${id}"]`)).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(page.locator('#chain-undo')).toBeVisible();
-  await expect(page.locator('#chain-undo-btn')).toBeFocused(); // 那一列不見了，焦點移到「復原」
-  await page.keyboard.press('Enter');
-  await expect(page.locator('#chain-undo')).toHaveCount(0);
-  await expect(page.locator('[data-tree-row]')).toHaveCount(size);
-
-  // 改完馬上回到政見摘要：修正還是存好了
-  await page.click(`[data-chain-unit="${id}"]`);
-  await page.click(`[data-unlink="${id}"]`);
-  await page.click('#explore-back');
-  await expect(page).toHaveURL(runUrl + '?step=summary');
-  await expect.poll(async () => (await (await fetch(`${site.url}/api/runs/${runId}`)).json()).analysis.edits[id]).toEqual({ repliesTo: 'none' });
+  // 手機：一樣的規則
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(`.u[data-unit="${id}"]`).dispatchEvent('click');
+  await expect(page.locator('#chain-scope')).toBeVisible();
+  await expect(page.locator('#chain-count')).toHaveText('1 / 2');
   expect(errors).toEqual([]);
 });
 
@@ -391,7 +452,7 @@ test('the video tab: a double click plays from a unit in any tab, the playing un
   await expect(page.locator('[data-unit]').first()).toBeVisible();
 
   // 影片是第五個分頁；一打開還是發言組成，影片藏著
-  await expect(page.locator('#explore-panel [role="tab"]')).toHaveText(['發言組成', '回應鏈', '攻擊', '結論', '影片']);
+  await expect(page.locator('#explore-panel [role="tab"]')).toHaveText(['發言組成', '討論點', '攻擊', '結論', '影片']);
   await expect(page.locator('[data-mode="composition"]')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#explore-video')).toBeHidden();
   await page.click('[data-mode="video"]');
@@ -580,7 +641,7 @@ test('the unit card: a 1-second rest on a candidate unit shows its category and 
   const model = (await card.locator('[data-field="function"] .uc-v').getAttribute('data-value'))!;
   const conf = (await card.locator('[data-field="function"] .uc-conf').textContent())!.replace('信心 ', '');
   const other = model === 'defense' ? 'attack' : 'defense';
-  await page.goto(runUrl + '?step=analysis');
+  await page.goto(runUrl + '?step=analysis&tab=units');
   await page.locator(`select.fn-select[data-override="${k.id}"]`).selectOption(other);
   await page.waitForTimeout(800); // 改的分類存好
   await page.goto(runUrl + '/explore');
@@ -694,7 +755,8 @@ test('on a phone: the panel is a bottom sheet that folds to a peek, the top bar 
   await page.waitForTimeout(500);
   expect(await zoomPct(page)).toBeGreaterThanOrEqual(65);
   const top = (await sheet.boundingBox())!.y;
-  const fb = (await page.locator(`[data-unit="${root}"]`).boundingBox())!;
+  const firstUnit = (await page.locator('[data-chain-unit]').first().getAttribute('data-chain-unit'))!;
+  const fb = (await page.locator(`[data-unit="${firstUnit}"]`).boundingBox())!;
   expect(fb.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
   expect(fb.y).toBeLessThan(top);
   // 點樹裡的一句：也一樣看得清楚，在抽屜上面
@@ -746,7 +808,7 @@ test('on a wide screen: the column clears the mini-map, a selected chain fits at
   const lit = await page.locator('.u.lit').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; }));
   const allIn = lit.every((r) => r.top >= stage.y - 1 && r.bottom <= stage.y + stage.height + 1);
   expect(allIn || k === 65).toBe(true);
-  const root = (await page.locator('#chain-current').getAttribute('data-chain'))!;
+  const root = (await page.locator('[data-chain-unit]').first().getAttribute('data-chain-unit'))!;
   const rb = (await page.locator(`[data-unit="${root}"]`).boundingBox())!;
   expect(rb.y).toBeGreaterThanOrEqual(stage.y - 1);
   expect(rb.y).toBeLessThan(stage.y + stage.height);

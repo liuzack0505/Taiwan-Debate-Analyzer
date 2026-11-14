@@ -5,11 +5,13 @@ import './env.ts'; // 這個模組載入時就讀設定，要先讀 .env
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { applyCorrections, buildSentences, CURRENT_UNITS, hasSentencePunctuation, markTrimmed, MIN_UNIT_CHARS } from '../shared/segment.ts';
-import type { Candidate, Cue, Label, Run, Sentence } from '../shared/types.ts';
+import type { Candidate, Cue, Label, Point, Run, Sentence } from '../shared/types.ts';
 import { exchangeView, judgmentKey, replyWindows, sameSections, type Section } from '../shared/exchanges.ts';
 import { classify, hostActs, jevModel, judgeAnswers, judgeFollowUps, mapPool, type ClassifyItem, type HostItem } from './jev.ts';
 import { settingNum } from './settings.ts';
-import { mockLinks } from './mock.ts';
+import { POINT_ID, type LabelEdits } from '../shared/label-edits.ts';
+import { mockLinks, mockPoints } from './mock.ts';
+import { findPoints } from './discussion-points.ts';
 import { CONTEXT_AFTER, CONTEXT_BEFORE } from './questions.ts';
 import { candidateTurns, canLink, linkConcurrency, linkIndex, linkModel, linkTranscript, linkTurn, roleName, type LinkUnit } from './reply-links.ts';
 import * as runs from './runs.ts';
@@ -108,7 +110,7 @@ interface JobInput {
   split?: Omit<SplitResult, 'groups'>;
   source: BuildInput;
   /** 接續時已經做好的第二到第五階段，和回應連結的花費 */
-  done?: { hostActs?: [string, HostAct][]; replies?: [string, string | null][]; judgments?: [string, Judgment][]; followUps?: [string, FollowUp][]; linkCost?: number };
+  done?: { hostActs?: [string, HostAct][]; replies?: [string, string | null][]; points?: Point[]; judgments?: [string, Judgment][]; followUps?: [string, FollowUp][]; linkCost?: number };
   /** 接續或只重做回應時：存著的分類是哪個服務、哪個模型做的（這次沒有再分類就照舊） */
   savedMeta?: { mode?: string; model?: string };
 }
@@ -144,11 +146,14 @@ async function runJob(runId: string, { signal, cfg, labels, tokens, mode, groups
   const replies = new Map<string, string | null>(done?.replies ?? []);
   const judgments = new Map<string, Judgment>(done?.judgments ?? []);
   const followUps = new Map<string, FollowUp>(done?.followUps ?? []);
-  const body = (complete: boolean) => (cur: { overrides?: unknown[]; edits?: unknown } | null) => ({
+  // 討論點：有這個欄位（空的也算）就是做完了，接續時不再問
+  let points: Point[] | null = done?.points ?? null;
+  // freshPoints：討論點剛做好，編號是新的，使用者之前改的討論點和標題不再對得上
+  const body = (complete: boolean, freshPoints = false) => (cur: { overrides?: unknown[]; edits?: unknown } | null) => ({
     candidates: candPayload,
     labels: [...labels.entries()],
     overrides: cur?.overrides ?? [], // 使用者中途改的類別不會被蓋掉
-    edits: cur?.edits ?? {}, // 改的細節也一樣
+    edits: freshPoints ? withoutPointEdits(cur?.edits) : (cur?.edits ?? {}), // 改的細節也一樣
     meta: { ...meta, at: new Date().toISOString() },
     complete,
     fingerprint,
@@ -159,6 +164,7 @@ async function runJob(runId: string, { signal, cfg, labels, tokens, mode, groups
     sections,
     hostActs: [...hosts.entries()],
     replies: [...replies.entries()],
+    ...(points ? { points } : {}),
     judgments: [...judgments.entries()],
     followUps: [...followUps.entries()],
   });
@@ -251,6 +257,23 @@ async function runJob(runId: string, { signal, cfg, labels, tokens, mode, groups
     if (failure) throw failure;
   }
 
+  // 討論點：整場逐字稿一個請求，把談同一件事的單位放在一起（一個單位可以在好幾個）。模擬模式或沒有金鑰：連在一起的單位是一個討論點
+  if (!points) {
+    if (signal.aborted) throw cancelled();
+    await runs.setProgress(runId, 'analysis', progressOf('points', 0, 1));
+    if (!cfg.linkModel) points = mockPoints(kept, parentOf);
+    else {
+      const r = await findPoints(linkTranscript(ctx), linkIndex(ctx), { signal, model: cfg.linkModel }).catch((e) => {
+        if (signal.aborted) throw cancelled();
+        throw e;
+      });
+      meta.linkCost = (meta.linkCost ?? 0) + r.cost;
+      points = r.points;
+    }
+    await runs.updateStageFile(runId, 'analysis', body(false, true));
+    if (signal.aborted) throw cancelled();
+  }
+
   // 第四階段：每個問題，每位回答的候選人：有沒有回答、沒有回答時的方式。
   // 問題：交叉詰問提問輪次裡的問題、主持人和媒體的問題，和申論裡有人回應的問題
   const ex = view();
@@ -274,7 +297,18 @@ async function runJob(runId: string, { signal, cfg, labels, tokens, mode, groups
 }
 
 // mode: 'restart' 從第 1 批重跑（丟掉舊結果）；'continue' 只做還沒做的（分類、回應的階段）；
-// 'replies' 只重做回應的四個階段（主持人和媒體的作用、回應連結、回答的判斷、追問）：單位、分類和使用者的修正都留著，不再問分類
+// 使用者的修正拿掉討論點的部分（單位的 points、討論點的標題）：討論點重做之後編號不一樣
+export function withoutPointEdits(edits: unknown): LabelEdits {
+  const out: LabelEdits = {};
+  for (const [k, e] of Object.entries((edits ?? {}) as LabelEdits)) {
+    if (POINT_ID.test(k)) continue;
+    const { points: _points, ...rest } = e;
+    if (Object.keys(rest).length) out[k] = rest;
+  }
+  return out;
+}
+
+// 'replies' 只重做回應的五個階段（主持人和媒體的作用、回應連結、討論點、回答的判斷、追問）：單位、分類和使用者的修正都留著，不再問分類
 export const ANALYSIS_MODES = ['restart', 'continue', 'replies'];
 export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?: string } = {}): Promise<Run> {
   if (!ANALYSIS_MODES.includes(mode)) throw new runs.RunError("mode 必須是 'restart'、'continue' 或 'replies'", 400);
@@ -347,7 +381,8 @@ export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?
       await runs.discardStageFile(runId, 'summary');
     }
     // 只重做回應：舊的回應結果先拿掉（分類、使用者的修正留著），取消之後就是一份可以接續的部分結果
-    if (mode === 'replies') await runs.updateStageFile(runId, 'analysis', (cur) => ({ ...cur, complete: false, hostActs: [], replies: [], judgments: [], followUps: [], meta: { ...cur?.meta, linkCost: 0 } }));
+    // 討論點會有新的編號：使用者改的討論點和標題也拿掉
+    if (mode === 'replies') await runs.updateStageFile(runId, 'analysis', (cur) => ({ ...cur, complete: false, hostActs: [], replies: [], points: undefined, judgments: [], followUps: [], edits: withoutPointEdits(cur?.edits), meta: { ...cur?.meta, linkCost: 0 } }));
     await runs.setProgress(runId, 'analysis', progressOf('classify', labels.size, built.items.length));
   } catch (e) {
     jobs.delete(runId);
@@ -359,7 +394,7 @@ export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?
   const done =
     mode === 'continue' && a
       ? sameSections(a.sections, source.speakers.sections)
-        ? { hostActs: a.hostActs, replies: a.replies, judgments: a.judgments, followUps: a.followUps, linkCost: a.meta?.linkCost }
+        ? { hostActs: a.hostActs, replies: a.replies, points: a.points, judgments: a.judgments, followUps: a.followUps, linkCost: a.meta?.linkCost }
         : { hostActs: a.hostActs }
       : undefined;
   const savedMeta = keep && a?.meta ? { mode: a.meta.mode, model: a.meta.model } : undefined;

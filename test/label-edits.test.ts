@@ -70,3 +70,29 @@ test('parseEdits accepts the new fields and keys with known values only', () => 
   for (const bad of [{ s1: { speechAct: 'shout' } }, { s1: { repliesTo: 'x9' } }, { s1: { followUp: 'cheers' } }, { 's3:c2': { answered: 'maybe' } }, { 's3:c2': { answered: 'full' } }, { 's3:c2': { nonReply: 'lie' } }, { 's3:c2': { topic: 'policy' } }, { 's3:x': { answered: 'full' } }, { s1: { answered: 'full' } }])
     assert.equal(parseEdits(bad), null, JSON.stringify(bad));
 });
+
+test('the points of a unit: kept as a sorted list only when it differs from the model; a host unit can have them', async () => {
+  const { trimPointTitle } = await import('../src/lib/shared/label-edits.ts');
+  const m = label('s1');
+  assert.deepEqual(trimEdit({ points: ['p10', 'p2'] }, m, { points: ['p2'] }), { points: ['p2', 'p10'] });
+  assert.equal(trimEdit({ points: ['p3', 'p2'] }, m, { points: ['p2', 'p3'] }), null, 'the same points in another order are the model value');
+  assert.deepEqual(trimEdit({ points: [] }, m, { points: ['p2'] }), { points: [] }, 'no point is a correction when the model gave one');
+  assert.equal(trimEdit({ points: [] }, m, {}), null);
+  assert.deepEqual(trimEdit({ points: ['p1'], topic: 'policy' }, undefined, {}), { points: ['p1'] }, 'a unit with no label keeps only its points');
+  assert.equal(trimEdit({ topic: 'character' }, undefined, {}), null);
+  assert.deepEqual(trimPointTitle(' 都更的同意門檻 ', '都更'), { title: '都更的同意門檻' });
+  assert.equal(trimPointTitle('都更', '都更'), null);
+  assert.equal(trimPointTitle('  ', '都更'), null);
+});
+
+test('parseEdits: points on unit keys and a title on point keys, nothing else', () => {
+  assert.deepEqual(parseEdits({ s3: { points: ['p2', 'p1'] }, s4: { points: [] }, p2: { title: ' 新標題 ' } }), { s3: { points: ['p1', 'p2'] }, s4: { points: [] }, p2: { title: '新標題' } });
+  assert.equal(parseEdits({ s3: { points: ['p1', 'p1'] } }), null, 'the same point twice');
+  assert.equal(parseEdits({ s3: { points: ['x1'] } }), null);
+  assert.equal(parseEdits({ s3: { points: 'p1' } }), null);
+  assert.equal(parseEdits({ 's3:c1': { points: ['p1'] } }), null);
+  assert.equal(parseEdits({ p2: { points: ['p1'] } }), null);
+  assert.equal(parseEdits({ p2: { title: '' } }), null);
+  assert.equal(parseEdits({ p2: { title: 'x'.repeat(41) } }), null);
+  assert.equal(parseEdits({ s3: { title: '標題' } }), null, 'a unit has no title');
+});

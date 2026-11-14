@@ -69,7 +69,7 @@ export async function bundleOf(id: string): Promise<Bundle> {
     replies: a.replies ?? null,
     judgments: a.judgments ?? null,
     followUps: a.followUps ?? null,
-    hostActs: a.hostActs ?? null,
+    hostActs: a.hostActs ?? null, points: a.points ?? null,
     sections: got.speakers.sections ?? null,
   });
 }

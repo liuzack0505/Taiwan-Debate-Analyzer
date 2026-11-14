@@ -117,6 +117,12 @@ export function parseStep(v: unknown): StepId | null {
   return (STEP_IDS as readonly string[]).includes(v as string) ? (v as StepId) : null;
 }
 
+/** 第 4 步結果的分頁：統計、單位、討論點 */
+export const RESULTS_TABS = ['stats', 'units', 'points'] as const;
+export type ResultsTab = (typeof RESULTS_TABS)[number];
+// 網址的 ?tab=：不認得就是統計
+export const parseTab = (v: unknown): ResultsTab => ((RESULTS_TABS as readonly string[]).includes(v as string) ? (v as ResultsTab) : 'stats');
+
 // 首頁卡片上的一句狀態：全部完成、哪一步失敗或進行中，不然就是做到第幾步
 export function tileStatus(steps: StepState[]): { text: string; tone: 'done' | 'running' | 'failed' | 'todo' } {
   const failed = steps.find((s) => s.overlay === 'failed');

@@ -49,12 +49,16 @@ test('the chain mode is read-only: role tags from the same rules, verdicts as te
   click('[data-mode="chains"]');
   const rows = all('[data-chain-row]');
   expect(rows.length).toBeGreaterThan(0);
-  click('[data-chain-row="s3"]');
-  // 媒體的問題是「問」，候選人的回答是「答」
+  expect(rows.map((r) => r.dataset.chainRow)).toEqual(['p1', 'p2']);
+  expect(q('[data-mode="chains"]').textContent).toBe('討論點');
+  click('[data-chain-row="p2"]');
+  expect(q('#chain-name').textContent).toBe('改善通勤的做法');
+  // 媒體的問題是「問」，候選人的回答是「答」；上層在別的討論點的 s6 是「發言」
   expect(q('[data-tree-row="s3"]').dataset.role).toBe('question');
   expect(q('[data-tree-row="s4"]').dataset.role).toBe('answer');
+  expect(q('[data-tree-row="s6"]').dataset.role).toBe('start');
   click('[data-chain-unit="s4"]');
-  expect(all('[data-unlink], [data-restore], select, #chain-edit-hint, #chain-undo, .edit-mark').length).toBe(0);
+  expect(all('[data-unlink], [data-restore], select, #chain-edit-hint, #chain-undo, .edit-mark, [data-point-picker], #chain-body a').length).toBe(0);
   expect(all('[data-verdict-key]').length).toBeGreaterThan(0);
   expect(q('[data-verdict-key="s3:c2"]').textContent).toContain('沒有回答');
 });

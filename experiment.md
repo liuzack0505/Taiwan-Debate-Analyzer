@@ -180,3 +180,27 @@ Link type on the 239 correct links (answer / rebut / follow_up):
 Cost of the whole run (with the removed Jev check): US$0.066 in 119 s; without it the flow costs Haiku US$0.060 plus at most US$0.005 for the 92 Jev host-act requests. Haiku: 53 requests (42 turns, 11 retries), 2.02 M prompt tokens of which 1.97 M from the cache (38 K written), 71 K output tokens (64 K reasoning), US$0.060 (OpenRouter `usage.cost`). Jev: 138 requests (92 host acts, 46 link types), 128 K input tokens, about US$0.005 (estimate at US$0.042 per million tokens; Jev returns no cost).
 
 App implementation run (2026-11-09, `scripts/measure-links.ts` now calls the app code: `hostActs` in `jev.ts`, `linkTranscript` / `linkTurn` in `reply-links.ts`, `exchangeView`): Jev host acts 98.9% right (all 7 media questions found). Haiku: 55 requests (42 turns, 13 retries, no turn failed after its retry), 2.09 M prompt tokens of which 2.05 M from the cache (38 K written), 72 K output tokens (65 K reasoning), US$0.0615. Jev: 92 requests, 94 K input tokens, about US$0.004. Total US$0.066 in 118 s. Raw result: `test-results/measure-links-2026-11-08T18-23-39-674Z.json` (`--rescore` scores it again).
+
+## 9. Discussion points: one request over the whole debate (2026 Taipei mayoral debate, TVBS / 三立)
+
+Problem: a chain was every unit that the reply links connect. A reply often answers one thing and starts another, so one chain held several discussion points (the 松山機場 chain ended at AI 紅利 and at a new debate date; 營養午餐 was in three chains).
+
+Flow: after the reply links, one request to Haiku 5.5 with the whole transcript (the lines of `linkTranscript`) and a prompt that asks for the discussion points: a title and the units that speak about that one concrete thing, from any section. A unit can be in several points. Checks: the unit exists; a host or media unit only when it is a question; two units and two speakers or more for each point. Code: `src/lib/server/discussion-points.ts`; `scripts/measure-points.ts` prints the points of a run. There is no gold file: the points were read.
+
+Test data: run `46c98b66` (359 units, 267 candidate units, 7 moderator and media questions).
+
+| Run | Points | Units in a point | Units in two points or more | Candidate units in no point | Time | Cost | Result |
+|---|---|---|---|---|---|---|---|
+| Prototype (2026-11-13; a unit in one point at most, no sub-question rule) | 22 | 162 | 0 | 105 | 82 s | US$0.012 | Each point is one thing. With `max_tokens` 16000 and no limit on reasoning the answer was cut (all 16000 tokens were reasoning); `max_tokens` 40000 with `reasoning.max_tokens` 12000 completed. |
+| Prompt 1 (2026-11-14; a unit in each point it speaks about; one point for each sub-question of a host or media turn) | 27 | 158 | 7 | 114 | 69 s | US$0.011 | The media question about daily life was cut into 4 points (commute, childcare, elders and sport, leisure), with the question unit in all 4. 松山機場 and AI 紅利 are 2 points. The 都更 media question stayed one point of 20 units. |
+| Prompt 2 (same day; the rule says that sub-questions under one theme are separate points, with a 都更 example) | 31 | 168 | 6 | 104 | 93 s | US$0.014 | The 都更 media question is cut into 4 points (speed and Tokyo, screening, disclosure, when owners disagree). This is the prompt in the app. |
+| App run (「只重做回應分析」 on the run, prompt 2) | 32 | 134 | 6 | 137 | about 70 s for the point request | US$0.072 for the links and the points | The estimate on the page said about US$0.07. |
+
+What is still wrong:
+- The result changes from run to run (31 and 32 points, 168 and 134 units in a point with the same prompt). The model sends no temperature.
+- Titles for the same thing change between runs.
+- 2 of the 7 moderator and media questions are in no point (prompt 1 and 2).
+- Long cross-examination turns can be one large point (for example 毒駕酒駕, 9 to 16 units).
+- About 40% to 50% of the candidate units are in no point. Most are statements that nobody replied to, which is the rule, but nobody counted the wrong ones.
+
+The user corrects these in the 討論點 tab of step 4 (checklist of points for each unit, title, 「這不是回應」).

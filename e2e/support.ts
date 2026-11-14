@@ -169,3 +169,9 @@ export async function unitsThenAnalysis(page: Page) {
   await page.click('#to-analysis');
   await expect(page.locator('#step-analyze')).toBeVisible();
 }
+
+// 第 4 步結果的分頁：統計（stats）、單位（units）、討論點（points）
+export async function resultsTab(page: import('@playwright/test').Page, tab: 'stats' | 'units' | 'points') {
+  await page.click(`#results-tabs [data-tab="${tab}"]`);
+  await page.locator(`#results-tabs [data-tab="${tab}"][aria-selected="true"]`).waitFor();
+}

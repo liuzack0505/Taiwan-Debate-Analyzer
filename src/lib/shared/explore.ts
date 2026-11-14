@@ -49,6 +49,8 @@ export interface ChainVerdict {
 
 export interface ChainRow {
   id: string;
+  /** 討論點的標題 */
+  title: string;
   start: number;
   speaker: string;
   preview: string;
@@ -76,23 +78,23 @@ function verdictsOf(id: string, byQ: Map<string, string[]>, judgmentOf: (key: st
   });
 }
 
-export function chainRows(chains: Chain[], byId: ReadonlyMap<string, Sentence>, judgmentKeys: readonly string[], judgmentOf: (key: string) => JudgmentValue | null): ChainRow[] {
+export function chainRows(chains: readonly (Chain & { title?: string })[], byId: ReadonlyMap<string, Sentence>, judgmentKeys: readonly string[], judgmentOf: (key: string) => JudgmentValue | null): ChainRow[] {
   const byQ = keysByQuestion(judgmentKeys);
   return chains.flatMap((c) => {
-    const first = byId.get(c.id);
+    const first = byId.get(c.ids[0] ?? '');
     if (!first) return [];
     const verdicts = c.ids.flatMap((id) => verdictsOf(id, byQ, judgmentOf));
-    return [{ id: c.id, start: first.start, speaker: first.speaker, preview: preview(first.text), size: c.ids.length, verdicts }];
+    return [{ id: c.id, title: c.title ?? preview(first.text), start: first.start, speaker: first.speaker, preview: preview(first.text), size: c.ids.length, verdicts }];
   });
 }
 
-/** 鏈裡一個單位的角色：第一個單位是「問」（問題）或「發言」；其他的是它連到上層的種類 */
+/** 鏈裡一個單位的角色：最上層的單位是「問」（問題）或「發言」；其他的是它連到上層的種類 */
 export type ChainRole = 'question' | 'start' | LinkKind;
 
 export interface TreeRow {
   id: string;
   parent: string | null;
-  /** 第幾層：第一個單位是 0 */
+  /** 第幾層：最上層是 0 */
   depth: number;
   role: ChainRole;
   /** 使用者改過這個單位回應誰 */
@@ -101,7 +103,7 @@ export interface TreeRow {
   verdicts: ChainVerdict[];
 }
 
-/** 一條鏈排成樹：每個單位接在它回應的單位下面（同一層依時間），標出角色和回答判斷 */
+/** 一條鏈排成樹：每個單位接在它回應的單位下面（同一層依時間），上層不在鏈裡的單位在最上層；標出角色和回答判斷 */
 export function chainTree(
   chain: Chain,
   byId: ReadonlyMap<string, Sentence>,
@@ -140,17 +142,19 @@ export function chainTree(
     seen.add(id);
     const parent = chain.parent[id] ?? null;
     const role: ChainRole = parent ? linkKind(id, parent) : isQuestion(id) ? 'question' : 'start';
-    out.push({ id, parent, depth, role, edited: parent ? edited(id) : false, verdicts: placed.get(id) ?? [] });
+    out.push({ id, parent, depth, role, edited: edited(id), verdicts: placed.get(id) ?? [] });
     for (const k of kids.get(id) ?? []) walk(k, depth + 1, seen);
   };
-  walk(chain.id, 0, new Set());
+  const seen = new Set<string>();
+  for (const id of chain.ids) if (!chain.parent[id]) walk(id, 0, seen);
   return out;
 }
 
-/** 使用者說「這不是回應」而離開這條鏈的單位：模型的上層在這條鏈裡、使用者把上層改成沒有。依時間 */
-export function unlinkedFrom(chain: Chain, units: readonly Sentence[], modelParent: (id: string) => string | null | undefined, userParent: (id: string) => string | undefined): Sentence[] {
-  const inChain = new Set(chain.ids);
-  return units.filter((u) => userParent(u.id) === 'none' && !inChain.has(u.id) && inChain.has(modelParent(u.id) ?? ''));
+/** 使用者移出這個討論點的單位：模型放在這裡、現在不在。依時間 */
+export function movedOutOf(model: readonly string[], now: readonly string[], units: readonly Sentence[]): Sentence[] {
+  const was = new Set(model);
+  const is = new Set(now);
+  return units.filter((u) => was.has(u.id) && !is.has(u.id));
 }
 
 // ---- 連線的說明 ----

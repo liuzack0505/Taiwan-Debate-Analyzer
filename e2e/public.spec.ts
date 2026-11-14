@@ -99,11 +99,12 @@ test('the explore button opens the read-only explore page, and its back link ret
   await expect(page.locator('#explore')).toContainText('請問兩位候選人，怎麼改善大家的通勤？');
   // 回應鏈：選一條、點一句回應，沒有任何修改的控制項
   await page.click('[data-mode="chains"]');
-  await page.click('[data-chain-row="s3"]');
+  await page.click('[data-chain-row="p2"]');
+  await expect(page.locator('#chain-name')).toHaveText('改善通勤的做法');
   await expect(page.locator('[data-tree-row="s4"]')).toHaveAttribute('data-role', 'answer');
   await page.click('[data-chain-unit="s4"]');
   await expect(page.locator('[data-verdict-key="s3:c2"]')).toContainText('沒有回答');
-  await expect(page.locator('[data-unlink], [data-restore], #explore select, #chain-edit-hint, .edit-mark')).toHaveCount(0);
+  await expect(page.locator('[data-unlink], [data-restore], #explore select, #chain-edit-hint, .edit-mark, [data-point-picker], #chain-body a')).toHaveCount(0);
   // 其他分頁都打得開
   for (const m of ['attacks', 'conclusion', 'composition']) {
     await page.click(`[data-mode="${m}"]`);

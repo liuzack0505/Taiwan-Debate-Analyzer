@@ -2,8 +2,8 @@
   import { onMount, tick, untrack } from 'svelte';
   import type { ExploreSource } from '../../client/explore-source.ts';
   import { attackPairs } from '../../shared/attacks.ts';
-  import { buildChains, SECTION_KINDS, type SectionKind } from '../../shared/exchanges.ts';
-  import { boundsOf, centerColumn, chainRows, chainTree, chainView, edgeDetail, edgePath, firstView, fitView, isPhone, paragraphs, placeCard, preview, READABLE_K, unitAt, unlinkedFrom, zoomAt, type EdgeDetail, type Rect, type Size, type Space, type View } from '../../shared/explore.ts';
+  import { SECTION_KINDS, type SectionKind } from '../../shared/exchanges.ts';
+  import { boundsOf, centerColumn, chainRows, chainTree, chainView, edgeDetail, edgePath, firstView, fitView, isPhone, paragraphs, placeCard, preview, READABLE_K, unitAt, zoomAt, type EdgeDetail, type Rect, type Size, type Space, type View } from '../../shared/explore.ts';
   import { LINK_KIND_LABELS as KIND_NAMES, VERDICT_ICONS } from '../../shared/labels.ts';
   import { fmtTime } from '../../shared/segment.ts';
   import Composition from '../Composition.svelte';
@@ -17,20 +17,26 @@
   import ExplorePanel, { type Mode } from './ExplorePanel.svelte';
   import Switcher from './Switcher.svelte';
 
-  // 探索頁：全螢幕的畫布上只有整篇逐字稿（像文章）；左上角浮著面板，分成發言組成、回應鏈、攻擊、結論四個模式，右下是小地圖。
+  // 探索頁：全螢幕的畫布上只有整篇逐字稿（像文章）；左上角浮著面板，分成發言組成、討論點、攻擊、結論四個模式，右下是小地圖。
   // 手機（窄於 700 px）：面板是底部的抽屜、沒有小地圖、文章欄比較窄，上面一列的按鈕只有圖示；移到單位或鏈不會縮到看不清楚字
-  // 回應鏈：一次一條，標出它的單位、畫出每個單位到它回應的單位的連線，滑鼠移到連線上看說明。
+  // 討論點：一次一個（一條鏈），標出它的單位、畫出每個單位到它回應的單位的連線（上層在同一個討論點才畫），滑鼠移到連線上看說明。
+  // ‹ › 換的是一組討論點：沒有點單位時是全部；點了畫布上一個單位，就只在有這個單位的討論點之間換（一個單位可以在好幾個）。
   // 攻擊：點矩陣的一格，一次看一句攻擊和它的回應（回應連到攻擊）。結論：點一項主張，標出它依據的單位。
   // 換模式就清掉前一個模式標出來的東西。資料都從 source 來（本機網站是 app，公開網站是資料包）：這一頁不知道資料從哪裡來。
-  // source.edit 有給才能改（回應鏈的「這不是回應」、復原和回答判斷）；沒有就是唯讀
+  // 這一頁是唯讀的：討論點、回應和回答判斷在逐句分類的「討論點」分頁改
   let { source: app, title, backHref, backLabel }: { source: ExploreSource; title: string; backHref: string; backLabel: string } = $props();
-  let edit = $derived(app.edit);
 
   // ---- 資料 ----
   let byId = $derived(new Map(app.sentences.map((s) => [s.id, s])));
   let paras = $derived(paragraphs(app.sentences, app.sections));
-  let built = $derived(buildChains(app.sentences, app.parentOf));
-  let rows = $derived(chainRows(built.chains, byId, app.judgmentKeys, app.judgmentOf));
+  let chains = $derived(app.points ?? []);
+  // 單位 → 有它的討論點（依時間）
+  let chainsOf = $derived.by(() => {
+    const out = new Map<string, string[]>();
+    for (const c of chains) for (const id of c.ids) out.set(id, [...(out.get(id) ?? []), c.id]);
+    return out;
+  });
+  let rows = $derived(chainRows(chains, byId, app.judgmentKeys, app.judgmentOf));
   const fnOf = (id: string) => app.eff(id);
   const nameOf = (id: string) => {
     const w = app.who(id);
@@ -52,41 +58,17 @@
     only = SECTION_LOOP[(((SECTION_LOOP.indexOf(only) + by) % n) + n) % n];
   }
   let chainId = $derived(selected?.kind === 'chain' ? selected.id : null);
-  let chain = $derived(chainId ? (built.chains.find((c) => c.id === chainId) ?? null) : null);
+  let chain = $derived(chainId ? (chains.find((c) => c.id === chainId) ?? null) : null);
+  // 在畫布上點的單位：‹ › 只在有它的討論點之間換。沒有（null）就是全部討論點
+  let scopeUnit = $state<string | null>(null);
+  let scope = $derived(scopeUnit && chain ? (chainsOf.get(scopeUnit) ?? null) : null);
   let chainUnits = $derived(chain ? chain.ids.flatMap((id) => byId.get(id) ?? []) : []);
-  // 選了的鏈排成樹（角色、回答判斷），和使用者移出這條鏈的單位
+  // 選了的鏈排成樹（角色、回答判斷）
   let tree = $derived(
     chain
-      ? chainTree(chain, byId, { isQuestion: app.isQuestion, linkKind: app.linkKind, edited: (id) => edit?.linkEdited(id) ?? false, judgmentKeys: app.judgmentKeys, judgmentOf: app.judgmentOf })
+      ? chainTree(chain, byId, { isQuestion: app.isQuestion, linkKind: app.linkKind, edited: () => false, judgmentKeys: app.judgmentKeys, judgmentOf: app.judgmentOf })
       : [],
   );
-  let removed = $derived(chain && edit ? unlinkedFrom(chain, app.sentences, edit.modelParent, edit.userParent) : []);
-  // 剛剛說「這不是回應」的單位：面板上可以復原（那條鏈可能因此不在了）
-  let undo = $state<{ id: string; text: string } | null>(null);
-  function unlink(id: string) {
-    const root = chain?.id ?? null;
-    edit?.unlink(id);
-    undo = { id, text: byId.get(id)?.text ?? '' };
-    hover = null;
-    if (focusId === id) focusId = null;
-    // 這條鏈只剩一句就不是鏈了：回到全部回應鏈的清單
-    if (root && !built.chainOf.has(root)) selected = null;
-  }
-  // 復原：這個單位回應誰回到模型的答案
-  function restore(id: string) {
-    edit?.restore(id);
-    if (undo?.id === id) undo = null;
-  }
-  function undoUnlink() {
-    if (!undo) return;
-    const id = undo.id;
-    restore(id);
-    const c = built.chainOf.get(id);
-    if (c) {
-      selected = { kind: 'chain', id: c };
-      focusId = id;
-    }
-  }
   function ideaOf(key: string) {
     const [cid, di, ii] = key.split('|');
     const idea = app.summary?.candidates.find((c) => c.id === cid)?.directions[Number(di)]?.ideas[Number(ii)];
@@ -286,7 +268,6 @@
   function setMode(m: Mode) {
     hideTip();
     clear();
-    undo = null;
     mode = m;
   }
   // 取消（Esc、取消按鈕）：只取消選擇（主張回到清單、攻擊回到表格），畫布停在原地
@@ -295,31 +276,38 @@
   }
   function clear() {
     selected = null;
+    scopeUnit = null;
     focusId = null;
     hover = null;
   }
   // 從清單選一條鏈：整條鏈放得下就放進空白；太長就縮小放進來，但不小於看得清楚的縮放，再不行就以第一句為中心
   function selectChain(id: string) {
-    if (undo && built.chainOf.get(undo.id) !== id) undo = null;
+    // 在「這個單位的討論點」之間換：點的單位留著（焦點也留在它）；選了別的討論點就回到全部
+    if (scopeUnit && !chainsOf.get(scopeUnit)?.includes(id)) scopeUnit = null;
+    const c = chains.find((x) => x.id === id);
+    const firstId = c?.ids[0];
+    if (!c || !firstId) return;
     selected = { kind: 'chain', id };
-    focusId = id;
+    focusId = scopeUnit ?? firstId;
     hover = null;
     follow = false;
-    const c = built.chains.find((x) => x.id === id);
-    const box = c ? boundsOf(c.ids.flatMap((u) => unitBox.get(u) ?? [])) : null;
-    const first = unitBox.get(id);
-    if (!box || !first) return goToUnit(id);
+    const box = boundsOf(c.ids.flatMap((u) => unitBox.get(u) ?? []));
+    const first = unitBox.get(firstId);
+    if (!box || !first) return goToUnit(firstId);
     canvas?.animateTo(chainView(box, first, { x: article.x, w: article.w }, freeSpace(), limits, { pad: columnPad, minK: READABLE_K }));
   }
-  // 點文章裡的單位：回應鏈模式下，在鏈裡就選那條鏈（畫布不動），不在鏈裡就只標成焦點；
+  // 點文章裡的單位：討論點模式下，在討論點裡就看「這個單位的討論點」（畫布不動）：現在選的那個有它就留著，不然選它的第一個；
+  // 不在任何討論點就取消選擇，只標成焦點；
   // 其他模式只有標出來的單位可以點（標成焦點），其他的不理
   function clickUnit(id: string) {
     if (mode !== 'chains') {
       if (lit?.has(id)) focusId = id;
       return;
     }
-    const c = built.chainOf.get(id);
-    selected = c ? { kind: 'chain', id: c } : null;
+    const cs = chainsOf.get(id);
+    scopeUnit = cs ? id : null;
+    if (!cs) selected = null;
+    else if (!chainId || !cs.includes(chainId)) selected = { kind: 'chain', id: cs[0] };
     focusId = id;
     hover = null;
   }
@@ -358,7 +346,7 @@
   }
   // 連線的說明：一個單位回應另一個單位
   const detailOf = (c: (typeof app.sentences)[number], p: (typeof app.sentences)[number]) =>
-    edgeDetail(c, p, { judgmentOf: app.judgmentOf, followUpOf: app.followUpOf, linkKind: app.linkKind, edited: (x) => edit?.linkEdited(x) ?? false });
+    edgeDetail(c, p, { judgmentOf: app.judgmentOf, followUpOf: app.followUpOf, linkKind: app.linkKind, edited: () => false });
 
   // ---- 連線 ----
   type Edge = { key: string; d: string; mid: { x: number; y: number }; detail: EdgeDetail };
@@ -473,7 +461,7 @@
 
 <div class="explore" id="explore">
   <header class="ex-bar">
-    <a class="ex-back" href={backHref} id="explore-back" onclick={() => void edit?.flush()}><span aria-hidden="true">←</span><span class="lbl">{backLabel}</span></a>
+    <a class="ex-back" href={backHref} id="explore-back"><span aria-hidden="true">←</span><span class="lbl">{backLabel}</span></a>
     <h1 title={title}>{title || '探索'}</h1>
     <div class="ex-zoom" role="group" aria-label="縮放">
       <button type="button" class="zb" id="zoom-out" aria-label="縮小" onclick={() => zoomBy(0.8)}>−</button>
@@ -489,7 +477,7 @@
     <div class="ex-stage">
       <ExploreCanvas bind:this={canvas} bind:view bind:viewport {limits} onBackground={clear} onUserMove={() => (follow = false)}>
         <div class="ex-layout" bind:this={layout} onfocusin={focusIn}>
-          <ExploreArticle {paras} who={app.who} L={app.L} {fnOf} {lit} {focusId} {playingId} inChain={(id) => mode === 'chains' && built.chainOf.has(id)} onUnit={clickUnit} onPlay={play} onHover={hoverUnit} onLeave={leaveUnit} />
+          <ExploreArticle {paras} who={app.who} L={app.L} {fnOf} {lit} {focusId} {playingId} inChain={(id) => mode === 'chains' && chainsOf.has(id)} onUnit={clickUnit} onPlay={play} onHover={hoverUnit} onLeave={leaveUnit} />
           <svg class="ex-lines" width={world.w} height={world.h} aria-hidden={edges.length ? undefined : 'true'}>
             <defs>
               <marker id="ex-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" /></marker>
@@ -526,10 +514,8 @@
               </div>
             {/if}
           {:else if mode === 'chains'}
-            <ChainMode {rows} analyzed={app.hasExchanges} selectedId={chain?.id ?? null} units={chainUnits} {tree} {removed} {focusId} who={app.who} L={app.L} onSelect={(id) => (id ? selectChain(id) : clear())} onUnit={chainUnit} onPlay={play} {open}
-              all={app.sentences} judgmentKeys={app.judgmentKeys} judgmentOf={app.judgmentOf} sections={app.sections} cands={app.cands}
-              onUnlink={edit ? unlink : undefined} onRestore={edit ? restore : undefined} onVerdict={edit?.setVerdict} modelVerdict={edit?.modelVerdict}
-              verdictEdited={edit?.verdictEdited} {undo} onUndo={undoUnlink} />
+            <ChainMode {rows} analyzed={app.points !== null} exchanges={app.hasExchanges} selectedId={chain?.id ?? null} {scope} units={chainUnits} {tree} {focusId} who={app.who} L={app.L} onSelect={(id) => (id ? selectChain(id) : clear())} onUnit={chainUnit} onPlay={play} {open}
+              all={app.sentences} judgmentKeys={app.judgmentKeys} judgmentOf={app.judgmentOf} sections={app.sections} cands={app.cands} />
           {:else if mode === 'attacks'}
             <AttackMode sentences={app.sentences} labels={app.viewLabels} eff={app.eff} L={app.L} cands={app.cands} who={app.who} {cell} items={attackItems} index={attackIdx} {focusId} {open}
               onCell={selectCell} onIndex={showAttack} onBack={clear} onUnit={chainUnit} onPlay={play} />

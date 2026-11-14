@@ -52,6 +52,7 @@ test('publish with a confirmation, see it out of date after a correction, publis
   expect(first.map((e) => e.id)).toEqual([id]);
 
   // 改一句的類別：發佈的版本不是最新的
+  await page.click('#results-tabs [data-tab="units"]');
   const sel = page.locator('#sentence-list tbody tr').first().locator('select.fn-select');
   const was = await sel.inputValue();
   const to = was === 'attack' ? 'acclaim' : 'attack';
@@ -86,6 +87,7 @@ test('correcting a detail in the sentence list also makes the published copy out
   await page.click('#publish');
   await page.click('#publish-ok');
   await expect(page.locator('#publish-state')).toContainText('已發佈');
+  await page.click('#results-tabs [data-tab="units"]');
   const row = page.locator('#sentence-list tbody tr:has(select[data-detail="topic"])').first();
   const sid = await row.getAttribute('data-sentence');
   const topic = row.locator('select[data-detail="topic"]');

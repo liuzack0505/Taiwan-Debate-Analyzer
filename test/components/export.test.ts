@@ -50,3 +50,19 @@ test('the rows carry the speech act, the parent, the follow-up and the answers o
   expect(exportPayload(app).judgments).toEqual([{ question: 's0', candidate: 'c2', answered: 'none', non_reply: 'political_point' }]);
   expect(rows[0]).not.toHaveProperty('has_evidence');
 });
+
+test('the rows give the titles of the points of each unit after the corrections; the JSON lists the points', () => {
+  const app = new AppState();
+  app.candidates = [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: 2, name: '乙' }];
+  const s = (id: string, idx: number, speaker: string, text: string): Sentence => ({ id, idx, speaker, start: idx, end: idx + 1, text, cue: idx });
+  app.sentences = [s('s0', 0, 'c1', '午餐要改善'), s('s1', 1, 'c2', '午餐有做，機場不能遷'), s('s2', 2, 'c1', '機場要遷'), s('s3', 3, 'c2', '謝謝')];
+  for (const id of ['s0', 's1', 's2', 's3']) app.labels.set(id, label(id));
+  expect(exportRows(app).map((r) => r.points)).toEqual(['', '', '', '']);
+  expect('points' in exportPayload(app)).toBe(false);
+  app.points = [{ id: 'p1', title: '營養午餐', units: ['s0', 's1'] }, { id: 'p2', title: '松山機場', units: ['s1', 's2'] }];
+  expect(exportRows(app).map((r) => r.points)).toEqual(['營養午餐', '營養午餐；松山機場', '松山機場', '']);
+  app.setPoints('s3', ['p2']);
+  app.setPointTitle('p2', '松山機場遷移');
+  expect(exportRows(app).map((r) => r.points)).toEqual(['營養午餐', '營養午餐；松山機場遷移', '松山機場遷移', '松山機場遷移']);
+  expect(JSON.parse(JSON.stringify(exportPayload(app))).points).toEqual([{ id: 'p1', title: '營養午餐', units: ['s0', 's1'] }, { id: 'p2', title: '松山機場遷移', units: ['s1', 's2', 's3'] }]);
+});
