@@ -68,76 +68,64 @@ test('home: the cards come newest first, and a card opens its analysis page', as
   expect(urls.some((u) => u.includes('/api/'))).toBe(false);
 });
 
-test('the analysis page has its parts in order and none of the editing parts', async ({ page }) => {
-  await watch(page);
+test('the statistics page has its parts in order, no video, plain-text times and none of the editing parts', async ({ page }) => {
+  const urls = await watch(page);
   await page.goto(`${base}/a/${FIXTURE_IDS[0]}/`);
   const order = await page.locator('main h2').allTextContents();
-  expect(order).toEqual(['政見摘要', '發言組成', '攻擊誰', '逐句分類']);
+  expect(order).toEqual(['政見摘要', '發言組成', '攻擊誰']);
   await expect(page.locator('#published')).toHaveText('2026/10/29 發布');
   await expect(page.locator('.pchip')).toHaveCount(3);
-  await expect(page.locator('[data-export], select, .notice, #publish-control')).toHaveCount(0);
-  await expect(page.locator('main')).not.toContainText(/信心|建議複查|下載/);
+  await expect(page.locator('#open-explore')).toHaveText('探索');
+  await expect(page.locator('[data-export], select, .notice, #publish-control, #summary-actions, iframe, #sentence-list, button.ts')).toHaveCount(0);
+  await expect(page.locator('main')).not.toContainText(/信心|建議複查|下載|重新產生|開始分析/);
   await expect(page.locator('#attack-details')).toBeVisible();
   await page.click('#atk-next');
   await expect(page.locator('#atk-index')).toHaveText('2 / 2');
+  expect(await page.locator('#attack-details .ts').first().evaluate((e) => e.tagName)).toBe('SPAN');
+  expect(await page.locator('#policy-summary .idea .ts').first().evaluate((e) => e.tagName)).toBe('SPAN');
+  expect(only(urls)).toEqual([]);
+  expect(urls.some((u) => u.includes('/api/'))).toBe(false);
 });
 
-test('the teleprompter follows the video, a click seeks, and the floating card shows on hover', async ({ page }) => {
+test('the explore button opens the read-only explore page, and its back link returns to the statistics page', async ({ page }) => {
+  const urls = await watch(page);
+  await page.goto(`${base}/a/${FIXTURE_IDS[2]}/`);
+  expect(await page.locator('main h2').allTextContents()).toEqual(['發言組成', '攻擊誰', '交鋒']);
+  await expect(page.locator('#exchanges select')).toHaveCount(0);
+  await page.click('#open-explore');
+  await expect(page).toHaveURL(`${base}/a/${FIXTURE_IDS[2]}/explore/`);
+  await expect(page.locator('#explore h1')).toHaveText('市長候選人辯論會');
+  await expect(page.locator('.site-head')).toHaveCount(0); // 全螢幕：沒有頁首
+  await expect(page.locator('#explore')).toContainText('請問兩位候選人，怎麼改善大家的通勤？');
+  // 回應鏈：選一條、點一句回應，沒有任何修改的控制項
+  await page.click('[data-mode="chains"]');
+  await page.click('[data-chain-row="s3"]');
+  await expect(page.locator('[data-tree-row="s4"]')).toHaveAttribute('data-role', 'answer');
+  await page.click('[data-chain-unit="s4"]');
+  await expect(page.locator('[data-verdict-key="s3:c2"]')).toContainText('沒有回答');
+  await expect(page.locator('[data-unlink], [data-restore], #explore select, #chain-edit-hint, .edit-mark')).toHaveCount(0);
+  // 其他分頁都打得開
+  for (const m of ['attacks', 'conclusion', 'composition']) {
+    await page.click(`[data-mode="${m}"]`);
+    await expect(page.locator(`[data-mode="${m}"]`)).toHaveAttribute('aria-selected', 'true');
+  }
+  await page.click('#explore-back');
+  await expect(page).toHaveURL(`${base}/a/${FIXTURE_IDS[2]}/`);
+  await expect(page.locator('#open-explore')).toBeVisible();
+  expect(only(urls)).toEqual([]);
+  expect(urls.some((u) => u.includes('/api/'))).toBe(false);
+});
+
+test('the hover card of the public explore page has no confidence', async ({ page }) => {
   await watch(page);
-  await page.goto(`${base}/a/${FIXTURE_IDS[0]}/`);
-  await expect(page.locator('.fake-player')).toBeVisible();
-  await page.evaluate(() => ((window as unknown as { __yt: { time: number } }).__yt.time = 46));
-  await expect(page.locator('.prow.current')).toHaveAttribute('data-row', '2'); // s2 在 45 秒開始
-  await page.evaluate(() => ((window as unknown as { __yt: { time: number } }).__yt.time = 126));
-  await expect(page.locator('.prow.current')).toHaveAttribute('data-row', '6');
-  // 目前這句在捲動區域裡（不是整個頁面的視窗）
-  await expect
-    .poll(async () => {
-      const b = await page.locator('#prompter').boundingBox();
-      const c = await page.locator('.prow.current .psent').boundingBox();
-      return !!b && !!c && c.y >= b.y - 1 && c.y + c.height <= b.y + b.height + 1;
-    })
-    .toBe(true);
-
-  await page.locator('[data-sentence="s3"]').click();
-  expect(await page.evaluate(() => (window as unknown as { __yt: { seeks: number[] } }).__yt.seeks)).toEqual([65]);
-  await expect(page.locator('.prow.current')).toHaveAttribute('data-row', '3');
-
-  await page.locator('[data-sentence="s4"]').hover();
-  await expect(page.locator('#hover-card')).toContainText('防禦方式');
-  await expect(page.locator('#hover-card')).toContainText('否認');
-  await page.locator('[data-sentence="s3"]').hover();
-  await expect(page.locator('#hover-card')).toContainText('攻擊對象');
-  await expect(page.locator('#hover-card')).toContainText('林志明');
-  // 卡片不蓋住目前這一句（目前這句是 s3；移到 s4 時卡片不在它上面）
-  // 等平滑捲動停下來，再量位置
-  await expect
-    .poll(async () => {
-      const a = await page.locator('#prompter').evaluate((e) => e.scrollTop);
-      await page.waitForTimeout(150);
-      return a === (await page.locator('#prompter').evaluate((e) => e.scrollTop));
-    })
-    .toBe(true);
-  await page.mouse.move(5, 5);
-  await page.locator('[data-sentence="s5"]').hover();
-  await expect(page.locator('#hover-card')).toBeVisible();
-  const card = await page.locator('#hover-card').boundingBox();
-  const cur = await page.locator('.prow.current .psent').boundingBox();
-  expect(card && cur && (card.x >= cur.x + cur.width - 1 || card.y >= cur.y + cur.height - 1 || card.y + card.height <= cur.y + 1)).toBe(true);
-  await page.mouse.move(5, 5);
-  await expect(page.locator('#hover-card')).toHaveCount(0);
+  await page.goto(`${base}/a/${FIXTURE_IDS[2]}/explore/`);
+  await page.locator('[data-unit="s2"]').first().hover();
+  await expect(page.locator('#unit-card')).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('#unit-card')).toContainText('攻擊');
+  await expect(page.locator('#unit-card')).not.toContainText(/信心|%|模型/);
 });
 
-test('a time in the summary scrolls to the video and plays from that sentence', async ({ page }) => {
-  await watch(page);
-  await page.goto(`${base}/a/${FIXTURE_IDS[0]}/`);
-  await expect(page.locator('.fake-player')).toBeVisible();
-  await page.locator('[data-cand="c1"] .ts').first().click();
-  expect(await page.evaluate(() => (window as unknown as { __yt: { seeks: number[] } }).__yt.seeks)).toEqual([25]);
-  await expect(page.locator('#stage-video')).toBeInViewport();
-});
-
-test('an id that is not published: the page says so and links home', async ({ page }) => {
+test('an id that is not published: both pages say so and link home', async ({ page }) => {
   await watch(page);
   const res = await page.goto(`${base}/a/00000000-0000-4000-8000-000000000000/`);
   expect(res?.status()).toBe(404); // 靜態主機的 404.html
@@ -145,40 +133,21 @@ test('an id that is not published: the page says so and links home', async ({ pa
   await page.click('#not-found a');
   await expect(page).toHaveURL(base + '/');
   await expect(page.locator('a.tile')).toHaveCount(FIXTURE_IDS.length);
+  await page.goto(`${base}/a/00000000-0000-4000-8000-000000000000/explore/`);
+  await expect(page.locator('#not-found')).toContainText('找不到這筆分析');
+  await expect(page.locator('#explore')).toHaveCount(0);
 });
 
-test('at 375 px neither page scrolls sideways', async ({ page }) => {
+test('at 375 px no page scrolls sideways, and the explore panel is the bottom sheet', async ({ page }) => {
   await watch(page);
   await page.setViewportSize({ width: 375, height: 800 });
-  for (const url of [`${base}/`, `${base}/a/${FIXTURE_IDS[0]}/`]) {
+  for (const url of [`${base}/`, `${base}/a/${FIXTURE_IDS[0]}/`, `${base}/a/${FIXTURE_IDS[2]}/explore/`]) {
     await page.goto(url);
     await expect(page.locator('h1')).toBeVisible();
     const w = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
     expect(w.sw).toBeLessThanOrEqual(w.cw);
   }
-});
-
-test.describe('touch', () => {
-test.use({ hasTouch: true });
-test('phone width: a debate with exchanges shows them; tapping a question shows its whole chain and a tap elsewhere closes it; a debate without exchanges shows no panel', async ({ page }) => {
-  await watch(page);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`${base}/a/${FIXTURE_IDS[2]}/`);
-  expect(await page.locator('main h2').allTextContents()).toEqual(['發言組成', '攻擊誰', '交鋒', '逐句分類']);
-  await expect(page.locator('#exchanges select')).toHaveCount(0);
-  const q = page.locator('[data-sentence="s3"]');
-  await q.scrollIntoViewIfNeeded();
-  await q.tap();
-  await expect(page.locator('#hc-chain')).toBeVisible();
-  expect(await page.locator('#hc-chain [data-step]').evaluateAll((els) => els.map((e) => e.getAttribute('data-step')))).toEqual(['s3', 's4', 's5', 's7', 's8', 's9']);
-  const box = await page.locator('#hover-card').boundingBox();
-  expect(box!.x).toBeGreaterThanOrEqual(0);
-  expect(box!.x + box!.width).toBeLessThanOrEqual(390 + 1); // 卡片不會超出手機畫面
-  await page.locator('h1').tap();
-  await expect(page.locator('#hover-card')).toHaveCount(0);
-  // 沒有交鋒的一筆：沒有交鋒的區塊
-  await page.goto(`${base}/a/${FIXTURE_IDS[1]}/`);
-  await expect(page.locator('h1')).toHaveText('鄉長補選政見發表會');
-  await expect(page.locator('#exchanges')).toHaveCount(0);
-});
+  const panel = await page.locator('#explore-panel').boundingBox();
+  expect(panel!.y + panel!.height).toBeGreaterThan(700); // 面板在畫面底部
+  expect(Math.round(panel!.width)).toBe(375);
 });

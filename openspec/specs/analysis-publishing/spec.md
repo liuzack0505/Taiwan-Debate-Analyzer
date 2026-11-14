@@ -65,7 +65,7 @@ The examples folder SHALL be `examples/` in the folder where the app runs, unles
 - **THEN** the files are in that folder and `examples/` is not touched
 
 ### Requirement: The published bundle holds only what the public pages show
-The bundle SHALL hold what the public pages show: title, video id, duration, candidates, the units with their times, speakers and text, and for each unit the category, topic, target, defense type, speech act, parent and follow-up kind, with all manual corrections applied. It SHALL also hold the sections, the answered value and type of non-reply of each question for each candidate, and the policy summary when it exists. The public attack panel SHALL take the replies of an attack from the parents.
+The bundle SHALL hold what the public pages show: title, video id, duration, candidates, the units with their times, speakers and text, and for each unit the category, topic, target, defense type, speech act, parent and follow-up kind, with all manual corrections applied. It SHALL also hold the sections as ranges of positions in the bundle's units, the moderator and media units that are questions, the answered value and type of non-reply of each question for each candidate, and the policy summary when it exists. The public attack panel SHALL take the replies of an attack from the parents.
 
 #### Scenario: Corrections applied
 - **WHEN** the user changed a sentence from attack to other and then publishes
@@ -78,6 +78,14 @@ The bundle SHALL hold what the public pages show: title, video id, duration, can
 #### Scenario: Link and judgment corrected
 - **WHEN** the user changed the parent of a unit and the type of non-reply of a question and then publishes
 - **THEN** the bundle has the new parent and the new type
+
+#### Scenario: Sections follow the units
+- **WHEN** an analysis with reply links is published and its cross-examination section starts at the unit that is the 40th unit of the bundle
+- **THEN** the section in the bundle starts at position 39 of the bundle's units, and the public pages put that unit in the cross-examination
+
+#### Scenario: Host questions
+- **WHEN** an analysis with reply links is published and the moderator has one question unit and three procedural units
+- **THEN** the bundle names the question unit and not the other three, and the public explore page gives the answers to it the tag 答
 
 #### Scenario: Replies of an attack
 - **WHEN** a unit of the attacked candidate has an attack as its parent and the analysis is published

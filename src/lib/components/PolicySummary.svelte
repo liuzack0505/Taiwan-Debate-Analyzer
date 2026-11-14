@@ -5,7 +5,7 @@
   import Badge from './Badge.svelte';
 
   // 政見摘要：每位候選人最多三個政見方向，每個方向有幾項更具體的主張，每項主張附一個時間（依據的第一句，跳到那一句）。
-  // 只依傳進來的資料畫，不呼叫 API；按鈕只回報 onStart / onCancel，時間按鈕只回報 onSeek（和統計元件一樣，唯讀網站也能用）
+  // 只依傳進來的資料畫，不呼叫 API；按鈕只回報 onStart / onCancel，時間按鈕只回報 onSeek；沒給 onSeek 時間就只是文字（公開網站的統計頁沒有影片）
   let {
     summary,
     stale = [],
@@ -21,7 +21,7 @@
     headless = false,
     onStart = () => {},
     onCancel = () => {},
-    onSeek = () => {},
+    onSeek,
   }: {
     summary: SummaryFile | null;
     stale?: string[];
@@ -80,7 +80,7 @@
           <article class="summary-cand" data-cand={c.id}>
             <div class="sc-head">
               <h3><Badge who={c} variant="sm" /></h3>
-              {#if r.error}<span class="chip-s old">沒有做成</span>{:else if old}<span class="chip-s old" data-stale>可能已過時</span>{:else}<span class="chip-s">已產生</span>{/if}
+              {#if r.error}<span class="chip-s old">沒有做成</span>{:else if old}<span class="chip-s old" data-stale>可能已過時</span>{:else if editable}<span class="chip-s">已產生</span>{/if}
             </div>
             {#if r.error}
               <p class="status error" data-cand-error>這位候選人沒有做成：{r.error}</p>
@@ -93,7 +93,7 @@
                   <ul class="ideas">
                     {#each d.ideas as idea, ii (ii)}
                       {@const t = timeOf(idea.sentenceIds)}
-                      <li class="idea"><span class="idea-text">{idea.text}</span>{#if t !== null} <button class="ts" type="button" data-seek={t} onclick={() => onSeek(t)}>{fmtTime(t)}</button>{/if}</li>
+                      <li class="idea"><span class="idea-text">{idea.text}</span>{#if t !== null} {#if onSeek}<button class="ts" type="button" data-seek={t} onclick={() => onSeek(t)}>{fmtTime(t)}</button>{:else}<span class="ts" data-time={t}>{fmtTime(t)}</span>{/if}{/if}</li>
                     {/each}
                   </ul>
                 </div>

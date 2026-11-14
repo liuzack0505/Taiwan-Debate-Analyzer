@@ -31,7 +31,7 @@ export default defineConfig({
       outDir: '.svelte-kit-public',
       paths: { base: base as '' | `/${string}` },
       // 沒有任何發佈的分析（或沒有 examples/）時 /a/[id] 一頁都不會產生，這不是錯誤：網站只顯示空的清單
-      prerender: { entries: ['/', ...ids.map((id) => `/a/${id}/` as const)], handleUnseenRoutes: 'ignore' },
+      prerender: { entries: ['/', ...ids.flatMap((id) => [`/a/${id}/` as const, `/a/${id}/explore/` as const])], handleUnseenRoutes: 'ignore' },
     }),
   ],
 });

@@ -1,4 +1,4 @@
-// 公開的分析頁：各部分和順序、候選人、沒有信心／下載／修改的控制項、沒有摘要、找不到、時間按鈕讓影片播放、換組不動影片
+// 公開的統計頁：各部分和順序、候選人、「探索」按鈕、沒有影片／信心／下載／修改的控制項、時間只是文字、沒有摘要、找不到
 import { flushSync, mount, unmount, type ComponentProps } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { fixtureBundle } from '../helpers/examples.ts';
@@ -52,43 +52,48 @@ const show = async (props: ComponentProps<typeof PublicAnalysis>) => {
 const q = (s: string) => target.querySelector<HTMLElement>(s);
 const bundle = fixtureBundle('x', '新港市長候選人電視政見發表會');
 
-test('header: back link, publish date, title and the candidate chips', async () => {
+test('header: back link, publish date, title, the candidate chips and the explore button', async () => {
   await show({ bundle, publishedAt: '2026-10-29T08:00:00.000Z' });
   expect(q('a.back')!.getAttribute('href')).toBe('/');
   expect(q('a.back')!.textContent).toContain('所有分析');
   expect(q('#published')!.textContent).toBe('2026/10/29 發布');
   expect(q('h1')!.textContent).toBe('新港市長候選人電視政見發表會');
   expect([...target.querySelectorAll('.pchip')].map((c) => c.textContent)).toEqual(['1林志明', '2陳美玲', '3張建國']);
+  expect(q('#open-explore')!.textContent).toBe('探索');
+  expect(q('#open-explore')!.getAttribute('href')).toBe('/a/x/explore/');
 });
 
-test('the parts come in this order: summary, composition, attack table with panel, sentence classification', async () => {
+test('the parts come in this order: explore button, summary, composition, attack table with panel; no video and no unit list', async () => {
   await show({ bundle, publishedAt: null });
-  const ids = ['#h-policy', '#h-overview', '#h-matrix', '#attack-details', '#h-stage'];
+  const ids = ['#open-explore', '#h-policy', '#h-overview', '#h-matrix', '#attack-details'];
   const nodes = ids.map((i) => q(i)!);
   nodes.forEach((n, i) => expect(n, ids[i]).not.toBeNull());
   for (let i = 1; i < nodes.length; i++) expect(nodes[i - 1].compareDocumentPosition(nodes[i]) & Node.DOCUMENT_POSITION_FOLLOWING, `${ids[i - 1]} before ${ids[i]}`).toBeTruthy();
   expect(q('#published')).toBeNull(); // 沒有發佈日期就不顯示
   expect(q('#h-overview ~ .intro')!.textContent).toContain('每位候選人的發言，分成');
+  expect(target.querySelectorAll('iframe, #sentence-stage, #sentence-list, .prompter, #player').length).toBe(0);
 });
 
-test('summary cards: one for each candidate with its directions and one time for each idea', async () => {
+test('summary cards: the same component as the app, one card for each candidate, one time for each idea, and the time is text', async () => {
   await show({ bundle });
+  expect(q('#policy-summary')).not.toBeNull();
   expect(target.querySelectorAll('.summary-cand').length).toBe(3);
   const c1 = q('[data-cand="c1"]')!;
   expect([...c1.querySelectorAll('h4')].map((h) => h.textContent)).toEqual(['交通', '托育']);
   expect([...c1.querySelectorAll('.idea')].map((i) => i.querySelectorAll('.ts').length)).toEqual([1, 1]);
   expect(c1.querySelector('.ts')!.textContent).toBe('0:25'); // s1 的開頭
+  expect(c1.querySelector('.ts')!.tagName).toBe('SPAN');
 });
 
-test('nothing that changes data and nothing about confidence: no downloads, dropdowns, notices, publish control or confidence', async () => {
+test('nothing that starts work or changes data and nothing about confidence', async () => {
   await show({ bundle });
-  expect(target.querySelectorAll('[data-export], select, .notice, #publish-control, #start-summary, input, textarea').length).toBe(0);
-  expect(target.textContent).not.toMatch(/信心|建議複查|下載|發佈|修正/);
+  expect(target.querySelectorAll('[data-export], select, .notice, #publish-control, #start-summary, #retry-summary, #restart-summary, #summary-actions, #analyze, input, textarea').length).toBe(0);
+  expect(target.textContent).not.toMatch(/信心|建議複查|下載|發佈|修正|重新產生|開始分析/);
 });
 
 test('without a summary there is no summary part', async () => {
   await show({ bundle: { ...bundle, summary: null } });
-  expect(q('#public-summary')).toBeNull();
+  expect(q('#policy-summary')).toBeNull();
   expect(q('#h-overview')).not.toBeNull();
 });
 
@@ -96,25 +101,22 @@ test('an analysis that is not found says so and links home', async () => {
   await show({ bundle: null });
   expect(q('#not-found')!.textContent).toContain('找不到這筆分析');
   expect(q('#not-found a')!.getAttribute('href')).toBe('/');
-  expect(q('#sentence-stage')).toBeNull();
+  expect(q('#open-explore')).toBeNull();
 });
 
-test('times in the summary and in the attack panel scroll to the video and play from that sentence; paging and choosing a cell do not', async () => {
+test('times in the attack panel are text; paging and choosing a cell still work', async () => {
   await show({ bundle });
-  const before = scrolled;
-  q('[data-cand="c1"] .ts')!.click();
-  expect(seeks).toEqual([25]);
-  expect(scrolled).toBeGreaterThan(before); // 捲到影片
   // 攻擊面板：第一格有攻擊（陳美玲 → 林志明 兩次）
   expect(q('#atk-index')!.textContent).toBe('1 / 2');
   q('#atk-next')!.click();
-  q('#atk-prev')!.click();
+  flushSync();
+  expect(q('#atk-index')!.textContent).toBe('2 / 2');
   q('[data-cell="c2:c1"]')!.click();
   flushSync();
-  expect(seeks).toEqual([25]); // 換組、選格子都沒有動影片
-  q('#attack-details .ap-line .ts')!.click();
-  expect(seeks.length).toBe(2);
-  expect(seeks[1]).toBe(65);
+  const times = [...target.querySelectorAll('#attack-details .ts')];
+  expect(times.length).toBeGreaterThan(0);
+  expect(times.every((t) => t.tagName === 'SPAN')).toBe(true);
+  expect(target.querySelectorAll('button.ts, [data-seek]').length).toBe(0);
 });
 
 test('read only: clicking every button makes no request', async () => {

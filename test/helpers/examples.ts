@@ -73,6 +73,7 @@ export function fixtureBundleExchanges(id: string, title: string): Bundle {
     replies,
     judgments: [['s3:c1', { answered: 'reply', nonReply: null }], ['s3:c2', { answered: 'none', nonReply: 'political_point' }], ['s7:c1', { answered: 'none', nonReply: 'incomplete_reply' }]],
     followUps: [['s9', { kind: 'challenges' }]],
+    hostActs: [['s0', { act: 'procedural' }], ['s3', { act: 'question' }]],
     sections: [{ from: 0, to: 2, kind: 'statement' }, { from: 3, to: 5, kind: 'question' }, { from: 6, to: 9, kind: 'cross' }],
   });
 }

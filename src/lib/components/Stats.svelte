@@ -17,7 +17,7 @@
     cands,
     who,
     L,
-    onSeek = () => {},
+    onSeek,
     intro = '',
     sections = null,
   }: {

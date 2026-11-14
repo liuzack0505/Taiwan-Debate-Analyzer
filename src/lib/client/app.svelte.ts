@@ -23,6 +23,8 @@ import { splitTurns, unitsOf, type UnitsFile } from '../shared/units.ts';
 import { capInputs, policyInputs, staleCandidates } from '../shared/policy.ts';
 import { classifyEstimate, formatEstimate, linkEstimate, replyJevEstimate, summaryEstimate, turnModelEstimate } from '../shared/estimates.ts';
 import type { Candidate, Cue, Label, Mark, Progress, Run, Segment, Sentence, SummaryFile } from '../shared/types.ts';
+import { unitCard } from '../shared/explore.ts';
+import type { ExploreSource } from './explore-source.ts';
 import { defaultStep, redoWarning, type StepId, stepStates, type StepState } from './util.ts';
 import { api, labeled, whoOf } from './util.ts';
 
@@ -116,6 +118,37 @@ export class AppState {
   kindOf = (id: string) => this.exchanges.kindOf(id);
   /** 有判斷的「問題:候選人」（模型的，加上使用者自己判斷的） */
   judgmentKeys = $derived([...new Set([...this.judgments.keys(), ...[...this.edits.keys()].filter((k) => k.includes(':'))])]);
+  // 探索頁要的資料和修正（探索頁只讀這個物件，公開網站給它另一份唯讀的）。每一項都是讀的時候才取值，跟著狀態變
+  exploreSource: ExploreSource = ((a: AppState): ExploreSource => ({
+    get sentences() { return a.sentences; },
+    get sections() { return a.sections; },
+    get cands() { return a.cands; },
+    who: (id) => a.who(id),
+    L: (kind, key) => a.L(kind, key),
+    eff: (id) => a.eff(id),
+    get viewLabels() { return a.viewLabels; },
+    parentOf: (id) => a.parentOf(id),
+    get judgmentKeys() { return a.judgmentKeys; },
+    judgmentOf: (key) => a.judgmentOf(key),
+    followUpOf: (id) => a.followUpOf(id),
+    linkKind: (child, parent) => a.linkKind(child, parent),
+    isQuestion: (id) => a.exchanges.isQ(id),
+    get hasExchanges() { return a.hasExchanges; },
+    get summary() { return a.summary; },
+    get videoId() { return a.source?.videoId ?? ''; },
+    card: (id) => unitCard(id, { labels: a.labels, overrides: a.overrides, edits: a.edits }),
+    edit: {
+      unlink: (id) => a.setEdit(id, { repliesTo: 'none' }),
+      restore: (id) => a.setEdit(id, { repliesTo: a.replies.get(id) ?? 'none' }),
+      linkEdited: (id) => a.edits.get(id)?.repliesTo !== undefined,
+      modelParent: (id) => a.replies.get(id),
+      userParent: (id) => a.edits.get(id)?.repliesTo,
+      setVerdict: (key, answered) => a.setJudgment(key, { answered }),
+      modelVerdict: (key) => a.judgments.get(key)?.answered ?? null,
+      verdictEdited: (key) => a.edits.get(key)?.answered !== undefined,
+      flush: () => a.flushOverrides(),
+    },
+  }))(this);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   meta = $state<any>(null);
   stale = $state(false);

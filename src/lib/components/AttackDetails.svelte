@@ -6,7 +6,7 @@
   import Badge from './Badge.svelte';
 
   // 矩陣某一格的詳細內容：這一格的攻擊一次看一句，附上對方的回應。只依傳進來的資料畫，不呼叫 API；
-  // 時間按鈕只回報 onSeek，換上一句／下一句不會動影片
+  // 時間按鈕只回報 onSeek，換上一句／下一句不會動影片；沒給 onSeek 時間就只是文字
   let {
     attacker = null,
     target = null,
@@ -17,7 +17,7 @@
     eff,
     L,
     onIndex,
-    onSeek = () => {},
+    onSeek,
   }: {
     attacker?: Who | null;
     target?: { label: string; who?: Who } | null;
@@ -49,6 +49,10 @@
   };
 </script>
 
+{#snippet time(t: number)}
+  {#if onSeek}<button class="ts" type="button" data-seek={t} onclick={() => onSeek(t)}>{fmtTime(t)}</button>{:else}<span class="ts" data-time={t}>{fmtTime(t)}</span>{/if}
+{/snippet}
+
 <!-- 左右鍵換上一句／下一句：鍵盤事件要掛在整個面板上（面板裡的按鈕才有焦點） -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <aside class="attack-panel" id="attack-details" aria-label="攻擊與回應的詳細內容" aria-live="polite" tabindex="-1" onkeydown={key}>
@@ -70,14 +74,14 @@
     </div>
     <div class="ap-pair">
       <div class="ap-line">
-        <button class="ts" type="button" data-seek={item.attack.start} onclick={() => onSeek(item.attack.start)}>{fmtTime(item.attack.start)}</button>
+        {@render time(item.attack.start)}
         <span class="sent attack">{item.attack.text}</span>
       </div>
       {#each item.replies as d (d.id)}
         <div class="ap-reply">
           <span class="ap-who"><i></i>{who(d.speaker).name || who(d.speaker).label}的回應{#if how(d.id)}（{how(d.id)}）{/if}</span>
           <div class="ap-line">
-            <button class="ts" type="button" data-seek={d.start} onclick={() => onSeek(d.start)}>{fmtTime(d.start)}</button>
+            {@render time(d.start)}
             <span class="sent {eff(d.id) ?? 'other'}">{d.text}</span>
           </div>
         </div>

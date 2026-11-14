@@ -1,7 +1,7 @@
 # public-site Specification
 
 ## Purpose
-Define the static public website: its two pages, the synced teleprompter next to the video, and what visitors can and cannot do. The site is built into plain files from the published analyses and reads only those files.
+Define the static public website: the home page, the statistics page and the read-only explore page of each published analysis, and what visitors can and cannot do. The site is built into plain files from the published analyses and reads only those files.
 
 ## Requirements
 
@@ -10,7 +10,7 @@ A build command SHALL write the public site as plain static files, together with
 
 #### Scenario: Build output
 - **WHEN** the build command runs with two published analyses
-- **THEN** the output folder holds the home page, a page for each analysis and the example files
+- **THEN** the output folder holds the home page, a statistics page and an explore page for each analysis, and the example files
 
 #### Scenario: No server
 - **WHEN** the output folder is served by a plain file server
@@ -32,61 +32,23 @@ The address `/` SHALL show the header with the name "Debate Analyzer", the title
 - **THEN** the address becomes `/a/<id>` and that analysis opens
 
 ### Requirement: The analysis page has the parts of the design in order
-The address `/a/<id>` SHALL show, in order: a link back to all analyses; the header with the publish date, the title and the candidate chips; the policy summary when it exists; the composition of each candidate's speech; the attack table with its detail panel; and the sentence classification. It SHALL NOT show downloads, confidence numbers, a low-confidence notice or any control that changes data.
+The address `/a/<id>` SHALL be the statistics page of the analysis. It SHALL show, in order: a link back to all analyses; the header with the publish date, the title, the candidate chips and a 「探索」 button that opens `/a/<id>/explore`; the policy summary when it exists; the composition of each candidate's speech; the attack table with its detail panel; and the exchanges. These parts SHALL be the same components as in the local app. The page SHALL NOT show a video, a list of units, downloads, confidence numbers, a low-confidence notice or any control that changes data. A time on the page SHALL be text and SHALL NOT be a control.
 
 #### Scenario: Order of the parts
 - **WHEN** an analysis with a summary is opened
-- **THEN** the parts are in this order: header, policy summary, composition, attack table with panel, sentence classification
+- **THEN** the parts are in this order: header with the 「探索」 button, policy summary, composition, attack table with panel, exchanges
 
 #### Scenario: Summary cards
 - **WHEN** a summary exists
-- **THEN** there is one card for each candidate with up to three directions, and each idea has one time
+- **THEN** there is one card for each candidate with up to three directions, each idea has one time, and the time is not a button
 
 #### Scenario: Attack panel
 - **WHEN** the visitor chooses a cell of the attack table
-- **THEN** the panel shows one attack with its replies and has previous and next buttons
+- **THEN** the panel shows one attack with its replies and has previous and next buttons, and its times are not buttons
 
 #### Scenario: Hidden parts
 - **WHEN** any analysis page is shown
-- **THEN** it has no download button, no confidence number, no category dropdown and no publish control
-
-### Requirement: The sentences scroll like a teleprompter in step with the video
-The sentence classification part SHALL show the video at full width, a bar and legend of the categories, and the units in a scrolling area. While the video plays, the current unit SHALL be enlarged and marked and kept in the middle of the area. Each unit SHALL have the color of its category and show its speaker and time, and a click on it SHALL move the video to it.
-
-#### Scenario: Follow the video
-- **WHEN** the video time moves into a unit
-- **THEN** that unit becomes the current one and is scrolled to the middle of the area
-
-#### Scenario: Fainter neighbors
-- **WHEN** a unit is current
-- **THEN** the units before and after it are shown fainter, the farther the fainter
-
-#### Scenario: Seek
-- **WHEN** the visitor clicks a unit
-- **THEN** the video moves to the start of that unit and plays
-
-#### Scenario: Colors
-- **WHEN** units of the four categories are shown
-- **THEN** each has the color of its category and the category name is available as text
-
-#### Scenario: No video
-- **WHEN** the analysis has no video id
-- **THEN** the video and the follow behavior are not shown and the units are still listed
-
-#### Scenario: A long unit
-- **WHEN** a unit spans several sentences
-- **THEN** it is one item in the area and stays current for its whole time range
-
-### Requirement: Times on the page play the video on the page
-Every time in the policy summary and in the attack detail panel SHALL scroll to the video of the sentence classification part and play it from that sentence. Paging in the attack panel and choosing a cell SHALL NOT move the video.
-
-#### Scenario: Time in the summary
-- **WHEN** the visitor clicks the time of an idea
-- **THEN** the page scrolls to the video, which plays from that sentence
-
-#### Scenario: Paging
-- **WHEN** the visitor presses next in the attack panel
-- **THEN** the video does not move
+- **THEN** it has no video, no download button, no confidence number, no category dropdown and no publish control
 
 ### Requirement: Missing data is explained
 When an analysis id has no file, the analysis page SHALL say that the analysis was not found and link to the home page. When the index cannot be read, the home page SHALL say that the list cannot be loaded.
@@ -110,19 +72,8 @@ The public pages SHALL use the colors, radii and fonts of the local app, keep th
 - **WHEN** a visitor clicks every button on an analysis page
 - **THEN** no request is made except the example files and YouTube
 
-### Requirement: Each step of a shown chain gives the facts and a way to play the video
-Each step of a chain shown on the analysis page SHALL show the speaker, the time and the text of the unit, the reply judgments of a question unit, and the follow-up kind of a follow-up unit. Each step SHALL have an action that plays the video on the page from it.
-
-#### Scenario: Question not answered
-- **WHEN** a step is a question that a candidate did not reply to
-- **THEN** it shows that candidate's type of non-reply
-
-#### Scenario: Play from a step
-- **WHEN** the user presses the time of a step in the chain
-- **THEN** the video on the page plays from that time
-
 ### Requirement: The analysis page shows the exchanges
-When the bundle has chains, the analysis page SHALL show the exchanges, read-only, in the same form as the local results, and each unit SHALL play the video on the page from its time. When the bundle has no chains the page SHALL NOT show an empty panel.
+When the bundle has chains, the analysis page SHALL show the exchanges, read-only, in the same form as the local results. When the bundle has no chains the page SHALL NOT show an empty panel.
 
 #### Scenario: Bundle with exchanges
 - **WHEN** the user opens an analysis whose bundle has chains
@@ -132,48 +83,43 @@ When the bundle has chains, the analysis page SHALL show the exchanges, read-onl
 - **WHEN** the user opens an analysis whose bundle has no chains
 - **THEN** no exchanges panel is shown
 
-### Requirement: A floating card shows the details of a unit
-When the pointer is on a unit or the unit has keyboard focus, a floating card SHALL show its category, time range, speaker and topic, and, when they apply, the target of an attack or defense, that the unit is a question, the defense type, the answered value and type of non-reply of a question for each candidate, and an action that plays the video from that unit. The card SHALL NOT hide the current unit.
+### Requirement: Each published analysis has a read-only explore page
+The address `/a/<id>/explore` SHALL show the explore page of the local app (see `debate-explorer`) for the published analysis: the canvas with the transcript, the panel with its modes and the video tab, and the mini-map. It SHALL fill the window and SHALL have a link back to the statistics page `/a/<id>`. It SHALL NOT have a control that changes data. When the id has no file, the page SHALL say that the analysis was not found and link to the home page.
 
-#### Scenario: Attack sentence
-- **WHEN** the pointer is on an attack unit
-- **THEN** the card shows the category, time, speaker, topic and the target of the attack
+#### Scenario: Open from the statistics page
+- **WHEN** the visitor presses 「探索」 on `/a/<id>`
+- **THEN** `/a/<id>/explore` opens with the canvas, and its back link returns to `/a/<id>`
 
-#### Scenario: Defense sentence
-- **WHEN** the pointer is on a defense unit
-- **THEN** the card also shows the defense type
+#### Scenario: Same modes as the app
+- **WHEN** the visitor opens the tabs of the panel
+- **THEN** the composition, the chains, the attacks, the conclusion and the video show the same content as the explore page of the app for that analysis
 
-#### Scenario: Question
-- **WHEN** the pointer is on a question unit that both candidates replied to
-- **THEN** the card says that it is a question and shows for each candidate whether it was answered and the type of non-reply
+#### Scenario: No edit control
+- **WHEN** the visitor selects a chain and clicks one of its reply rows
+- **THEN** no 「這不是回應」 button shows, the verdicts are text and not menus, and no request is made except the example files and YouTube
 
-#### Scenario: Keyboard
-- **WHEN** a unit gets keyboard focus
-- **THEN** the same card is shown
+#### Scenario: Unknown id
+- **WHEN** the visitor opens `/a/<id>/explore` for an id that is not published
+- **THEN** the page says that the analysis was not found and links to `/`
 
-### Requirement: Pointing at a unit of a chain shows the whole chain
-When the pointer is on a unit that belongs to a chain, or the unit has keyboard focus, or the unit is tapped on a touch screen, the page SHALL show the whole chain of that unit, from its first unit to its last, in order of time. The chain SHALL be shown in the same way for a question, an answer and a follow-up. A unit that is in no chain SHALL NOT show a chain.
+#### Scenario: Phone
+- **WHEN** the page is shown at a width of 375 px
+- **THEN** the panel is the bottom sheet and the page does not scroll sideways
 
-#### Scenario: Hover a question
-- **WHEN** the pointer is on a question that a media asker asked and both candidates answered
-- **THEN** the whole chain is shown: the question, the answers of both candidates and any follow-ups, in order of time
+### Requirement: The public explore page shows only published values
+The hover card of a unit on the public explore page SHALL show the speaker, the time, the category and the topic. It SHALL NOT show a confidence, and SHALL NOT show a line with the value of the model.
 
-#### Scenario: Hover an answer in the middle
-- **WHEN** the pointer is on an answer unit in the middle of a chain
-- **THEN** the same whole chain is shown, including the question before it
+#### Scenario: Hover card
+- **WHEN** the pointer stays on a candidate's attack unit for 1 second
+- **THEN** the card shows 類別 攻擊 and the topic with no percentage
 
-#### Scenario: Over sections
-- **WHEN** the question is in a statement and the answer is in a cross-examination far later in the video
-- **THEN** both are in the chain shown, with their times
+### Requirement: The public pages have no control that starts work or changes data
+No public page SHALL have a control that starts a transcription, an analysis or a summary, publishes, downloads, or changes a category, a detail, a link or a verdict.
 
-#### Scenario: Touch
-- **WHEN** the user taps a question on a phone
-- **THEN** the same chain is shown, and a tap elsewhere closes it
+#### Scenario: Statistics page
+- **WHEN** the statistics page shows an analysis with a summary
+- **THEN** the summary has no 「產生結論」 or 「重新產生」 button and the page has no category menu
 
-#### Scenario: Keyboard
-- **WHEN** a unit of a chain gets keyboard focus
-- **THEN** the same chain is shown
-
-#### Scenario: A question with no replies
-- **WHEN** the pointer is on a question that nobody replied to
-- **THEN** the card says that it is a question and shows no chain
+#### Scenario: Explore page
+- **WHEN** the visitor clicks every button on the public explore page
+- **THEN** no request is made except the example files and YouTube

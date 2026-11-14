@@ -382,7 +382,8 @@ export function placeCard(
 export interface CardField {
   value: string;
   model: string;
-  conf: number;
+  /** 模型的信心；公開網站的資料沒有 */
+  conf?: number;
   changed: boolean;
 }
 /** 滑鼠停在單位上的卡片內容：只有 Jev 分類那一次的類別和主題；沒有分類（主持人、其他人）就是 null */

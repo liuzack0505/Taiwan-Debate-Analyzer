@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
-  import { app } from '../../client/app.svelte.ts';
+  import type { ExploreSource } from '../../client/explore-source.ts';
   import { attackPairs } from '../../shared/attacks.ts';
   import { buildChains, SECTION_KINDS, type SectionKind } from '../../shared/exchanges.ts';
-  import { boundsOf, centerColumn, chainRows, chainTree, chainView, edgeDetail, edgePath, firstView, fitView, isPhone, paragraphs, placeCard, preview, READABLE_K, unitAt, unitCard, unlinkedFrom, zoomAt, type EdgeDetail, type Rect, type Size, type Space, type View } from '../../shared/explore.ts';
+  import { boundsOf, centerColumn, chainRows, chainTree, chainView, edgeDetail, edgePath, firstView, fitView, isPhone, paragraphs, placeCard, preview, READABLE_K, unitAt, unlinkedFrom, zoomAt, type EdgeDetail, type Rect, type Size, type Space, type View } from '../../shared/explore.ts';
   import { LINK_KIND_LABELS as KIND_NAMES, VERDICT_ICONS } from '../../shared/labels.ts';
   import { fmtTime } from '../../shared/segment.ts';
   import Composition from '../Composition.svelte';
@@ -21,8 +21,10 @@
   // 手機（窄於 700 px）：面板是底部的抽屜、沒有小地圖、文章欄比較窄，上面一列的按鈕只有圖示；移到單位或鏈不會縮到看不清楚字
   // 回應鏈：一次一條，標出它的單位、畫出每個單位到它回應的單位的連線，滑鼠移到連線上看說明。
   // 攻擊：點矩陣的一格，一次看一句攻擊和它的回應（回應連到攻擊）。結論：點一項主張，標出它依據的單位。
-  // 換模式就清掉前一個模式標出來的東西。這一頁只存使用者在回應鏈改的連結（這不是回應、復原）和回答判斷，其他資料不改
-  let { runId, title }: { runId: string; title: string } = $props();
+  // 換模式就清掉前一個模式標出來的東西。資料都從 source 來（本機網站是 app，公開網站是資料包）：這一頁不知道資料從哪裡來。
+  // source.edit 有給才能改（回應鏈的「這不是回應」、復原和回答判斷）；沒有就是唯讀
+  let { source: app, title, backHref, backLabel }: { source: ExploreSource; title: string; backHref: string; backLabel: string } = $props();
+  let edit = $derived(app.edit);
 
   // ---- 資料 ----
   let byId = $derived(new Map(app.sentences.map((s) => [s.id, s])));
@@ -55,15 +57,15 @@
   // 選了的鏈排成樹（角色、回答判斷），和使用者移出這條鏈的單位
   let tree = $derived(
     chain
-      ? chainTree(chain, byId, { isQuestion: app.exchanges.isQ, linkKind: app.linkKind, edited: (id) => app.edits.get(id)?.repliesTo !== undefined, judgmentKeys: app.judgmentKeys, judgmentOf: app.judgmentOf })
+      ? chainTree(chain, byId, { isQuestion: app.isQuestion, linkKind: app.linkKind, edited: (id) => edit?.linkEdited(id) ?? false, judgmentKeys: app.judgmentKeys, judgmentOf: app.judgmentOf })
       : [],
   );
-  let removed = $derived(chain ? unlinkedFrom(chain, app.sentences, (id) => app.replies.get(id), (id) => app.edits.get(id)?.repliesTo) : []);
+  let removed = $derived(chain && edit ? unlinkedFrom(chain, app.sentences, edit.modelParent, edit.userParent) : []);
   // 剛剛說「這不是回應」的單位：面板上可以復原（那條鏈可能因此不在了）
   let undo = $state<{ id: string; text: string } | null>(null);
   function unlink(id: string) {
     const root = chain?.id ?? null;
-    app.setEdit(id, { repliesTo: 'none' });
+    edit?.unlink(id);
     undo = { id, text: byId.get(id)?.text ?? '' };
     hover = null;
     if (focusId === id) focusId = null;
@@ -72,7 +74,7 @@
   }
   // 復原：這個單位回應誰回到模型的答案
   function restore(id: string) {
-    app.setEdit(id, { repliesTo: app.replies.get(id) ?? 'none' });
+    edit?.restore(id);
     if (undo?.id === id) undo = null;
   }
   function undoUnlink() {
@@ -105,7 +107,7 @@
   );
 
   // ---- 影片（面板的「影片」分頁）：在任何分頁連點兩下一句就從它開始播；播的時候標出正在播的單位，跟隨時畫布跟著它 ----
-  let videoId = $derived(app.source?.videoId ?? '');
+  let videoId = $derived(app.videoId);
   let player = $state<ReturnType<typeof Player> | null>(null);
   let playTime = $state(0);
   let started = $state(false); // 播過或點過單位之後才標出正在播的單位
@@ -356,7 +358,7 @@
   }
   // 連線的說明：一個單位回應另一個單位
   const detailOf = (c: (typeof app.sentences)[number], p: (typeof app.sentences)[number]) =>
-    edgeDetail(c, p, { judgmentOf: app.judgmentOf, followUpOf: app.followUpOf, linkKind: app.linkKind, edited: (x) => app.edits.get(x)?.repliesTo !== undefined });
+    edgeDetail(c, p, { judgmentOf: app.judgmentOf, followUpOf: app.followUpOf, linkKind: app.linkKind, edited: (x) => edit?.linkEdited(x) ?? false });
 
   // ---- 連線 ----
   type Edge = { key: string; d: string; mid: { x: number; y: number }; detail: EdgeDetail };
@@ -382,7 +384,7 @@
 
   // ---- 單位的說明（滑鼠停 1 秒的浮動卡片）：類別、主題和模型的信心，只有候選人的單位有 ----
   const CARD_DELAY = 1000;
-  type UnitCard = { id: string; left: number; top?: number; bottom?: number; card: NonNullable<ReturnType<typeof unitCard>> };
+  type UnitCard = { id: string; left: number; top?: number; bottom?: number; card: NonNullable<ReturnType<ExploreSource['card']>> };
   let unitTip = $state<UnitCard | null>(null);
   let tipTimer: ReturnType<typeof setTimeout> | null = null;
   function hideTip() {
@@ -392,10 +394,10 @@
   }
   function hoverUnit(id: string, el: HTMLElement) {
     hideTip();
-    if (!app.labels.has(id)) return;
+    if (!app.card(id)) return;
     tipTimer = setTimeout(() => {
       tipTimer = null;
-      const card = unitCard(id, { labels: app.labels, overrides: app.overrides, edits: app.edits });
+      const card = app.card(id);
       const r = el.getClientRects()[0];
       if (!card || !r) return;
       // 放在這一句開頭的下面；下面放不下就放上面；不超出視窗，也不蓋到展開的面板
@@ -471,7 +473,7 @@
 
 <div class="explore" id="explore">
   <header class="ex-bar">
-    <a class="ex-back" href="/runs/{runId}?step=summary" id="explore-back" onclick={() => void app.flushOverrides()}><span aria-hidden="true">←</span><span class="lbl">回到政見摘要</span></a>
+    <a class="ex-back" href={backHref} id="explore-back" onclick={() => void edit?.flush()}><span aria-hidden="true">←</span><span class="lbl">{backLabel}</span></a>
     <h1 title={title}>{title || '探索'}</h1>
     <div class="ex-zoom" role="group" aria-label="縮放">
       <button type="button" class="zb" id="zoom-out" aria-label="縮小" onclick={() => zoomBy(0.8)}>−</button>
@@ -526,8 +528,8 @@
           {:else if mode === 'chains'}
             <ChainMode {rows} analyzed={app.hasExchanges} selectedId={chain?.id ?? null} units={chainUnits} {tree} {removed} {focusId} who={app.who} L={app.L} onSelect={(id) => (id ? selectChain(id) : clear())} onUnit={chainUnit} onPlay={play} {open}
               all={app.sentences} judgmentKeys={app.judgmentKeys} judgmentOf={app.judgmentOf} sections={app.sections} cands={app.cands}
-              onUnlink={unlink} onRestore={restore} onVerdict={(key, answered) => app.setJudgment(key, { answered })} modelVerdict={(key) => app.judgments.get(key)?.answered ?? null}
-              verdictEdited={(key) => app.edits.get(key)?.answered !== undefined} {undo} onUndo={undoUnlink} />
+              onUnlink={edit ? unlink : undefined} onRestore={edit ? restore : undefined} onVerdict={edit?.setVerdict} modelVerdict={edit?.modelVerdict}
+              verdictEdited={edit?.verdictEdited} {undo} onUndo={undoUnlink} />
           {:else if mode === 'attacks'}
             <AttackMode sentences={app.sentences} labels={app.viewLabels} eff={app.eff} L={app.L} cands={app.cands} who={app.who} {cell} items={attackItems} index={attackIdx} {focusId} {open}
               onCell={selectCell} onIndex={showAttack} onBack={clear} onUnit={chainUnit} onPlay={play} />
@@ -551,9 +553,9 @@
         <div class="uc-row" data-field={kind}>
           <span class="uc-k">{label}</span>
           <span class="uc-v" data-value={f.value}>{app.L(kind, f.value)}</span>
-          <span class="uc-conf">信心 {pct(f.conf)}</span>
+          {#if f.conf !== undefined}<span class="uc-conf">信心 {pct(f.conf)}</span>{/if}
         </div>
-        {#if f.changed}<p class="uc-model" data-model={kind}>使用者改過，模型：{app.L(kind, f.model)} {pct(f.conf)}</p>{/if}
+        {#if f.changed}<p class="uc-model" data-model={kind}>使用者改過，模型：{app.L(kind, f.model)}{f.conf !== undefined ? ` ${pct(f.conf)}` : ''}</p>{/if}
       {/each}
     </div>
   {/if}

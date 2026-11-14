@@ -45,7 +45,7 @@ beforeEach(() => {
   app.judgments.set('s3:c2', { answered: 'reply', nonReply: null });
   target = document.createElement('div');
   document.body.append(target);
-  c = mount(ExplorePage, { target, props: { runId: 'r1', title: '測試' } });
+  c = mount(ExplorePage, { target, props: { source: app.exploreSource, title: '測試', backHref: '/runs/r1?step=summary', backLabel: '回到政見摘要' } });
   flushSync();
   q('[data-mode="chains"]').click();
   flushSync();

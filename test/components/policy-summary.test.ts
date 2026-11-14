@@ -150,3 +150,11 @@ test('starting the summary first saves a category fix that is still waiting to b
   expect(put).toBeGreaterThanOrEqual(0);
   expect(post).toBeGreaterThan(put);
 });
+
+test('without a seek handler the time of an idea is text, not a button', () => {
+  show({ summary, editable: false });
+  const times = [...target.querySelectorAll('.idea .ts')];
+  expect(times.length).toBeGreaterThan(0);
+  expect(times.every((t) => t.tagName === 'SPAN')).toBe(true);
+  expect(target.querySelectorAll('button').length).toBe(0);
+});

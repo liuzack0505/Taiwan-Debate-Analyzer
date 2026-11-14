@@ -94,3 +94,19 @@ test('an analysis of an older version gives no parents, sections or judgments', 
   expect(Object.values(b.labels).every((l) => !('repliesTo' in l))).toBe(true);
 });
 
+
+test('with exchanges the bundle names the moderator and media units that are questions, and only those', () => {
+  const b = buildBundle({ ...base, replies: [['s1', 's0']], hostActs: [['s0', { act: 'question' }], ['s9', { act: 'question' }]] });
+  expect(b.hostQuestions).toEqual(['s0']); // s9 不在單位裡
+  const none = buildBundle({ ...base, replies: [['s1', null]], hostActs: [['s0', { act: 'procedural' }]] });
+  expect(none.hostQuestions).toEqual([]);
+  expect('hostQuestions' in buildBundle({ ...base, hostActs: [['s0', { act: 'question' }]] })).toBe(false); // 沒有回應連結
+  expect(JSON.stringify(b)).not.toMatch(/confidence|procedural/);
+});
+
+test('the sections of the bundle are positions in its units, not cue numbers', () => {
+  // 單位的 cue：0、5、9、14；段落用 cue 編號
+  const units = sentences.map((u, i) => ({ ...u, cue: [0, 5, 9, 14][i] }));
+  const b = buildBundle({ ...base, sentences: units, replies: [['s1', null]], sections: [{ from: 0, to: 8, kind: 'statement' }, { from: 9, to: 20, kind: 'cross' }, { from: 21, to: 30, kind: 'question' }] });
+  expect(b.sections).toEqual([{ from: 0, to: 1, kind: 'statement' }, { from: 2, to: 3, kind: 'cross' }]);
+});

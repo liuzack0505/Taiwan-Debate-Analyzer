@@ -21,6 +21,7 @@ test('the output has the home page, a page for each published analysis, the 404 
   assert.ok(existsSync(path.join(out, 'index.html')));
   for (const id of FIXTURE_IDS) {
     assert.ok(existsSync(path.join(out, 'a', id, 'index.html')), `page of ${id}`);
+    assert.ok(existsSync(path.join(out, 'a', id, 'explore', 'index.html')), `explore page of ${id}`);
     assert.ok(existsSync(path.join(out, 'examples', `${id}.json`)));
   }
   assert.ok(existsSync(path.join(out, 'examples', 'index.json')));
@@ -61,6 +62,7 @@ test('the preview server serves pages like a static host: files, folders, the 40
     assert.equal(home.status, 200);
     assert.match(home.headers.get('content-type') ?? '', /text\/html/);
     assert.equal((await fetch(`${u}/a/${FIXTURE_IDS[0]}/`)).status, 200);
+    assert.equal((await fetch(`${u}/a/${FIXTURE_IDS[0]}/explore/`)).status, 200);
     const json = await fetch(`${u}/examples/index.json`);
     assert.match(json.headers.get('content-type') ?? '', /application\/json/);
     assert.equal(Array.isArray(await json.json()), true);

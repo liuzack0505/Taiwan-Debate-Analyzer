@@ -39,10 +39,12 @@ export interface Bundle {
   sentences: BundleSentence[];
   labels: Record<string, BundleLabel>;
   summary: BundleSummary | null;
-  /** 有回應連結（分析過提問與交叉詰問）時才有 */
+  /** 有回應連結（分析過提問與交叉詰問）時才有。from、to 是 sentences 裡的位置（不是 cue 編號：資料包沒有 cue） */
   sections?: Section[];
   /** 「問題:候選人」→ 回答、隱含回答或沒有回答；沒有回答時的方式 */
   judgments?: Record<string, JudgmentValue>;
+  /** 主持人和媒體提問人的單位裡是提問的（有回應連結時才有；連結的種類要用） */
+  hostQuestions?: string[];
 }
 
 export interface BundleInput {
@@ -60,6 +62,24 @@ export interface BundleInput {
   judgments?: Iterable<[string, JudgmentValue]> | null;
   followUps?: Iterable<[string, { kind: string }]> | null;
   sections?: Section[] | null;
+  /** 主持人和媒體單位的作用（question / procedural / context） */
+  hostActs?: Iterable<[string, { act: string }]> | null;
+}
+
+// 段落從 cue 編號換成單位的位置：開頭的 cue 在這一段裡的單位。公開網站把單位的位置當成 cue 用，段落才對得上
+function unitSections(sections: Section[], sentences: Sentence[]): Section[] {
+  const out: Section[] = [];
+  for (const sec of sections) {
+    let from = -1;
+    let to = -1;
+    sentences.forEach((u, i) => {
+      if (u.cue < sec.from || u.cue > sec.to) return;
+      if (from < 0) from = i;
+      to = i;
+    });
+    if (from >= 0) out.push({ from, to, kind: sec.kind });
+  }
+  return out;
 }
 
 export function buildBundle(input: BundleInput): Bundle {
@@ -83,6 +103,8 @@ export function buildBundle(input: BundleInput): Bundle {
       if (j) outJudgments[k] = j;
     }
   }
+  const hostActs = new Map(input.hostActs ?? []);
+  const hostQuestions = input.sentences.filter((s) => hostActs.get(s.id)?.act === 'question').map((s) => s.id);
   const sentences = input.sentences.map((s) => ({ id: s.id, start: s.start, end: s.end, speaker: s.speaker, text: s.text }));
   const summary: BundleSummary | null = input.summary
     ? { candidates: input.summary.candidates.filter((c) => !c.error && c.directions.length).map((c) => ({ id: c.id, directions: c.directions.map((d) => ({ title: d.title, ideas: d.ideas.map((i) => ({ text: i.text, sentenceIds: [...i.sentenceIds] })) })) })) }
@@ -97,6 +119,6 @@ export function buildBundle(input: BundleInput): Bundle {
     sentences,
     labels,
     summary: summary && summary.candidates.length ? summary : null,
-    ...(exchanges ? { sections: input.sections ?? [], judgments: outJudgments } : {}),
+    ...(exchanges ? { sections: unitSections(input.sections ?? [], input.sentences), judgments: outJudgments, hostQuestions } : {}),
   };
 }

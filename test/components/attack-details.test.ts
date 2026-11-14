@@ -140,3 +140,13 @@ test('read-only use: nothing calls the server', () => {
   flushSync();
   expect(fetchSpy).not.toHaveBeenCalled();
 });
+
+test('without a seek handler the times of the panel are text, not buttons', () => {
+  unmount(comp!);
+  comp = mount(Stats, { target, props: { sentences, labels, eff: (id: string) => labels.get(id)?.function, parentOf, cands, who, L } });
+  flushSync();
+  const times = [...target.querySelectorAll('#attack-details .ts')];
+  expect(times.length).toBeGreaterThan(0);
+  expect(times.every((t) => t.tagName === 'SPAN')).toBe(true);
+  expect(target.querySelectorAll('[data-seek]').length).toBe(0);
+});
