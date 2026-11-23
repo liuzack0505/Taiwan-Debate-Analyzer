@@ -1,4 +1,4 @@
-// 攻擊矩陣每一格的內容：時間順序、回應（被攻擊的人連到這句攻擊的單位，任何類別）、沒有回應、空的一格、手動改類別和上層
+// 攻擊矩陣每一格的內容：時間順序、回應（被攻擊的人回應這句攻擊的單位，任何類別）、沒有回應、空的一格、手動改類別
 import { expect, test } from 'vitest';
 import { attackPairs, attacksOf } from '../src/lib/shared/attacks.ts';
 import type { Label, Sentence } from '../src/lib/shared/types.ts';
@@ -11,7 +11,9 @@ const lab = (id: string, fn: string, target = 'none'): [string, Label] => [id, {
 const sentences = [s('a2', 0, 'c2', 20), s('a1', 1, 'c2', 10), s('x1', 2, 'c2', 30), s('d2', 3, 'c1', 18), s('d1', 4, 'c1', 12), s('o1', 5, 'c1', 40), s('n1', 6, 'c3', 50)];
 const labels = new Map([lab('a2', 'attack', 'c1'), lab('a1', 'attack', 'c1'), lab('x1', 'attack', 'other_actor'), lab('d2', 'attack', 'c2'), lab('d1', 'defense'), lab('o1', 'defense'), lab('n1', 'acclaim')]);
 const parents: Record<string, string> = { d1: 'a1', d2: 'a1', o1: 'x1', n1: 'a1' };
-const base = { sentences, labels, parentOf: (id: string) => parents[id] ?? null, eff: (id: string) => labels.get(id)?.function };
+// 回應一個單位的單位（app 給的是交鋒算的 repliesTo；這裡直接從上面的表做）
+const repliesFrom = (m: Record<string, string>) => (id: string) => Object.keys(m).filter((k) => m[k] === id);
+const base = { sentences, labels, repliesTo: repliesFrom(parents), eff: (id: string) => labels.get(id)?.function };
 
 test('attacks of one pair come in time order, each with its replies in time order', () => {
   const r = attackPairs({ ...base, attacker: 'c2', target: 'c1' });
@@ -29,7 +31,7 @@ test('a pair without attacks gives nothing; other_actor is a target like a candi
   expect(attackPairs({ ...base, attacker: 'c1', target: 'c2' }).map((x) => x.attack.id)).toEqual(['d2']);
   const other = attackPairs({ ...base, attacker: 'c2', target: 'other_actor' });
   expect(other.map((x) => x.attack.id)).toEqual(['x1']);
-  expect(other[0].replies).toEqual([]);
+  expect(other[0].replies).toEqual([]); // o1 回應 x1，但對象不是候選人：沒有回應
 });
 
 test('a reply of any category counts, but only from the attacked candidate', () => {
@@ -38,9 +40,9 @@ test('a reply of any category counts, but only from the attacked candidate', () 
   expect(r[0].replies.some((d) => d.id === 'n1')).toBe(false);
 });
 
-test('a corrected parent moves a reply', () => {
+test('the replies come from the exchange view: another view gives other replies', () => {
   const moved: Record<string, string> = { ...parents, d2: 'a2' };
-  const r = attackPairs({ ...base, parentOf: (id) => moved[id] ?? null, attacker: 'c2', target: 'c1' });
+  const r = attackPairs({ ...base, repliesTo: repliesFrom(moved), attacker: 'c2', target: 'c1' });
   expect(r[0].replies.map((d) => d.id)).toEqual(['d1']);
   expect(r[1].replies.map((d) => d.id)).toEqual(['d2']);
 });

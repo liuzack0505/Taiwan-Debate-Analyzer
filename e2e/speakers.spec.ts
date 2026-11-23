@@ -224,10 +224,10 @@ test('sections: every turn starts unclassified, the user classifies turns, kinds
   await expect(page.locator('#exchanges')).toBeVisible(); // 交鋒出現在結果裡
   const g = await post('GET', `/api/runs/${id}`);
   expect(g.analysis.units).toBe(4);
-  expect(Array.isArray(g.analysis.replies)).toBe(true);
+  expect(Array.isArray(g.analysis.links)).toBe(true);
 });
 
-test('a kind change after the analysis asks nothing and keeps the analysis; the reply results are marked out of date until 只重做回應分析 runs', async ({ page }) => {
+test('a kind change after the analysis asks nothing and keeps the analysis and the reply results; 只重做交鋒分析 still runs and keeps the labels', async ({ page }) => {
   const id = await newRun();
   await page.goto(`${site.url}/runs/${id}?step=speakers`);
   await mark(page, 5, 'c1');
@@ -240,8 +240,8 @@ test('a kind change after the analysis asks nothing and keeps the analysis; the 
   await page.click('#analyze');
   await expect.poll(async () => (await post('GET', `/api/runs/${id}`)).run.stages.analysis.status, { timeout: 30000 }).toBe('done');
   await expect(page.locator('#comp .comp-name')).toHaveCount(3);
-  const labels = (await post('GET', `/api/runs/${id}`)).analysis.labels;
-  await expect(page.locator('#replies-info')).toContainText('只重做回應分析粗估約');
+  const { labels, links } = (await post('GET', `/api/runs/${id}`)).analysis;
+  await expect(page.locator('#redo-exchanges-info')).toContainText('只重做交鋒分析粗估約');
   await expect(page.locator('#replies-stale')).toHaveCount(0);
 
   // 改一輪的種類：不用確認，分析還是做完的
@@ -254,20 +254,18 @@ test('a kind change after the analysis asks nothing and keeps the analysis; the 
   expect(g.run.stages.units.status).toBe('done');
   expect(g.analysis.labels).toEqual(labels);
 
-  // 分析那一步和結果都說回應的結果過時了
+  expect(g.analysis.links).toEqual(links); // 交鋒不看段落：回應的結果不動，也沒有過時的說明
   await page.click('[data-step="analysis"]');
-  await expect(page.locator('#replies-stale')).toBeVisible();
-  await expect(page.locator('#results-replies-stale')).toBeVisible();
+  await expect(page.locator('#replies-stale, #results-replies-stale')).toHaveCount(0);
   const before = await page.locator('#comp .comp-meta').allTextContents();
-  await page.click('#redo-replies');
+  await page.click('#redo-exchanges');
   await expect.poll(async () => (await post('GET', `/api/runs/${id}`)).run.stages.analysis.status, { timeout: 30000 }).toBe('done');
   await expect(page.locator('#progress')).toHaveCount(0, { timeout: 30000 });
-  await expect(page.locator('#replies-stale')).toHaveCount(0);
-  await expect(page.locator('#results-replies-stale')).toHaveCount(0);
   expect(await page.locator('#comp .comp-meta').allTextContents()).toEqual(before); // 分類沒有變，統計也一樣
   const after = await post('GET', `/api/runs/${id}`);
   expect(after.analysis.labels).toEqual(labels);
-  expect(after.analysis.sections).toEqual(after.speakers.sections);
+  expect(after.analysis.links).toEqual(links); // 模擬的連線只看輪次和分類：重做還是一樣
+  expect('sections' in after.analysis).toBe(false);
 });
 
 test('a turn point that needs a speaker is tagged; the next step waits until the user chooses one', async ({ page }) => {

@@ -4,8 +4,14 @@
   import PublishControl from './PublishControl.svelte';
   import StepHead from './StepHead.svelte';
 
-  // 第 4 步「逐句分類」：開始分析（中斷後接著做）／取消／下一步／重新分析（從第 1 批重跑）／只重做回應分析（分類留著），下載和發佈也在同一張卡片
+  // 第 4 步「逐句分類」：開始分析（中斷後接著做）／取消／下一步／重新分析（從第 1 批重跑）／只重做交鋒分析（分類留著），下載和發佈也在同一張卡片
   let st = $derived(app.currentRun?.stages?.analysis);
+  // 找交鋒時重問之後還是沒通過檢查的輪次（只在這一頁說，不發佈）
+  let failedTurns = $derived((app.meta?.exchangeFailed ?? []) as { turn: number; speaker: string; units: string[] }[]);
+  const nameOf = (id: string) => {
+    const w = app.who(id);
+    return w.mod ? '主持人' : w.name || w.label;
+  };
   let interrupted = $derived(st?.status === 'failed' && app.partial && app.labels.size > 0);
   let done = $derived(st?.status === 'done' && app.labels.size > 0 && !app.partial);
   let canStart = $derived(Boolean(app.analyzeInfo.items) && app.split.state === 'ok' && app.unitsDone);
@@ -15,7 +21,10 @@
   <StepHead title={app.source?.title} name="逐句分類">
     {#snippet info()}
       <p id="analyze-info">{app.analyzeInfo.counts}{#if app.analyzeInfo.estimate}{done ? '重新分析' : '開始分析'}{app.analyzeInfo.estimate}{/if}</p>
-      {#if app.canRedoReplies}<p id="replies-info">{app.repliesInfo}</p>{/if}
+      {#if app.canRedoExchanges}<p id="redo-exchanges-info">{app.redoExchangesInfo}</p>{/if}
+      {#if failedTurns.length && !app.analyzing}
+        <p class="muted" id="exchange-failed">有 {failedTurns.length} 輪的交鋒沒有找完整（{failedTurns.map((f) => `第 ${f.turn} 輪，${nameOf(f.speaker)}，${f.units.length} 個單位`).join('；')}）：模型的回答沒有通過檢查，這些單位不在任何交鋒裡。可以按「只重做交鋒分析」再試一次。</p>
+      {/if}
       {#if interrupted}
         {#if app.labelsComplete}
           <p class="muted" id="analysis-interrupted">回應分析中斷，分類都做完了（<span class="err">{st?.error || ''}</span>）。「開始分析」接著做沒做完的回應分析，「重新分析」從第 1 批重跑。</p>
@@ -40,8 +49,8 @@
         {#if done || interrupted}
           <button class="btn" id="redo-analysis" type="button" disabled={!canStart} onclick={() => app.askRedo('analysis')}>重新分析</button>
         {/if}
-        {#if app.canRedoReplies}
-          <button class="btn" id="redo-replies" type="button" disabled={!canStart} onclick={() => app.startAnalysis('replies')}>只重做回應分析</button>
+        {#if app.canRedoExchanges}
+          <button class="btn" id="redo-exchanges" type="button" disabled={!canStart} onclick={() => app.startAnalysis('exchanges')}>只重做交鋒分析</button>
         {/if}
         {#if app.labels.size}
           <button class="btn" type="button" data-export="csv" onclick={() => exportData(app, 'csv')}>下載 CSV</button>
@@ -51,7 +60,6 @@
       {/if}
     {/snippet}
     {#snippet notes()}
-      {#if app.repliesStale}<p class="muted" id="replies-stale">段落在回應分析之後改過了：回應連結、回答判斷和追問還是用舊的段落做的。按「只重做回應分析」更新（分類和你的修正都會留著）。</p>{/if}
       {#if !app.unitsDone && !app.analyzing}<p class="muted" id="analyze-needs-units">要先完成「切分單位」。<button class="btn small" type="button" id="go-units" onclick={() => app.setStep('units')}>前往切分單位</button></p>{/if}
       {#if app.publishAsk}
         <div class="confirm" id="publish-ask" role="alertdialog" aria-label="發佈到公開網站">

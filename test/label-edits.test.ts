@@ -34,65 +34,28 @@ test('parseEdits refuses a field it does not know, such as the removed evidence 
   assert.equal(parseEdits({ s2: { isPromise: false } }), null);
 });
 
-test('the speech act, the parent and the follow-up of a unit are kept only when they differ from the model', async () => {
-  const { effFollowUp, effParent } = await import('../src/lib/shared/label-edits.ts');
-  const m = label('s5', { speechAct: 'assertion' });
-  assert.deepEqual(trimEdit({ speechAct: 'question', repliesTo: 's2', followUp: 'challenges' }, m, { parent: 's2', followUp: 'moves_on' }), { speechAct: 'question', followUp: 'challenges' });
-  assert.equal(trimEdit({ speechAct: 'assertion', repliesTo: 'none' }, m, { parent: null }), null); // 和模型一樣（沒有上層）
-  assert.deepEqual(trimEdit({ repliesTo: 'none' }, m, { parent: 's2' }), { repliesTo: 'none' });
-  // 模型沒有給言語行為：使用者選的就留著
-  assert.deepEqual(trimEdit({ speechAct: 'question' }, label('s6')), { speechAct: 'question' });
-  assert.equal(withEdits([['s5', m]], { s5: { speechAct: 'question' } }).get('s5')!.speechAct, 'question');
-  const replies = new Map<string, string | null>([['s5', 's2'], ['s6', null]]);
-  assert.equal(effParent('s5', replies, null), 's2');
-  assert.equal(effParent('s5', replies, { s5: { repliesTo: 'none' } }), null);
-  assert.equal(effParent('s6', replies, new Map([['s6', { repliesTo: 's1' }]])), 's1');
-  assert.equal(effFollowUp('s5', new Map([['s5', { kind: 'moves_on' }]]), { s5: { followUp: 're_asks' } }), 're_asks');
-});
-
-test('a judgment of a question for a candidate: the edit wins; only "none" has a non-reply type; a question the model did not judge can be judged by hand', async () => {
+test('a judgment of a question for a candidate: the edit wins; only "none" has a non-reply type; a question the model did not judge has no judgment', async () => {
   const { effJudgment, trimJudgment } = await import('../src/lib/shared/label-edits.ts');
   const model = { answered: 'none', nonReply: 'ignore_question' };
   assert.deepEqual(trimJudgment({ answered: 'none', nonReply: 'attack_questioner' }, model), { nonReply: 'attack_questioner' });
   assert.equal(trimJudgment({ answered: 'none', nonReply: 'ignore_question' }, model), null);
-  assert.deepEqual(trimJudgment({ answered: 'implicit' }, undefined), { answered: 'implicit' });
   const j = new Map([['s3:c2', model]]);
   assert.deepEqual(effJudgment('s3:c2', j, { 's3:c2': { nonReply: 'attack_questioner' } }), { answered: 'none', nonReply: 'attack_questioner' });
   assert.deepEqual(effJudgment('s3:c2', j, { 's3:c2': { answered: 'reply' } }), { answered: 'reply', nonReply: null });
   assert.deepEqual(effJudgment('s3:c2', j, { 's3:c2': { answered: 'implicit' } }), { answered: 'implicit', nonReply: null }); // 隱含回答不是不回答
   assert.equal(effJudgment('s9:c1', j, null), null); // 沒有分析過
-  assert.deepEqual(effJudgment('s9:c1', j, { 's9:c1': { answered: 'none', nonReply: 'incomplete_reply' } }), { answered: 'none', nonReply: 'incomplete_reply' });
+  // 沒有人回應的問題沒有判斷：留著的舊修正也不會變成判斷
+  assert.equal(effJudgment('s9:c1', j, { 's9:c1': { answered: 'none', nonReply: 'incomplete_reply' } }), null);
 });
 
-test('parseEdits accepts the new fields and keys with known values only', () => {
-  const ok = { s1: { speechAct: 'question', repliesTo: 's0', followUp: 'challenges' }, s2: { repliesTo: 'none' }, 's3:c2': { answered: 'none', nonReply: 'political_point' } };
+test('parseEdits accepts a judgment on a "question:candidate" key with known values only', () => {
+  const ok = { s1: { topic: 'character' }, 's3:c2': { answered: 'none', nonReply: 'political_point' } };
   assert.deepEqual(parseEdits(ok), ok);
-  for (const bad of [{ s1: { speechAct: 'shout' } }, { s1: { repliesTo: 'x9' } }, { s1: { followUp: 'cheers' } }, { 's3:c2': { answered: 'maybe' } }, { 's3:c2': { answered: 'full' } }, { 's3:c2': { nonReply: 'lie' } }, { 's3:c2': { topic: 'policy' } }, { 's3:x': { answered: 'full' } }, { s1: { answered: 'full' } }])
+  for (const bad of [{ 's3:c2': { answered: 'maybe' } }, { 's3:c2': { answered: 'full' } }, { 's3:c2': { nonReply: 'lie' } }, { 's3:c2': { topic: 'policy' } }, { 's3:x2': { answered: 'none' } }, { s1: { answered: 'none' } }])
     assert.equal(parseEdits(bad), null, JSON.stringify(bad));
 });
 
-test('the points of a unit: kept as a sorted list only when it differs from the model; a host unit can have them', async () => {
-  const { trimPointTitle } = await import('../src/lib/shared/label-edits.ts');
-  const m = label('s1');
-  assert.deepEqual(trimEdit({ points: ['p10', 'p2'] }, m, { points: ['p2'] }), { points: ['p2', 'p10'] });
-  assert.equal(trimEdit({ points: ['p3', 'p2'] }, m, { points: ['p2', 'p3'] }), null, 'the same points in another order are the model value');
-  assert.deepEqual(trimEdit({ points: [] }, m, { points: ['p2'] }), { points: [] }, 'no point is a correction when the model gave one');
-  assert.equal(trimEdit({ points: [] }, m, {}), null);
-  assert.deepEqual(trimEdit({ points: ['p1'], topic: 'policy' }, undefined, {}), { points: ['p1'] }, 'a unit with no label keeps only its points');
-  assert.equal(trimEdit({ topic: 'character' }, undefined, {}), null);
-  assert.deepEqual(trimPointTitle(' 都更的同意門檻 ', '都更'), { title: '都更的同意門檻' });
-  assert.equal(trimPointTitle('都更', '都更'), null);
-  assert.equal(trimPointTitle('  ', '都更'), null);
-});
-
-test('parseEdits: points on unit keys and a title on point keys, nothing else', () => {
-  assert.deepEqual(parseEdits({ s3: { points: ['p2', 'p1'] }, s4: { points: [] }, p2: { title: ' 新標題 ' } }), { s3: { points: ['p1', 'p2'] }, s4: { points: [] }, p2: { title: '新標題' } });
-  assert.equal(parseEdits({ s3: { points: ['p1', 'p1'] } }), null, 'the same point twice');
-  assert.equal(parseEdits({ s3: { points: ['x1'] } }), null);
-  assert.equal(parseEdits({ s3: { points: 'p1' } }), null);
-  assert.equal(parseEdits({ 's3:c1': { points: ['p1'] } }), null);
-  assert.equal(parseEdits({ p2: { points: ['p1'] } }), null);
-  assert.equal(parseEdits({ p2: { title: '' } }), null);
-  assert.equal(parseEdits({ p2: { title: 'x'.repeat(41) } }), null);
-  assert.equal(parseEdits({ s3: { title: '標題' } }), null, 'a unit has no title');
+test('parseEdits refuses the corrections of the exchange structure: speech act, parent, reaction kind, points and point titles', () => {
+  for (const bad of [{ s1: { speechAct: 'question' } }, { s1: { repliesTo: 's0' } }, { s1: { repliesTo: 'none' } }, { s1: { followUp: 'challenges' } }, { s1: { reaction: 'challenges' } }, { s3: { points: ['p1'] } }, { s3: { points: [] } }, { p2: { title: '新標題' } }])
+    assert.equal(parseEdits(bad), null, JSON.stringify(bad));
 });

@@ -176,7 +176,7 @@ The home page, the new analysis page, speaker segmentation and sentence classifi
 
 #### Scenario: Sentence list
 - **WHEN** the unit list is shown
-- **THEN** it has the columns time, speaker, unit text, category, detail, speech act and confidence, shows 20 units at first, and "show more" adds the next 20
+- **THEN** it has the columns time, speaker, unit text, category, detail and confidence, shows 20 units at first, and "show more" adds the next 20
 
 #### Scenario: Low-confidence notice
 - **WHEN** the user presses "only these N units" in the notice
@@ -321,55 +321,8 @@ A candidate without a ballot number SHALL get the smallest number that no other 
 - **WHEN** the candidates have the numbers 3, 5 and 7 and the user drags a row
 - **THEN** the numbers are still 3, 5 and 7, handed out in the new order
 
-### Requirement: The unit list shows and edits the details and the speech act of a unit
-Each row of the unit list SHALL show, after the category, a detail column that depends on the category (the topic for self-promotion, the target for attack, the defense method for defense, nothing for other), and then a speech-act column (question, assertion or other). The category, the detail and the speech act SHALL all be editable in the list, and the model's own values SHALL stay unchanged.
-
-#### Scenario: Self-promotion
-- **WHEN** a unit has the category self-promotion
-- **THEN** the detail column offers policy and character, with the topic of the unit chosen
-
-#### Scenario: Attack
-- **WHEN** a unit has the category attack
-- **THEN** the detail column offers each candidate and none, with the target of the unit chosen
-
-#### Scenario: Defense
-- **WHEN** a unit has the category defense
-- **THEN** the detail column offers denial, shifting blame, minimizing, promising to correct and apology, with the defense method of the unit chosen
-
-#### Scenario: Speech act
-- **WHEN** a unit is shown in the list
-- **THEN** the speech-act column offers question, assertion and other, with the value of the unit chosen
-
-#### Scenario: Speech act not analyzed
-- **WHEN** a unit has no speech act from the model
-- **THEN** the speech-act column shows no value chosen until the user chooses one
-
-#### Scenario: Other
-- **WHEN** a unit has the category other
-- **THEN** the detail column is empty for it
-
-#### Scenario: Change the category
-- **WHEN** the user changes a unit from attack to defense
-- **THEN** the detail column shows the defense method control for it, and the earlier target is kept but not shown
-
-#### Scenario: Change a detail
-- **WHEN** the user chooses another target for an attack unit
-- **THEN** the change is saved, the attack matrix and the panel use the new target at once, and the model's own value is not changed
-
-#### Scenario: Value the control does not offer
-- **WHEN** the model gave the target host for an attack unit
-- **THEN** the control shows host as well and the value stays until the user changes it
-
-#### Scenario: Not chosen
-- **WHEN** a defense unit has no defense method that the control offers
-- **THEN** the control shows that nothing is chosen until the user chooses
-
-#### Scenario: Back to the model's value
-- **WHEN** the user chooses the value the model gave
-- **THEN** no correction is kept for that field
-
 ### Requirement: The results show the exchanges as a table
-The results SHALL show an exchanges panel with one table: for each candidate and for question rounds and cross-examination, how many questions put to the candidate were answered, answered by implication or not answered, and the most frequent types of non-reply. The panel SHALL NOT show the chains for now; how to show the chains, and where the user changes judgments, follow-up kinds and parents, is left to a later change.
+The results SHALL show an exchanges panel with one table: for each candidate and for question rounds and cross-examination, how many questions put to the candidate were answered, answered by implication or not answered, and the most frequent types of non-reply. The panel SHALL NOT show the chains; the 討論點 tab shows them.
 
 #### Scenario: Counts
 - **WHEN** the run has judgments of questions in question rounds and cross-examination
@@ -380,7 +333,7 @@ The results SHALL show an exchanges panel with one table: for each candidate and
 - **THEN** the panel shows only the table, with no chain, unit or control
 
 #### Scenario: Not analyzed
-- **WHEN** the run has no reply links
+- **WHEN** the run has no links
 - **THEN** the panel says that the exchanges are not analyzed and that doing the analysis again makes them
 
 ### Requirement: Every step starts with the same header
@@ -468,15 +421,15 @@ The step banner SHALL NOT show a redo action. A step SHALL be done again only fr
 - **THEN** the summary starts again with no further question
 
 ### Requirement: The analysis card offers to redo only the reply analysis
-When a version 4 analysis has a label for every candidate unit and no job runs, the card of the sentence classification step SHALL show the button 「只重做回應分析」 with a line that gives its estimate (Jev for the reply passes, and the reply links when a link model is used). The button SHALL start the reply passes with no confirmation, because no later result is removed. It SHALL be disabled when the analysis cannot start.
+When an analysis has a label for every candidate unit and no job runs, the card of the sentence classification step SHALL show the button 「只重做交鋒分析」 with a line that gives its estimate (Jev for the reply passes, and the exchange pass when an exchange model is used). The button SHALL start the reply passes with no confirmation, because no later result is removed. It SHALL be disabled when the analysis cannot start.
 
 #### Scenario: Done analysis
 - **WHEN** the analysis is done
-- **THEN** the card shows 「下一步」, 「重新分析」 and 「只重做回應分析」, and a line 「只重做回應分析粗估約 …」
+- **THEN** the card shows 「下一步」, 「重新分析」 and 「只重做交鋒分析」, and a line 「只重做交鋒分析粗估約 …」
 
 #### Scenario: Running
 - **WHEN** the reply passes run
-- **THEN** the card shows the progress and 「取消」, and no 「只重做回應分析」
+- **THEN** the card shows the progress and 「取消」, and no 「只重做交鋒分析」
 
 ### Requirement: The card says which part of the analysis stopped
 When the analysis stopped after every candidate unit had a label, the card SHALL say that the reply analysis stopped, not the classification, and 「開始分析」 SHALL continue only the missing reply parts.
@@ -486,7 +439,7 @@ When the analysis stopped after every candidate unit had a label, the card SHALL
 - **THEN** the card says 「回應分析中斷」, and the results still show every label
 
 ### Requirement: The unit list is a list of cards on a phone
-When the window is narrower than 600 px, the unit list SHALL show each unit as a card: the time, the speaker and the category on the first line, the unit text below them with the full width of the card, and then the detail, the speech act and the confidence, each with its column name. The category, the detail and the speech act SHALL stay editable in the card.
+When the window is narrower than 600 px, the unit list SHALL show each unit as a card: the time, the speaker and the category on the first line, the unit text below them with the full width of the card, and then the detail and the confidence, each with its column name. The category and the detail SHALL stay editable in the card.
 
 #### Scenario: Unit list on a phone
 - **WHEN** the user opens the results in a window 390 px wide
@@ -494,7 +447,7 @@ When the window is narrower than 600 px, the unit list SHALL show each unit as a
 
 #### Scenario: Unit list on a desktop
 - **WHEN** the window is 1440 px wide
-- **THEN** the unit list is a table with the columns time, speaker, unit text, category, detail, speech act and confidence
+- **THEN** the unit list is a table with the columns time, speaker, unit text, category, detail and confidence
 
 ### Requirement: Names and counts in tables do not break
 In every table of the app, a candidate name SHALL NOT break inside the name, and a count SHALL stay on the same line as the last word of its label. The exchange table and the attack matrix SHALL fit in 358 px (a 390 px window with its margins) without a sideways scroll.
@@ -564,3 +517,46 @@ Below the card of the sentence classification step and its notices, the results 
 #### Scenario: Keyboard
 - **WHEN** the focus is on the 統計 tab and the user presses the right arrow key
 - **THEN** the 單位 tab is selected and has the focus
+
+### Requirement: The unit list shows the details of a unit
+Each row of the unit list SHALL show, after the category, a detail column that depends on the category (the topic for self-promotion, the target for attack, the defense method for defense, nothing for other). The category and the detail SHALL be editable in the list, and the model's own values SHALL stay unchanged. The list SHALL NOT have a column for the role of a unit in the exchanges.
+
+#### Scenario: Self-promotion
+- **WHEN** a unit has the category self-promotion
+- **THEN** the detail column offers policy and character, with the topic of the unit chosen
+
+#### Scenario: Attack
+- **WHEN** a unit has the category attack
+- **THEN** the detail column offers each candidate and none, with the target of the unit chosen
+
+#### Scenario: Defense
+- **WHEN** a unit has the category defense
+- **THEN** the detail column offers denial, shifting blame, minimizing, promising to correct and apology, with the defense method of the unit chosen
+
+#### Scenario: No exchange column
+- **WHEN** a unit replies to nothing and asks for an answer
+- **THEN** its row shows the category and the detail, and no 交鋒 column
+
+#### Scenario: Other
+- **WHEN** a unit has the category other
+- **THEN** the detail column is empty for it
+
+#### Scenario: Change the category
+- **WHEN** the user changes a unit from attack to defense
+- **THEN** the detail column shows the defense method control for it, and the earlier target is kept but not shown
+
+#### Scenario: Change a detail
+- **WHEN** the user chooses another target for an attack unit
+- **THEN** the change is saved, the attack matrix and the panel use the new target at once, and the model's own value is not changed
+
+#### Scenario: Value the control does not offer
+- **WHEN** the model gave the target host for an attack unit
+- **THEN** the control shows host as well and the value stays until the user changes it
+
+#### Scenario: Not chosen
+- **WHEN** a defense unit has no defense method that the control offers
+- **THEN** the control shows that nothing is chosen until the user chooses
+
+#### Scenario: Back to the model's value
+- **WHEN** the user chooses the value the model gave
+- **THEN** no correction is kept for that field

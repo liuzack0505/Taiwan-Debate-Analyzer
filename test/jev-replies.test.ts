@@ -1,4 +1,4 @@
-// 主持人和媒體單位的作用、問題被回答了多少、追問：送給 Jev 的內容和讀回來的結果（假的 Jev）
+// 問題被回答了多少、對回應的反應：送給 Jev 的內容和讀回來的結果（假的 Jev）
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -22,22 +22,9 @@ process.env.TYPESAFE_API_KEY = 'test';
 delete process.env.MOCK;
 after(() => fake.close());
 
-const { cutText, hostActs, judgeAnswers, judgeFollowUps } = await import('../src/lib/server/jev.ts');
+const { cutText, judgeAnswers, judgeReactions } = await import('../src/lib/server/jev.ts');
 const { TURN_CHARS } = await import('../src/lib/server/questions.ts');
 const cands = [{ id: 'c1', number: 1, name: '甲', label: '1號 甲' }, { id: 'c2', number: 2, name: '乙', label: '2號 乙' }];
-
-test('the host act sends the speaker and the context; the answer becomes the act, and an unknown answer is procedural', async () => {
-  bodies = [];
-  answer = () => ({ choice: 'question', confidence: 0.9 });
-  const item = { id: 's4', speaker: '媒體提問人', text: '請兩位候選人告訴國人您的願景。', context: ['主持人：接下來是媒體提問。'], contextAfter: ['沈伯洋：謝謝。'] };
-  const r = await hostActs([item]);
-  assert.deepEqual(r.results, [{ id: 's4', act: 'question', confidence: 0.9 }]);
-  assert.deepEqual(bodies[0].state, { speaker: '媒體提問人', context_before: ['主持人：接下來是媒體提問。'], sentence: '請兩位候選人告訴國人您的願景。', context_after: ['沈伯洋：謝謝。'] });
-  assert.deepEqual(Object.keys(bodies[0].questions.speech_act.criteria), ['question', 'procedural', 'context']);
-  assert.equal(r.inputTokens, 7);
-  answer = () => ({});
-  assert.equal((await hostActs([item])).results[0]!.act, 'procedural');
-});
 
 test('the answer judgment sends the question and the reply, cut at the start and the end; only "none" has a non-reply type', async () => {
   bodies = [];
@@ -55,12 +42,15 @@ test('the answer judgment sends the question and the reply, cut at the start and
   }
 });
 
-test('the follow-up judgment sends the question, the reply and the unit', async () => {
+test('the reaction judgment sends the opener, the reply and the unit; no answer is a challenge', async () => {
   bodies = [];
   answer = () => ({ choice: 'challenges', confidence: 0.8 });
-  const r = await judgeFollowUps([{ id: 's7', speakerId: 'c1', question: '問題？', reply: '回答。', text: '你說錯了。' }], cands);
+  const r = await judgeReactions([{ id: 's7', speakerId: 'c1', question: '問題？', reply: '回答。', text: '你說錯了。' }], cands);
   assert.deepEqual(r.results, [{ id: 's7', kind: 'challenges', confidence: 0.8 }]);
   assert.deepEqual(bodies[0].state, { speaker: '1號 甲', question: '問題？', reply: '回答。', sentence: '你說錯了。' });
+  assert.deepEqual(Object.keys(bodies[0].questions.reaction.criteria), ['accepts', 'challenges', 're_asks']);
+  answer = () => ({});
+  assert.equal((await judgeReactions([{ id: 's7', speakerId: 'c1', question: '問題？', reply: '回答。', text: '嗯。' }], cands)).results[0]!.kind, 'challenges');
 });
 
 test('cutText keeps short text as it is', () => {

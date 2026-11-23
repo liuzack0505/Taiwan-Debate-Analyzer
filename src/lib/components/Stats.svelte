@@ -13,7 +13,7 @@
     sentences,
     labels,
     eff,
-    parentOf,
+    repliesTo,
     cands,
     who,
     L,
@@ -24,8 +24,8 @@
     sentences: Sentence[];
     labels: Map<string, Label>;
     eff: (id: string) => string | undefined;
-    /** 改過之後的上層（回應連結）：攻擊的回應是被攻擊的人連到這句攻擊的單位 */
-    parentOf: (id: string) => string | null;
+    /** 回應或反應一個單位的單位（交鋒算的）：攻擊的回應是被攻擊的人回應這句攻擊的單位 */
+    repliesTo: (id: string) => string[];
     cands: Who[];
     who: (id: string) => Who;
     L: (kind: string, key: string) => string;
@@ -39,7 +39,7 @@
   let inView = $derived(only === 'all' ? sentences : sentences.filter((s) => sectionAt(sections, s.cue) === only));
 
   let targets = $derived([...cands.map((c) => c.id), 'other_actor']);
-  const pairsOf = (a: string, t: string) => attackPairs({ sentences: inView, labels, eff, parentOf, attacker: a, target: t });
+  const pairsOf = (a: string, t: string) => attackPairs({ sentences: inView, labels, eff, repliesTo, attacker: a, target: t });
   const attackCount = (a: string, t: string) => pairsOf(a, t).length;
 
   // 選到的格子（攻擊者、對象）。沒選、或那一格已經沒有攻擊（手動改了類別）就用第一個有攻擊的格子；一格也沒有就是 null

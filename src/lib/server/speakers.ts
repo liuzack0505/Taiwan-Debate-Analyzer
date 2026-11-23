@@ -189,7 +189,7 @@ export function buildDiscoveryUserPrompt({ meta, opening }: { meta?: MetaLike | 
 
 // 第一層：只看標題和說明（幾秒鐘）。第二層（第一層找不到人，或沒有說明，例如貼上的逐字稿）：加上逐字稿開頭。
 // 回傳 { candidates, moderator, tier }；兩層都找不到就丟 502
-/** 一段文字；cache_control 讓供應商快取到這一段為止的前段（回應連結把整場逐字稿放在快取的前段） */
+/** 一段文字；cache_control 讓供應商快取到這一段為止的前段（找交鋒把整場逐字稿放在快取的前段） */
 export type ContentPart = { type: 'text'; text: string; cache_control?: { type: 'ephemeral' } };
 export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string };
 /** chatFull 收的訊息：內容可以分成好幾段（標快取用） */
@@ -291,7 +291,7 @@ export async function chat(messages: ChatMessage[], opts: ChatOptions = {}): Pro
   return (await chatFull(messages, opts)).content;
 }
 
-// 文字和用量（回應連結要記下花費）
+// 文字和用量（找交鋒要記下花費）
 export async function chatFull(messages: ChatInput[], { signal, model: modelOption, temperature = 0, extra, fetchImpl = fetch as unknown as FetchLike, sleepImpl = sleep }: ChatOptions = {}): Promise<ChatResult> {
   const key = process.env.OPENROUTER_API_KEY;
   const model = modelOption || modelName();

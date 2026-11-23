@@ -66,10 +66,10 @@ export async function bundleOf(id: string): Promise<Bundle> {
     overrides: a.overrides,
     edits: a.edits,
     summary: got.run.stages.summary?.status === 'done' ? got.summary : null,
-    replies: a.replies ?? null,
+    links: a.links ?? null,
     judgments: a.judgments ?? null,
-    followUps: a.followUps ?? null,
-    hostActs: a.hostActs ?? null, points: a.points ?? null,
+    reactions: a.reactions ?? null,
+    points: a.points ?? null,
     sections: got.speakers.sections ?? null,
   });
 }

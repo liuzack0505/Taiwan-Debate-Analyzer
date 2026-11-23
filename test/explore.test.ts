@@ -1,10 +1,10 @@
 // 探索頁的純函式：段落、回應鏈的清單、連線的說明、畫布的縮放
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { buildChains, judgmentKey, pointChains } from '../src/lib/shared/exchanges.ts';
-import { between, boundsOf, centerColumn, centerOn, chainRows, chainTree, chainView, edgeDetail, edgePath, firstView, fitView, isPhone, paragraphs, placeCard, preview, READABLE_K, unitAt, unitCard, movedOutOf, zoomAt } from '../src/lib/shared/explore.ts';
+import { exchangeView, judgmentKey, pointChains } from '../src/lib/shared/exchanges.ts';
+import { between, boundsOf, centerColumn, centerOn, chainRows, chainTree, chainView, edgeDetail, edgePath, firstView, fitView, graphPath, isPhone, layoutGraph, markSpans, stackGraph, paragraphs, placeCard, preview, READABLE_K, unitAt, unitCard, zoomAt } from '../src/lib/shared/explore.ts';
 import { effJudgment } from '../src/lib/shared/label-edits.ts';
-import type { Sentence } from '../src/lib/shared/types.ts';
+import type { Sentence, UnitLink } from '../src/lib/shared/types.ts';
 
 const u = (idx: number, speaker: string, text: string, cue = idx): Sentence => ({ id: `s${idx}`, idx, speaker, start: idx * 10, end: idx * 10 + 9, text, cue });
 
@@ -35,96 +35,76 @@ test('preview keeps the first words', () => {
   assert.equal(preview('一二三四五六七八九十一二三四五六七八九十多出來', 20), '一二三四五六七八九十一二三四五六七八九十…');
 });
 
-test('chain rows: first unit, size and the verdicts of the judged units of the chain, with the user edit', () => {
+const asks: UnitLink = { asks: true };
+const re = (...to: string[]): UnitLink => ({ replies: to.map((unit) => ({ unit, spans: [] })) });
+const viewOf = (units: Sentence[], m: Record<string, UnitLink>) => exchangeView(units, new Map(Object.entries(m)));
+
+test('chain rows: the title of the point, its first unit, its size and the verdicts of its questions, with the user edit', () => {
   const units = [u(0, 'c1', '請問你知道斯文裡二期整合了幾年？'), u(1, 'c2', '謝謝'), u(2, 'c1', '你的回答有搭嗎'), u(3, 'c2', '有'), u(4, 'c1', '另一題？'), u(5, 'c2', '回答')];
-  const parent: Record<string, string> = { s1: 's0', s2: 's1', s3: 's0', s5: 's4' }; // s0 有兩個回應：分岔
-  const { chains } = buildChains(units, (id) => parent[id]);
+  const view = viewOf(units, { s0: asks, s1: re('s0'), s2: re('s1'), s3: re('s2'), s4: asks, s5: re('s4') });
+  const chains = pointChains([{ id: 'p1', title: '斯文裡二期', units: ['s0', 's1', 's2', 's3'] }, { id: 'p2', title: '另一題', units: ['s4', 's5'] }], view);
   const byId = new Map(units.map((x) => [x.id, x]));
   const judgments = new Map([[judgmentKey('s0', 'c2'), { answered: 'none', nonReply: 'deflect' }]]);
   const edits = new Map([[judgmentKey('s0', 'c2'), { answered: 'reply' }]]);
   const rows = chainRows(chains, byId, [...judgments.keys()], (k) => effJudgment(k, judgments, edits));
   assert.equal(rows.length, 2);
-  assert.deepEqual(rows[0], { id: 's0', title: '請問你知道斯文裡二期整合了幾年？', start: 0, speaker: 'c1', preview: '請問你知道斯文裡二期整合了幾年？', size: 4, verdicts: [{ key: 's0:c2', question: 's0', cand: 'c2', answered: 'reply' }] });
+  assert.deepEqual(rows[0], { id: 'p1', title: '斯文裡二期', start: 0, speaker: 'c1', preview: '請問你知道斯文裡二期整合了幾年？', size: 4, verdicts: [{ key: 's0:c2', question: 's0', cand: 'c2', answered: 'reply' }] });
   assert.deepEqual(rows[1].verdicts, []);
-  // 鏈裡後面的問題（追問）的判斷也算進這條鏈
-  const more = chainRows(chains, byId, ['s0:c2', 's2:c2'], (k) => (k === 's2:c2' ? { answered: 'implicit', nonReply: null } : effJudgment(k, judgments, edits)));
-  assert.deepEqual(more[0].verdicts.map((v) => [v.key, v.answered]), [['s0:c2', 'reply'], ['s2:c2', 'implicit']]);
 });
 
-test('chain tree: children under their parent in time order, roles from the link kind, verdicts on the first answer row', () => {
-  // s0 問（c1）→ s1 答（c2）→ s2 追問（c1）→ s4 答（c2）；s0 → s3 答（c2，第二個回答單位）；s0 → s5 反駁（c3）
-  const units = [u(0, 'c1', '請問？'), u(1, 'c2', '答一'), u(2, 'c1', '你沒有回答？'), u(3, 'c2', '答二'), u(4, 'c2', '再答'), u(5, 'c3', '我反對')];
-  const parent: Record<string, string> = { s1: 's0', s2: 's1', s3: 's0', s4: 's2', s5: 's0' };
-  const { chains } = buildChains(units, (id) => parent[id]);
+test('chain tree: replies under the unit they point at in time order, role tags from the links, the reaction kind, verdicts on the first response of the candidate', () => {
+  // s0 問（c1）→ s1 回應（c2）→ s2 反應（c1，追問）→ s4 回應（c2）；s0 → s3 回應（c2，第二個回應單位）；s0 → s5 回應（c3）
+  const units = [u(0, 'c1', '請問？'), u(1, 'c2', '答一'), u(2, 'c1', '你沒有回答？'), u(3, 'c2', '答二'), u(4, 'c2', '再答'), u(5, 'c3', '我也回答')];
+  const view = viewOf(units, { s0: asks, s1: re('s0'), s2: { asks: true, ...re('s1') }, s3: re('s0'), s4: re('s2'), s5: re('s0') });
+  const [chain] = pointChains([{ id: 'p1', title: '一題', units: units.map((x) => x.id) }], view);
   const byId = new Map(units.map((x) => [x.id, x]));
-  const kinds: Record<string, 'answer' | 'follow_up' | 'rebut'> = { s1: 'answer', s2: 'follow_up', s3: 'answer', s4: 'answer', s5: 'rebut' };
-  const verdicts: Record<string, { answered: string; nonReply: null }> = { 's0:c2': { answered: 'none', nonReply: null }, 's0:c3': { answered: 'reply', nonReply: null }, 's2:c2': { answered: 'implicit', nonReply: null } };
-  const tree = chainTree(chains[0], byId, {
-    isQuestion: (id) => ['s0', 's2'].includes(id),
-    linkKind: (child) => kinds[child],
-    edited: (id) => id === 's3',
-    judgmentKeys: Object.keys(verdicts),
-    judgmentOf: (k) => verdicts[k] ?? null,
-  });
+  const verdicts: Record<string, { answered: string; nonReply: null }> = { 's0:c2': { answered: 'none', nonReply: null }, 's0:c3': { answered: 'reply', nonReply: null } };
+  const tree = chainTree(chain, byId, { roles: view, judgmentKeys: Object.keys(verdicts), judgmentOf: (k) => verdicts[k] ?? null, reactionOf: (id) => (id === 's2' ? 'challenges' : null) });
   assert.deepEqual(
-    tree.map((r) => [r.id, r.depth, r.role, r.parent]),
+    tree.map((r) => [r.id, r.depth, r.parent]),
     [
-      ['s0', 0, 'question', null],
-      ['s1', 1, 'answer', 's0'],
-      ['s2', 2, 'follow_up', 's1'],
-      ['s4', 3, 'answer', 's2'],
-      ['s3', 1, 'answer', 's0'],
-      ['s5', 1, 'rebut', 's0'],
+      ['s0', 0, null],
+      ['s1', 1, 's0'],
+      ['s2', 2, 's1'],
+      ['s4', 3, 's2'],
+      ['s3', 1, 's0'],
+      ['s5', 1, 's0'],
     ]
   );
   const at = Object.fromEntries(tree.map((r) => [r.id, r.verdicts.map((v) => `${v.key}=${v.answered}`)]));
-  assert.deepEqual(at.s1, ['s0:c2=none'], 'on the first answer row of c2, not on s3');
-  assert.deepEqual(at.s3, []);
-  assert.deepEqual(at.s5, ['s0:c3=reply'], 'a rebut row of c3 is still the first row of c3 under the question');
-  assert.deepEqual(at.s4, ['s2:c2=implicit']);
-  assert.deepEqual(at.s0, []);
-  assert.deepEqual(tree.map((r) => r.edited), [false, false, false, false, true, false]);
-
-  // 根不是問題：「發言」；被判斷的候選人沒有回答單位：判斷放在問題那一列
-  const t2 = chainTree(chains[0], byId, { isQuestion: () => false, linkKind: (c) => kinds[c], edited: () => false, judgmentKeys: ['s0:c9'], judgmentOf: () => ({ answered: 'none', nonReply: null }) });
-  assert.equal(t2[0].role, 'start');
-  assert.deepEqual(t2[0].verdicts.map((v) => v.cand), ['c9']);
+  assert.deepEqual(at.s1, ['s0:c2=none'], 'on the first response row of c2, not on s3 or s4');
+  assert.deepEqual([at.s3, at.s4, at.s0], [[], [], []]);
+  assert.deepEqual(at.s5, ['s0:c3=reply']);
+  assert.deepEqual(tree.map((r) => r.reaction), [undefined, undefined, 'challenges', undefined, undefined, undefined]);
 });
 
-test('a point as a chain: the title in the row, every unit with no parent in the point is a root, verdicts as before', () => {
-  // 討論點有 s0 問、s1 答（連到 s0）、s3（連到不在討論點的 s2）、s5（沒有連結）
-  const units = [u(0, 'c1', '請問午餐？'), u(1, 'c2', '午餐的回答'), u(2, 'c1', '別的事'), u(3, 'c2', '再談午餐'), u(4, 'c1', '無關'), u(5, 'c1', '午餐的結論')];
-  const parent: Record<string, string> = { s1: 's0', s3: 's2' };
-  const [chain] = pointChains([{ id: 'p1', title: '營養午餐', units: ['s0', 's1', 's3', 's5'] }], (id) => parent[id]);
+test('a point without the response of a candidate: the verdict goes to the question row; a lead-in is above its attack', () => {
+  // 媒體問 s0；c1 的回應 s1 不在這個討論點；c2 的 s2 在。另外：鋪陳 s3、攻擊 s4、回應 s5
+  const units = [u(0, 'other', '請問午餐和機場？'), u(1, 'c1', '機場的回答'), u(2, 'c2', '午餐的回答'), u(3, 'c1', '先講背景'), u(4, 'c1', '你的午餐失敗'), u(5, 'c2', '沒有失敗')];
+  const view = viewOf(units, { s0: asks, s1: re('s0'), s2: re('s0'), s3: { setup: 's4' }, s4: {}, s5: re('s4') });
+  const [chain] = pointChains([{ id: 'p1', title: '營養午餐', units: ['s0', 's2', 's3', 's4', 's5'] }], view);
   const byId = new Map(units.map((x) => [x.id, x]));
   const judgmentOf = () => ({ answered: 'reply', nonReply: null });
-  const [row] = chainRows([chain], byId, ['s0:c2'], judgmentOf);
-  assert.deepEqual([row.id, row.title, row.start, row.speaker, row.size], ['p1', '營養午餐', 0, 'c1', 4]);
-  const tree = chainTree(chain, byId, { isQuestion: (id) => id === 's0', linkKind: () => 'answer', edited: (id) => id === 's5', judgmentKeys: ['s0:c2'], judgmentOf });
-  assert.deepEqual(tree.map((r) => [r.id, r.depth, r.role]), [['s0', 0, 'question'], ['s1', 1, 'answer'], ['s3', 0, 'start'], ['s5', 0, 'start']]);
-  assert.deepEqual(tree.map((r) => r.verdicts.length), [0, 1, 0, 0], 'the verdict is on the first answer row of the candidate');
-  assert.equal(tree[3].edited, true, 'a root can be marked as changed (the user said it is not a reply)');
+  const tree = chainTree(chain, byId, { roles: view, judgmentKeys: ['s0:c1', 's0:c2'], judgmentOf });
+  assert.deepEqual(tree.map((r) => [r.id, r.depth]), [['s0', 0], ['s2', 1], ['s3', 0], ['s4', 1], ['s5', 2]]);
+  assert.deepEqual(tree.map((r) => r.verdicts.map((v) => v.cand)), [['c1'], ['c2'], [], [], []]);
 });
 
-test('moved out: the units the model put in a point and that are not in it now, in time order', () => {
-  const units = [u(0, 'c1', '甲'), u(1, 'c2', '乙'), u(2, 'c2', '丙'), u(3, 'c2', '丁')];
-  assert.deepEqual(movedOutOf(['s0', 's1', 's3'], ['s0', 's2'], units).map((x) => x.id), ['s1', 's3']);
-  assert.deepEqual(movedOutOf(['s0'], ['s0', 's2'], units), []);
-});
-
-test('edge detail: answer verdict for the replying candidate, follow-up, link kind and user edit', () => {
+test('edge detail: the tag of the later unit, the verdict for a response to a judged question, the kind of a reaction', () => {
   const q = u(0, 'c1', '請問？');
   const a = u(1, 'c2', '我不回答');
   const f = u(2, 'c1', '你沒有回答');
+  const b = u(3, 'c2', '好，我回答');
+  const r = u(4, 'c1', '還是沒有');
+  const view = viewOf([q, a, f, b, r], { s0: asks, s1: re('s0'), s2: re('s1'), s3: re('s2', 's0'), s4: re('s1') });
   const judgments = new Map([[judgmentKey('s0', 'c2'), { answered: 'none', nonReply: 'deflect' }]]);
-  const opts = {
-    judgmentOf: (k: string) => effJudgment(k, judgments, null),
-    followUpOf: (id: string) => (id === 's2' ? 'challenges' : null),
-    linkKind: (child: string) => (child === 's1' ? ('answer' as const) : ('follow_up' as const)),
-    edited: (id: string) => id === 's2',
-  };
-  assert.deepEqual(edgeDetail(a, q, opts), { child: 's1', parent: 's0', edited: false, kind: 'answer', answered: 'none', nonReply: 'deflect' });
-  assert.deepEqual(edgeDetail(f, a, opts), { child: 's2', parent: 's1', edited: true, kind: 'follow_up', followUp: 'challenges' });
+  const opts = { roles: view, judgmentOf: (k: string) => effJudgment(k, judgments, null), reactionOf: (id: string) => (id === 's2' ? 'challenges' : null) };
+  assert.deepEqual(edgeDetail(a, q, opts), { child: 's1', parent: 's0', answered: 'none', nonReply: 'deflect' });
+  assert.deepEqual(edgeDetail(f, a, opts), { child: 's2', parent: 's1', reaction: 'challenges' });
+  // 回應一個反應，也回應問題：這條線的判斷是上面最近的那個問題的
+  assert.deepEqual(edgeDetail(b, f, opts), { child: 's3', parent: 's2', answered: 'none', nonReply: 'deflect' });
+  // 沒有判斷種類的反應：只有標籤
+  assert.deepEqual(edgeDetail(r, a, opts), { child: 's4', parent: 's1' });
 });
 
 test('view maths: fit, zoom around a point, clamp, center and ease', () => {
@@ -304,4 +284,175 @@ test('unitCard: a field that the recheck model changed shows the answer of Jev; 
   const c = unitCard('u1', { labels: new Map([['u1', l]]), overrides: new Map(), edits: new Map() })!;
   assert.deepEqual(c.fn, { value: 'attack', model: 'attack', conf: 0.42, changed: false, jev: 'defense' });
   assert.equal(c.topic.jev, undefined);
+});
+
+test('graph layout: a unit is one layer below the units above it; two children are side by side under their parent; a layer is as high as its highest box', () => {
+  const chain = { ids: ['a', 'b', 'c'], edges: [{ from: 'a', to: 'b', kind: 'reply' as const, spans: [] }, { from: 'a', to: 'c', kind: 'reply' as const, spans: [] }], layer: { a: 0, b: 1, c: 1 } };
+  const g = layoutGraph(chain, new Map([['a', 60], ['c', 90]]), { w: 100, gapX: 20, gapY: 50, minH: 40 });
+  assert.deepEqual(Object.fromEntries(g.boxes), {
+    a: { x: 60, y: 0, w: 100, h: 60 }, // 在兩個回應的正中間
+    b: { x: 0, y: 110, w: 100, h: 40 }, // 還沒量到高度：minH
+    c: { x: 120, y: 110, w: 100, h: 90 },
+  });
+  assert.deepEqual(g.size, { w: 220, h: 200 });
+});
+
+test('graph layout: a unit with two parents is below the middle of them; one unit alone; an empty chain', () => {
+  const edges = [{ from: 'a', to: 'c', kind: 'reply' as const, spans: [] }, { from: 'b', to: 'c', kind: 'reply' as const, spans: [] }];
+  const g = layoutGraph({ ids: ['a', 'b', 'c'], edges, layer: { a: 0, b: 0, c: 1 } }, new Map(), { w: 100, gapX: 20, gapY: 50, minH: 40 });
+  assert.deepEqual([...g.boxes].map(([id, b]) => [id, b.x, b.y]), [['a', 0, 0], ['b', 120, 0], ['c', 60, 90]]);
+  assert.deepEqual(g.size, { w: 220, h: 130 });
+  // 鋪陳接在它的單位上面：一直線
+  const line = layoutGraph({ ids: ['x', 'y', 'z'], edges: [{ from: 'x', to: 'y', kind: 'setup', spans: [] }, { from: 'y', to: 'z', kind: 'reply', spans: [] }], layer: { x: 0, y: 1, z: 2 } }, new Map());
+  assert.deepEqual([...line.boxes.values()].map((b) => [b.x, b.y]), [[0, 0], [0, 144], [0, 288]]); // 預設：寬 340、最小高度 80、上下相隔 64
+  assert.deepEqual(line.size, { w: 340, h: 368 });
+  const one = layoutGraph({ ids: ['q'], edges: [], layer: { q: 0 } }, new Map([['q', 120]]));
+  assert.deepEqual([one.boxes.get('q'), one.size], [{ x: 0, y: 0, w: 340, h: 120 }, { w: 340, h: 120 }]);
+  const none = layoutGraph({ ids: [], edges: [], layer: {} }, new Map());
+  assert.deepEqual([none.boxes.size, none.size], [0, { w: 340, h: 0 }]);
+});
+
+test('graph layout: boxes of one layer never overlap, also with crossing links', () => {
+  const ids = ['q1', 'q2', 'a', 'b', 'c', 'd'];
+  const mk = (from: string, to: string) => ({ from, to, kind: 'reply' as const, spans: [] });
+  const g = layoutGraph({ ids, edges: [mk('q1', 'a'), mk('q1', 'b'), mk('q2', 'b'), mk('q2', 'c'), mk('q1', 'd'), mk('q2', 'd')], layer: { q1: 0, q2: 0, a: 1, b: 1, c: 1, d: 1 } }, new Map(), { w: 100, gapX: 20 });
+  for (const layer of [['q1', 'q2'], ['a', 'b', 'c', 'd']]) {
+    const xs = layer.map((id) => g.boxes.get(id)!.x).sort((p, q) => p - q);
+    xs.forEach((x, k) => k && assert.ok(x - xs[k - 1] >= 120 - 1e-9, `${layer.join()}: ${xs.join()}`));
+  }
+  assert.ok(Math.min(...[...g.boxes.values()].map((b) => b.x)) >= 0);
+  assert.equal(g.size.w, Math.max(...[...g.boxes.values()].map((b) => b.x + b.w)));
+});
+
+test('graph path: from the middle of the bottom of the upper box to the middle of the top of the lower box', () => {
+  const near = graphPath({ x: 0, y: 0, w: 100, h: 40 }, { x: 200, y: 100, w: 100, h: 40 });
+  assert.equal(near.d, 'M 50 40 C 50 70, 250 70, 250 100');
+  // 上下相隔不到兩個 tagUp：標記在線的中點
+  assert.equal(near.mid.y, 70);
+  assert.ok(Math.abs(near.mid.x - 150) < 0.01, `x ${near.mid.x}`);
+  assert.match(graphPath({ x: 0, y: 0, w: 100, h: 40 }, { x: 0, y: 50, w: 100, h: 40 }).d, /^M 50 40 C 50 64, 50 26, 50 50$/); // 很近：彎度至少 24
+});
+
+test('graph path: on a tall line the tag is on the curve a fixed distance above the lower box, not at the middle', () => {
+  const a = { x: 0, y: 0, w: 100, h: 40 };
+  const b = { x: 200, y: 240, w: 100, h: 40 };
+  const tall = graphPath(a, b);
+  assert.equal(tall.d, 'M 50 40 C 50 140, 250 140, 250 240');
+  assert.equal(tall.mid.y, 208); // 下面的方塊上方 32
+  // 在線上：同一個 t 的 x（這條線的 y 是 40 + 200(1.5t(1-t) + t³)，x 是 50 + 200(3t² - 2t³)）
+  const t = (tall.mid.x - 50) / 200;
+  assert.ok(t > 0.5 && t < 1, `past the middle, before the end: ${tall.mid.x}`);
+  let lo = 0;
+  let hi = 1;
+  for (let k = 0; k < 40; k++) {
+    const m = (lo + hi) / 2;
+    if (3 * m * m - 2 * m ** 3 < t) lo = m;
+    else hi = m;
+  }
+  assert.ok(Math.abs(40 + 200 * (1.5 * lo * (1 - lo) + lo ** 3) - 208) < 0.01, 'the tag is a point of the curve');
+  // tagUp 可以改；剛好兩個 tagUp 高的線還是中點
+  assert.equal(graphPath(a, b, 10).mid.y, 230);
+  assert.ok(graphPath(a, b, 10).mid.x > tall.mid.x);
+  assert.equal(graphPath(a, b, 100).mid.y, 140);
+  assert.equal(graphPath(a, b, 150).mid.y, 140);
+  // 直的線：x 不變
+  assert.equal(graphPath(a, { ...b, x: 0 }).mid.x, 50);
+});
+
+test('marked spans: the text in pieces, marked or not; spans can overlap, be out of order or reach outside the text', () => {
+  assert.deepEqual(markSpans('一二三四五六', [[4, 9], [1, 2], [1, 3], [3, 3], [-2, 0]]), [
+    { text: '一', on: false },
+    { text: '二三', on: true },
+    { text: '四', on: false },
+    { text: '五六', on: true },
+  ]);
+  assert.deepEqual(markSpans('一二三', [[0, 2], [2, 3]]), [{ text: '一二三', on: true }]); // 相連的併成一段
+  assert.deepEqual(markSpans('一二三', [[0, 1]]), [{ text: '一', on: true }, { text: '二三', on: false }]);
+  assert.deepEqual(markSpans('一二三', []), [{ text: '一二三', on: false }]);
+  assert.deepEqual(markSpans('', [[0, 5]]), [{ text: '', on: false }]);
+});
+
+const rp = (from: string, to: string, spans: [number, number][] = [], via?: true) => ({ from, to, kind: 'reply' as const, spans, ...(via ? { via } : {}) });
+const su = (from: string, to: string) => ({ from, to, kind: 'setup' as const, spans: [] as [number, number][] });
+const turns = (m: Record<string, number>) => (id: string) => m[id];
+
+test('stack graph: units of one turn that reply to the same units are one stack; the lines between two stacks are one edge with every link', () => {
+  // q（第 0 輪）；a1、a2（第 1 輪）都回應 q；f（第 2 輪）回應 a1；b（第 3 輪）回應 f 和 q
+  const edges = [rp('q', 'a1', [[0, 3]]), rp('q', 'a2'), rp('a1', 'f'), rp('f', 'b'), rp('q', 'b', [[3, 6]])];
+  const g = stackGraph({ ids: ['q', 'a1', 'a2', 'f', 'b'], edges }, turns({ q: 0, a1: 1, a2: 1, f: 2, b: 3 }));
+  assert.deepEqual(g.stacks, [{ id: 'q', ids: ['q'] }, { id: 'a1', ids: ['a1', 'a2'] }, { id: 'f', ids: ['f'] }, { id: 'b', ids: ['b'] }]);
+  assert.deepEqual([...g.stackOf], [['q', 'q'], ['a1', 'a1'], ['a2', 'a1'], ['f', 'f'], ['b', 'b']]);
+  assert.deepEqual(g.edges, [
+    { from: 'q', to: 'a1', kind: 'reply', via: false, links: [edges[0], edges[1]] },
+    { from: 'a1', to: 'f', kind: 'reply', via: false, links: [edges[2]] },
+    { from: 'f', to: 'b', kind: 'reply', via: false, links: [edges[3]] },
+    { from: 'q', to: 'b', kind: 'reply', via: false, links: [edges[4]] },
+  ]);
+  assert.deepEqual(g.layer, { q: 0, a1: 1, f: 2, b: 3 });
+});
+
+test('stack graph: units of one turn that reply to different units of one stack are one stack; units that reply to different stacks, and units of different turns, are separate stacks', () => {
+  // q1、q2 一疊，p 是另一輪。a、b 同一輪：a 回應 q1，b 回應 q1 和 q2（都是同一疊）；e 同一輪但回應 p；c 在後面一輪也回應 q1；d 和 c 同一輪、沒有回應任何單位
+  const g = stackGraph({ ids: ['p', 'q1', 'q2', 'a', 'b', 'e', 'c', 'd'], edges: [rp('q1', 'a'), rp('q1', 'b'), rp('q2', 'b'), rp('p', 'e'), rp('q1', 'c')] }, turns({ p: -1, q1: 0, q2: 0, a: 1, b: 1, e: 1, c: 3, d: 3 }));
+  assert.deepEqual(g.stacks.map((s) => s.ids), [['p'], ['q1', 'q2'], ['a', 'b'], ['e'], ['c'], ['d']]);
+  assert.deepEqual(g.edges.map((e) => [e.from, e.to, e.links.length]), [['q1', 'a', 3], ['p', 'e', 1], ['q1', 'c', 1]]);
+  assert.deepEqual(g.layer, { p: 0, q1: 0, a: 1, e: 1, c: 1, d: 0 });
+});
+
+test('stack graph: a lead-in is in the stack of its unit when both are in one turn, with no line; a lead-in of another turn keeps its dashed line', () => {
+  // 同一輪：l 為 q 鋪陳，r 回應 q
+  const same = stackGraph({ ids: ['l', 'q', 'r'], edges: [rp('q', 'r'), su('l', 'q')] }, turns({ l: 0, q: 0, r: 1 }));
+  assert.deepEqual(same.stacks, [{ id: 'l', ids: ['l', 'q'] }, { id: 'r', ids: ['r'] }]);
+  assert.deepEqual(same.edges, [{ from: 'l', to: 'r', kind: 'reply', via: false, links: [rp('q', 'r')] }]);
+  assert.deepEqual(same.layer, { l: 0, r: 1 });
+  // l 回應了 x，所以和 q 不是一疊：鋪陳的線留著
+  const apart = stackGraph({ ids: ['x', 'l', 'q', 'r'], edges: [rp('x', 'l'), rp('q', 'r'), su('l', 'q')] }, turns({ x: 0, l: 1, q: 1, r: 2 }));
+  assert.deepEqual(apart.stacks.map((s) => s.ids), [['x'], ['l'], ['q'], ['r']]);
+  assert.deepEqual(apart.edges.map((e) => [e.from, e.to, e.kind]), [['x', 'l', 'reply'], ['q', 'r', 'reply'], ['l', 'q', 'setup']]);
+  assert.deepEqual(apart.layer, { x: 0, l: 1, q: 2, r: 3 });
+});
+
+test('stack graph: a joined edge is a reply edge when one of its links is a reply, and indirect only when all its links are', () => {
+  // a1、a2 一疊（都回應 q）；b1、b2 一疊（都回應 a1）；a2 也為 b1 鋪陳：a 疊到 b 疊的線有回應也有鋪陳
+  const mixed = stackGraph({ ids: ['q', 'a1', 'a2', 'b1', 'b2'], edges: [rp('q', 'a1'), rp('q', 'a2'), su('a2', 'b1'), rp('a1', 'b1'), rp('a1', 'b2', [], true)] }, turns({ q: 0, a1: 1, a2: 1, b1: 2, b2: 2 }));
+  assert.deepEqual(mixed.edges.map((e) => [e.from, e.to, e.kind, e.via, e.links.length]), [['q', 'a1', 'reply', false, 2], ['a1', 'b1', 'reply', false, 3]]);
+  const via = stackGraph({ ids: ['q', 'a', 'b'], edges: [rp('q', 'a', [], true), rp('q', 'b', [], true)] }, turns({ q: 0, a: 1, b: 1 }));
+  assert.deepEqual(via.edges.map((e) => [e.from, e.to, e.via, e.links.length]), [['q', 'a', true, 2]]);
+});
+
+test('stack graph: a top stack is one layer above its nearest lower stack; edges to units outside the chain do not count', () => {
+  // q → a → f → b；late（最上層）只接到 b：放在 b 的上一層，不是第 0 層
+  const g = stackGraph({ ids: ['q', 'a', 'f', 'late', 'b'], edges: [rp('q', 'a'), rp('a', 'f'), rp('f', 'b'), rp('late', 'b'), rp('gone', 'a'), rp('b', 'gone')] }, turns({ q: 0, a: 1, f: 2, late: 2, b: 3 }));
+  assert.deepEqual(g.stacks.map((s) => s.ids), [['q'], ['a'], ['f'], ['late'], ['b']]);
+  assert.deepEqual(g.edges.map((e) => [e.from, e.to]), [['q', 'a'], ['a', 'f'], ['f', 'b'], ['late', 'b']]);
+  assert.deepEqual(g.layer, { q: 0, a: 1, f: 2, late: 2, b: 3 });
+  const empty = stackGraph({ ids: [], edges: [] }, () => 0);
+  assert.deepEqual([empty.stacks, empty.edges, empty.layer, empty.stackOf.size], [[], [], {}, 0]);
+});
+
+test('layoutGraph：沒有線連在一起的幾群各排各的，由上到下放', () => {
+  const mk = (from: string, to: string) => ({ from, to, kind: 'reply' as const, spans: [] });
+  const g = layoutGraph({ ids: ['a', 'b', 'x', 'y'], edges: [mk('a', 'b'), mk('x', 'y')], layer: { a: 0, b: 1, x: 0, y: 1 } }, new Map([['a', 300]]), { w: 100, gapX: 20, gapY: 50, minH: 40 });
+  // 第二群在第一群下面，不是旁邊：很高的 a 不會把 x 到 y 的線拉長
+  assert.equal(g.boxes.get('x')!.y, g.boxes.get('b')!.y + 40 + 50);
+  assert.equal(g.boxes.get('y')!.y - (g.boxes.get('x')!.y + 40), 50);
+  assert.equal(g.boxes.get('x')!.x, 0);
+  assert.equal(g.size.w, 100);
+  assert.equal(g.size.h, 300 + 50 + 40 + 50 + 40 + 50 + 40);
+});
+
+test('layoutGraph、graphPath：跨過一層的線在中間那一層有自己的位置，不穿過方塊', () => {
+  const mk = (from: string, to: string) => ({ from, to, kind: 'reply' as const, spans: [] });
+  const g = layoutGraph({ ids: ['q', 'a', 'b'], edges: [mk('q', 'a'), mk('a', 'b'), mk('q', 'b')], layer: { q: 0, a: 1, b: 2 } }, new Map(), { w: 100, gapX: 20, gapY: 50, minH: 40 });
+  const route = g.routes.get('q>b')!;
+  assert.equal(route.length, 1);
+  const a = g.boxes.get('a')!;
+  assert.equal(route[0].y, a.y);
+  assert.equal(route[0].h, 40);
+  assert.ok(route[0].x < a.x || route[0].x > a.x + a.w); // 在 a 的旁邊
+  assert.equal(g.routes.has('q>a'), false);
+  const p = graphPath(g.boxes.get('q')!, g.boxes.get('b')!, 32, { floor: g.floor.get('q'), mids: route });
+  assert.ok(p.d.includes(`L ${route[0].x} ${route[0].y + route[0].h}`));
+  // floor：比同一層矮的方塊，線先直直往下
+  assert.match(graphPath({ x: 0, y: 0, w: 100, h: 40 }, { x: 200, y: 150, w: 100, h: 40 }, 32, { floor: 100 }).d, /^M 50 40 L 50 100 C /);
 });

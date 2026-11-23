@@ -18,9 +18,6 @@ export const DEFENSE_LABELS: Record<string, string> = {
   not_defense: '—',
 };
 
-// 句子的言語行為：是不是一個問題
-export const SPEECH_ACT_LABELS: Record<string, string> = { question: '提問', assertion: '陳述', other: '其他' };
-
 // 一個問題，某位候選人有沒有回答（Bull 和 Mayer 1993：回答、隱含回答、沒有回答；只答了一部分算沒有回答，方式是「回答不完整」）
 export const ANSWERED_LABELS: Record<string, string> = { reply: '有回答', implicit: '隱含回答', none: '沒有回答' };
 
@@ -40,17 +37,11 @@ export const NON_REPLY_LABELS: Record<string, string> = {
   literalism: '只照字面回答',
 };
 
-// 提問的人聽完回答之後的反應
-export const FOLLOW_UP_LABELS: Record<string, string> = { accepts: '接受回答', challenges: '質疑回答', re_asks: '再問一次', moves_on: '換下一個話題' };
+// 對回應的反應（提問的人聽完回答之後，或對手評論一個回答）
+export const REACTION_LABELS: Record<string, string> = { accepts: '接受回答', challenges: '質疑回答', re_asks: '再問一次' };
 
 // 辯論的段落
 export const SECTION_LABELS: Record<string, string> = { statement: '申論', question: '提問', cross: '交叉詰問' };
-
-/** 回應連結的種類（規則算的，見 shared/exchanges.ts） */
-export const LINK_KIND_LABELS: Record<string, string> = { answer: '回答', follow_up: '追問', rebut: '反駁' };
-
-/** 回應鏈裡每個單位前面的角色標籤：第一個單位是問題（問）或其他發言（發言），其他的是連結的種類 */
-export const CHAIN_ROLE_LABELS: Record<string, string> = { question: '問', start: '發言', answer: '答', follow_up: '追問', rebut: '反駁' };
 
 /** 回答判斷的圖示（和類別的顏色分開：中性的底色，只靠形狀和文字分） */
 export const VERDICT_ICONS: Record<string, string> = { reply: '✓', implicit: '◐', none: '✕' };

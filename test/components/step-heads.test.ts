@@ -126,11 +126,11 @@ test('step 4: 開始分析 before; 取消 while it runs; 開始分析 and 重新
   head('逐句分類');
   expect(buttons()).toEqual(['開始分析']);
   expect(target.querySelector('#analyze-info')!.textContent).toMatch(/不分析。開始分析粗估約/);
-  expect(target.querySelector('#analyze-info')!.textContent).not.toContain('找回應連結'); // 沒有模型：用模擬，不花錢
-  app.config = { ...(app.config ?? {}), links: { model: 'anthropic/claude-haiku-5.5' } };
+  expect(target.querySelector('#analyze-info')!.textContent).not.toContain('找交鋒'); // 沒有模型：用模擬，不花錢
+  app.config = { ...(app.config ?? {}), exchanges: { model: 'anthropic/claude-haiku-5.5' } };
   flushSync();
-  expect(target.querySelector('#analyze-info')!.textContent).toMatch(/。找回應連結粗估約 [\d.]+ 萬 token，約 US\$[\d.]+/);
-  app.config = { ...app.config, links: { model: null } };
+  expect(target.querySelector('#analyze-info')!.textContent).toMatch(/。找交鋒粗估約 [\d.]+ 萬 token，約 US\$[\d.]+/);
+  app.config = { ...app.config, exchanges: { model: null } };
   app.analyzing = true;
   flushSync();
   expect(buttons()).toEqual(['取消']);
@@ -149,40 +149,43 @@ test('step 4: 開始分析 before; 取消 while it runs; 開始分析 and 重新
   expect(target.querySelector('#analyze-info')!.textContent).toMatch(/不分析。重新分析粗估約/);
 });
 
-test('step 4: 只重做回應分析 with its estimate when every unit has a label; hidden while a job runs; the notice when the sections changed after the reply passes', () => {
+test('step 4: 只重做交鋒分析 with its estimate when every unit has a label; hidden while a job runs; no notice when the sections change', () => {
   openRun(all('{}'));
   app.unitsFile = units([0, 1, 2]) as never;
   app.sentences = app.currentSentences();
   for (const s of app.sentences) if (s.speaker.startsWith('c')) app.labels.set(s.id, { id: s.id, function: 'acclaim', functionConfidence: 0.9 } as never);
   app.sections = null;
-  app.analysisSections = null;
   show(AnalysisPanel);
-  expect(buttons().slice(0, 3)).toEqual(['下一步', '重新分析', '只重做回應分析']);
-  expect(target.querySelector('#replies-info')!.textContent).toMatch(/^只重做回應分析粗估約 [\d.]+ 萬 token，約 US\$0\.01 以下。$/);
+  expect(buttons().slice(0, 3)).toEqual(['下一步', '重新分析', '只重做交鋒分析']);
+  expect(target.querySelector('#redo-exchanges-info')!.textContent).toMatch(/^只重做交鋒分析粗估約 [\d.]+ 萬 token，約 US\$0\.01 以下。$/);
   expect(target.querySelector('#replies-stale')).toBeNull();
-  app.config = { ...(app.config ?? {}), links: { model: 'anthropic/claude-haiku-5.5' } };
+  app.config = { ...(app.config ?? {}), exchanges: { model: 'anthropic/claude-haiku-5.5' } };
   flushSync();
-  expect(target.querySelector('#replies-info')!.textContent).toMatch(/。找回應連結粗估約 [\d.]+ 萬 token，約 US\$[\d.]+/);
-  app.config = { ...app.config, links: { model: null } };
-  // 段落改了：過時的說明；改回來就沒有
+  expect(target.querySelector('#redo-exchanges-info')!.textContent).toMatch(/。找交鋒粗估約 [\d.]+ 萬 token，約 US\$[\d.]+/);
+  app.config = { ...app.config, exchanges: { model: null } };
+  // 段落改了：交鋒不看段落，沒有過時的說明
   app.sections = [{ from: 4, to: 7, kind: 'cross' }];
   flushSync();
-  expect(target.querySelector('#replies-stale')!.textContent).toContain('只重做回應分析');
-  app.analysisSections = [{ from: 4, to: 7, kind: 'cross' }];
-  flushSync();
   expect(target.querySelector('#replies-stale')).toBeNull();
+  // 找交鋒有一輪沒通過檢查：說是哪一輪、誰、幾個單位，和可以再試一次
+  expect(target.querySelector('#exchange-failed')).toBeNull();
+  app.meta = { exchangeFailed: [{ turn: 39, speaker: app.sentences.find((x) => x.speaker.startsWith('c'))!.speaker, units: ['s5', 's6'] }] };
+  flushSync();
+  expect(target.querySelector('#exchange-failed')!.textContent).toMatch(/^有 1 輪的交鋒沒有找完整（第 39 輪，.+，2 個單位）：.*這些單位不在任何交鋒裡。可以按「只重做交鋒分析」再試一次。$/);
   app.analyzing = true;
   flushSync();
   expect(buttons()).toEqual(['取消']);
+  expect(target.querySelector('#exchange-failed')).toBeNull();
   app.analyzing = false;
+  app.meta = null;
   // 回應的階段被取消（分類都做完了）：說回應分析中斷
   openRun(all('{"analysis":"failed","summary":"done"}'));
   app.partial = true;
   flushSync();
   expect(target.querySelector('#analysis-interrupted')!.textContent).toContain('回應分析中斷');
-  expect(buttons().slice(0, 3)).toEqual(['開始分析', '重新分析', '只重做回應分析']);
+  expect(buttons().slice(0, 3)).toEqual(['開始分析', '重新分析', '只重做交鋒分析']);
   app.sentences = [];
-  app.sections = app.analysisSections = null;
+  app.sections = null;
 });
 
 test('step 5: 產生結論 before; 取消 while it runs; 重新產生 when done; 產生結論 (only the missing) and 重新產生 after a failure', () => {

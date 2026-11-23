@@ -97,8 +97,8 @@ const rows: ChainRow[] = [
   { id: 's7', title: '另一個', start: 70, speaker: 'c1', preview: '另一條', size: 3, verdicts: [] },
 ];
 const tree: TreeRow[] = [
-  { id: 's3', parent: null, depth: 0, role: 'question', edited: false, verdicts: [] },
-  { id: 's4', parent: 's3', depth: 1, role: 'answer', edited: false, verdicts: [rows[0].verdicts[0]] },
+  { id: 's3', parent: null, depth: 0, verdicts: [] },
+  { id: 's4', parent: 's3', depth: 1, verdicts: [rows[0].verdicts[0]] },
 ];
 const chainProps = { rows, analyzed: true, who, L, all: units, judgmentKeys: ['s3:c1'], judgmentOf: () => ({ answered: 'none' as const }), sections, cands: [who('c1'), who('c2')] };
 
@@ -130,7 +130,7 @@ test('the chain mode: the chain list and the exchange table without a chain, the
   expect(q('#chain-name').textContent).toBe('捷運的經費');
   expect(q('#chain-current .vd-sum')).toBeNull();
   expect(q('#chain-body .vd-ico')).toBeNull();
-  expect(all('[data-tree-row] .role').map((x) => x.textContent)).toEqual(['問', '答']);
+  expect(q('[data-tree-row] .role')).toBeNull(); // 沒有角色的標籤
   // 唯讀：判斷只顯示，沒有「這不是回應」
   expect(q('[data-tree-row] .vd-edit')).toBeNull();
   expect(q('[data-verdict]')).toBeNull();
@@ -281,7 +281,7 @@ test('the composition counts only the chosen section', () => {
 });
 
 test('the attack mode: the matrix; a cell shows one attack at a time with its replies, previous and next, and back', () => {
-  const parentOf = (id: string) => (id === 's3' ? 's2' : null);
+  const repliesTo = (id: string) => (id === 's2' ? ['s3'] : []);
   const L = (kind: string, key: string) => `${kind}:${key}`;
   const fns = { onCell: vi.fn(), onIndex: vi.fn(), onBack: vi.fn(), onUnit: vi.fn() };
   const base = { sentences: units, labels, eff, L, cands: [who('c1'), who('c2')], who, focusId: null };
@@ -292,7 +292,7 @@ test('the attack mode: the matrix; a cell shows one attack at a time with its re
   unmount(c!);
   target.remove();
 
-  const items = attackPairs({ sentences: units, labels, eff, parentOf, attacker: 'c1', target: 'c2' });
+  const items = attackPairs({ sentences: units, labels, eff, repliesTo, attacker: 'c1', target: 'c2' });
   put(AttackMode, { ...base, cell: { a: 'c1', t: 'c2' }, items, index: 0, ...fns });
   expect(q('#attack-head').textContent).toContain('林志明 → 陳美玲');
   expect(q('#attack-count').textContent).toBe('1 / 2');

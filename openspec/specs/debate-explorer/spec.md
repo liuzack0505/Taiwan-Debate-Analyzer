@@ -7,7 +7,7 @@ Let the user explore an analyzed debate on one full-screen canvas: read the whol
 ## Requirements
 
 ### Requirement: Each analysis has a full-screen explore page
-The app SHALL have a page `/runs/<id>/explore` for each run. When the summary (step 5) is done, the header card of step 5 SHALL have a 「探索」 button that opens it, in the place and the style of the 下一步 button of the other steps. The page SHALL fill the window, SHALL NOT show the site header or the step banner, and SHALL have a link back to step 5. When the run has no finished analysis, the page SHALL say so and link back to the run instead of showing the canvas. The page SHALL save only the corrections that the user makes in the 回應鏈 mode (a removed reply link, its undo, and a changed answer verdict). It SHALL NOT change other saved data.
+The app SHALL have a page `/runs/<id>/explore` for each run. When the summary (step 5) is done, the header card of step 5 SHALL have a 「探索」 button that opens it, in the place and the style of the 下一步 button of the other steps. The page SHALL fill the window, SHALL NOT show the site header or the step banner, and SHALL have a link back to step 5. When the run has no finished analysis, the page SHALL say so and link back to the run instead of showing the canvas. The page SHALL NOT change saved data.
 
 #### Scenario: Open from the results
 - **WHEN** the user presses 「探索」 in the header of step 5 of a run with a summary
@@ -18,8 +18,8 @@ The app SHALL have a page `/runs/<id>/explore` for each run. When the summary (s
 - **THEN** the page says the analysis is not done and links back to the run
 
 #### Scenario: A correction is kept when the user goes back
-- **WHEN** the user removes a link in the 回應鏈 mode and at once clicks the link back to step 5
-- **THEN** the correction is saved, and the results step uses it
+- **WHEN** the user changes a verdict in the 討論點 tab of step 4 and then opens the explore page
+- **THEN** the explore page shows the changed verdict, and it has no control that changes it
 
 ### Requirement: The canvas can be panned and zoomed
 The canvas SHALL move when the user drags it or turns the wheel, as in Figma. It SHALL zoom around the pointer when the user turns the wheel with Ctrl or ⌘ held, or pinches. The zoom SHALL go from a smallest scale that shows the whole article to a largest scale of at least 2×. The canvas SHALL have buttons to zoom in, zoom out and 「全部顯示」 (fit the whole article in the window). A move to a unit, a chain or an attack SHALL animate briefly and SHALL end at a scale at which the text can be read.
@@ -117,9 +117,9 @@ In the 討論點 mode, the user SHALL be able to select a chain with the previou
 
 When the user selects a chain with the panel, the canvas SHALL move to the chain in the part of the canvas that the panel, the mini-map and the sheet do not cover. It SHALL use the zoom of a move to a unit when the whole chain fits at that zoom, and SHALL put the chain in the middle. When the chain does not fit, the canvas SHALL zoom out until the whole chain fits, but not below the readable zoom (65 %). When the chain does not fit at the readable zoom, the canvas SHALL stay at the readable zoom with the first unit of the chain in view, and SHALL show as much of the chain as it can.
 
-A selected chain SHALL highlight its units and SHALL fade the other text. It SHALL draw a curved line from each unit of the chain to the unit that it replies to, when that unit is in the same chain.
+A selected chain SHALL highlight its units and SHALL fade the other text. It SHALL draw a curved line for each reply line of the chain (see `discussion-points`), from the unit that replies to the unit that is replied to.
 
-The panel SHALL list the units of the selected chain as a tree: each unit SHALL be indented under the unit that it replies to when that unit is in the same chain, every other unit SHALL be at the top level, and the units of one level SHALL be in time order. Each row SHALL show a role tag, the time, the speaker colour and the first words of the unit. The role tag of a unit at the top level SHALL be 問 when it is a question and 發言 when it is not. The role tag of every other unit SHALL be its link kind: 答 (answer), 追問 (follow-up) or 反駁 (rebut). The tags SHALL follow the corrections of the user. The panel SHALL NOT have a control that changes a link, a point or a verdict.
+The panel SHALL list the units of the selected chain as a tree: each unit SHALL be indented under the first unit of the chain that it has a line from, a unit with no line from above SHALL be at the top level, and the units of one level SHALL be in time order. Each row SHALL show the time, the speaker colour and the first words of the unit, and SHALL NOT show a role tag. The panel SHALL NOT have a control that changes a link, a point or a verdict. The graph of a point with its boxes is only in the 討論點 tab of step 4.
 
 A click on a unit in that list SHALL move the canvas to that unit and focus it immediately. Escape or a click on empty canvas SHALL clear the selection and the chosen unit.
 
@@ -136,8 +136,8 @@ A click on a unit in that list SHALL move the canvas to that unit and focus it i
 - **THEN** the canvas moves to that unit and the unit is marked as the focused unit
 
 #### Scenario: A chain as a tree
-- **WHEN** A asks in a cross-examination, B answers in two units, A follows up on the first answer unit and B answers the follow-up
-- **THEN** the panel shows 問 for the question; under it 答 for B's first unit, under that 追問 for A's unit, under that 答 for B's last unit; and 答 for B's second unit under the question, after the branch of the first unit
+- **WHEN** A asks, B answers in two units, A replies to the first answer unit without a new question, and B replies to that unit
+- **THEN** the panel shows the question at the top level; under it B's first unit, under that A's unit, under that B's last unit; and B's second unit under the question, after the branch of the first unit; no row has a tag
 
 #### Scenario: A chain longer than the window
 - **WHEN** on a desktop the user selects a chain whose units span one and a half window heights at the zoom of a move to a unit
@@ -149,10 +149,9 @@ A click on a unit in that list SHALL move the canvas to that unit and focus it i
 
 ### Requirement: Hovering a line shows the connection
 When the user hovers on a line or focuses it, a floating card SHALL show near the pointer (or near the middle of the focused line). The card SHALL show these items:
-- The two units that the line connects: speaker, time and text, with the kind of the link between them (for example 「↓ 回答」) instead of a general word.
-- The kind of the link: 回答, 追問 or 反駁 (see `reply-chains`). A reply that the user changed SHALL be marked 已修改.
-- When the earlier unit is a judged question for the speaker of the later unit: the answer verdict (有回答, 隱含回答 or 沒有回答) in the verdict style (see `reply-classification`). For 沒有回答, the card SHALL also show the non-reply type.
-- When the later unit is the reaction of the asker to an answer: the follow-up kind.
+- The two units that the line connects: speaker, time and text, with 「↓ 回應」 between them. The card SHALL NOT show a role tag.
+- When the later unit is a response and the upper unit, or the nearest unit above it in the links, is a judged question of another speaker: the answer verdict of that question for the speaker of the later unit (有回答, 隱含回答 or 沒有回答) in the verdict style (see `reply-classification`). For 沒有回答, the card SHALL also show the non-reply type.
+- When the later unit is a reaction with a kind: the kind (接受, 質疑 or 再問).
 
 The values SHALL include the changes of the user. The card SHALL go away when the pointer leaves the line.
 
@@ -160,11 +159,11 @@ The whole card SHALL be in the window. The page SHALL measure the card after it 
 
 #### Scenario: A question not answered
 - **WHEN** the user hovers on the line from the reply of a candidate to a question of the opponent, and the question was judged not answered with the type 轉移話題
-- **THEN** the card shows both units, 「回答」, 「✕」 with 「沒有回答」, and 「轉移話題」
+- **THEN** the card shows both units, 「回應」, 「✕」 with 「沒有回答」, and 「轉移話題」
 
 #### Scenario: A rebuttal
-- **WHEN** the user hovers on the line from a closing statement to a claim of the rival
-- **THEN** the card shows 「反駁」, and the arrow between the units says 「↓ 反駁」
+- **WHEN** the user hovers on the line from a unit of the asker that challenges an answer to that answer
+- **THEN** the card shows 「反應」 with 「質疑回答」, and the arrow between the units says 「↓ 反應」
 
 #### Scenario: A line near the bottom of the window
 - **WHEN** the user hovers on a line 40 px above the bottom of the window
@@ -220,7 +219,7 @@ In the 攻擊 mode, the panel SHALL show the 「攻擊誰」 matrix. The counts 
 A click on a cell SHALL change the panel to the list of the attacks of that attacker on that target, in time order. The list SHALL show one attack at a time, with these items:
 - A 「‹ attacker → target i / n ›」 row (for example 「1 / 5」).
 - The attack unit with its time.
-- Every reply to the attack (each unit of the attacked candidate whose parent is the attack, of any category), with its speaker, time and category. When there is no reply, the panel SHALL tell the user that no reply was found.
+- Every reply to the attack (each unit of the attacked candidate that is below the attack in the links, see `attack-details`, of any category), with its speaker, time and category. When there is no reply, the panel SHALL tell the user that no reply was found.
 
 The shown attack SHALL be highlighted on the canvas together with its replies, and the other text SHALL fade. A line SHALL go from each reply to the attack. The canvas SHALL move to the attack when the user selects it with the panel. A click on a reply in the panel SHALL move the canvas to that reply.
 

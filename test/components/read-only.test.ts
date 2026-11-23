@@ -72,7 +72,7 @@ test('Transcript read-only: no turn menu, no removable or draggable banners; cli
 });
 
 test('Stats read-only: composition and who attacks whom (with its detail panel) render from the saved data', () => {
-  const c = mount(Stats, { target, props: { sentences, labels, eff, parentOf: () => null, cands, who, L } });
+  const c = mount(Stats, { target, props: { sentences, labels, eff, repliesTo: () => [], cands, who, L } });
   flushSync();
   expect(target.querySelectorAll('.comp-name').length).toBe(3);
   expect(target.querySelectorAll('table.matrix tbody tr').length).toBe(3);

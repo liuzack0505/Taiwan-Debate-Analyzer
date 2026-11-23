@@ -1,24 +1,20 @@
 // 公開網站用的資料包（bundle）：一筆分析裡，公開頁面會顯示的東西，其他都不放。
 // 不放：對照逐字稿、來源網址、影片說明、信心數字、模型的機率、模型名稱。類別是使用者手動修正過的（eff）。
 // 純函式：伺服器（發佈）和測試用同一支；句子由呼叫的人用分析同一支 buildSentences 建好再傳進來
-import { effPoints, type Section } from './exchanges.ts';
-import { effFollowUp, effJudgment, effParent, withEdits, type JudgmentValue, type LabelEdits } from './label-edits.ts';
-import type { Candidate, Label, Point, Sentence, SummaryFile } from './types.ts';
+import { exchangeView, type Section } from './exchanges.ts';
+import { effJudgment, withEdits, type JudgmentValue, type LabelEdits } from './label-edits.ts';
+import type { Candidate, Label, Point, Sentence, SummaryFile, UnitLink } from './types.ts';
 
-// 第 2 版：加上言語行為、回應哪一個單位、追問的反應、段落、問題對每位候選人的判斷；拿掉具體證據和承諾。
-// 防禦對攻擊的配對（links）拿掉了：攻擊的回應從回應哪一個單位（repliesTo）算。
-// 討論點（points）：使用者改過之後的，只放兩個單位以上的
-export const BUNDLE_VERSION = 2;
+// 第 4 版：每個單位的連線（links：對著哪些單位的哪幾句說、有沒有要對方回答、為哪個單位鋪陳）和反應的種類（reactions）；
+// 討論線的圖、攻擊的回應都由公開網站從連線算（和 app 同一支）。
+// 拿掉了言語行為、回應哪一個單位（repliesTo）、追問（followUp）和主持人的提問（hostQuestions）
+export const BUNDLE_VERSION = 4;
 
 export interface BundleLabel {
   function: string;
   topic: string;
   target: string;
   defenseType: string;
-  speechAct?: string;
-  /** 回應的單位 */
-  repliesTo?: string;
-  followUp?: string;
 }
 export interface BundleSentence {
   id: string;
@@ -40,13 +36,15 @@ export interface Bundle {
   sentences: BundleSentence[];
   labels: Record<string, BundleLabel>;
   summary: BundleSummary | null;
-  /** 有回應連結（分析過提問與交叉詰問）時才有。from、to 是 sentences 裡的位置（不是 cue 編號：資料包沒有 cue） */
+  /** 分析過交鋒時才有（sections、roles、reactions、judgments）。段落的 from、to 是 sentences 裡的位置（不是 cue 編號：資料包沒有 cue） */
   sections?: Section[];
+  /** 單位的連線（有連線或要對方回答的單位）：它對著哪些單位的哪幾句說、有沒有要對方回答、在為哪個單位鋪陳 */
+  links?: Record<string, UnitLink>;
+  /** 反應的單位 → 接受、質疑或再問一次 */
+  reactions?: Record<string, string>;
   /** 「問題:候選人」→ 回答、隱含回答或沒有回答；沒有回答時的方式 */
   judgments?: Record<string, JudgmentValue>;
-  /** 主持人和媒體提問人的單位裡是提問的（有回應連結時才有；連結的種類要用） */
-  hostQuestions?: string[];
-  /** 討論點（分析整理過才有）：標題和單位（依時間）；一個單位可以在好幾個 */
+  /** 討論線（分析整理過才有）：標題和單位（依時間） */
   points?: Point[];
 }
 
@@ -60,14 +58,12 @@ export interface BundleInput {
   overrides?: Iterable<[string, string]>;
   edits?: LabelEdits | null; // 使用者改的細節（主題、攻擊對象、防禦方式）
   summary?: SummaryFile | null;
-  // 第 4 版單位的提問與交叉詰問（模型的結果；使用者的修正在 edits）
-  replies?: Iterable<[string, string | null]> | null;
+  /** 每個單位的連線（分析存的）；沒有或空的就是沒有分析過交鋒 */
+  links?: Iterable<[string, UnitLink]> | null;
+  /** 模型的判斷；使用者的修正在 edits */
   judgments?: Iterable<[string, JudgmentValue]> | null;
-  followUps?: Iterable<[string, { kind: string }]> | null;
+  reactions?: Iterable<[string, { kind: string }]> | null;
   sections?: Section[] | null;
-  /** 主持人和媒體單位的作用（question / procedural / context） */
-  hostActs?: Iterable<[string, { act: string }]> | null;
-  /** 模型整理的討論點（使用者的修正在 edits） */
   points?: Point[] | null;
 }
 
@@ -90,26 +86,28 @@ function unitSections(sections: Section[], sentences: Sentence[]): Section[] {
 export function buildBundle(input: BundleInput): Bundle {
   const overrides = new Map(input.overrides ?? []);
   const labels: Record<string, BundleLabel> = {};
-  const replies = new Map(input.replies ?? []);
-  const followUps = new Map(input.followUps ?? []);
+  const known = new Set(input.sentences.map((s) => s.id));
   const judgments = new Map(input.judgments ?? []);
-  const exchanges = replies.size > 0;
-  for (const [id, l] of withEdits(input.labels, input.edits)) {
-    const parent = exchanges ? effParent(id, replies, input.edits) : null;
-    const fu = exchanges ? effFollowUp(id, followUps, input.edits) : null;
-    labels[id] = { function: overrides.get(id) ?? l.function, topic: l.topic, target: l.target, defenseType: l.defenseType, ...(l.speechAct ? { speechAct: l.speechAct } : {}), ...(parent ? { repliesTo: parent } : {}), ...(fu ? { followUp: fu } : {}) };
+  // 連線：只放資料包裡有的單位、有內容的；指到的單位也只留資料包裡有的
+  const links: Record<string, UnitLink> = {};
+  let exchanges = false;
+  for (const [id, r] of input.links ?? []) {
+    exchanges = true;
+    if (!known.has(id)) continue;
+    const replies = (r.replies ?? []).filter((t) => known.has(t.unit)).map((t) => ({ unit: t.unit, spans: (t.spans ?? []).map(([a, b]) => [a, b] as [number, number]) }));
+    const setup = r.setup && known.has(r.setup) ? r.setup : undefined;
+    if (r.asks === true || replies.length || setup) links[id] = { ...(r.asks === true ? { asks: true } : {}), ...(replies.length ? { replies } : {}), ...(setup ? { setup } : {}) };
   }
-  // 問題對每位候選人的判斷（模型的，加上使用者自己判斷的）
+  const replyKind = exchangeView(input.sentences, new Map(Object.entries(links))).replyKind;
+  for (const [id, l] of withEdits(input.labels, input.edits)) labels[id] = { function: overrides.get(id) ?? l.function, topic: l.topic, target: l.target, defenseType: l.defenseType };
+  // 問題對每位候選人的判斷（使用者改過的優先）
   const outJudgments: Record<string, JudgmentValue> = {};
-  if (exchanges) {
-    const keys = new Set([...judgments.keys(), ...Object.keys(input.edits ?? {}).filter((k) => k.includes(':'))]);
-    for (const k of keys) {
-      const j = effJudgment(k, judgments, input.edits);
-      if (j) outJudgments[k] = j;
-    }
+  for (const k of exchanges ? judgments.keys() : []) {
+    const j = effJudgment(k, judgments, input.edits);
+    if (j) outJudgments[k] = j;
   }
-  const hostActs = new Map(input.hostActs ?? []);
-  const hostQuestions = input.sentences.filter((s) => hostActs.get(s.id)?.act === 'question').map((s) => s.id);
+  const reactions: Record<string, string> = {};
+  for (const [id, r] of exchanges ? (input.reactions ?? []) : []) if (replyKind(id) === 'reaction') reactions[id] = r.kind;
   const sentences = input.sentences.map((s) => ({ id: s.id, start: s.start, end: s.end, speaker: s.speaker, text: s.text }));
   const summary: BundleSummary | null = input.summary
     ? { candidates: input.summary.candidates.filter((c) => !c.error && c.directions.length).map((c) => ({ id: c.id, directions: c.directions.map((d) => ({ title: d.title, ideas: d.ideas.map((i) => ({ text: i.text, sentenceIds: [...i.sentenceIds] })) })) })) }
@@ -124,7 +122,7 @@ export function buildBundle(input: BundleInput): Bundle {
     sentences,
     labels,
     summary: summary && summary.candidates.length ? summary : null,
-    ...(exchanges ? { sections: unitSections(input.sections ?? [], input.sentences), judgments: outJudgments, hostQuestions } : {}),
-    ...(input.points ? { points: effPoints(input.points, input.edits, input.sentences).filter((p) => p.units.length >= 2) } : {}),
+    ...(exchanges ? { sections: unitSections(input.sections ?? [], input.sentences), links, reactions, judgments: outJudgments } : {}),
+    ...(exchanges && input.points ? { points: input.points.map((p) => ({ id: p.id, title: p.title, units: p.units.filter((u) => known.has(u)) })).filter((p) => p.units.length) } : {}),
   };
 }

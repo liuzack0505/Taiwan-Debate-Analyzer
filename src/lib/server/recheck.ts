@@ -1,4 +1,4 @@
-// 複查低信心（分析的第二到第六階段之間）：Jev 信心低於門檻的答案，送給語言模型（OpenRouter，預設 Claude Haiku 5.5）
+// 複查低信心（分類、回答的判斷、反應的種類各一次）：Jev 信心低於門檻的答案，送給語言模型（OpenRouter，預設 Claude Haiku 5.5）
 // 讀整場逐字稿後重選。問題和選項用 questions.ts 裡給 Jev 的那一份（不另寫一份），只問信心低的欄位。
 // 回答要通過檢查（每個項目剛好一次、問的欄位都有答案、答案是那一題的選項）；不通過就把原因告訴模型重問一次，
 // 還是不通過的欄位留著 Jev 的答案。網路、金鑰、取消直接丟出去：分析失敗，接續時只問還沒問過的。
@@ -6,7 +6,7 @@ import './env.ts';
 import type { Label, RecheckField } from '../shared/types.ts';
 import { mapPool } from './jev.ts';
 import { buildAnswerQuestions, type Question } from './questions.ts';
-import { canLink, type LinkChatFn } from './reply-links.ts';
+import { canExchange, type ChatFn } from './exchanges.ts';
 import { chatFull, parseJsonLoose, SpeakerError, type ChatInput } from './speakers.ts';
 import { DEFAULT_TEXT_MODEL, settingText } from './settings.ts';
 
@@ -14,15 +14,15 @@ export const DEFAULT_RECHECK_MODEL = DEFAULT_TEXT_MODEL;
 /** 複查的模型（設定頁的「複查低信心」）；分析開始時讀一次 */
 export const recheckModel = (): string => settingText('RECHECK_MODEL');
 /** 模擬模式或沒有 OpenRouter 金鑰：不複查 */
-export const canRecheck = canLink;
+export const canRecheck = canExchange;
 
 // 測試可以換掉真的模型呼叫
-export const deps: { chatFn: LinkChatFn } = { chatFn: chatFull };
+export const deps: { chatFn: ChatFn } = { chatFn: chatFull };
 /** 不送 temperature；輸出最多 16000 token，其中推理最多 6000；要 OpenRouter 回報花費 */
 export const RECHECK_REQUEST = { temperature: null, extra: { max_tokens: 16000, reasoning: { max_tokens: 6000 }, usage: { include: true } } } as const;
 
 export const RECHECK_SYSTEM = `你要重新判斷一場臺灣選舉辯論裡，另一個分類模型（Jev）不太確定的答案。
-使用者會先給整場辯論的逐字稿，每行一個單位，格式是「編號|說話者|文字」。主持人和媒體提問人的單位，說話者後面標了（提問）、（背景）或（程序）。
+使用者會先給整場辯論的逐字稿，每行一個單位，格式是「編號|說話者|文字」。
 接著會給一批項目（JSON）。每個項目有：
 - id：項目的編號。分類的項目是逐字稿裡那個單位的編號。
 - where：項目在逐字稿裡的位置（有的話）。
@@ -31,7 +31,7 @@ export const RECHECK_SYSTEM = `你要重新判斷一場臺灣選舉辯論裡，�
 
 請讀逐字稿裡項目前後的話，不要只看 state，對每個項目的每一題選一個選項。答案只能是那一題 criteria 的鍵，不要自己加選項。
 只輸出一個 JSON 物件，不要其他文字，例如：
-{"items":[{"id":"s115","answers":{"speech_act":"assertion","topic":"policy"}}]}
+{"items":[{"id":"s115","answers":{"function":"attack","topic":"policy"}}]}
 每個項目都要出現一次，每一題都要有答案。`;
 
 /** 一個要複查的項目：編號、位置、分類模型看到的欄位、要問的題目 */
@@ -98,7 +98,7 @@ export interface RecheckBatch {
 }
 
 // 一批：最多兩個請求。第二個請求帶上模型的回答和問題；兩次通過檢查的欄位都留下，其他欄位沒有答案（留著 Jev 的）
-export async function recheckBatch(items: RecheckItem[], transcript: string, { signal, chatFn = deps.chatFn, model = recheckModel(), retries = 1 }: { signal?: AbortSignal; chatFn?: LinkChatFn; model?: string; retries?: number } = {}): Promise<RecheckBatch> {
+export async function recheckBatch(items: RecheckItem[], transcript: string, { signal, chatFn = deps.chatFn, model = recheckModel(), retries = 1 }: { signal?: AbortSignal; chatFn?: ChatFn; model?: string; retries?: number } = {}): Promise<RecheckBatch> {
   const base = buildRecheckMessages(transcript, items);
   let messages = base;
   const answers: RecheckAnswers = new Map();
@@ -150,7 +150,7 @@ export async function recheckAll(items: RecheckItem[], transcript: string, { sig
   if (failure) throw failure;
 }
 
-// ---- 分類的五個欄位 ----
+// ---- 分類的四個欄位 ----
 
 /** 欄位 → 信心欄位和 Jev 的題目編號 */
 export const LABEL_FIELDS: { field: RecheckField; conf: keyof Label; qid: string }[] = [
@@ -158,7 +158,6 @@ export const LABEL_FIELDS: { field: RecheckField; conf: keyof Label; qid: string
   { field: 'topic', conf: 'topicConfidence', qid: 'topic' },
   { field: 'target', conf: 'targetConfidence', qid: 'target' },
   { field: 'defenseType', conf: 'defenseConfidence', qid: 'defense_type' },
-  { field: 'speechAct', conf: 'speechActConfidence', qid: 'speech_act' },
 ];
 
 /** 一個分類裡信心低於門檻、還沒複查過的欄位 */
@@ -201,7 +200,7 @@ export function applyJudgmentRecheck<J extends { answered: string; nonReply: str
   return { ...j, answered, nonReply, recheck: { answered: j.answered, nonReply: j.nonReply } };
 }
 
-export function applyFollowUpRecheck<F extends { kind: string; recheck?: { kind: string } }>(f: F, answers: Record<string, string>): F {
-  const kind = answers.follow_up;
+export function applyReactionRecheck<F extends { kind: string; recheck?: { kind: string } }>(f: F, answers: Record<string, string>): F {
+  const kind = answers.reaction;
   return kind === undefined ? f : { ...f, kind, recheck: { kind: f.kind } };
 }

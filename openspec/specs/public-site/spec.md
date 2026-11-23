@@ -96,7 +96,7 @@ The address `/a/<id>/explore` SHALL show the explore page of the local app (see 
 
 #### Scenario: No edit control
 - **WHEN** the visitor selects a chain and clicks one of its reply rows
-- **THEN** no 「這不是回應」 button shows, the verdicts are text and not menus, and no request is made except the example files and YouTube
+- **THEN** the verdicts are text and not menus, and no request is made except the example files and YouTube
 
 #### Scenario: Unknown id
 - **WHEN** the visitor opens `/a/<id>/explore` for an id that is not published

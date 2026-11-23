@@ -62,26 +62,11 @@ Neighbouring turns of one kind SHALL be saved as one section with the speakers, 
 - **THEN** those turns are read as statements and nothing fails
 
 ### Requirement: A kind change keeps the analysis
-Changing the kind of a turn SHALL NOT discard the units or the labels of the analysis and SHALL NOT ask for a confirmation. The statistics by section and the link kinds SHALL use the current sections at once.
+Changing the kind of a turn SHALL NOT discard the units or the labels of the analysis and SHALL NOT ask for a confirmation. The statistics by section SHALL use the current sections at once. The exchanges, the verdicts and the points SHALL NOT change, because they do not read the kind of a section.
 
 #### Scenario: A kind changed after the analysis
 - **WHEN** the user changes a turn from statement to cross-examination after the analysis is done
 - **THEN** no confirmation is shown, the analysis step stays done, and the statistics of the cross-examination sections include that turn
-
-### Requirement: Reply results made with other sections are marked as out of date
-When the current sections differ from the sections that the reply passes of the analysis used, the page SHALL keep showing the old reply results, SHALL tell the user on the analysis step and on the results that the links, the answer judgments and the follow-ups were made with the old sections, and SHALL offer to do only the reply passes again.
-
-#### Scenario: Notice
-- **WHEN** a kind changed after the analysis
-- **THEN** the analysis step and the results show the out-of-date notice with 「只重做回應分析」
-
-#### Scenario: The kind changed back
-- **WHEN** the user changes the kind back to the kind that the reply passes used
-- **THEN** the notice goes away
-
-#### Scenario: Redone
-- **WHEN** the user does the reply passes again with the new sections
-- **THEN** the notice goes away
 
 ### Requirement: Section kinds are shown with greys and a pattern
 The section band of the speaker step SHALL show the kind of each turn with greys and a pattern, not with hues, so that a kind cannot be mistaken for a candidate colour or the accent colour: 申論 a light grey, 提問 the light grey with diagonal lines, 交叉詰問 a dark grey, and an unclassified turn an outline only. The dark grey SHALL have a contrast of at least 3:1 with the card and with the light grey, in light and dark mode.

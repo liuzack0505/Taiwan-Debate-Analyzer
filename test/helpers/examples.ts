@@ -3,9 +3,9 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { buildBundle, type Bundle } from '../../src/lib/shared/publish.ts';
-import type { Candidate, Label, Sentence, SummaryFile } from '../../src/lib/shared/types.ts';
+import type { Candidate, Label, Sentence, SummaryFile, UnitLink } from '../../src/lib/shared/types.ts';
 
-// 第一筆和第二筆：沒有分析提問與交叉詰問；第三筆：有交鋒
+// 第一筆和第二筆：沒有分析交鋒；第三筆：有交鋒
 export const FIXTURE_IDS = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333'];
 const candidates: Candidate[] = [{ id: 'c1', number: 1, name: '林志明' }, { id: 'c2', number: 2, name: '陳美玲' }, { id: 'c3', number: 3, name: '張建國' }];
 
@@ -42,18 +42,19 @@ export function fixtureBundle(id: string, title: string): Bundle {
   return buildBundle({ id, title, videoId: 'Uu0abOLw5bs', candidates, sentences, labels, summary });
 }
 
-// 有交鋒的第 2 版：申論、媒體提問（兩位候選人回答，分岔）、交叉詰問（追問），還有一個跨段落的回應
+// 有交鋒的資料包：申論裡的攻擊（s2，後來 s6 回應它的前半句，跨段落）、主持人的提問（s3，兩位候選人回答；s6 也回答它，所以 s6 有兩個上層）、
+// 交叉詰問裡的問題（s7）、回答（s8）和反應（s9）
 const exLines: [string, string, string, Partial<Label>?][] = [
   ['mod', '各位鄉親大家好，歡迎收看政見發表會。', 'other'],
-  ['c1', '過去四年我們把捷運綠線推到動工。', 'acclaim', { speechAct: 'assertion' }],
-  ['c2', '市府只會辦煙火活動，卻讓工程一再延宕。', 'attack', { target: 'c1', speechAct: 'assertion' }],
+  ['c1', '過去四年我們把捷運綠線推到動工。', 'acclaim', {}],
+  ['c2', '市府只會辦煙火活動，卻讓工程一再延宕。', 'attack', { target: 'c1' }],
   ['mod', '請問兩位候選人，怎麼改善大家的通勤？', 'other'],
-  ['c1', '我會把捷運綠線延伸到港區。', 'acclaim', { speechAct: 'assertion' }],
-  ['c2', '我先回應剛剛的質疑，市府的工程延宕是事實。', 'attack', { target: 'c1', speechAct: 'assertion' }],
-  ['c1', '煙火活動的預算和工程無關，那是不實的指控。', 'defense', { defenseType: 'denial', speechAct: 'assertion' }],
-  ['c2', '你剛剛說的延伸計畫，請問預算有多少？', 'attack', { target: 'c1', speechAct: 'question' }],
-  ['c1', '預算已經編列在明年。', 'acclaim', { speechAct: 'assertion' }],
-  ['c2', '這個回答沒有說是多少錢。', 'attack', { target: 'c1', speechAct: 'assertion' }],
+  ['c1', '我會把捷運綠線延伸到港區。', 'acclaim', {}],
+  ['c2', '我先回應剛剛的質疑，市府的工程延宕是事實。', 'attack', { target: 'c1' }],
+  ['c1', '煙火活動的預算和工程無關，那是不實的指控。', 'defense', { defenseType: 'denial' }],
+  ['c2', '你剛剛說的延伸計畫，請問預算有多少？', 'attack', { target: 'c1' }],
+  ['c1', '預算已經編列在明年。', 'acclaim', {}],
+  ['c2', '這個回答沒有說是多少錢。', 'attack', { target: 'c1' }],
 ];
 export function fixtureBundleExchanges(id: string, title: string): Bundle {
   const sentences: Sentence[] = exLines.map(([speaker, text], i) => ({ id: `s${i}`, idx: i, speaker, start: i * 20 + 5, end: i * 20 + 15, text, cue: i }));
@@ -62,7 +63,19 @@ export function fixtureBundleExchanges(id: string, title: string): Bundle {
       speaker === 'mod' ? null : [`s${i}`, { id: `s${i}`, function: fn, functionConfidence: 0.9, functionProbs: {}, topic: 'policy', topicConfidence: 0.9, target: 'none', targetConfidence: 0.9, defenseType: 'not_defense', defenseConfidence: 0.9, ...extra }]
     )
     .filter((x): x is [string, Label] => x !== null);
-  const replies: [string, string | null][] = [['s1', null], ['s2', null], ['s4', 's3'], ['s5', 's3'], ['s6', 's2'], ['s7', 's4'], ['s8', 's7'], ['s9', 's8']];
+  const to = (...ids: string[]) => ids.map((unit) => ({ unit, spans: [] }));
+  const links: [string, UnitLink][] = [
+    ['s0', {}],
+    ['s1', {}],
+    ['s2', {}], // 攻擊：沒有要回答，s6 回應它
+    ['s3', { asks: true }],
+    ['s4', { replies: to('s3') }],
+    ['s5', { replies: to('s3') }],
+    ['s6', { replies: [{ unit: 's2', spans: [[0, 10]] }, ...to('s3')] }], // 「市府只會辦煙火活動，」
+    ['s7', { asks: true }],
+    ['s8', { replies: to('s7') }],
+    ['s9', { replies: to('s8') }],
+  ];
   return buildBundle({
     id,
     title,
@@ -70,13 +83,12 @@ export function fixtureBundleExchanges(id: string, title: string): Bundle {
     candidates: candidates.slice(0, 2),
     sentences,
     labels,
-    replies,
+    links,
     judgments: [['s3:c1', { answered: 'reply', nonReply: null }], ['s3:c2', { answered: 'none', nonReply: 'political_point' }], ['s7:c1', { answered: 'none', nonReply: 'incomplete_reply' }]],
-    followUps: [['s9', { kind: 'challenges' }]],
-    hostActs: [['s0', { act: 'procedural' }], ['s3', { act: 'question' }]],
+    reactions: [['s9', { kind: 'challenges' }]],
     sections: [{ from: 0, to: 2, kind: 'statement' }, { from: 3, to: 5, kind: 'question' }, { from: 6, to: 9, kind: 'cross' }],
-    // 兩個討論點；s6 在兩個裡面（它回應 s2，也在談通勤）
-    points: [{ id: 'p1', title: '捷運的經費', units: ['s2', 's6'] }, { id: 'p2', title: '改善通勤的做法', units: ['s3', 's4', 's5', 's6', 's7', 's8', 's9'] }],
+    // 兩條討論線（連線連在一起的單位）：s6 回應 s2 的攻擊、也回答 s3，所以 s2 到 s6 是一條；s7 到 s9 是另一條
+    points: [{ id: 'p1', title: '改善通勤的做法', units: ['s2', 's3', 's4', 's5', 's6'] }, { id: 'p2', title: '捷運的經費', units: ['s7', 's8', 's9'] }],
   });
 }
 

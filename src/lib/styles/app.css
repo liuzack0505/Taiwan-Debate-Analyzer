@@ -433,8 +433,8 @@ span.ts, .ap-line span.ts, .ideas span.ts { display: inline-block; cursor: auto;
 .sent-table th:nth-child(2) { width: 120px; }
 .sent-table th:nth-child(4) { width: 160px; }
 .sent-table th:last-child, .sent-table td:last-child { padding-right: 24px; width: 130px; }
-.detail-cell, .act-cell { white-space: nowrap; }
-/* 窄的畫面：發言清單的每一列是一張卡片。第一行時間、講者、類別；發言全寬；細項、提問／陳述、信心在下面，前面是欄名 */
+.detail-cell { white-space: nowrap; }
+/* 窄的畫面：發言清單的每一列是一張卡片。第一行時間、講者、類別；發言全寬；細項、交鋒、信心在下面，前面是欄名 */
 @media (max-width: 600px) {
   .sent-table { min-width: 0; }
   .sent-table thead { display: none; }
@@ -445,8 +445,8 @@ span.ts, .ap-line span.ts, .ideas span.ts { display: inline-block; cursor: auto;
   .sent-table td.who-cell { order: 2; min-width: 0; }
   .sent-table td.cat-cell { order: 3; margin-left: auto; }
   .sent-table td.text-cell { order: 4; flex: 1 1 100%; margin-top: 2px; }
-  .sent-table td.detail-cell, .sent-table td.act-cell, .sent-table td.conf { order: 5; display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-s); }
-  .sent-table td.detail-cell::before, .sent-table td.act-cell::before, .sent-table td.conf::before { content: attr(data-label); color: var(--muted); font-size: var(--fs-xs); }
+  .sent-table td.detail-cell, .sent-table td.conf { order: 5; display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-s); }
+  .sent-table td.detail-cell::before, .sent-table td.conf::before { content: attr(data-label); color: var(--muted); font-size: var(--fs-xs); }
   .sent-table td.conf small { display: inline; margin-left: 4px; }
   .sent-table td.empty { flex: 1 1 100%; }
   .sent-table .mini-select { width: auto; max-width: 150px; }

@@ -5,27 +5,8 @@ Judges how each candidate answers each question, using Bull's typology of non-re
 
 ## Requirements
 
-### Requirement: Each unit has a speech act
-The system SHALL ask for each candidate unit whether it is a question, an assertion or something else. The system SHALL ask Jev, for each unit of the moderator and of media askers, with four units before it and two after it as context, whether it asks the candidates for an answer (question), runs the debate (procedural) or gives background (context). Such a unit SHALL count as a question only when its act is question. The analysis SHALL save these acts.
-
-#### Scenario: A rhetorical question that attacks
-- **WHEN** a candidate says "你知道你在說什麼嗎？"
-- **THEN** the speech act is question, and the unit can also be an attack
-
-#### Scenario: A plain statement
-- **WHEN** a unit states a fact or a plan
-- **THEN** the speech act is assertion
-
-#### Scenario: A media request without a question mark
-- **WHEN** a media asker says 「請兩位候選人告訴國人您的願景」
-- **THEN** the act of the unit is question
-
-#### Scenario: An invitation to speak
-- **WHEN** the moderator says 「請沈伯洋候選人發言？」
-- **THEN** the act of the unit is procedural, and it is not a question
-
 ### Requirement: Each question is judged against the reply of each candidate who answers it
-The questions to judge SHALL be the questions in the asker's turns of a cross-examination round, the moderator and media questions, and the questions in statements that a unit of another speaker has as its parent. A question inside an answer SHALL NOT be judged. For each question and each candidate who replies after it, the system SHALL ask whether the candidate replied (gave the information asked for), replied by implication, or did not reply (gave part or none of it). The reply SHALL be that candidate's first turn after the question, ended when the asker speaks again after someone else has spoken (a moderator or media asker: asks the next question), plus that candidate's units whose parent is the question. The asker SHALL NOT be judged.
+The questions to judge SHALL be the units that ask for an answer (see `exchanges`). For each question and each candidate, other than the asker, who has units that respond under it, the system SHALL ask whether the candidate replied (gave the information asked for), replied by implication, or did not reply (gave part or none of it). The reply SHALL be exactly the units of that candidate that are responses (see `exchanges`) and are below the question in the links (they reply to the question, or to a unit that is below it), in order of time, also when they are in a later turn or a later section. A question with several parts SHALL count as replied to when the reply addresses most of the parts. A question that no unit of a candidate responds to SHALL have no judgment for that candidate. A unit that does not ask SHALL NOT be judged.
 
 #### Scenario: Reply
 - **WHEN** a candidate says what they will do about the question asked
@@ -44,20 +25,44 @@ The questions to judge SHALL be the questions in the asker's turns of a cross-ex
 - **THEN** the question has one judgment for each candidate
 
 #### Scenario: A complete dodge
-- **WHEN** a candidate's next turn after a question has no unit that replies to it
-- **THEN** the question is still judged for that candidate, and it is not replied to
+- **WHEN** a candidate talks only about his own record in the turn where he answers a question
+- **THEN** his units reply to the question, the question is judged for that candidate, and it is not replied to
 
 #### Scenario: The moderator hands over
 - **WHEN** the moderator asks, the first candidate answers, the moderator says "請乙回答", and the second candidate answers
-- **THEN** both answers are judged against the question
+- **THEN** the units of both candidates reply to the question, the unit of the moderator replies to nothing, and both answers are judged against it
 
 #### Scenario: One of two questions
-- **WHEN** a turn has two question units and the answer covers only the first
-- **THEN** the first question is replied to and the second is not
+- **WHEN** a turn has two question units and the units of the answer reply only to the first
+- **THEN** the first question has a judgment and the second has none
 
 #### Scenario: A rhetorical question in an answer
-- **WHEN** the answerer of a cross-examination round asks a rhetorical question in the answer
-- **THEN** that question is not judged
+- **WHEN** the answerer asks a rhetorical question inside the answer
+- **THEN** that unit replies to the question, does not ask, and is not judged
+
+#### Scenario: A late answer
+- **WHEN** a candidate dodges a question in the next turn and answers it in the next section with units that point back at the question
+- **THEN** the reply holds the units of both moments, and the question is replied to
+
+#### Scenario: A second answer after 「你沒有回答」
+- **WHEN** the asker says that the answer did not answer and asks the same thing again, and the candidate replies to that unit
+- **THEN** the second answer is part of the reply to the first question, and the unit of the asker is a question with its own judgment
+
+#### Scenario: A second answer after a comment
+- **WHEN** the asker only comments on the answer and does not ask, and the candidate replies to the comment
+- **THEN** the unit of the candidate is a reaction and is not part of the judged reply
+
+#### Scenario: Nobody responds
+- **WHEN** a candidate asks a question in a closing statement and the other candidate does not speak again
+- **THEN** the question has no judgment
+
+#### Scenario: A question with four parts
+- **WHEN** a media asker asks about four things in one unit and a candidate addresses three of them
+- **THEN** the question is replied to by that candidate
+
+#### Scenario: An accusation phrased as a question
+- **WHEN** a candidate says 「這句話是誰說的？」 about an earlier line of the rival
+- **THEN** the unit does not ask and has no judgment
 
 ### Requirement: A non-reply has a type from Bull's typology
 For a question that a candidate did not reply to, the system SHALL ask for the main type of non-reply from Bull's typology. It SHALL apply in question rounds and in cross-examination, and in cross-examination an attack on the rival who asked SHALL count as attacking the questioner.
@@ -79,18 +84,26 @@ For a question that a candidate did not reply to, the system SHALL ask for the m
 - **THEN** it has no type of non-reply for that candidate
 
 ### Requirement: A follow-up unit has a kind
-For a unit whose link has the kind follow-up, the system SHALL ask whether it accepts the answer, challenges it, asks again, or moves on.
+For each candidate unit that is a reaction (see `exchanges`), the system SHALL ask whether it accepts the response (接受), challenges it (質疑) or asks the same thing again (再問). The system SHALL give Jev the unit that the response replies to, the units that the reaction replies to, and the unit. A unit that replies to nothing SHALL have no kind.
 
 #### Scenario: Challenge
-- **WHEN** A asks, B answers, and A says in the same round that the answer is not true
-- **THEN** A's unit is a follow-up that challenges
+- **WHEN** A asks, B answers, and A says that the answer is not true
+- **THEN** A's unit is a reaction to the answer, and its kind is 質疑
+
+#### Scenario: A comment on an answer to the media
+- **WHEN** a candidate says that the rival's answer to a media question was empty
+- **THEN** the unit is a reaction to that answer, and its kind is 質疑
 
 #### Scenario: Not a follow-up
-- **WHEN** a unit's link is an answer or a rebuttal, for example a link from a closing statement to an answer in a cross-examination
-- **THEN** it has no follow-up kind
+- **WHEN** a unit replies to a question
+- **THEN** it has no reaction kind
+
+#### Scenario: A new question
+- **WHEN** the asker hears the answer and asks about another matter, with no reply to the answer
+- **THEN** the unit is a question and has no kind
 
 ### Requirement: The user can change the reply judgments
-The user SHALL be able to change the speech act of a unit, the answered value and the type of non-reply of a question for a candidate, and the follow-up kind of a unit. The changes SHALL be saved apart from the model's values, the model's values SHALL stay unchanged, and a change equal to the model's value SHALL NOT be kept.
+The user SHALL be able to change the answered value and the type of non-reply of a question for a candidate. The changes SHALL be saved apart from the model's values, the model's values SHALL stay unchanged, and a change equal to the model's value SHALL NOT be kept. The user SHALL NOT be able to change a link or the kind of a reaction.
 
 #### Scenario: Change the type
 - **WHEN** the user changes the type of non-reply from ignores the question to attacks the questioner
@@ -98,7 +111,7 @@ The user SHALL be able to change the speech act of a unit, the answered value an
 
 #### Scenario: Not analyzed
 - **WHEN** the model did not judge a question for a candidate
-- **THEN** no judgment is shown for that question and candidate until the user saves one
+- **THEN** no judgment is shown for that question and candidate
 
 ### Requirement: The reply judgments are counted per candidate and section
 The results SHALL show, for each candidate and each kind of section, how many questions they replied to, replied to by implication, or did not reply to, and how often each type of non-reply occurred.

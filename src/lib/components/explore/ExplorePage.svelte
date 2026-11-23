@@ -4,7 +4,7 @@
   import { attackPairs } from '../../shared/attacks.ts';
   import { SECTION_KINDS, type SectionKind } from '../../shared/exchanges.ts';
   import { boundsOf, centerColumn, chainRows, chainTree, chainView, edgeDetail, edgePath, firstView, fitView, isPhone, paragraphs, placeCard, preview, READABLE_K, unitAt, zoomAt, type EdgeDetail, type Rect, type Size, type Space, type View } from '../../shared/explore.ts';
-  import { LINK_KIND_LABELS as KIND_NAMES, VERDICT_ICONS } from '../../shared/labels.ts';
+  import { VERDICT_ICONS } from '../../shared/labels.ts';
   import { fmtTime } from '../../shared/segment.ts';
   import Composition from '../Composition.svelte';
   import Player from '../Player.svelte';
@@ -63,10 +63,10 @@
   let scopeUnit = $state<string | null>(null);
   let scope = $derived(scopeUnit && chain ? (chainsOf.get(scopeUnit) ?? null) : null);
   let chainUnits = $derived(chain ? chain.ids.flatMap((id) => byId.get(id) ?? []) : []);
-  // 選了的鏈排成樹（角色、回答判斷）
+  // 選了的鏈排成樹（回答判斷）
   let tree = $derived(
     chain
-      ? chainTree(chain, byId, { isQuestion: app.isQuestion, linkKind: app.linkKind, edited: () => false, judgmentKeys: app.judgmentKeys, judgmentOf: app.judgmentOf })
+      ? chainTree(chain, byId, { roles: app.exchanges, judgmentKeys: app.judgmentKeys, judgmentOf: app.judgmentOf, reactionOf: app.reactionOf })
       : [],
   );
   function ideaOf(key: string) {
@@ -77,7 +77,7 @@
   let idea = $derived(selected?.kind === 'idea' ? ideaOf(selected.key) : null);
   let ideaUnits = $derived(idea ? idea.ids.flatMap((id) => byId.get(id) ?? []) : []);
   let cell = $derived(selected?.kind === 'attack' ? { a: selected.a, t: selected.t } : null);
-  let attackItems = $derived(cell ? attackPairs({ sentences: app.sentences, labels: app.viewLabels, eff: app.eff, parentOf: app.parentOf, attacker: cell.a, target: cell.t }) : []);
+  let attackItems = $derived(cell ? attackPairs({ sentences: app.sentences, labels: app.viewLabels, eff: app.eff, repliesTo: app.exchanges.repliesTo, attacker: cell.a, target: cell.t }) : []);
   let attackIdx = $derived(Math.min(attackAt, Math.max(0, attackItems.length - 1)));
   let attack = $derived(cell ? (attackItems[attackIdx] ?? null) : null);
   // 手動改了類別，這一格一句攻擊也沒有了：回到表格
@@ -346,13 +346,13 @@
   }
   // 連線的說明：一個單位回應另一個單位
   const detailOf = (c: (typeof app.sentences)[number], p: (typeof app.sentences)[number]) =>
-    edgeDetail(c, p, { judgmentOf: app.judgmentOf, followUpOf: app.followUpOf, linkKind: app.linkKind, edited: () => false });
+    edgeDetail(c, p, { roles: app.exchanges, judgmentOf: app.judgmentOf, reactionOf: app.reactionOf });
 
   // ---- 連線 ----
   type Edge = { key: string; d: string; mid: { x: number; y: number }; detail: EdgeDetail };
   // 要畫的連線（回應的單位 → 被回應的單位）：鏈是每個單位到它回應的單位；攻擊是每個回應到那一句攻擊；主張不畫線
   let pairs = $derived.by<[string, string][]>(() => {
-    if (chain) return chain.ids.flatMap((id) => (chain.parent[id] ? [[id, chain.parent[id]] as [string, string]] : []));
+    if (chain) return chain.edges.filter((e) => e.kind === 'reply').map((e) => [e.to, e.from] as [string, string]);
     if (attack) return attack.replies.map((r) => [r.id, attack.attack.id] as [string, string]);
     return [];
   });
@@ -490,7 +490,7 @@
                 d={e.d}
                 role="button"
                 tabindex="0"
-                aria-label="{nameOf(byId.get(e.detail.child)!.speaker)} {KIND_NAMES[e.detail.kind]} {nameOf(byId.get(e.detail.parent)!.speaker)}"
+                aria-label="{nameOf(byId.get(e.detail.child)!.speaker)} 回應 {nameOf(byId.get(e.detail.parent)!.speaker)}"
                 onpointerenter={(ev) => showAt(e, ev.clientX, ev.clientY)}
                 onpointermove={(ev) => showAt(e, ev.clientX, ev.clientY)}
                 onpointerleave={() => (hover = null)}
@@ -555,14 +555,12 @@
         {@const p = byId.get(d.parent)!}
         {@const c = byId.get(d.child)!}
         <p class="ec-kind">
-          <span class="chip" data-kind={d.kind}>{KIND_NAMES[d.kind]}</span>
           {#if d.answered}<span class="vd-chip" data-answered={d.answered}><i class="vd-ico" data-answered={d.answered} aria-hidden="true">{VERDICT_ICONS[d.answered] ?? ''}</i>{nameOf(c.speaker)}：{app.L('answered', d.answered)}</span>{/if}
           {#if d.nonReply}<span class="chip">{app.L('nonReply', d.nonReply)}</span>{/if}
-          {#if d.followUp}<span class="chip">追問：{app.L('followUp', d.followUp)}</span>{/if}
-          {#if d.edited}<span class="edit-mark">已修改</span>{/if}
+          {#if d.reaction}<span class="chip" data-reaction={d.reaction}>{app.L('reaction', d.reaction)}</span>{/if}
         </p>
         <div class="ec-unit"><p class="ec-who">{nameOf(p.speaker)}・{fmtTime(p.start)}</p><p class="ec-text">{preview(p.text, 90)}</p></div>
-        <p class="ec-arrow">↓ {KIND_NAMES[d.kind]}</p>
+        <p class="ec-arrow">↓ 回應</p>
         <div class="ec-unit"><p class="ec-who">{nameOf(c.speaker)}・{fmtTime(c.start)}</p><p class="ec-text">{preview(c.text, 90)}</p></div>
       {/if}
     </div>

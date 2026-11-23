@@ -132,37 +132,20 @@ test('explore an analyzed run: fit, chains with lines and their details, units, 
   const fr = await page.locator(`[data-unit="${first}"]`).evaluate((el) => { const r = el.getClientRects()[0]; return r.top + r.height / 2; });
   expect(Math.abs(fr - (stage.y + stage.height / 2))).toBeLessThan(2);
 
-  // 滑鼠移到連線上：浮動卡片寫著連結的種類和兩個單位（範例只有申論：回應都是反駁）
+  // 滑鼠移到連線上：浮動卡片寫著下層單位的角色和兩個單位（範例只有申論：攻擊和對它的回應）
   const m = await midOf(page, 0);
   await page.mouse.move(m.x, m.y);
   await expect(page.locator('#edge-card')).toBeVisible();
-  await expect(page.locator('#edge-card .chip[data-kind]')).toHaveText('反駁');
-  await expect(page.locator('#edge-card .ec-arrow')).toHaveText('↓ 反駁'); // 連結的種類，不是籠統的「回應」
+  await expect(page.locator('#edge-card .chip[data-kind]')).toHaveCount(0); // 沒有角色的標籤
+  await expect(page.locator('#edge-card .ec-arrow')).toHaveText('↓ 回應');
   await page.mouse.move(stage.x + stage.width - 300, stage.y + 20);
   await expect(page.locator('#edge-card')).toHaveCount(0);
 
-  // 使用者判斷「沒有回答」的問題：那條線的卡片寫著判斷（範例沒有分段落，模型沒有判斷，先用 API 存一個使用者的判斷）
-  const [child, parent] = (await page.locator('path.hit').first().getAttribute('data-edge'))!.split('>');
-  const speaker = await page.locator(`[data-unit="${child}"]`).evaluate((el) => (el.closest('[data-para]') as HTMLElement).dataset.speaker);
-  const runId = runUrl.split('/runs/')[1];
-  const put = await fetch(`${site.url}/api/runs/${runId}/overrides`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ edits: { [`${parent}:${speaker}`]: { answered: 'none', nonReply: 'political_point' } } }) });
-  expect(put.ok).toBe(true);
-  await page.reload();
-  await expect(page.locator('[data-unit]').first()).toBeVisible();
-  await page.click('[data-mode="chains"]');
-  await page.locator(`[data-unit="${child}"]`).dispatchEvent('click');
-  await page.locator(`[data-chain-unit="${child}"]`).click();
-  await page.waitForTimeout(400);
-  const edge = page.locator(`path.hit[data-edge="${child}>${parent}"]`);
-  const em = await edge.evaluate((el) => {
-    const p = el as SVGPathElement;
-    const q = p.getPointAtLength(p.getTotalLength() / 2);
-    const m = p.getScreenCTM()!;
-    return { x: q.x * m.a + m.e, y: q.y * m.d + m.f };
-  });
-  await page.mouse.move(em.x, em.y);
-  await expect(page.locator('#edge-card')).toContainText('沒有回答');
-  await expect(page.locator('#edge-card')).toContainText('轉而談自己的政治論點');
+  // 回答的判斷只有「有人回應的問題」才有；範例只有申論（模擬的交鋒都是攻擊），卡片上沒有判斷（判斷的卡片在 test/explore.test.ts 測）
+  await page.mouse.move(m.x, m.y);
+  await expect(page.locator('#edge-card')).toBeVisible();
+  await expect(page.locator('#edge-card .vd-ico')).toHaveCount(0);
+  await page.mouse.move(stage.x + stage.width - 300, stage.y + 20);
 
   // 上一個、下一個（先取消點的單位：點了單位，‹ › 只在它的討論點之間換）
   await page.keyboard.press('Escape');
@@ -272,7 +255,7 @@ test('explore an analyzed run: fit, chains with lines and their details, units, 
   expect(errors).toEqual([]);
 });
 
-test('discussion points: corrected in the 討論點 tab of step 4, read-only in the explore page, and the arrows step through the points of a clicked unit', async ({ page }) => {
+test('discussion points: a read-only graph in the 討論點 tab of step 4, the same points in the explore page, and a clicked unit shows its point', async ({ page }) => {
   const errors = consoleErrors(page);
   await page.goto(site.url + '/');
   await page.click('#load-sample');
@@ -282,76 +265,86 @@ test('discussion points: corrected in the 討論點 tab of step 4, read-only in 
   await splitUnits(page);
   await page.click('#analyze');
   await expect(page.locator('[data-step="analysis"] .bc[data-state="done"]')).toHaveCount(1, { timeout: 30000 });
-  const savedEdits = () => page.waitForResponse((r) => r.url().endsWith(`/api/runs/${runId}/overrides`) && r.request().method() === 'PUT');
-  const edits = async () => (await (await fetch(`${site.url}/api/runs/${runId}`)).json()).analysis.edits;
+  const analysis = async () => (await (await fetch(`${site.url}/api/runs/${runId}`)).json()).analysis;
 
-  // 第 4 步的「討論點」分頁（網址的 ?tab= 直接打開）：清單、第一個討論點的樹
+  // 第 4 步的「討論點」分頁（網址的 ?tab= 直接打開）：清單、第一個討論點的圖
   await page.goto(runUrl + '?step=analysis&tab=points');
   await expect(page.locator('#results-tabs [data-tab="points"]')).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('#points-hint')).toContainText('一個單位可以屬於多個討論點');
-  const n = await page.locator('#point-list [data-point-row]:not([data-point-row="none"])').count();
+  await expect(page.locator('#points-hint')).toContainText('每個討論點是一件被爭論的事');
+  const n = await page.locator('#point-list [data-point-row]').count();
   expect(n).toBeGreaterThanOrEqual(2);
   await expect(page.locator('#points-count')).toHaveText(String(n));
   await expect(page.locator('[data-point-row="p1"]')).toHaveAttribute('aria-current', 'true');
-  const size = await page.locator('#point-tree [data-point-unit]').count();
+  const size = await page.locator('#track-graph [data-point-unit]').count();
   expect(size).toBeGreaterThanOrEqual(2);
-  await expect(page.locator('#point-tree .role').first()).toHaveText(/^(問|發言)$/);
-  const id = (await page.locator('#point-tree [data-point-unit]').last().getAttribute('data-point-unit'))!;
-
-  // 一個單位放進第二個討論點（用鍵盤）：按鈕上的數字變 2，存成它全部的討論點
-  const picker = page.locator(`[data-point-picker="${id}"]`);
-  await expect(picker).toContainText('討論點 1');
-  await picker.focus();
-  await page.keyboard.press('Enter');
-  await expect(page.locator(`[data-point-list="${id}"] [data-point-check="p1"]`)).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await expect(page.locator(`[data-point-list="${id}"] [data-point-check="p2"]`)).toBeFocused();
-  let saved = savedEdits();
-  await page.keyboard.press('Space');
-  expect((await saved).ok()).toBe(true);
-  await page.keyboard.press('Escape');
-  await expect(page.locator(`[data-point-list="${id}"]`)).toHaveCount(0);
-  await expect(picker).toBeFocused();
-  await expect(picker).toContainText('討論點 2');
-  await expect(page.locator(`[data-points-edited="${id}"]`)).toHaveText('已修改');
-  expect((await edits())[id]).toEqual({ points: ['p1', 'p2'] });
-
-  // 改標題
-  saved = savedEdits();
-  await page.fill('#point-title', '我改的標題');
-  await page.keyboard.press('Tab');
-  await saved;
-  await expect(page.locator('[data-point-row="p1"]')).toContainText('我改的標題');
-  await expect(page.locator('#point-title-edited')).toBeVisible();
-
-  // 移出這個討論點：那一列不見，提示拿到焦點，Enter 復原
-  const other = (await page.locator('#point-tree [data-point-unit]').first().getAttribute('data-point-unit'))!;
-  await page.click(`[data-point-picker="${other}"]`);
-  await page.click(`[data-point-list="${other}"] [data-point-check="p1"]`);
-  await expect(page.locator(`#point-tree [data-point-unit="${other}"]`)).toHaveCount(0);
-  await expect(page.locator('#point-undo')).toContainText('移出這個討論點');
-  await expect(page.locator('#point-undo-btn')).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(page.locator('#point-undo')).toHaveCount(0);
-  await expect(page.locator(`#point-tree [data-point-unit="${other}"]`)).toHaveCount(1);
-
-  // 這不是回應：留在討論點、到最上層、標已修改；復原
-  const reply = (await page.locator('#point-tree [data-unlink]').first().getAttribute('data-unlink'))!;
-  saved = savedEdits();
-  await page.click(`[data-unlink="${reply}"]`);
-  await saved;
-  await expect(page.locator(`#point-tree [data-point-unit="${reply}"]`)).toHaveAttribute('data-depth', '0');
-  await expect(page.locator(`[data-link-edited="${reply}"]`)).toHaveText('已修改');
-  expect((await edits())[reply]).toMatchObject({ repliesTo: 'none' });
-  saved = savedEdits();
-  await page.click(`[data-restore="${reply}"]`);
-  await saved;
-  await expect(page.locator(`[data-link-edited="${reply}"]`)).toHaveCount(0);
-
-  // 時間：影片從那裡播；不在討論點的單位有同一個勾選單
-  await expect(page.locator(`#point-tree [data-point-unit="${id}"] button.ts`)).toBeVisible();
-  await page.click('[data-point-row="none"]');
-  await expect(page.locator('#point-loose [data-point-picker]').first()).toContainText('討論點 0');
+  // 範例只有申論：模擬的連線是一句攻擊和對它的回應。圖：方塊是單位，攻擊在上面一層，回應在下一層，中間一條線
+  await expect(page.locator('#track-graph .role')).toHaveCount(0); // 方塊上沒有角色的標籤
+  await expect(page.locator('#track-graph [data-point-unit]').first()).toHaveAttribute('data-layer', '0');
+  await expect(page.locator('#track-graph [data-point-unit]').nth(1)).toHaveAttribute('data-layer', '1');
+  await expect(page.locator('#point-tree, [data-depth]')).toHaveCount(0);
+  // 圖沒有自己的上下捲動：整頁只有一個捲軸
+  expect(await page.locator('#track-graph').evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+  // 畫面很矮時，指著回應的方塊，它回應的話不在畫面裡：最上面浮出「回應的是」，按了捲到那個方塊
+  {
+    const was = page.viewportSize()!;
+    await page.setViewportSize({ width: was.width, height: 260 });
+    const reply = page.locator('#track-graph [data-point-unit]').nth(1);
+    const parentId = (await page.locator('#track-graph [data-point-unit]').first().getAttribute('data-point-unit'))!;
+    await reply.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+    await expect(page.locator('#replied-strip')).toHaveCount(0);
+    await reply.hover({ position: { x: 20, y: 10 } });
+    await expect(page.locator(`#replied-strip [data-replied="${parentId}"]`)).toBeVisible();
+    await page.locator(`#replied-strip [data-replied="${parentId}"]`).click();
+    await expect(page.locator('#replied-strip')).toHaveCount(0);
+    await expect(page.locator(`#track-graph [data-point-unit="${parentId}"]`)).toBeInViewport();
+    await page.setViewportSize(was);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.mouse.move(0, 0);
+  }
+  // 同一輪裡回應同一句攻擊的單位疊成一疊：一疊對一疊只有一條線（不是每個回應一條），那條線的名字是「下面那一疊>上面那一疊」
+  const stackOf = await page.locator('#track-graph [data-point-unit]').evaluateAll((els) => els.map((e) => [e.getAttribute('data-point-unit'), e.getAttribute('data-stack-of')]));
+  const stacks = [...new Set(stackOf.map(([, st]) => st))];
+  expect(stacks[0]).toBe(stackOf[0][0]); // 一疊的編號是它第一個單位的編號
+  expect(stacks.length).toBe(2);
+  expect(stackOf.slice(1).every(([, st]) => st === stacks[1])).toBe(true);
+  await expect(page.locator('#track-graph path.tg-hit')).toHaveCount(1);
+  await expect(page.locator('#track-graph path.tg-hit')).toHaveAttribute('data-edge', `${stacks[1]}>${stacks[0]}`);
+  // 兩個單位以上的一疊後面有一塊底，包住整疊
+  await expect(page.locator('#track-graph .tg-stack')).toHaveCount(size > 2 ? 1 : 0);
+  if (size > 2) {
+    await expect(page.locator('#track-graph .tg-stack')).toHaveAttribute('data-stack', stacks[1]!);
+    const back = (await page.locator('#track-graph .tg-stack').boundingBox())!;
+    for (const k of [1, size - 1]) {
+      const b = (await page.locator('#track-graph [data-point-unit]').nth(k).boundingBox())!;
+      expect(b.y).toBeGreaterThanOrEqual(back.y);
+      expect(b.y + b.height).toBeLessThanOrEqual(back.y + back.height + 1);
+    }
+    // 一疊裡的單位由上到下，不重疊
+    const [one, two] = await Promise.all([1, 2].map(async (k) => (await page.locator('#track-graph [data-point-unit]').nth(k).boundingBox())!));
+    expect(two.y).toBeGreaterThanOrEqual(one.y + one.height);
+    expect(two.x).toBe(one.x);
+  }
+  const [upper, lower] = await Promise.all([0, 1].map(async (k) => (await page.locator('#track-graph [data-point-unit]').nth(k).boundingBox())!));
+  expect(lower.y).toBeGreaterThanOrEqual(upper.y + upper.height); // 下一層在上一層的方塊下面，不重疊
+  // 滑鼠移到線上：那條線標出來（模擬的連線沒有句子，所以沒有標出來的句子）
+  await expect(page.locator('#track-graph path.tg-line.on')).toHaveCount(0);
+  await page.locator('#track-graph path.tg-hit').first().dispatchEvent('pointerenter');
+  await expect(page.locator('#track-graph path.tg-line.on')).toHaveCount(1);
+  await expect(page.locator('#track-graph mark[data-answered-span]')).toHaveCount(0);
+  await page.locator('#track-graph path.tg-hit').first().dispatchEvent('pointerleave');
+  await expect(page.locator('#track-graph path.tg-line.on')).toHaveCount(0);
+  const title = (await page.locator('#point-title').textContent())!;
+  expect(title.length).toBeGreaterThan(0);
+  const id = (await page.locator('#track-graph [data-point-unit]').last().getAttribute('data-point-unit'))!;
+  // 連線是唯讀的：沒有勾選單、標題欄、「這不是回應」
+  await expect(page.locator('#points-section input, #points-section [data-point-picker], #points-section [data-unlink], #points-section [data-restore], #point-loose')).toHaveCount(0);
+  // 時間：影片從那裡播
+  await expect(page.locator(`#track-graph [data-point-unit="${id}"] button.ts`)).toBeVisible();
+  // 存的是每個單位的連線，沒有舊的結構
+  const a = await analysis();
+  expect(a.links.length).toBeGreaterThan(0);
+  expect(a.points.length).toBe(n);
+  for (const gone of ['roles', 'replies', 'hostActs', 'followUps', 'sections']) expect(gone in a).toBe(false);
 
   // 手機：清單在上面，內容在下面，頁面不會左右捲
   await page.setViewportSize({ width: 390, height: 844 });
@@ -361,11 +354,14 @@ test('discussion points: corrected in the 討論點 tab of step 4, read-only in 
   expect(detail.y).toBeGreaterThanOrEqual(list.y + list.height - 1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.setViewportSize({ width: 1400, height: 900 });
-  // 重新載入：還是討論點分頁，修正都在
+  // 重新載入：還是討論點分頁
   await page.reload();
   await expect(page.locator('#results-tabs [data-tab="points"]')).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('#point-title')).toHaveValue('我改的標題');
-  await expect(page.locator(`[data-point-picker="${id}"]`)).toContainText('討論點 2');
+  await expect(page.locator('#point-title')).toHaveText(title);
+
+  // 單位清單沒有「交鋒」欄
+  await page.click('#results-tabs [data-tab="units"]');
+  await expect(page.locator('#sentence-list td.act-cell')).toHaveCount(0);
 
   // 探索頁：同樣的討論點（標題、單位），唯讀
   await page.goto(runUrl + '/explore');
@@ -374,33 +370,20 @@ test('discussion points: corrected in the 討論點 tab of step 4, read-only in 
   await page.click('[data-mode="chains"]');
   await expect(page.locator('.u.chain').first()).toBeVisible();
   await expect(page.locator('#chain-count')).toHaveText(`${n} 個`);
-  await expect(page.locator('[data-chain-row="p1"]')).toContainText('我改的標題');
+  await expect(page.locator('[data-chain-row="p1"]')).toContainText(title);
   await page.click('[data-chain-row="p1"]');
-  await expect(page.locator('#chain-name')).toHaveText('我改的標題');
+  await expect(page.locator('#chain-name')).toHaveText(title);
   await expect(page.locator('#chain-count')).toHaveText(`1 / ${n}`);
   await expect(page.locator('[data-tree-row]')).toHaveCount(size);
+  await expect(page.locator('[data-tree-row] .role')).toHaveCount(0);
   await page.click(`[data-chain-unit="${id}"]`);
   await expect(page.locator('#explore select, [data-unlink], [data-restore], [data-point-picker], .edit-mark, #chain-body a')).toHaveCount(0);
 
-  // 點畫布上在兩個討論點的單位：‹ › 只在這兩個之間換；Esc 回到全部
+  // 點畫布上只在一個討論點的單位：顯示它的討論點，沒有 ‹ ›；Esc 回到全部
   await page.keyboard.press('Escape');
   await page.locator(`.u[data-unit="${id}"]`).dispatchEvent('click');
   await expect(page.locator('#chain-scope')).toHaveText('這個單位的討論點');
-  await expect(page.locator('#chain-count')).toHaveText('1 / 2');
   await expect(page.locator('#chain-current')).toHaveAttribute('data-chain', 'p1');
-  await page.click('#chain-next');
-  await expect(page.locator('#chain-count')).toHaveText('2 / 2');
-  await expect(page.locator('#chain-current')).toHaveAttribute('data-chain', 'p2');
-  await expect(page.locator(`[data-tree-row="${id}"]`)).toHaveCount(1);
-  await page.click('#chain-next');
-  await expect(page.locator('#chain-current')).toHaveAttribute('data-chain', 'p1');
-  // 收起面板：還是這個單位的那一組
-  await page.click('#panel-fold');
-  await expect(page.locator('#chain-count')).toHaveText('1 / 2');
-  await page.click('#panel-fold');
-  // 只在一個討論點的單位：沒有 ‹ ›
-  await page.locator(`.u[data-unit="${other}"]`).dispatchEvent('click');
-  await expect(page.locator('#chain-scope')).toBeVisible();
   await expect(page.locator('#chain-prev, #chain-next, #chain-count')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(page.locator('#chain-scope')).toHaveCount(0);
@@ -410,7 +393,6 @@ test('discussion points: corrected in the 討論點 tab of step 4, read-only in 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator(`.u[data-unit="${id}"]`).dispatchEvent('click');
   await expect(page.locator('#chain-scope')).toBeVisible();
-  await expect(page.locator('#chain-count')).toHaveText('1 / 2');
   expect(errors).toEqual([]);
 });
 

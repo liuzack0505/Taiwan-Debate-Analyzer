@@ -5,13 +5,13 @@ import { labeled, whoOf } from '../../src/lib/client/util.ts';
 import Exchanges from '../../src/lib/components/Exchanges.svelte';
 import Stats from '../../src/lib/components/Stats.svelte';
 import type { Section } from '../../src/lib/shared/exchanges.ts';
-import { ANSWERED_LABELS, FOLLOW_UP_LABELS, FUNCTION_LABELS, NON_REPLY_LABELS, SECTION_LABELS } from '../../src/lib/shared/labels.ts';
+import { ANSWERED_LABELS, REACTION_LABELS, FUNCTION_LABELS, NON_REPLY_LABELS, SECTION_LABELS } from '../../src/lib/shared/labels.ts';
 import type { Candidate, Label, Sentence } from '../../src/lib/shared/types.ts';
 
 const candidates: Candidate[] = [{ id: 'c1', number: 1, name: '林志明' }, { id: 'c2', number: 2, name: '陳美玲' }];
 const cands = labeled(candidates);
 const who = (id: string) => whoOf(candidates, id);
-const NAMES: Record<string, Record<string, string>> = { answered: ANSWERED_LABELS, nonReply: NON_REPLY_LABELS, followUp: FOLLOW_UP_LABELS, section: SECTION_LABELS, function: FUNCTION_LABELS };
+const NAMES: Record<string, Record<string, string>> = { answered: ANSWERED_LABELS, nonReply: NON_REPLY_LABELS, followUp: REACTION_LABELS, section: SECTION_LABELS, function: FUNCTION_LABELS };
 const L = (k: string, key: string) => NAMES[k]?.[key] ?? key;
 const texts = ['請問兩位怎麼改善交通？', '我會蓋捷運。', '先講我的政績。', '你沒有回答。', '我的申論。'];
 const speakers = ['mod', 'c1', 'c2', 'c1', 'c2'];
@@ -70,7 +70,7 @@ test('only the table is shown: no chains, no units and no controls; an analysis 
 test('the statistics can be limited to one kind of section; the counts follow it', () => {
   const lab = (id: string): [string, Label] => [id, { id, function: 'acclaim', functionConfidence: 0.9, functionProbs: {}, topic: 'policy', topicConfidence: 1, target: 'none', targetConfidence: 1, defenseType: 'not_defense', defenseConfidence: 1 }];
   const labels = new Map([lab('s1'), lab('s2'), lab('s3'), lab('s4')]);
-  const c = mount(Stats, { target, props: { sentences: units, labels, eff: (id: string) => labels.get(id)?.function, parentOf: () => null, cands, who, L, sections } });
+  const c = mount(Stats, { target, props: { sentences: units, labels, eff: (id: string) => labels.get(id)?.function, repliesTo: () => [], cands, who, L, sections } });
   flushSync();
   const total = (cid: string) => q(`#comp .comp-card:nth-child(${cid === 'c1' ? 1 : 2}) .comp-total`)!.textContent;
   expect([total('c1'), total('c2')]).toEqual(['共 2 段', '共 2 段']);

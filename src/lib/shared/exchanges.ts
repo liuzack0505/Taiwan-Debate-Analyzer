@@ -1,7 +1,8 @@
-// 提問與交叉詰問：段落（申論、提問、交叉詰問）、一個問題的「回答範圍」、回應鏈。
-// 純函式，網頁、伺服器和公開網站共用，三邊算出一樣的結果。
-import type { Point, Sentence, SpeakerId } from './types.ts';
-import type { LabelEdit, LabelEdits } from './label-edits.ts';
+// 段落（申論、提問、交叉詰問）和回應的連線：每個單位對著先前的哪些話說、有沒有要對方回答、在為哪個單位鋪陳。
+// 分析只存每個單位的連線（links）；討論線、要判斷的問題、判斷的依據、圖都在讀的時候從連線算，
+// 所以它們不會互相對不上。純函式，網頁、伺服器和公開網站共用，三邊算出一樣的結果。
+// 段落只用在標題和依段落的統計，不決定分析裡的任何事。
+import type { Point, ReplyLink, Sentence, SpeakerId, UnitLink } from './types.ts';
 
 export type SectionKind = 'statement' | 'question' | 'cross';
 export const SECTION_KINDS: SectionKind[] = ['statement', 'question', 'cross'];
@@ -58,307 +59,194 @@ export function validateSections(x: unknown, n: number): Section[] {
   });
 }
 
-// 兩份段落一不一樣（依序比 from、to、種類；null、沒有和空的都是「沒有段落」）：
-// 分析存著回應那幾個階段用的段落，和現在的不一樣，回應的結果就過時了
-export function sameSections(a: Section[] | null | undefined, b: Section[] | null | undefined): boolean {
-  const key = (x: Section[] | null | undefined) => JSON.stringify((x ?? []).map((s) => [s.from, s.to, s.kind]));
-  return key(a) === key(b);
-}
+// ---- 回應的連線 ----
 
-// ---- 回應鏈 ----
-
-export interface Chain {
-  /** 鏈的編號：討論點的編號（p3）；buildChains 做的鏈是最前面那個單位的編號 */
-  id: string;
-  /** 依時間排的單位編號 */
-  ids: string[];
-  /** 單位 → 它回應的單位（鏈裡的第一個沒有） */
-  parent: Record<string, string>;
-}
-
-// 依「回應哪一個單位」做成鏈：每個單位最多一個上層，所以每條鏈是一棵樹（可以分岔）。只有一個單位的不算鏈
-export function buildChains(units: Pick<Sentence, 'id' | 'idx'>[], parentOf: (id: string) => string | null | undefined): { chains: Chain[]; chainOf: Map<string, string> } {
-  const idx = new Map(units.map((u) => [u.id, u.idx]));
-  const rootOf = (id: string): string => {
-    const seen = new Set<string>();
-    let cur = id;
-    for (;;) {
-      const p = parentOf(cur);
-      if (!p || !idx.has(p) || seen.has(p) || idx.get(p)! >= idx.get(cur)!) return cur; // 上層要在前面；環或不見的上層就停
-      seen.add(cur);
-      cur = p;
-    }
-  };
-  const groups = new Map<string, string[]>();
-  for (const u of units) {
-    const r = rootOf(u.id);
-    if (!groups.has(r)) groups.set(r, []);
-    groups.get(r)!.push(u.id);
-  }
-  const chains: Chain[] = [];
-  const chainOf = new Map<string, string>();
-  for (const [root, ids] of groups) {
-    if (ids.length < 2) continue;
-    ids.sort((a, b) => idx.get(a)! - idx.get(b)!);
-    const parent: Record<string, string> = {};
-    for (const id of ids) if (id !== root) parent[id] = parentOf(id)!;
-    chains.push({ id: root, ids, parent });
-    for (const id of ids) chainOf.set(id, root);
-  }
-  chains.sort((a, b) => idx.get(a.id)! - idx.get(b.id)!);
-  return { chains, chainOf };
-}
-
-// ---- 討論點 ----
-
-/** 一個討論點當成一條鏈：有標題；parent 只留「上層也在這個討論點」的連結 */
-export interface PointChain extends Chain {
-  title: string;
-}
-
-const pointNo = (id: string) => Number(id.slice(1));
-/** 討論點的編號依數字排（p2 在 p10 前面），不重複 */
-export const sortPointIds = (ids: readonly string[]): string[] => [...new Set(ids)].sort((a, b) => pointNo(a) - pointNo(b));
-
-/** 單位 → 它在哪些討論點（依討論點的順序） */
-export function pointsOf(points: readonly Point[]): Map<string, string[]> {
-  const out = new Map<string, string[]>();
-  for (const p of points) for (const u of p.units) out.set(u, [...(out.get(u) ?? []), p.id]);
-  return out;
-}
-
-// 改過後的討論點：使用者改過的單位（edits[單位].points 是它全部的討論點）只在列出的討論點；標題用使用者改的。
-// 單位依時間；單位都離開的討論點還在（第 4 步要能復原），用的地方自己挑兩個單位以上的
-export function effPoints(points: readonly Point[], edits: LabelEdits | ReadonlyMap<string, LabelEdit> | null | undefined, units: readonly Pick<Sentence, 'id' | 'idx'>[]): Point[] {
-  const idx = new Map(units.map((u) => [u.id, u.idx]));
-  const sets = new Map(points.map((p) => [p.id, new Set(p.units.filter((u) => idx.has(u)))]));
-  const entries: Iterable<[string, LabelEdit]> = !edits ? [] : edits instanceof Map ? edits : Object.entries(edits as LabelEdits);
-  const titles = new Map<string, string>();
-  for (const [key, e] of entries) {
-    if (e.title !== undefined) titles.set(key, e.title);
-    if (e.points === undefined || !idx.has(key)) continue;
-    for (const s of sets.values()) s.delete(key);
-    for (const pid of e.points) sets.get(pid)?.add(key);
-  }
-  return points.map((p) => ({ id: p.id, title: titles.get(p.id) ?? p.title, units: [...sets.get(p.id)!].sort((a, b) => idx.get(a)! - idx.get(b)!) }));
-}
-
-/** 每個討論點做成一條鏈（單位的順序照討論點裡的）：上層在同一個討論點、而且在前面才留著 */
-export function pointChains(points: readonly Point[], parentOf: (id: string) => string | null | undefined): PointChain[] {
-  return points.map((p) => {
-    const at = new Map(p.units.map((u, i) => [u, i]));
-    const parent: Record<string, string> = {};
-    for (const u of p.units) {
-      const par = parentOf(u);
-      if (par && at.has(par) && at.get(par)! < at.get(u)!) parent[u] = par;
-    }
-    return { id: p.id, title: p.title, ids: [...p.units], parent };
-  });
-}
-
-// ---- 一個問題的回答範圍 ----
-
-/** 某位候選人對一個問題的回答：他在問題之後的第一輪發言（提問的人再問之前），加上他直接回應這個問題的單位 */
-export interface ReplyWindow {
+/** 判斷「有沒有回答」的依據：一個問題、一位候選人，和他在這個問題下面回應的單位（依時間） */
+export interface Evidence {
   question: string;
   candidate: string;
   units: string[];
 }
 
-// questions：要判斷的問題單位（通常是提問段和交叉詰問段裡的問題，以及有人直接回應的問題）
-export function replyWindows(units: Pick<Sentence, 'id' | 'idx' | 'speaker'>[], questions: string[], candidates: string[], parentOf: (id: string) => string | null | undefined): ReplyWindow[] {
-  const byId = new Map(units.map((u) => [u.id, u]));
-  const isQ = new Set(questions);
-  const out: ReplyWindow[] = [];
-  for (const qid of questions) {
-    const q = byId.get(qid);
-    if (!q) continue;
-    for (const cid of candidates) {
-      if (cid === q.speaker) continue; // 自己問的不算
-      const win: string[] = [];
-      let started = false;
-      let askerDone = false; // 提問的人這一輪講完了（後面有別人開口）
-      for (let i = q.idx + 1; i < units.length; i++) {
-        const u = units[i];
-        if (u.speaker === cid) {
-          started = true;
-          win.push(u.id);
-          continue;
-        }
-        if (started) break; // 他的第一輪結束
-        if (u.speaker !== q.speaker) {
-          askerDone = true;
-          continue;
-        }
-        // 提問的人在別人開口之後又開口：候選人提問時是任何發言；主持人和媒體提問人是「下一個問題」（中間的串場話不算）。
-        // 同一輪裡接著問的幾個問題（或一個問題的幾個面向）共用同一個回答範圍
-        if (askerDone && (isCandidate(q.speaker) || isQ.has(u.id))) break;
-      }
-      for (const u of units) if (u.speaker === cid && parentOf(u.id) === qid && !win.includes(u.id)) win.push(u.id);
-      if (win.length) out.push({ question: qid, candidate: cid, units: win.sort((a, b) => byId.get(a)!.idx - byId.get(b)!.idx) });
-    }
-  }
-  return out;
-}
-
-// ---- 回合和連結的種類（規則，讀的時候算：使用者改了上層、言語行為、類別或段落，種類跟著變） ----
-
-/** 一輪發言：同一位講者連續的單位（略過的內容不算） */
-export interface DebateTurn {
-  speaker: string;
-  ids: string[];
-  /** 第一個單位所在的段落（沒分類算申論） */
-  section: SectionKind;
-  /** 回合（交叉詰問、媒體提問）；申論沒有 */
-  round: number | null;
-  /** 交叉詰問：回合裡的第幾輪（0 起） */
-  pos: number | null;
-  /** 提問的人的輪次：交叉詰問回合的第 1、3 輪 */
-  asking: boolean;
-}
-
-type TurnUnit = Pick<Sentence, 'id' | 'speaker' | 'cue'>;
-
-// 交叉詰問：候選人的輪次依序排成回合，同一位候選人連續兩輪、或一個回合滿四輪就是新的回合（提問、回答、追問、回答），
-// 段落裡主持人的輪次不算。媒體提問：段落開始和主持人或媒體每一輪有提問的發言都開始新的回合。申論沒有回合
-export function debateTurns(units: TurnUnit[], sections: Section[] | null | undefined, isQ: (id: string) => boolean): DebateTurn[] {
-  const turns: DebateTurn[] = [];
-  for (const u of units) {
-    if (u.speaker === 'trimmed') continue;
-    const last = turns.at(-1);
-    if (last && last.speaker === u.speaker) last.ids.push(u.id);
-    else turns.push({ speaker: u.speaker, ids: [u.id], section: sectionAt(sections, u.cue), round: null, pos: null, asking: false });
-  }
-  let round = -1;
-  let pos = 0;
-  let prev: string | null = null;
-  let sec: SectionKind | null = null;
-  for (const t of turns) {
-    if (t.section !== sec) {
-      sec = t.section;
-      prev = null;
-      pos = 0;
-      if (sec === 'question') round++;
-    }
-    if (t.section === 'cross' && isCandidate(t.speaker)) {
-      if (prev === null || t.speaker === prev || pos === 4) (pos = 0), round++;
-      t.round = round;
-      t.pos = pos;
-      t.asking = pos === 0 || pos === 2;
-      prev = t.speaker;
-      pos++;
-    } else if (t.section === 'question') {
-      if (!isCandidate(t.speaker) && t.ids.some(isQ)) round++;
-      t.round = round;
-    }
-  }
-  return turns;
-}
-
-/** 連結的種類：回答、追問、反駁（回合以外的回應、評論都算反駁） */
-export type LinkKind = 'answer' | 'follow_up' | 'rebut';
-export const LINK_KINDS: LinkKind[] = ['answer', 'follow_up', 'rebut'];
-
-/** 一個單位是不是問題：候選人看言語行為（使用者改過的優先），主持人和媒體看 Jev 判斷的作用 */
-export function isQuestion(unit: Pick<Sentence, 'id' | 'speaker'>, speechActOf: (id: string) => string | undefined, hostActOf: (id: string) => string | undefined): boolean {
-  return isCandidate(unit.speaker) ? speechActOf(unit.id) === 'question' : hostActOf(unit.id) === 'question';
-}
-
-/** 追問：提問的人回應「別人對自己問題的回答」的單位 */
-export interface FollowUpTarget {
+/** 要判斷種類的反應：候選人對一個回應的反應，那個回應在回應的話（question），和被反應的單位 */
+export interface ReactionTarget {
   unit: string;
-  /** 提問的人的問題 */
-  question: string;
-  /** 被回應的回答單位（上層） */
-  reply: string;
+  exchange: string;
+  reply: string[];
 }
 
 export interface ExchangeView {
-  turns: DebateTurn[];
-  /** 略過的內容拿掉、重新編號的單位（idx 是陣列位置，replyWindows 用） */
-  units: { id: string; idx: number; speaker: string }[];
-  /** 開始一個回答範圍的問題：交叉詰問提問輪次裡的問題，和主持人、媒體的問題（回答裡的反問不算） */
-  openers: string[];
-  isQ: (id: string) => boolean;
-  /** 一個連結的種類（child → parent） */
-  linkKind: (child: string, parent: string) => LinkKind;
-  /** 這個單位連到上層的種類；沒有上層是 null */
-  kindOf: (child: string) => LinkKind | null;
-  /** 追問：提問的人的哪一個問題（上層在那個問題的回答範圍裡）；不是追問是 null */
-  followUpQuestion: (child: string) => string | null;
-  /** 要判斷「有沒有回答」的問題 */
-  questionsToJudge: () => string[];
-  /** 種類是追問的連結（第五階段要判斷的） */
-  followUpTargets: () => FollowUpTarget[];
+  linkOf: (id: string) => UnitLink | undefined;
+  /** 這個單位對著哪些單位說（存在、在它之前、別人說的），和被回應的那幾句 */
+  parents: (id: string) => ReplyLink[];
+  /** 直接回應這個單位的單位，依時間 */
+  children: (id: string) => string[];
+  /** 這個單位在為哪個單位鋪陳（同一位說話者、在它之後） */
+  setupOf: (id: string) => string | undefined;
+  /** 有對象的單位是哪一種：反應（對著的話都是別人的回應、不是問題）或回應；沒有對象是 null。只給判斷用，畫面不顯示 */
+  replyKind: (id: string) => 'response' | 'reaction' | null;
+  /** 要對方回答 */
+  isQuestion: (id: string) => boolean;
+  /** 這個單位直接指到的單位（parents 的單位編號） */
+  pointsAt: (id: string) => string[];
+  /** 這個單位下面全部的單位（回應它的、回應那些回應的…），依時間 */
+  repliesTo: (id: string) => string[];
+  /** child 回應 parent 時，它在回答的問題：parent 自己，或 parent 上面最近的一個別人問的問題 */
+  questionFor: (child: string, parent: string) => string | undefined;
+  /** 討論線：一個問題或攻擊，和一路接著它談下去的單位（依時間）；至少有一條回應的連線，或有一個問題。依第一個單位的時間。
+   * 回頭提更早的話的連線（對方後來又說過話）不把兩條線接在一起：新的問題和它的鋪陳開新的線，圖上用「回頭提」的標記連過去 */
+  tracks: () => string[][];
+  evidence: () => Evidence[];
+  reactions: () => ReactionTarget[];
 }
 
-export interface ExchangeInput {
-  speechActOf: (id: string) => string | undefined;
-  hostActOf: (id: string) => string | undefined;
-  /** 有效類別是攻擊（使用者改過的優先） */
-  isAttack: (id: string) => boolean;
-  parentOf: (id: string) => string | null | undefined;
-}
+type LinkUnit = Pick<Sentence, 'id' | 'speaker'>;
 
-export function exchangeView(all: TurnUnit[], sections: Section[] | null | undefined, { speechActOf, hostActOf, isAttack, parentOf }: ExchangeInput): ExchangeView {
+// 從連線算。回應只能指到在它之前、別人說的單位；鋪陳只能指到同一位說話者、在它之後的單位；不對的連線不算。
+// 所以連線不會繞圈：往上（被回應的話）一定在前面
+export function exchangeView(all: readonly LinkUnit[], links: ReadonlyMap<string, UnitLink>): ExchangeView {
   const kept = all.filter((u) => u.speaker !== 'trimmed');
-  const byId = new Map(kept.map((u) => [u.id, u]));
-  const isQ = (id: string) => {
-    const u = byId.get(id);
-    return Boolean(u && isQuestion(u, speechActOf, hostActOf));
+  const pos = new Map(kept.map((u, i) => [u.id, i]));
+  const speakerOf = new Map(kept.map((u) => [u.id, u.speaker]));
+  const byTime = (a: string, b: string) => pos.get(a)! - pos.get(b)!;
+  const linkOf = (id: string) => (pos.has(id) ? links.get(id) : undefined);
+  const up = new Map<string, ReplyLink[]>();
+  const down = new Map<string, string[]>();
+  const setup = new Map<string, string>();
+  for (const u of kept) {
+    const l = links.get(u.id);
+    if (!l) continue;
+    const seen = new Map<string, ReplyLink>();
+    for (const r of l.replies ?? []) {
+      if (!pos.has(r.unit) || pos.get(r.unit)! >= pos.get(u.id)! || speakerOf.get(r.unit) === u.speaker) continue;
+      const had = seen.get(r.unit);
+      if (had) had.spans.push(...(r.spans ?? []));
+      else seen.set(r.unit, { unit: r.unit, spans: [...(r.spans ?? [])] });
+    }
+    if (seen.size) up.set(u.id, [...seen.values()]);
+    for (const t of seen.keys()) down.set(t, [...(down.get(t) ?? []), u.id]);
+    if (l.setup && pos.has(l.setup) && pos.get(l.setup)! > pos.get(u.id)! && speakerOf.get(l.setup) === u.speaker) setup.set(u.id, l.setup);
+  }
+  const parents = (id: string) => up.get(id) ?? [];
+  const children = (id: string) => down.get(id) ?? [];
+  const isQuestion = (id: string) => linkOf(id)?.asks === true;
+  const replyKind = (id: string): 'response' | 'reaction' | null => {
+    const ps = parents(id);
+    if (!ps.length) return null;
+    // 反應：對著的話都是別人的回應（不是問題）；其他有對象的是回應
+    return ps.every((p) => parents(p.unit).length > 0 && !isQuestion(p.unit)) ? 'reaction' : 'response';
   };
-  const turns = debateTurns(kept, sections, isQ);
-  const turnOf = new Map<string, DebateTurn>();
-  for (const t of turns) for (const id of t.ids) turnOf.set(id, t);
-  const units = kept.map((u, idx) => ({ id: u.id, idx, speaker: u.speaker }));
-  const candidates = [...new Set(kept.map((u) => u.speaker).filter(isCandidate))];
-  const openers = kept.filter((u) => isQ(u.id) && (!isCandidate(u.speaker) || turnOf.get(u.id)!.asking)).map((u) => u.id);
-  // 回答範圍只從開始回答的問題算（不加上連到問題的單位，和量測一樣）；回答的單位 → 這些問題
-  const windows = replyWindows(units, openers, candidates, () => null);
-  const questionsOf = new Map<string, string[]>();
-  for (const w of windows) for (const x of w.units) questionsOf.set(x, [...(questionsOf.get(x) ?? []), w.question]);
-  const sameRound = (a: DebateTurn, b: DebateTurn) => a.round !== null && a.round === b.round;
-  const fromAsker = (id: string) => turnOf.get(id)!.asking || (!isCandidate(turnOf.get(id)!.speaker) && isQ(id));
-  const askedBy = (child: string, parent: string) => (questionsOf.get(parent) ?? []).find((q) => byId.get(q)!.speaker === byId.get(child)!.speaker) ?? null;
-  const linkKind = (child: string, parent: string): LinkKind => {
-    const c = turnOf.get(child);
-    const p = turnOf.get(parent);
-    if (!c || !p || !sameRound(c, p)) return 'rebut';
-    if (fromAsker(parent) && !c.asking && (isQ(parent) || isAttack(parent))) return 'answer';
-    if (c.asking && askedBy(child, parent)) return 'follow_up';
-    return 'rebut';
+  const repliesTo = (id: string): string[] => {
+    const out = new Set<string>();
+    const walk = (x: string) => {
+      for (const c of children(x)) if (!out.has(c)) (out.add(c), walk(c));
+    };
+    walk(id);
+    return [...out].sort(byTime);
   };
-  const kindOf = (child: string) => {
-    const p = parentOf(child);
-    return p ? linkKind(child, p) : null;
+  const questionFor = (child: string, parent: string): string | undefined => {
+    const who = speakerOf.get(child);
+    const seen = new Set<string>();
+    let level = [parent];
+    while (level.length) {
+      const hit = level.find((x) => isQuestion(x) && speakerOf.get(x) !== who);
+      if (hit) return hit;
+      for (const x of level) seen.add(x);
+      level = [...new Set(level.flatMap((x) => parents(x).map((p) => p.unit)))].filter((x) => !seen.has(x)).sort(byTime).reverse();
+    }
+    return undefined;
   };
-  const followUpQuestion = (child: string) => {
-    const p = parentOf(child);
-    return p && kindOf(child) === 'follow_up' ? askedBy(child, p) : null;
+  // 輪次：同一個人連著說的單位是一輪
+  const turnOf = new Map<string, number>();
+  const turnSpeaker: string[] = [];
+  for (const u of kept) {
+    if (turnSpeaker.at(-1) !== u.speaker) turnSpeaker.push(u.speaker);
+    turnOf.set(u.id, turnSpeaker.length - 1);
+  }
+  // 直接的回應：對著對方最近的那一輪（中間對方沒有再說過話）。不是的話是「回頭提」：對方後來又說過話，這個單位回去講更早的那一輪
+  const isDirect = (child: string, parent: string): boolean => {
+    const sp = speakerOf.get(parent);
+    for (let k = turnOf.get(parent)! + 1; k < turnOf.get(child)!; k++) if (turnSpeaker[k] === sp) return false;
+    return true;
+  };
+  // 一個單位把自己接進哪一條線：是鋪陳就跟著它鋪陳的單位（新的問題開新的線）；不然跟著它直接回應的單位；
+  // 都沒有、自己又不是問題：是晚到的回應，跟著它回頭提的最後一個單位。問題只有回頭提的線：自己開一條線
+  const homeMemo = new Map<string, string[]>();
+  const homeOf = (id: string): string[] => {
+    const had = homeMemo.get(id);
+    if (had) return had;
+    const s = setup.get(id);
+    const ps = parents(id).map((p) => p.unit);
+    const direct = ps.filter((p) => isDirect(id, p));
+    const out = s ? [s] : direct.length ? direct : isQuestion(id) || !ps.length ? [] : [ps.sort(byTime).at(-1)!];
+    homeMemo.set(id, out);
+    return out;
+  };
+  let trackMemo: string[][] | null = null;
+  const tracks = (): string[][] => {
+    if (trackMemo) return trackMemo;
+    const root = new Map<string, string>();
+    const find = (x: string): string => {
+      let r = x;
+      while (root.get(r) !== r) r = root.get(r)!;
+      root.set(x, r);
+      return r;
+    };
+    const join = (a: string, b: string) => {
+      for (const x of [a, b]) if (!root.has(x)) root.set(x, x);
+      root.set(find(a), find(b));
+    };
+    // 一個單位只用「家」的線接進一條線（homeOf）：回頭提前面的話的線不把兩條線接在一起
+    for (const u of kept) for (const t of homeOf(u.id)) join(u.id, t);
+    for (const u of kept) if (isQuestion(u.id) && !root.has(u.id)) root.set(u.id, u.id);
+    // 一組要有一個問題，或一條接在線裡的回應，才是討論線（只有鋪陳的一組不算）
+    const real = new Set<string>();
+    for (const u of kept) if (root.has(u.id) && (isQuestion(u.id) || homeOf(u.id).some((t) => t !== setup.get(u.id)))) real.add(find(u.id));
+    // 回頭提的話不在任何一條線裡（例如申論時的一段話，後來才被對方拿出來講）：它和它的鋪陳接進第一個回頭提它的單位的那條線
+    for (const u of kept) {
+      if (!root.has(u.id) || !real.has(find(u.id))) continue;
+      for (const p of parents(u.id)) {
+        if (root.has(p.unit) && real.has(find(p.unit))) continue;
+        join(p.unit, u.id);
+        real.add(find(u.id));
+      }
+    }
+    const groups = new Map<string, string[]>();
+    for (const u of kept) if (root.has(u.id) && real.has(find(u.id))) groups.set(find(u.id), [...(groups.get(find(u.id)) ?? []), u.id]);
+    trackMemo = [...groups.values()];
+    return trackMemo;
   };
   return {
-    turns,
-    units,
-    openers,
-    isQ,
-    linkKind,
-    kindOf,
-    followUpQuestion,
-    // 開始回答範圍的問題，加上申論（或沒分類）裡有別人回應的問題
-    questionsToJudge() {
-      const replied = new Set<string>();
+    linkOf,
+    parents,
+    children,
+    setupOf: (id) => setup.get(id),
+    replyKind,
+    isQuestion,
+    pointsAt: (id) => parents(id).map((p) => p.unit),
+    repliesTo,
+    questionFor,
+    tracks,
+    evidence() {
+      const out: Evidence[] = [];
       for (const u of kept) {
-        const p = parentOf(u.id);
-        if (p && byId.get(p) && byId.get(p)!.speaker !== u.speaker) replied.add(p);
+        if (!isQuestion(u.id)) continue;
+        const by = new Map<string, string[]>();
+        for (const id of repliesTo(u.id)) {
+          const sp = speakerOf.get(id)!;
+          if (isCandidate(sp) && sp !== u.speaker && replyKind(id) === 'response') by.set(sp, [...(by.get(sp) ?? []), id]);
+        }
+        for (const [candidate, units] of by) out.push({ question: u.id, candidate, units });
       }
-      const open = new Set(openers);
-      return kept.filter((u) => open.has(u.id) || (isQ(u.id) && turnOf.get(u.id)!.section === 'statement' && replied.has(u.id))).map((u) => u.id);
+      return out;
     },
-    followUpTargets() {
-      const out: FollowUpTarget[] = [];
+    reactions() {
+      const out: ReactionTarget[] = [];
       for (const u of kept) {
-        const q = followUpQuestion(u.id);
-        if (q) out.push({ unit: u.id, question: q, reply: parentOf(u.id)! });
+        if (replyKind(u.id) !== 'reaction' || !isCandidate(u.speaker)) continue;
+        const reply = parents(u.id).map((p) => p.unit);
+        const above = parents(reply[0])[0]?.unit;
+        if (above) out.push({ unit: u.id, exchange: above, reply });
       }
       return out;
     },
@@ -367,3 +255,93 @@ export function exchangeView(all: TurnUnit[], sections: Section[] | null | undef
 
 /** 判斷的鍵：「問題單位:候選人」 */
 export const judgmentKey = (question: string, candidate: string) => `${question}:${candidate}`;
+
+// ---- 討論線 ----
+
+/** 圖上的一條線：from 在上面（被回應的單位，或鋪陳），to 在下面（回應的單位，或被鋪陳的單位） */
+export interface GraphEdge {
+  from: string;
+  to: string;
+  kind: 'reply' | 'setup';
+  /** 回應的線：from 的文字裡被回應的那幾句（空的是整個單位） */
+  spans: [number, number][];
+  /** 不是直接的回應：中間隔著不在這個討論點裡的話 */
+  via?: boolean;
+}
+/** 一條討論線：單位（依時間）、圖上的線、每個單位在第幾層（最上層是 0，一個單位在它上面的單位的下一層） */
+export interface Chain {
+  /** 討論線的編號（p3） */
+  id: string;
+  ids: string[];
+  edges: GraphEdge[];
+  layer: Record<string, number>;
+  /** 單位 → 樹狀清單裡它上面的單位（它的第一條線；最上層的沒有） */
+  parent: Record<string, string>;
+  /** 接到別條討論線的回應（回頭提）：unit 在這條線裡，other 在 point 那條線裡；back 是 unit 回應 other（other 在前面），不是的話是 other 後來回應 unit */
+  refs: TrackRef[];
+}
+export interface TrackRef {
+  unit: string;
+  other: string;
+  point: string;
+  back: boolean;
+}
+export interface PointChain extends Chain {
+  title: string;
+}
+
+/** 單位 → 它在哪些討論點（談兩件事的單位在兩個討論點裡） */
+export function pointsOf(points: readonly Point[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const p of points) for (const u of p.units) out.set(u, [...(out.get(u) ?? []), p.id]);
+  return out;
+}
+
+// 每條討論線做成一張圖：回應的線從被回應的單位到回應的單位；同一個單位的幾個鋪陳依時間串成一串，最後一個接到那個單位
+export function pointChains(points: readonly Point[], view: Pick<ExchangeView, 'parents' | 'setupOf'>): PointChain[] {
+  // 一個單位可以在幾個討論點裡：跳過去時到第一個有它的討論點
+  const home = new Map<string, string>();
+  for (const p of points) for (const u of p.units) if (!home.has(u)) home.set(u, p.id);
+  const below = new Map<string, string[]>();
+  for (const u of home.keys()) for (const r of view.parents(u)) if (home.has(r.unit)) below.set(r.unit, [...(below.get(r.unit) ?? []), u]);
+  return points.map((p) => {
+    const at = new Map(p.units.map((u, i) => [u, i]));
+    const edges: GraphEdge[] = [];
+    const leads = new Map<string, string[]>();
+    for (const u of p.units) {
+      const ps = view.parents(u);
+      for (const r of ps) if (at.has(r.unit)) edges.push({ from: r.unit, to: u, kind: 'reply', spans: r.spans });
+      // 它回應的單位都不在這個討論點：接到往上最近的、在這個討論點裡的單位（中間的話談的是別的事），圖才不會斷開
+      if (ps.length && !ps.some((r) => at.has(r.unit))) {
+        const seen = new Set<string>();
+        let level = ps.map((r) => r.unit);
+        let hit: string[] = [];
+        while (level.length && !hit.length) {
+          for (const x of level) seen.add(x);
+          level = [...new Set(level.flatMap((x) => view.parents(x).map((r) => r.unit)))].filter((x) => !seen.has(x));
+          hit = level.filter((x) => at.has(x));
+        }
+        for (const x of hit) edges.push({ from: x, to: u, kind: 'reply', spans: [], via: true });
+      }
+      const t = view.setupOf(u);
+      if (t && at.has(t)) leads.set(t, [...(leads.get(t) ?? []), u]);
+    }
+    for (const [t, list] of leads) list.forEach((u, k) => edges.push({ from: u, to: list[k + 1] ?? t, kind: 'setup', spans: [] }));
+    const above = new Map<string, string[]>();
+    for (const e of edges) above.set(e.to, [...(above.get(e.to) ?? []), e.from]);
+    const layer: Record<string, number> = {};
+    const depth = (u: string, path: Set<string>): number => {
+      if (layer[u] !== undefined) return layer[u];
+      if (path.has(u)) return 0;
+      path.add(u);
+      const d = Math.max(-1, ...(above.get(u) ?? []).map((x) => depth(x, path))) + 1;
+      path.delete(u);
+      return (layer[u] = d);
+    };
+    for (const u of p.units) depth(u, new Set());
+    const parent: Record<string, string> = {};
+    for (const e of edges) parent[e.to] ??= e.from;
+    const refs = p.units.flatMap((u) => [...view.parents(u).filter((r) => home.has(r.unit) && !at.has(r.unit)).map((r) => ({ unit: u, other: r.unit, point: home.get(r.unit)!, back: true })), ...(below.get(u) ?? []).filter((c) => !at.has(c)).map((c) => ({ unit: u, other: c, point: home.get(c)!, back: false }))]);
+    return { id: p.id, title: p.title, ids: [...p.units], edges, layer, parent, refs };
+  });
+}

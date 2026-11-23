@@ -2,8 +2,7 @@
   import { preview, type ChainRow, type TreeRow } from '../../shared/explore.ts';
   import type { Section } from '../../shared/exchanges.ts';
   import type { JudgmentValue } from '../../shared/label-edits.ts';
-  import { CHAIN_ROLE_LABELS } from '../../shared/labels.ts';
-  import { fmtTime } from '../../shared/segment.ts';
+    import { fmtTime } from '../../shared/segment.ts';
   import type { Sentence } from '../../shared/types.ts';
   import type { Who } from '../../client/util.ts';
   import Exchanges from '../Exchanges.svelte';
@@ -14,7 +13,7 @@
   // - 沒有點單位（scope 是 null）：全部討論點，是一個圈：統計 → 第 1 個 → … → 最後一個 → 統計。
   // - 點了畫布上的一個單位（scope 是有它的討論點）：只在這幾個之間換，標「這個單位的討論點」；只有一個就沒有 ‹ ›。
   // 還沒選時（統計）是全部討論點的清單（點一個就跳過去）和交鋒表。選了就是標題和一棵樹：每個單位縮排在它回應的單位下面，
-  // 前面是角色（問、發言、答、追問、反駁），唯讀：修正在逐句分類的「討論點」分頁。只依傳進來的資料畫
+  // 唯讀：回答判斷在逐句分類的「討論點」分頁改。只依傳進來的資料畫
   let {
     rows,
     analyzed,
@@ -100,9 +99,9 @@
 {#if open}
   <div class="ep-body" id="chain-body">
     {#if !analyzed}
-      <p class="ep-none" id="chains-none">這份分析沒有整理討論點。重做回應分析之後，這裡可以一個一個看候選人來回談的每一件事。</p>
+      <p class="ep-none" id="chains-none">這份分析沒有整理討論點。重做回應分析之後，這裡可以一個一個看每一件事的提問、回應和反應。</p>
     {:else if !rows.length}
-      <p class="ep-none">沒有兩個人來回談的事。</p>
+      <p class="ep-none">這場沒有找到交鋒。</p>
     {:else if row}
       <div class="ep-card" id="chain-current" data-chain={row.id}>
         <p class="pv" id="chain-name">{row.title}</p>
@@ -112,10 +111,9 @@
         {#each tree as r (r.id)}
           {@const u = byId.get(r.id)}
           {#if u}
-            <li class="tr" data-tree-row={r.id} data-role={r.role} data-depth={r.depth} style="--d:{Math.min(r.depth, 4)}">
+            <li class="tr" data-tree-row={r.id} data-depth={r.depth} style="--d:{Math.min(r.depth, 4)}">
               <div class="tr-main">
-                <span class="role" data-role={r.role} title={r.parent ? `連到上一層的種類：${CHAIN_ROLE_LABELS[r.role]}` : '這個討論點裡沒有回應別的單位'}>{CHAIN_ROLE_LABELS[r.role]}</span>
-                <button type="button" class="ep-unit" class:focus={focusId === u.id} data-chain-unit={u.id} aria-label="{CHAIN_ROLE_LABELS[r.role]}：{nameOf(u.speaker)} {fmtTime(u.start)} {preview(u.text, 16)}" onclick={() => onUnit(u.id)} ondblclick={() => onPlay(u.id)}>
+                <button type="button" class="ep-unit" class:focus={focusId === u.id} data-chain-unit={u.id} aria-label="{nameOf(u.speaker)} {fmtTime(u.start)} {preview(u.text, 16)}" onclick={() => onUnit(u.id)} ondblclick={() => onPlay(u.id)}>
                   <span class="dot" style="--c:{who(u.speaker).color}"></span><span class="t">{fmtTime(u.start)}</span><span class="tx">{preview(u.text, 16)}</span>
                 </button>
               </div>
@@ -154,8 +152,6 @@
   .tr[data-depth]:not([data-depth='0'])::before { content: ''; position: absolute; left: -9px; top: 0; bottom: 0; border-left: 1px solid var(--rule); }
   .tr-main { display: flex; align-items: center; gap: 4px; min-width: 0; }
   .tr-main :global(.ep-unit) { flex: 1 1 auto; min-width: 0; min-height: 32px; }
-  .role { flex: 0 0 auto; min-width: 34px; padding: 1px 6px; border-radius: 6px; background: var(--line); color: var(--ink); font-size: 12px; font-weight: 600; text-align: center; }
-  .role[data-role='question'] { background: var(--accent-tint); }
   .chain-list { list-style: none; margin: 4px 0 0; padding: 0 2px 0 0; max-height: min(42vh, 340px); overflow-y: auto; }
   .cl-row { width: 100%; min-height: 36px; display: flex; align-items: center; gap: 6px; padding: 4px 8px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font-size: 13px; text-align: left; cursor: pointer; }
   .cl-row:hover { background: color-mix(in srgb, var(--line) 70%, transparent); }

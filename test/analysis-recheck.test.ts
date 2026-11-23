@@ -1,5 +1,5 @@
 // 複查低信心的整條流程：Jev 的答案信心都很低，複查模型（假的）改選答案。
-// 檢查：每一階段的順序（分類複查在回應連結之前）、答案放進欄位、Jev 的答案記在 recheck、花費加進連結花費、
+// 檢查：每一階段的順序（分類複查在找交鋒之前）、答案放進欄位、Jev 的答案記在 recheck、花費加進語言模型的花費、
 // 取消再接續只問還沒問過的、沒有複查模型（沒有 OpenRouter 金鑰）就一個複查請求都不送、信心高的答案不問。
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll as after, test } from 'vitest';
-import { fakeLinkChat } from './helpers/links.ts';
+import { fakeExchangeChat, fakePointsChat } from './helpers/exchange-chat.ts';
 import { splitUnits } from './helpers/units.ts';
 
 // 假的 Jev：信心由 jevConf 決定；每題回第一個選項
@@ -38,7 +38,7 @@ type FullRun = import('../src/lib/server/runs.ts').FullRun;
 type Cue = import('../src/lib/shared/types.ts').Cue;
 type Candidate = import('../src/lib/shared/types.ts').Candidate;
 const { startAnalysis } = await import('../src/lib/server/analysis.ts');
-const links = await import('../src/lib/server/reply-links.ts');
+const links = await import('../src/lib/server/exchanges.ts');
 const pointsMod = await import('../src/lib/server/discussion-points.ts');
 const recheck = await import('../src/lib/server/recheck.ts');
 const split = await import('../src/lib/server/unit-split.ts');
@@ -71,7 +71,7 @@ function fakeRecheck(order: string[]) {
   const fn = async (messages: { content: unknown }[], opts: Record<string, unknown>) => {
     const parts = messages[1].content as { text: string }[];
     const items = JSON.parse(parts[1].text.split('\n').slice(1).join('\n')) as { id: string; questions: Record<string, { criteria: Record<string, string> }> }[];
-    const kinds = Object.keys(items[0].questions).includes('answered') ? 'answers' : Object.keys(items[0].questions).includes('follow_up') ? 'followups' : 'labels';
+    const kinds = Object.keys(items[0].questions).includes('answered') ? 'answers' : Object.keys(items[0].questions).includes('reaction') ? 'reactions' : 'labels';
     calls.push({ kinds, ids: items.map((i) => i.id), asked: Object.fromEntries(items.map((i) => [i.id, Object.keys(i.questions)])) });
     order.push(`recheck-${kinds}`);
     assert.equal(opts.temperature, null);
@@ -85,9 +85,12 @@ async function withModels<T>(order: string[], run: (rc: ReturnType<typeof fakeRe
   const realPoints = pointsMod.deps.chatFn;
   const realSplit = split.deps.chatFn;
   const realRecheck = recheck.deps.chatFn;
-  const fl = fakeLinkChat();
+  // 假的找交鋒模型：每一輪的第一個單位是問題，第二個單位回應整場的第一個單位（別人說的才通過檢查），所以有判斷可以複查。
+  // 第一輪的第二個單位沒有 asks（欄位的形狀不對），而且回應的是自己說的話
+  const fl = fakeExchangeChat((_u, k, turn) => (k === 0 ? { asks: true } : k === 1 ? { replies: [0], asks: turn.units[0].from === 0 ? undefined : false } : {}));
   links.deps.chatFn = async (m, o) => (order.push('links'), fl.fn(m, o as never)) as never;
-  pointsMod.deps.chatFn = async () => (order.push('points'), { content: '{"points":[]}', usage: {} }) as never;
+  const fp = fakePointsChat();
+  pointsMod.deps.chatFn = async (m, o) => (order.push('points'), fp.fn(m, o as never)) as never;
   const rc = fakeRecheck(order);
   recheck.deps.chatFn = rc.fn as never;
   process.env.OPENROUTER_API_KEY = 'test';
@@ -102,7 +105,7 @@ async function withModels<T>(order: string[], run: (rc: ReturnType<typeof fakeRe
   }
 }
 
-test('low-confidence answers are chosen again; the label recheck runs before the reply links; Jev answers are kept; the cost is added', async () => {
+test('low-confidence answers are chosen again; the label recheck runs before the exchange pass; Jev answers are kept; the cost is added', async () => {
   jevConf = 0.2;
   const id = await readyRun();
   const order: string[] = [];
@@ -110,32 +113,39 @@ test('low-confidence answers are chosen again; the label recheck runs before the
     await startAnalysis(id);
     const g = await waitFor(id, done, 'done');
     const first = (k: string) => order.indexOf(k);
-    assert.ok(first('recheck-labels') >= 0 && first('recheck-labels') < first('links'), 'labels are rechecked before the links');
+    assert.ok(first('recheck-labels') >= 0 && first('recheck-labels') < first('links'), 'labels are rechecked before the exchange pass');
     assert.ok(first('links') < first('points'));
     assert.equal(g.analysis.settings.recheckModel, 'anthropic/claude-haiku-5.5');
     assert.equal(g.analysis.settings.lowConfidence, 0.5);
-    // 每個分類的五個欄位都問過：欄位是複查的答案，recheck 記著 Jev 的（第一個選項）
+    // 重問之後欄位的形狀還是不對的單位（這個假模型讓第一輪的第二個單位沒有 asks、回應自己）：不對的欄位不用，meta 記著是哪一輪
+    const failed = g.analysis.meta.exchangeFailed as { turn: number; speaker: string; units: string[] }[];
+    const linkOf = new Map<string, unknown>(g.analysis.links);
+    assert.deepEqual(failed.map((f) => [f.turn, f.units.length]), [[1, 1]]);
+    assert.deepEqual(linkOf.get(failed[0].units[0]), {});
+    // 每個分類的四個欄位都問過：欄位是複查的答案，recheck 記著 Jev 的（第一個選項）
     const labels = new Map<string, Record<string, unknown>>(g.analysis.labels);
     assert.ok(labels.size > 0);
     for (const l of labels.values()) {
       const r = l.recheck as Record<string, string>;
-      assert.deepEqual(Object.keys(r).sort(), ['defenseType', 'function', 'speechAct', 'target', 'topic']);
+      assert.deepEqual(Object.keys(r).sort(), ['defenseType', 'function', 'target', 'topic']);
       assert.notEqual(l.function, r.function);
       assert.equal(l.functionConfidence, 0.2); // 信心是 Jev 的
     }
-    // 判斷和追問：只要有，就問過
+    // 判斷：有，而且都問過；反應：只要有，就問過
+    assert.ok(g.analysis.judgments.length > 0, 'there are judgments');
+    assert.ok(order.indexOf('points') < order.indexOf('recheck-answers'));
     for (const [, j] of g.analysis.judgments as [string, { recheck?: unknown; confidence: number }][]) assert.ok(j.recheck, 'judgment rechecked');
-    for (const [, f] of g.analysis.followUps as [string, { recheck?: unknown }][]) assert.ok(f.recheck, 'follow-up rechecked');
-    // 費用：每個複查請求 0.002，加進連結花費
+    for (const [, f] of g.analysis.reactions as [string, { recheck?: unknown }][]) assert.ok(f.recheck, 'reaction rechecked');
+    // 費用：每個複查請求 0.002，加進語言模型的花費
     const asked = rc.calls.length;
     assert.ok(asked > 0);
-    assert.ok(Math.abs(g.analysis.meta.linkCost - (asked * 0.002 + fakeCost(order))) < 1e-9);
+    assert.ok(Math.abs(g.analysis.meta.modelCost - (asked * 0.002 + fakeCost(order))) < 1e-9);
     // 一個分類的一批：只問有信心問題的欄位，每批第一個請求單獨送（順序記錄裡 labels 在 links 之前）
     assert.ok(rc.calls[0].kinds === 'labels');
   });
 });
 
-// 回應連結請求的花費（假的連結模型每個請求 0.001）
+// 找交鋒的請求的花費（假的模型每個請求 0.001）
 const fakeCost = (order: string[]) => order.filter((x) => x === 'links').length * 0.001;
 
 test('Jev answers above the threshold are not asked again', async () => {

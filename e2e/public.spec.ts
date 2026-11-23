@@ -99,9 +99,14 @@ test('the explore button opens the read-only explore page, and its back link ret
   await expect(page.locator('#explore')).toContainText('請問兩位候選人，怎麼改善大家的通勤？');
   // 回應鏈：選一條、點一句回應，沒有任何修改的控制項
   await page.click('[data-mode="chains"]');
-  await page.click('[data-chain-row="p2"]');
+  await page.click('[data-chain-row="p1"]');
   await expect(page.locator('#chain-name')).toHaveText('改善通勤的做法');
-  await expect(page.locator('[data-tree-row="s4"]')).toHaveAttribute('data-role', 'answer');
+  await expect(page.locator('[data-tree-row="s4"]')).toHaveAttribute('data-depth', '1');
+  await expect(page.locator('[data-tree-row="s2"]')).toHaveAttribute('data-depth', '0');
+  await expect(page.locator('[data-tree-row] .role')).toHaveCount(0); // 沒有角色的標籤
+  // 每條回應的連線都畫：s6 有兩個上層（s2 和 s3），兩條線都在
+  await expect(page.locator('path.hit')).toHaveCount(4);
+  expect((await page.locator('path.hit').evaluateAll((els) => els.map((e) => e.getAttribute('data-edge')))).sort()).toEqual(['s4>s3', 's5>s3', 's6>s2', 's6>s3']);
   await page.click('[data-chain-unit="s4"]');
   await expect(page.locator('#chain-body .vd-sum, #chain-body .vd-ico, #verdict-legend')).toHaveCount(0); // 面板裡沒有回答判斷，在連線的卡片裡
   await expect(page.locator('[data-tree-row] [data-verdict-key]')).toHaveCount(0);

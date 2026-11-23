@@ -20,7 +20,7 @@ const sentences = [
 ];
 const labels = new SvelteMap<string, Label>([lab('a1', 'attack', 'c1'), lab('d1', 'defense'), lab('d2', 'defense'), lab('a2', 'attack', 'c1'), lab('x1', 'attack', 'other_actor'), lab('n1', 'acclaim')]);
 const parents: Record<string, string> = { d1: 'a1', d2: 'a1' };
-const parentOf = (id: string) => parents[id] ?? null;
+const repliesTo = (id: string) => Object.keys(parents).filter((k) => parents[k] === id);
 
 let target: HTMLElement;
 let comp: Record<string, unknown> | null = null;
@@ -34,7 +34,7 @@ beforeEach(() => {
   seeks = [];
   fetchSpy = vi.fn(() => Promise.reject(new Error('no network')));
   vi.stubGlobal('fetch', fetchSpy);
-  comp = mount(Stats, { target, props: { sentences, labels, eff: (id: string) => overrides.get(id) ?? labels.get(id)?.function, parentOf, cands, who, L, onSeek: (t: number) => seeks.push(t) } });
+  comp = mount(Stats, { target, props: { sentences, labels, eff: (id: string) => overrides.get(id) ?? labels.get(id)?.function, repliesTo, cands, who, L, onSeek: (t: number) => seeks.push(t) } });
   flushSync();
 });
 afterEach(() => {
@@ -143,7 +143,7 @@ test('read-only use: nothing calls the server', () => {
 
 test('without a seek handler the times of the panel are text, not buttons', () => {
   unmount(comp!);
-  comp = mount(Stats, { target, props: { sentences, labels, eff: (id: string) => labels.get(id)?.function, parentOf, cands, who, L } });
+  comp = mount(Stats, { target, props: { sentences, labels, eff: (id: string) => labels.get(id)?.function, repliesTo, cands, who, L } });
   flushSync();
   const times = [...target.querySelectorAll('#attack-details .ts')];
   expect(times.length).toBeGreaterThan(0);

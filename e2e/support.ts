@@ -20,7 +20,7 @@ export function wavFile(dir: string, seconds: number, name = 'audio.wav') {
   return file;
 }
 
-// 假的 OpenRouter：/chat 回候選人名單（chatDelay 毫秒後）、政見摘要、回應連結（每個單位都沒有上層）；/audio 回簡體帶標點的辨識結果（audioDelay 毫秒後）
+// 假的 OpenRouter：/chat 回候選人名單（chatDelay 毫秒後）、政見摘要、找回應的連線（每個單位都沒有連線）；/audio 回簡體帶標點的辨識結果（audioDelay 毫秒後）
 export class Fakes {
   server!: Server;
   base = '';
@@ -66,12 +66,14 @@ export class Fakes {
           const first = /^(s\d+)\|/m.exec(user)?.[1];
           return res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ directions: [{ title: '交通', ideas: [{ text: '興建捷運綠線', sentenceIds: first ? [first] : [] }] }] }) } }] }));
         }
-        // 找回應連結：每個單位都沒有上層（請求的最後一段是「單位 s1、s2。」）
-        if (String(body.messages?.[0]?.content ?? '').includes('回應先前的哪些單位')) {
+        // 找回應的連線：每個單位都沒有連線（請求的最後一段是「…小段 2 到 9；給的單位開頭是 2、5。」）。沒有討論線，所以不會有標題的請求
+        if (String(body.messages?.[0]?.content ?? '').includes('每一段話是對著哪一段話說的')) {
           const parts = body.messages[1].content as { text: string }[];
           this.links.push(parts.at(-1)!.text);
-          const ids = /單位 (.+)。$/.exec(parts.at(-1)!.text)?.[1].split('、') ?? [];
-          return res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ units: ids.map((id) => ({ id, parents: [] })) }) } }], usage: { cost: 0.001 } }));
+          const m = /小段 (\d+) 到 (\d+)；給的單位開頭是 (.+)。$/.exec(parts.at(-1)!.text);
+          const starts = m ? m[3].split('、').map(Number) : [];
+          const units = starts.map((from, k) => ({ from, to: (starts[k + 1] ?? Number(m![2]) + 1) - 1, replies: [], asks: false, setup: null }));
+          return res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ units }) } }], usage: { cost: 0.001 } }));
         }
         this.chat.push(body.messages?.at(-1)?.content ?? '');
         if (this.chatDelay) await sleep(this.chatDelay);

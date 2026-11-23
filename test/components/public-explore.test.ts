@@ -44,20 +44,23 @@ test('the page is the explore page: the title, the transcript, the panel tabs, a
   expect(target.textContent).toContain('請問兩位候選人，怎麼改善大家的通勤？');
 });
 
-test('the chain mode is read-only: role tags from the same rules, verdicts as text, no control that changes a link or a verdict', () => {
+test('the chain mode is read-only: tags from the links of the bundle, no control that changes a link or a verdict', () => {
   show(bundle);
   click('[data-mode="chains"]');
   const rows = all('[data-chain-row]');
   expect(rows.length).toBeGreaterThan(0);
   expect(rows.map((r) => r.dataset.chainRow)).toEqual(['p1', 'p2']);
   expect(q('[data-mode="chains"]').textContent).toBe('討論點');
-  click('[data-chain-row="p2"]');
+  click('[data-chain-row="p1"]');
   expect(q('#chain-name').textContent).toBe('改善通勤的做法');
-  // 媒體的問題是「問」，候選人的回答是「答」；上層在別的討論點的 s6 是「發言」
-  expect(q('[data-tree-row="s3"]').dataset.role).toBe('question');
-  expect(q('[data-tree-row="s4"]').dataset.role).toBe('answer');
-  expect(q('[data-tree-row="s6"]').dataset.role).toBe('start');
-  click('[data-chain-unit="s4"]');
+  // 主持人的問題是「問」，候選人的回答是「回應」，被回應的指控是「攻擊」，對回答的質疑是「反應」；標籤從資料包的 links 算，和 app 同一支
+  expect(all('[data-tree-row]').map((r) => r.dataset.treeRow)).toEqual(['s2', 's6', 's3', 's4', 's5']);
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  flushSync();
+  click('[data-chain-row="p2"]');
+  expect(q('#chain-name').textContent).toBe('捷運的經費');
+  expect(all('[data-tree-row]').map((r) => r.dataset.treeRow)).toEqual(['s7', 's8', 's9']);
+  click('[data-chain-unit="s8"]');
   expect(all('[data-unlink], [data-restore], select, #chain-edit-hint, #chain-undo, .edit-mark, [data-point-picker], #chain-body a').length).toBe(0);
   // 判斷只在卡片的摘要和連線的卡片，樹的列上沒有
   expect(all('[data-verdict-key]').length).toBe(0);

@@ -118,18 +118,14 @@ test('the sentence list shows and edits the details; the attack matrix follows a
   await target.selectOption(to);
   expect(await matrix()).not.toEqual(before);
 
-  // 提問或陳述
-  const act = row.locator('select[data-speech-act]');
-  const actWas = await act.inputValue();
-  const actTo = actWas === 'question' ? 'assertion' : 'question';
-  await act.selectOption(actTo);
+  // 沒有「交鋒」欄
+  await expect(row.locator('td.act-cell')).toHaveCount(0);
 
   await page.waitForTimeout(900); // 存檔有 0.5 秒延遲
   await page.reload();
   await page.click('[data-filter-fn="attack"]');
   const again = page.locator(`#sentence-list tbody tr[data-sentence="${id}"]`);
   await expect(again.locator('select[data-detail="target"]')).toHaveValue(to);
-  await expect(again.locator('select[data-speech-act]')).toHaveValue(actTo);
 
   // 改類別：細項跟著換成防禦方式
   await page.click('[data-filter-fn="all"]'); // 篩選是「攻擊」：改了類別這一列就不在裡面了，先看全部
@@ -206,9 +202,8 @@ test('on a phone the banner is one row and each unit of the list is a card; on a
   expect(text.y).toBeGreaterThan(time.y + time.height - 1);
   expect(text.width).toBeGreaterThan(280);
   await expect(page.locator('#sentence-list thead')).toBeHidden();
-  // 細項和提問／陳述還在，可以改
+  // 類別還可以改
   await expect(row.locator('select.fn-select')).toBeVisible();
-  await expect(row.locator('select[data-speech-act]')).toBeVisible();
   // 頁面不會左右捲
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(errors).toEqual([]);

@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll as after, test } from 'vitest';
-import { fakeLinkChat } from './helpers/links.ts';
+import { fakeExchangeChat, pointsAsk } from './helpers/exchange-chat.ts';
 import { splitUnits } from './helpers/units.ts';
 
 // 假的 Jev：數「句尾」問題有沒有被問（不該有）；分類問題每題回第一個選項
@@ -115,14 +115,11 @@ test('a transcript without sentence punctuation cannot start a new analysis', as
 
 test('with a language model, turns are split once; a continued analysis reuses the saved grouping and asks no more', async () => {
   const split = await import('../src/lib/server/unit-split.ts');
-  const links = await import('../src/lib/server/reply-links.ts');
+  const links = await import('../src/lib/server/exchanges.ts');
   const real = split.deps.chatFn;
   const realLinks = links.deps.chatFn;
-  const fakeLinks = fakeLinkChat();
-  links.deps.chatFn = fakeLinks.fn; // 有金鑰、不是模擬模式：回應連結也會問模型
-  const pointsMod = await import('../src/lib/server/discussion-points.ts');
-  const realPoints = pointsMod.deps.chatFn;
-  pointsMod.deps.chatFn = async () => ({ content: '{"points":[]}', usage: {} }) as never; // 討論點也會問模型
+  const fakeLinks = fakeExchangeChat();
+  links.deps.chatFn = fakeLinks.fn; // 有金鑰、不是模擬模式：找交鋒也會問模型（都回答沒有連線：沒有討論線，就不會問標題）
   let calls = 0;
   // 假的模型：每兩段一個單位（和句子切法不一樣，才看得出來用的是模型的分組）
   split.deps.chatFn = async (messages) => {
@@ -149,11 +146,11 @@ test('with a language model, turns are split once; a continued analysis reuses t
     assert.equal(calls, asked); // 接續不再切
     assert.deepEqual(g.analysis.groups, mid.analysis.groups);
     assert.equal(g.analysis.labels.length, units.items.length);
-    assert.equal(fakeLinks.calls.length, new Set(units.sents.filter((x, k, all) => x.speaker.startsWith('c') && all[k - 1]?.speaker !== x.speaker).map((x) => x.id)).size); // 每一輪候選人的發言問一次
+    assert.equal(fakeLinks.calls.length, links.exchangeIndex(units.sents, units.cues.length).turns.length); // 每一輪發言（每一位說話者）問一次
+    assert.deepEqual(g.analysis.points, []); // 沒有連線：沒有討論線，也不送請求
   } finally {
     split.deps.chatFn = real;
     links.deps.chatFn = realLinks;
-    pointsMod.deps.chatFn = realPoints;
     delete process.env.OPENROUTER_API_KEY;
   }
 });
@@ -191,28 +188,32 @@ test('the merge length is kept with the units: a changed setting does not change
   delete process.env.MIN_UNIT_CHARS;
 });
 
-test('reply links: the first turn goes alone, then the others; the cost is saved; a failed turn stops the job and continue sends only the turns without links', async () => {
-  const links = await import('../src/lib/server/reply-links.ts');
+test('the exchange pass: the first turn goes alone, then the others; the cost is saved; a failed turn stops the job and continue sends only the turns without links', async () => {
+  const links = await import('../src/lib/server/exchanges.ts');
+  const { exchangeView } = await import('../src/lib/shared/exchanges.ts');
   const { SpeakerError } = await import('../src/lib/server/speakers.ts');
   const realLinks = links.deps.chatFn;
-  // 討論點：一個請求，整場逐字稿；第一次失敗（分析失敗），接續時只再送這一個請求
+  // 整理討論點：整場一個請求，送全部的線（只有一個單位的線也送）；第一次失敗（分析失敗），接續時只再送這一個請求
   const pointsMod = await import('../src/lib/server/discussion-points.ts');
   const realPoints = pointsMod.deps.chatFn;
-  const pointCalls: { transcript: string; extra: unknown }[] = [];
+  const pointCalls: { input: string; tracks: string[][]; messages: number; last: string; extra: unknown }[] = [];
   let pointAnswer: (() => string) | null = null;
   pointsMod.deps.chatFn = async (messages, opts) => {
-    pointCalls.push({ transcript: String(messages[1].content), extra: opts.extra });
+    pointCalls.push({ input: String(messages[1].content), tracks: pointsAsk(messages as never), messages: messages.length, last: String(messages.at(-1)!.content), extra: opts.extra });
     if (!pointAnswer) throw new SpeakerError('模型沒有回傳內容：finish_reason=length');
     return { content: pointAnswer(), usage: { cost: 0.01 } } as never;
   };
   const id = await readyRun(); // 單位：沒有金鑰，一句一個單位
   process.env.OPENROUTER_API_KEY = 'test';
-  process.env.LINK_CONCURRENCY = '3';
+  process.env.EXCHANGE_CONCURRENCY = '3';
+  // 假的模型：每一輪有一個問題。兩個單位以上的輪次：第一個單位為第二個單位鋪陳，第二個單位是問題（兩個單位的討論線）；
+  // 只有一個單位的輪次：那個單位是問題（一個單位的討論線，也送給模型）
+  const firstAsks = (_u: unknown, k: number, turn: { units: { from: number }[] }) => (turn.units.length === 1 ? { asks: true } : k === 0 ? { setup: turn.units[1].from } : k === 1 ? { asks: true } : {});
   try {
     let active = 0;
     let firstAlone = true;
     let n = 0;
-    const good = fakeLinkChat(() => [], 0.002);
+    const good = fakeExchangeChat(firstAsks, 0.002);
     links.deps.chatFn = async (messages, opts) => {
       const k = n++;
       if (k === 0 && active) firstAlone = false;
@@ -227,48 +228,59 @@ test('reply links: the first turn goes alone, then the others; the cost is saved
       }
     };
     await startAnalysis(id);
-    const failed = await waitFor(id, status('failed'), 'link failure');
+    const failed = await waitFor(id, status('failed'), 'exchange failure');
     assert.match(failed.run.stages.analysis.error ?? '', /OpenRouter 回傳 500/);
     assert.ok(firstAlone, 'the first turn is sent before the others');
     assert.equal(good.calls[0].opts.temperature, null); // 和量測一樣：不送 temperature
-    assert.deepEqual(good.calls[0].opts.extra, { max_tokens: 8000, usage: { include: true } });
-    const saved = new Map<string, string | null>(failed.analysis.replies);
+    assert.deepEqual(good.calls[0].opts.extra, { max_tokens: 12000, usage: { include: true } });
+    const saved = new Map<string, unknown>(failed.analysis.links);
     const built = buildItems({ transcript, speakers, groups: failed.analysis.groups });
-    const turns = links.candidateTurns(built.sents);
-    const doneTurns = turns.filter((t) => t.every((u) => saved.has(u.id)));
+    const turns = links.exchangeIndex(built.sents, built.cues.length).turns;
+    assert.ok(turns.some((t) => !/^c\d+$/.test(t.speaker)), 'the turns of the moderator are sent too');
+    const doneTurns = turns.filter((t) => t.units.every((u) => saved.has(u.id)));
     assert.ok(doneTurns.length >= 1 && doneTurns.length < turns.length, `${doneTurns.length} of ${turns.length} turns saved`);
-    assert.ok(failed.analysis.hostActs.length > 0, 'host acts are saved');
 
-    const again = fakeLinkChat(() => [], 0.002);
+    const again = fakeExchangeChat(firstAsks, 0.002);
     links.deps.chatFn = again.fn;
     await startAnalysis(id, { mode: 'continue' });
-    // 連結都做完了，討論點的請求失敗：分析失敗，連結留著，沒有討論點
+    // 連線都做完了，整理討論點的請求失敗：分析失敗，連線留著，沒有討論線
     const noPoints = await waitFor(id, status('failed'), 'point failure');
     assert.match(noPoints.run.stages.analysis.error ?? '', /finish_reason=length/);
     assert.equal(pointCalls.length, 1);
-    assert.match(pointCalls[0].transcript, /^整場辯論的逐字稿：\n\n## 段落：/);
-    assert.deepEqual(pointCalls[0].extra, { max_tokens: 40000, reasoning: { max_tokens: 12000 }, usage: { include: true } });
+    assert.match(pointCalls[0].input, /^這場辯論的線：\n\n# 線\ns\d+ [^\n｜]+｜/);
+    assert.deepEqual(pointCalls[0].extra, pointsMod.ISSUE_REQUEST.extra);
     assert.equal('points' in noPoints.analysis, false);
-    assert.equal(new Map(noPoints.analysis.replies).size, built.items.length);
-    assert.equal(again.calls.length, turns.length - doneTurns.length); // 只送沒有連結的輪次
-    // 再接續：連結一輪都不再送，討論點的請求再送一次；兩個候選人的單位做成一個討論點
-    const cands = built.sents.filter((u) => /^c\d+$/.test(u.speaker));
-    const pair = [cands[0], cands.find((u) => u.speaker !== cands[0].speaker)!].map((u) => u.id);
-    pointAnswer = () => JSON.stringify({ points: [{ title: '第一件事', units: pair }] });
+    const kept = built.sents.filter((u) => u.speaker !== 'trimmed');
+    assert.equal(new Map(noPoints.analysis.links).size, kept.length);
+    assert.equal(again.calls.length, turns.length - doneTurns.length); // 只送沒有連線的輪次
+    assert.deepEqual(new Set(again.calls.map((c) => c.units[0].from)), new Set(turns.filter((t) => !doneTurns.includes(t)).map((t) => t.units[0].from)));
+    // 再接續：找交鋒一輪都不再送，整理討論點的請求再送一次；模型只把第一條線放進討論點，其他的線各自是一個討論點，標題是第一個單位開頭的字
+    const tracks = exchangeView(built.sents, new Map<string, import('../src/lib/shared/types.ts').UnitLink>(noPoints.analysis.links)).tracks();
+    assert.equal(tracks.length, turns.length); // 每一輪一條線
+    const asked = tracks.filter((t) => t.length > 1);
+    assert.ok(asked.length > 1 && asked.length < tracks.length, `${asked.length} of ${tracks.length} tracks have two or more units`);
+    assert.deepEqual(pointCalls[0].tracks, tracks); // 全部的線都送，只有一個單位的線也送；每個單位帶它的編號
+    pointAnswer = () => JSON.stringify({ points: [{ title: '第一件事', units: asked[0] }] });
     await startAnalysis(id, { mode: 'continue' });
     const g = await waitFor(id, status('done'), 'done after continue');
-    assert.equal(pointCalls.length, 2);
-    assert.deepEqual(g.analysis.points, [{ id: 'p1', title: '第一件事', units: pair }]);
+    assert.equal(pointCalls.length, 3); // 檢查沒過（有單位不在任何討論點裡）：重問一次
+    assert.deepEqual(pointCalls.map((c) => c.messages), [2, 2, 4]);
+    const leftOut = tracks.flat().filter((u) => !asked[0].includes(u)); // 一個單位的線的單位也在裡面
+    assert.equal(pointCalls[2].last, `這個回答有問題，請修正後重新輸出完整的 JSON：\n這些單位不在任何討論點裡：${leftOut.join('、')}`);
+    assert.deepEqual(g.analysis.points.map((p: { units: string[] }) => p.units), tracks);
+    const titled = g.analysis.points.find((p: { units: string[] }) => p.units[0] === asked[0][0]);
+    assert.deepEqual(titled, { id: `p${tracks.indexOf(asked[0]) + 1}`, title: '第一件事', units: asked[0] });
+    const textOf = new Map(built.sents.map((u) => [u.id, u.text]));
+    assert.ok(g.analysis.points.every((p: { title: string; units: string[] }) => p === titled || textOf.get(p.units[0])!.startsWith(p.title.replace(/…$/, ''))));
     assert.equal(again.calls.length, turns.length - doneTurns.length);
-    assert.deepEqual(new Set(again.calls.flatMap((c) => c.ids)), new Set(turns.filter((t) => !doneTurns.includes(t)).flatMap((t) => t.map((u) => u.id))));
-    assert.equal(new Map(g.analysis.replies).size, built.items.length);
-    assert.equal(g.analysis.meta.linkModel, 'anthropic/claude-haiku-5.5');
-    assert.ok(Math.abs(g.analysis.meta.linkCost - 0.002 * (good.calls.length + again.calls.length) - 0.01) < 1e-9, `cost ${g.analysis.meta.linkCost}`); // 連結的請求加上討論點的請求
-    assert.equal('links' in g.analysis, false);
+    assert.deepEqual(g.analysis.judgments, []); // 沒有人回應的問題沒有判斷
+    assert.equal(g.analysis.meta.exchangeModel, 'anthropic/claude-haiku-5.5');
+    assert.ok(Math.abs(g.analysis.meta.modelCost - 0.002 * (good.calls.length + again.calls.length) - 0.02) < 1e-9, `cost ${g.analysis.meta.modelCost}`); // 找交鋒的請求加上整理討論點的兩個請求（失敗的那一個沒有花費）
+    for (const gone of ['roles', 'replies', 'hostActs']) assert.equal(gone in g.analysis, false);
   } finally {
     links.deps.chatFn = realLinks;
     pointsMod.deps.chatFn = realPoints;
     delete process.env.OPENROUTER_API_KEY;
-    delete process.env.LINK_CONCURRENCY;
+    delete process.env.EXCHANGE_CONCURRENCY;
   }
 });

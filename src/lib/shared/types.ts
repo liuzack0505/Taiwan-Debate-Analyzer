@@ -73,14 +73,24 @@ export interface Label {
   targetConfidence: number;
   defenseType: string;
   defenseConfidence: number;
-  /** 提問、陳述或其他；第 4 版以前的分析沒有 */
-  speechAct?: string;
-  speechActConfidence?: number;
   /** 複查模型重選過的欄位：欄位名 → Jev 原本的答案（有這個鍵就是問過了，選的答案一樣也算）。欄位本身放最後的答案，信心是 Jev 的 */
   recheck?: Partial<Record<RecheckField, string>>;
 }
-/** 分類裡可以複查的五個欄位 */
-export type RecheckField = 'function' | 'topic' | 'target' | 'defenseType' | 'speechAct';
+/** 分類裡可以複查的四個欄位 */
+export type RecheckField = 'function' | 'topic' | 'target' | 'defenseType';
+
+/** 一條回應的連線：這個單位對著 unit 說話；spans 是 unit 的文字裡被回應的那幾句（字元位置 [開始, 結束)），空的是整個單位 */
+export interface ReplyLink {
+  unit: string;
+  spans: [number, number][];
+}
+/** 分析存的連線（每個單位一筆）。asks：要在場的另一方回答一件事；replies：它對著先前別人說的哪些話說；
+ * setup：它在為自己這一輪後面的哪個單位鋪陳 */
+export interface UnitLink {
+  asks?: boolean;
+  replies?: ReplyLink[];
+  setup?: string;
+}
 
 export type StageName = 'transcript' | 'speakers' | 'units' | 'analysis' | 'summary';
 export type StageStatus = 'pending' | 'running' | 'done' | 'failed';
@@ -127,7 +137,7 @@ export interface Progress {
   [key: string]: unknown;
 }
 
-/** 一個討論點：整場辯論裡談同一件事的單位（依時間）。一個單位可以在好幾個討論點 */
+/** 一個討論點：一件被爭論的事和談它的單位（依時間），和語言模型給的標題。談兩件事的單位可以在兩個討論點裡 */
 export interface Point {
   id: string;
   title: string;

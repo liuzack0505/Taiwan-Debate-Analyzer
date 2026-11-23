@@ -27,11 +27,11 @@ export interface SettingDef {
 export const DEFAULT_TEXT_MODEL = 'anthropic/claude-haiku-5.5';
 
 export const SETTINGS: SettingDef[] = [
-  { env: 'OPENROUTER_API_KEY', group: 'keys', kind: 'key', default: null, label: 'OpenRouter', desc: '找候選人、語音轉文字、建議講者、切分單位、找回應連結和政見摘要', link: { label: '到 OpenRouter 取得金鑰', href: 'https://openrouter.ai/keys' } },
+  { env: 'OPENROUTER_API_KEY', group: 'keys', kind: 'key', default: null, label: 'OpenRouter', desc: '找候選人、語音轉文字、建議講者、切分單位、找交鋒和政見摘要', link: { label: '到 OpenRouter 取得金鑰', href: 'https://openrouter.ai/keys' } },
   { env: 'TYPESAFE_API_KEY', group: 'keys', kind: 'key', default: null, label: 'TypeSafe（Jev）', desc: '逐句分類', link: { label: '到 TypeSafe 取得金鑰', href: 'https://typesafe.ai' } },
   { env: 'OPENROUTER_MODEL', group: 'models', kind: 'model', default: DEFAULT_TEXT_MODEL, label: '文字模型', desc: '找候選人、建議每一輪的講者和段落種類、整理政見摘要。' },
   { env: 'SPLIT_MODEL', group: 'models', kind: 'model', default: DEFAULT_TEXT_MODEL, label: '切分單位', desc: '把每一輪發言切成一個問題、一個主張或一個回答。' },
-  { env: 'LINK_MODEL', group: 'models', kind: 'model', default: DEFAULT_TEXT_MODEL, label: '找回應連結', desc: '讀整場逐字稿，找出候選人的每個單位在回應前面哪一句，再把談同一件事的單位整理成討論點。一場辯論約 US$0.07。' },
+  { env: 'EXCHANGE_MODEL', group: 'models', kind: 'model', default: DEFAULT_TEXT_MODEL, label: '找交鋒', desc: '讀整場逐字稿，找出每個單位在回應前面的哪些話、是不是要對方回答，再把談同一件事的單位分成討論點。一場辯論約 US$0.13。' },
   { env: 'RECHECK_MODEL', group: 'models', kind: 'model', default: DEFAULT_TEXT_MODEL, label: '複查低信心', desc: 'Jev 信心低於門檻的答案，交給這個模型讀整場逐字稿重選。' },
   { env: 'TRANSCRIBE_MODEL', group: 'models', kind: 'model', default: 'microsoft/mai-transcribe-2', label: '語音轉文字', desc: '把影片音訊轉成有標點的逐字稿，也分出不同的說話者。約 US$0.10／音訊小時。' },
   { env: 'JEV_MODEL', group: 'models', kind: 'model', default: 'jev-1.14.0', label: 'Jev 分類模型', desc: '固定版本，不同場次的結果才能互相比較。' },
@@ -41,7 +41,7 @@ export const SETTINGS: SettingDef[] = [
   { env: 'CONTEXT_AFTER', group: 'pipeline', kind: 'int', default: 2, min: 0, max: 10, unit: '句', label: '每句附上的後文', desc: '一句話可能只是一段話的前半，所以也給後面幾句。' },
   { env: 'MIN_UNIT_CHARS', group: 'pipeline', kind: 'int', default: 10, min: 0, max: 30, unit: '字', label: '短句併入鄰句的字數', desc: '少於這麼多字（不算標點）的句子，會併進同一位講者的鄰近句子。' },
   { env: 'UNIT_SPLIT_CONCURRENCY', group: 'pipeline', kind: 'int', default: 4, min: 1, max: 12, unit: '輪', label: '同時切分的輪數', desc: '切分單位和建議講者時，同時送給模型的請求數。模型被限流時調小。' },
-  { env: 'LINK_CONCURRENCY', group: 'pipeline', kind: 'int', default: 4, min: 1, max: 12, unit: '輪', label: '同時找回應的輪數', desc: '找回應連結時，同時送給模型的請求數（第一輪先單獨送，讓逐字稿進快取）。模型被限流時調小。' },
+  { env: 'EXCHANGE_CONCURRENCY', group: 'pipeline', kind: 'int', default: 4, min: 1, max: 12, unit: '輪', label: '同時找交鋒的輪數', desc: '找交鋒時，同時送給模型的請求數（第一輪先單獨送，讓逐字稿進快取）。模型被限流時調小。' },
   { env: 'SUMMARY_CONCURRENCY', group: 'pipeline', kind: 'int', default: 4, min: 1, max: 12, unit: '位', label: '同時整理的候選人', desc: '政見摘要同時整理幾位候選人。模型被限流時調小。' },
   { env: 'LOW_CONFIDENCE', group: 'pipeline', kind: 'percent', default: 50, min: 0, max: 100, unit: '%', label: '信心門檻', desc: '信心低於這個值的句子，會標示「建議複查」；Jev 信心低於這個值的答案，也會交給複查模型重選。' },
   { env: 'CHUNK_SECONDS', group: 'advanced', kind: 'int', default: 120, min: 30, max: 240, unit: '秒', label: '音訊切段長度', desc: '語音轉文字時每一段音訊的目標長度。服務每個請求有 60 秒的處理上限，太長容易逾時。' },

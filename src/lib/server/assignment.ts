@@ -79,7 +79,7 @@ export const kindTurns = (cues: Cue[], speakers: string[], segments: ReturnType<
   turns(cues, speakers, trimmedFlags(segments, cues.length)).filter((t) => !t.trimmed && cues.slice(t.from, t.to + 1).some((c) => c.text.trim()));
 
 // 講者都沒變（例如只是確認了建議的標記，或只改了段落種類）就只更新檔案，不讓已完成的步驟作廢：
-// 單位和類別不看段落；只有回應那幾個階段用段落，分析存著它用的段落，網頁比對後標成過時（見 sameSections）
+// 分析的結果（單位、類別、交鋒）都不看段落；段落只用在標題和依段落的統計
 const sameSpeakers = (a: Partial<SpeakersData> | null | undefined, b: SpeakersData) =>
   JSON.stringify([a?.speakers, a?.segments, (a?.candidates || []).map((c) => [c.id, c.name, c.number])]) ===
   JSON.stringify([b.speakers, b.segments, b.candidates.map((c) => [c.id, c.name, c.number])]);

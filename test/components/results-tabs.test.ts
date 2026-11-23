@@ -13,7 +13,7 @@ const { parseTab } = await import('../../src/lib/client/util.ts');
 const texts = ['請問捷運的錢從哪裡來？', '中央會補助。', '我的對手說錯了。', '我沒有說錯。'];
 const speakers = ['c1', 'c2', 'c1', 'c2'];
 const units: Sentence[] = texts.map((text, idx) => ({ id: `s${idx}`, idx, speaker: speakers[idx], start: idx * 30, end: idx * 30 + 20, text, cue: idx }));
-const lab = (id: string, conf: number): Label => ({ id, function: 'acclaim', functionConfidence: conf, functionProbs: {}, topic: 'policy', topicConfidence: 0.9, target: 'none', targetConfidence: 0.9, defenseType: 'not_defense', defenseConfidence: 0.9, speechAct: 'assertion' });
+const lab = (id: string, conf: number): Label => ({ id, function: 'acclaim', functionConfidence: conf, functionProbs: {}, topic: 'policy', topicConfidence: 0.9, target: 'none', targetConfidence: 0.9, defenseType: 'not_defense', defenseConfidence: 0.9 });
 
 let target: HTMLElement;
 let c: ReturnType<typeof mount> | null = null;
@@ -33,8 +33,11 @@ beforeEach(() => {
   app.labels.clear();
   units.forEach((u, i) => app.labels.set(u.id, lab(u.id, i === 3 ? 0.3 : 0.9)));
   app.edits.clear();
-  app.replies.clear();
-  for (const [k, v] of Object.entries({ s0: null, s1: 's0', s2: null, s3: 's2' })) app.replies.set(k, v);
+  app.links.clear();
+  app.links.set('s0', { asks: true });
+  app.links.set('s1', { replies: [{ unit: 's0', spans: [] }] });
+  app.links.set('s2', {});
+  app.links.set('s3', { replies: [{ unit: 's2', spans: [] }] });
   app.points = [{ id: 'p1', title: '捷運的經費', units: ['s0', 's1'] }, { id: 'p2', title: '誰說錯了', units: ['s2', 's3'] }];
   app.resultsTab = 'stats';
   app.filter.low = false;
