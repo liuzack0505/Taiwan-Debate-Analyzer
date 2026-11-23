@@ -273,7 +273,7 @@ test('the exchange pass: the first turn goes alone, then the others; the cost is
     const textOf = new Map(built.sents.map((u) => [u.id, u.text]));
     assert.ok(g.analysis.points.every((p: { title: string; units: string[] }) => p === titled || textOf.get(p.units[0])!.startsWith(p.title.replace(/…$/, ''))));
     assert.equal(again.calls.length, turns.length - doneTurns.length);
-    assert.deepEqual(g.analysis.judgments, []); // 沒有人回應的問題沒有判斷
+    for (const gone of ['judgments', 'reactions']) assert.equal(gone in g.analysis, false, gone);
     assert.equal(g.analysis.meta.exchangeModel, 'anthropic/claude-haiku-5.5');
     assert.ok(Math.abs(g.analysis.meta.modelCost - 0.002 * (good.calls.length + again.calls.length) - 0.02) < 1e-9, `cost ${g.analysis.meta.modelCost}`); // 找交鋒的請求加上整理討論點的兩個請求（失敗的那一個沒有花費）
     for (const gone of ['roles', 'replies', 'hostActs']) assert.equal(gone in g.analysis, false);

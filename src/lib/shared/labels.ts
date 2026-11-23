@@ -18,32 +18,5 @@ export const DEFENSE_LABELS: Record<string, string> = {
   not_defense: '—',
 };
 
-// 一個問題，某位候選人有沒有回答（Bull 和 Mayer 1993：回答、隱含回答、沒有回答；只答了一部分算沒有回答，方式是「回答不完整」）
-export const ANSWERED_LABELS: Record<string, string> = { reply: '有回答', implicit: '隱含回答', none: '沒有回答' };
-
-// 沒有回答時的方式（Bull 和 Mayer 1993 的 11 種；literalism 是後來加進去的）
-export const NON_REPLY_LABELS: Record<string, string> = {
-  ignore_question: '忽略問題',
-  acknowledge_only: '承認問題但不回答',
-  question_the_question: '質疑問題',
-  attack_question: '攻擊問題',
-  attack_questioner: '攻擊提問者',
-  decline: '拒絕回答',
-  political_point: '轉而談自己的政治論點',
-  incomplete_reply: '回答不完整',
-  repeat_previous: '重複之前的回答',
-  already_answered: '說已經回答過了',
-  apologise: '道歉',
-  literalism: '只照字面回答',
-};
-
-// 對回應的反應（提問的人聽完回答之後，或對手評論一個回答）
-export const REACTION_LABELS: Record<string, string> = { accepts: '接受回答', challenges: '質疑回答', re_asks: '再問一次' };
-
 // 辯論的段落
 export const SECTION_LABELS: Record<string, string> = { statement: '申論', question: '提問', cross: '交叉詰問' };
-
-/** 回答判斷的圖示（和類別的顏色分開：中性的底色，只靠形狀和文字分） */
-export const VERDICT_ICONS: Record<string, string> = { reply: '✓', implicit: '◐', none: '✕' };
-/** 「隱含回答」的說明 */
-export const IMPLICIT_NOTE = '隱含：沒有直接說，但從內容可推出答案';

@@ -61,20 +61,6 @@ export function validateSections(x: unknown, n: number): Section[] {
 
 // ---- 回應的連線 ----
 
-/** 判斷「有沒有回答」的依據：一個問題、一位候選人，和他在這個問題下面回應的單位（依時間） */
-export interface Evidence {
-  question: string;
-  candidate: string;
-  units: string[];
-}
-
-/** 要判斷種類的反應：候選人對一個回應的反應，那個回應在回應的話（question），和被反應的單位 */
-export interface ReactionTarget {
-  unit: string;
-  exchange: string;
-  reply: string[];
-}
-
 export interface ExchangeView {
   linkOf: (id: string) => UnitLink | undefined;
   /** 這個單位對著哪些單位說（存在、在它之前、別人說的），和被回應的那幾句 */
@@ -83,21 +69,15 @@ export interface ExchangeView {
   children: (id: string) => string[];
   /** 這個單位在為哪個單位鋪陳（同一位說話者、在它之後） */
   setupOf: (id: string) => string | undefined;
-  /** 有對象的單位是哪一種：反應（對著的話都是別人的回應、不是問題）或回應；沒有對象是 null。只給判斷用，畫面不顯示 */
-  replyKind: (id: string) => 'response' | 'reaction' | null;
   /** 要對方回答 */
   isQuestion: (id: string) => boolean;
   /** 這個單位直接指到的單位（parents 的單位編號） */
   pointsAt: (id: string) => string[];
   /** 這個單位下面全部的單位（回應它的、回應那些回應的…），依時間 */
   repliesTo: (id: string) => string[];
-  /** child 回應 parent 時，它在回答的問題：parent 自己，或 parent 上面最近的一個別人問的問題 */
-  questionFor: (child: string, parent: string) => string | undefined;
   /** 討論線：一個問題或攻擊，和一路接著它談下去的單位（依時間）；至少有一條回應的連線，或有一個問題。依第一個單位的時間。
    * 回頭提更早的話的連線（對方後來又說過話）不把兩條線接在一起：新的問題和它的鋪陳開新的線，圖上用「回頭提」的標記連過去 */
   tracks: () => string[][];
-  evidence: () => Evidence[];
-  reactions: () => ReactionTarget[];
 }
 
 type LinkUnit = Pick<Sentence, 'id' | 'speaker'>;
@@ -130,12 +110,6 @@ export function exchangeView(all: readonly LinkUnit[], links: ReadonlyMap<string
   const parents = (id: string) => up.get(id) ?? [];
   const children = (id: string) => down.get(id) ?? [];
   const isQuestion = (id: string) => linkOf(id)?.asks === true;
-  const replyKind = (id: string): 'response' | 'reaction' | null => {
-    const ps = parents(id);
-    if (!ps.length) return null;
-    // 反應：對著的話都是別人的回應（不是問題）；其他有對象的是回應
-    return ps.every((p) => parents(p.unit).length > 0 && !isQuestion(p.unit)) ? 'reaction' : 'response';
-  };
   const repliesTo = (id: string): string[] => {
     const out = new Set<string>();
     const walk = (x: string) => {
@@ -143,18 +117,6 @@ export function exchangeView(all: readonly LinkUnit[], links: ReadonlyMap<string
     };
     walk(id);
     return [...out].sort(byTime);
-  };
-  const questionFor = (child: string, parent: string): string | undefined => {
-    const who = speakerOf.get(child);
-    const seen = new Set<string>();
-    let level = [parent];
-    while (level.length) {
-      const hit = level.find((x) => isQuestion(x) && speakerOf.get(x) !== who);
-      if (hit) return hit;
-      for (const x of level) seen.add(x);
-      level = [...new Set(level.flatMap((x) => parents(x).map((p) => p.unit)))].filter((x) => !seen.has(x)).sort(byTime).reverse();
-    }
-    return undefined;
   };
   // 輪次：同一個人連著說的單位是一輪
   const turnOf = new Map<string, number>();
@@ -221,40 +183,12 @@ export function exchangeView(all: readonly LinkUnit[], links: ReadonlyMap<string
     parents,
     children,
     setupOf: (id) => setup.get(id),
-    replyKind,
     isQuestion,
     pointsAt: (id) => parents(id).map((p) => p.unit),
     repliesTo,
-    questionFor,
     tracks,
-    evidence() {
-      const out: Evidence[] = [];
-      for (const u of kept) {
-        if (!isQuestion(u.id)) continue;
-        const by = new Map<string, string[]>();
-        for (const id of repliesTo(u.id)) {
-          const sp = speakerOf.get(id)!;
-          if (isCandidate(sp) && sp !== u.speaker && replyKind(id) === 'response') by.set(sp, [...(by.get(sp) ?? []), id]);
-        }
-        for (const [candidate, units] of by) out.push({ question: u.id, candidate, units });
-      }
-      return out;
-    },
-    reactions() {
-      const out: ReactionTarget[] = [];
-      for (const u of kept) {
-        if (replyKind(u.id) !== 'reaction' || !isCandidate(u.speaker)) continue;
-        const reply = parents(u.id).map((p) => p.unit);
-        const above = parents(reply[0])[0]?.unit;
-        if (above) out.push({ unit: u.id, exchange: above, reply });
-      }
-      return out;
-    },
   };
 }
-
-/** 判斷的鍵：「問題單位:候選人」 */
-export const judgmentKey = (question: string, candidate: string) => `${question}:${candidate}`;
 
 // ---- 討論線 ----
 

@@ -27,11 +27,6 @@
   --sec-ink: #6b6f78;
   /* 外框按鈕（次要的動作）的字和框 */
   --accent-text: #4a6b95;
-  /* 回答判斷（有回答、隱含、沒有回答）：中性的底色，圖示的顏色和類別的顏色分開 */
-  --verdict-bg: #fdfdfe;
-  --verdict-yes: #3f6893;
-  --verdict-part: #67637d;
-  --verdict-no: #3b3e45;
   --radius: 24px;
   --radius-s: 14px;
   --shadow: 0 1px 2px rgba(59, 62, 69, 0.06), 0 10px 30px rgba(59, 62, 69, 0.07);
@@ -76,10 +71,6 @@
     --sec-statement: #474b54;
     --sec-ink: #b2b6be;
     --accent-text: #8fb0d6;
-    --verdict-bg: #2a2d34;
-    --verdict-yes: #8fb0d6;
-    --verdict-part: #b3aecb;
-    --verdict-no: #e4e6ea;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.25);
     --shadow-s: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.22);
     color-scheme: dark;
@@ -491,8 +482,6 @@ span.ts, .ap-line span.ts, .ideas span.ts { display: inline-block; cursor: auto;
   .matrix th, .matrix th[scope="row"] { padding: 10px 6px; }
   .matrix td { padding: 6px 4px; }
   .dot { margin-right: 6px; }
-  .ex-table { font-size: var(--fs-m); }
-  .ex-table th, .ex-table td { padding: 8px 6px; }
   .tiles { grid-template-columns: 1fr; }
   .hero { padding: 56px 16px 0; }
   .hero h1 { font-size: 36px; }
@@ -560,17 +549,6 @@ a.tile { text-decoration: none; }
   .section-band .sb-list li { grid-template-columns: 4.6em minmax(0, 1fr) max-content; grid-template-areas: 'time who kind' 'text text text'; row-gap: 2px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 }
 
-/* 交鋒：每位候選人被問的問題有沒有回答（回應鏈的畫面之後再決定） */
-.ex-table { width: 100%; border-collapse: collapse; }
-.ex-table th, .ex-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
-/* 不回答的方式和它的次數：次數和名字的最後一個字在同一行，不會自己掉到下一行 */
-.ex-table .ex-type { display: block; color: var(--muted); }
-.ex-table .ex-tn { white-space: nowrap; }
-/* 欄名和「有回答 2」這種一組的字不在中間斷開 */
-.ex-table thead th { word-break: keep-all; }
-.ex-table th[scope="row"] { white-space: nowrap; }
-
-
 /* 切分單位（第 3 步）：每一輪一個標題，一行一個單位，行前面的線是單位的開頭；還沒切的輪次淡一點 */
 .units-list { margin-top: 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .u-turn { background: var(--surface); border-radius: var(--radius-s); box-shadow: var(--shadow-s); padding: 10px 14px; }
@@ -589,14 +567,6 @@ a.tile { text-decoration: none; }
 .u-fold { min-height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--pill); color: var(--ink); font-size: var(--fs-xs); cursor: pointer; white-space: nowrap; }
 .u-fold:hover { background: var(--accent-tint); }
 
-/* 回答判斷：中性的小膠囊，前面是圖示 ✓ ◐ ✕（不用類別的顏色，沒有回答不會看成攻擊）。回應鏈、連線的說明和交鋒表都用 */
-.vd-chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 10px 1px 8px; border: 1px solid var(--rule); border-radius: 999px; background: var(--verdict-bg); color: var(--ink); font-size: var(--fs-2xs); line-height: 1.7; white-space: nowrap; }
-.vd-ico { font-style: normal; font-weight: 700; }
-.vd-ico[data-answered='reply'] { color: var(--verdict-yes); }
-.vd-ico[data-answered='implicit'] { color: var(--verdict-part); }
-.vd-ico[data-answered='none'] { color: var(--verdict-no); }
-/* 使用者改過的連結或判斷 */
-.edit-mark { display: inline-flex; align-items: center; padding: 0 8px; border-radius: 999px; background: var(--accent-tint); color: var(--ink); font-size: 11px; line-height: 1.8; white-space: nowrap; }
 
 /* 發言順序的提醒（講者與段落那一步） */
 .turn-checks { display: grid; gap: 8px; padding: 14px 16px; border-radius: var(--radius-s); background: var(--defense-tint); }

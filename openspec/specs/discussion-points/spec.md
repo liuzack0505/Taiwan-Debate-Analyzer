@@ -127,7 +127,7 @@ A chain SHALL be the units of one discussion point in order of time, with the ti
 - **THEN** the attack and the media question are both at the top of their own group of lines
 
 ### Requirement: The 討論點 tab lists the points and shows one point
-The 討論點 tab of step 4 SHALL list the points in time order, each with its number, title, number of units and a summary of its answer verdicts. The selected point SHALL show its title as text, its number of units and its graph (see "A point is drawn as a graph"). The structure SHALL be read-only.
+The 討論點 tab of step 4 SHALL list the points in time order, each with its number, title and number of units. The selected point SHALL show its title as text, its number of units and its graph (see "A point is drawn as a graph"). The structure SHALL be read-only.
 
 #### Scenario: Select a point
 - **WHEN** the user clicks point 4 in the list
@@ -146,7 +146,7 @@ The 討論點 tab of step 4 SHALL list the points in time order, each with its n
 - **THEN** the tab says 「這場沒有找到交鋒（沒有人提問或攻擊對方而得到回應）。」
 
 ### Requirement: The 討論點 tab explains itself
-The tab SHALL show one line that says what a point is and how to read the graph. When the points have verdicts, it SHALL show the legend of the verdict icons with the text 「隱含：沒有直接說，但從內容可推出答案」.
+The tab SHALL show one line that says what a point is and how to read the graph. It SHALL NOT show a legend.
 
 #### Scenario: Hint
 - **WHEN** the user opens the tab
@@ -170,27 +170,12 @@ The note about what is sent to OpenRouter SHALL cover the step that makes the di
 - **WHEN** the exchange model is the default and the analysis step is open for a debate of about 29,000 characters and 89 turns
 - **THEN** the estimate of the exchange step is about US$0.13
 
-### Requirement: The 討論點 tab corrects answer verdicts
-The verdict of a question for a candidate SHALL show on the box of the question, one for each candidate who was judged, as a menu with 有回答, 隱含回答 and 沒有回答. A changed verdict SHALL show 已修改, and its menu SHALL mark the model's value with 「（模型）」. The tab SHALL have no other control that changes saved data.
-
-#### Scenario: Change a verdict
-- **WHEN** the model judged a question not answered and the user chooses 隱含回答
-- **THEN** the correction is saved, the box of the question shows ◐ 隱含回答 and 已修改
-
-#### Scenario: One answer to two questions
-- **WHEN** one unit of a candidate answers two question units
-- **THEN** each question box has its own verdict for that candidate
-
-#### Scenario: Read-only structure
-- **WHEN** the user reads a point
-- **THEN** no box has a checklist of points, a 「這不是回應」 button or a title field
-
 ### Requirement: A point is drawn as a graph
-The selected point SHALL be drawn as a graph. One box SHALL be one unit, with the speaker, the time, the text, and the kind of a reaction (接受, 質疑 or 再問) when it has one. A box SHALL NOT show a role tag (問, 攻擊, 鋪陳, 回應, 反應). The time SHALL open the video at that unit as the unit list does.
+The selected point SHALL be drawn as a graph. One box SHALL be one unit, with the speaker, the time, and the text. A box SHALL NOT show a role tag (問, 攻擊, 鋪陳, 回應, 反應), a reaction kind or an answer verdict. The time SHALL open the video at that unit as the unit list does.
 
 #### Scenario: A box
-- **WHEN** a point holds a unit of a candidate that challenges an answer, with the kind 質疑
-- **THEN** its box shows the name of the candidate, the time, the text and 質疑, and no role tag
+- **WHEN** a point holds a unit of a candidate that challenges an answer
+- **THEN** its box shows the name of the candidate, the time and the text, and no tag
 
 ### Requirement: A line of the graph is one reply
 One line SHALL be one reply, from the unit that is replied to (above) to the unit that replies (below), and a dashed line SHALL go from a setup to the unit that it prepares. A unit that is replied to by several units SHALL have several lines below it, and a unit that replies to several units SHALL have several lines above it.
@@ -215,7 +200,7 @@ The units of one turn that reply to the same stack of units (or to nothing) SHAL
 - **THEN** the three answer units are one stack under the stack of the three questions, with one line between the stacks
 
 ### Requirement: A line shows which sentences are answered
-When the pointer is on a line, or the keyboard focus is on it, the sentences that are replied to SHALL be marked in the box above, the two ends of the line SHALL stay clear, and the other boxes SHALL fade. When the pointer is on a box, the lines from that box up SHALL be marked in the same way. A line SHALL show the answer verdict of the reply (有回答, 隱含回答 or 沒有回答) or the kind of the reaction, when there is one.
+When the pointer is on a line, or the keyboard focus is on it, the sentences that are replied to SHALL be marked in the box above, the two ends of the line SHALL stay clear, and the other boxes SHALL fade. When the pointer is on a box, the lines from that box up SHALL be marked in the same way. A line SHALL NOT show a tag.
 
 #### Scenario: Hover on a line
 - **WHEN** a unit holds three questions, a reply answers the second, and the user moves the pointer on the line of that reply
@@ -293,3 +278,10 @@ When a unit of the point replies to a unit that is in another point and not in t
 #### Scenario: A closing statement quotes an earlier answer
 - **WHEN** a unit of point 12 replies to a unit that is only in point 3
 - **THEN** its box shows 「↖ 回頭提：」 with the title of point 3, and a click selects point 3 with that unit marked
+
+### Requirement: The 討論點 tab is read-only
+The 討論點 tab SHALL have no control that changes saved data.
+
+#### Scenario: Read-only structure
+- **WHEN** the user reads a point
+- **THEN** no box has a verdict menu, a checklist of points, a 「這不是回應」 button or a title field

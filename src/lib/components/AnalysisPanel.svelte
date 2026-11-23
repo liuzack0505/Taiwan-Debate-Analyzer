@@ -21,7 +21,7 @@
   <StepHead title={app.source?.title} name="逐句分類">
     {#snippet info()}
       <p id="analyze-info">{app.analyzeInfo.counts}{#if app.analyzeInfo.estimate}{done ? '重新分析' : '開始分析'}{app.analyzeInfo.estimate}{/if}</p>
-      {#if app.canRedoExchanges}<p id="redo-exchanges-info">{app.redoExchangesInfo}</p>{/if}
+      {#if app.canRedoExchanges && app.redoExchangesInfo}<p id="redo-exchanges-info">{app.redoExchangesInfo}</p>{/if}
       {#if failedTurns.length && !app.analyzing}
         <p class="muted" id="exchange-failed">有 {failedTurns.length} 輪的交鋒沒有找完整（{failedTurns.map((f) => `第 ${f.turn} 輪，${nameOf(f.speaker)}，${f.units.length} 個單位`).join('；')}）：模型的回答沒有通過檢查，這些單位不在任何交鋒裡。可以按「只重做交鋒分析」再試一次。</p>
       {/if}

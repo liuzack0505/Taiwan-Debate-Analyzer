@@ -1,9 +1,7 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import type { PointChain } from '../shared/exchanges.ts';
-  import { graphPath, layoutGraph, markSpans, stackGraph, type EdgeDetail, type GraphBox, type TreeRow } from '../shared/explore.ts';
-  import { VERDICT_ICONS } from '../shared/labels.ts';
+  import { graphPath, layoutGraph, markSpans, stackGraph, type GraphBox } from '../shared/explore.ts';
   import { fmtTime } from '../shared/segment.ts';
   import type { Sentence } from '../shared/types.ts';
   import type { Who } from '../client/util.ts';
@@ -15,30 +13,20 @@
   // 一個單位回頭提別條線的話（或別條線後來回來講它）：方塊下面有一個按鈕，按了到那條線的那個方塊。
   // 圖沒有自己的上下捲動（整頁只有一個捲軸）；圖比畫面寬時才左右捲。
   // 指著的方塊（或線）回應的話不在畫面裡時：圖的最上面浮出一條「回應的是」，寫那段話（講者、時間、被回應的那幾句），按了捲到那個方塊。
-  // 只依傳進來的資料畫；回答判斷（foot）由用的地方給
+  // 只依傳進來的資料畫
   let {
     chain,
     byId,
-    rows,
     who,
-    L,
-    detailOf,
     onSeek,
-    foot,
     refTitle,
     onJump,
     focus,
   }: {
     chain: PointChain;
     byId: ReadonlyMap<string, Sentence>;
-    /** chainTree 的列：每個單位的反應的種類、放在它那裡的回答判斷 */
-    rows: TreeRow[];
     who: (id: string) => Who;
-    L: (kind: string, key: string) => string;
-    /** 一條回應的線的說明（回答判斷、反應的種類） */
-    detailOf: (child: Sentence, parent: Sentence) => EdgeDetail;
     onSeek?: (t: number) => void;
-    foot?: Snippet<[TreeRow]>;
     /** 別條討論線的標題（給「回頭提」的按鈕） */
     refTitle?: (point: string) => string;
     /** 按了「回頭提」的按鈕：到那條線的那個單位 */
@@ -47,11 +35,6 @@
     focus?: string | null;
   } = $props();
 
-  // 回答判斷放在問題的方塊（每位候選人一個），不放在回應的方塊：一段話一次回答好幾個問題時才看得出哪個判斷是哪一題的
-  let rowOf = $derived.by(() => {
-    const byQuestion = Map.groupBy(rows.flatMap((r) => r.verdicts), (v) => v.question);
-    return new Map(rows.map((r) => [r.id, { ...r, verdicts: byQuestion.get(r.id) ?? [] }]));
-  });
   // 只放「回頭提」（這個單位回應別的討論點裡的話）；同一疊到同一個討論點只留一個按鈕
   let refsOf = $derived(Map.groupBy((chain.refs ?? []).filter((r) => r.back).filter((r, i, all) => all.findIndex((x) => sg.stackOf.get(x.unit) === sg.stackOf.get(r.unit) && x.point === r.point) === i), (r) => r.unit));
   let opened = new SvelteSet<string>();
@@ -111,14 +94,7 @@
       const b = layout.boxes.get(e.to);
       if (!a || !b) return [];
       const replies = e.links.filter((l) => l.kind === 'reply' && byId.has(l.from) && byId.has(l.to));
-      // 線上的標記：這條線代表的回應裡，不一樣的回答判斷和反應
-      const tags = new Map<string, EdgeDetail>();
-      for (const l of replies) {
-        const d = detailOf(byId.get(l.to)!, byId.get(l.from)!);
-        if (d.answered) tags.set(`a:${d.answered}`, d);
-        else if (d.reaction) tags.set(`r:${d.reaction}`, d);
-      }
-      return [{ ...e, key: `${e.to}>${e.from}`, ...graphPath({ ...a, h: stackHeights.get(e.from) ?? a.h }, b, 32, { floor: layout.floor.get(e.from), mids: layout.routes.get(`${e.from}>${e.to}`) }), replies, tags: [...tags.values()], spans: replies.reduce((n, l) => n + l.spans.length, 0) }];
+      return [{ ...e, key: `${e.to}>${e.from}`, ...graphPath({ ...a, h: stackHeights.get(e.from) ?? a.h }, b, 32, { floor: layout.floor.get(e.from), mids: layout.routes.get(`${e.from}>${e.to}`) }), replies, spans: replies.reduce((n, l) => n + l.spans.length, 0) }];
     }),
   );
 
@@ -261,20 +237,12 @@
         {/if}
       {/each}
     </svg>
-    {#each edges as e (e.key)}
-      {#if e.tags.length}
-        <span class="tg-tag" role="presentation" class:on={active.has(e.key)} data-edge-tag={e.key} style="left:{e.mid.x}px; top:{e.mid.y}px" onpointerenter={() => (hoverEdge = e.key)} onpointerleave={() => (hoverEdge = null)}>
-          {#each e.tags as d, k (k)}{#if k}<span class="sep" aria-hidden="true">·</span>{/if}{#if d.answered}<i class="vd-ico" data-answered={d.answered} aria-hidden="true">{VERDICT_ICONS[d.answered] ?? ''}</i>{L('answered', d.answered)}{:else}{L('reaction', d.reaction!)}{/if}{/each}
-        </span>
-      {/if}
-    {/each}
     {#each sg.stacks.filter((st) => st.ids.length > 1) as st (st.id)}
       {@const b = layout.boxes.get(st.id)}
       {#if b}<div class="tg-stack" data-stack={st.id} style="left:{b.x - 6}px; top:{b.y - 6}px; width:{W + 12}px; height:{(stackHeights.get(st.id) ?? 0) + 12}px"></div>{/if}
     {/each}
     {#each ids as id (id)}
       {@const u = byId.get(id)!}
-      {@const r = rowOf.get(id)}
       {@const b = boxes.get(id)}
       {@const long = u.text.length > LONG}
       {@const view = shown(id, u.text, lit.spans.get(id) ?? [])}
@@ -294,11 +262,9 @@
         <header class="tg-head">
           <span class="who"><span class="dot" style="--c:{who(u.speaker).color}"></span>{nameOf(u.speaker)}</span>
           {#if onSeek}<button class="ts" type="button" data-seek={u.start} aria-label="從 {fmtTime(u.start)} 播放影片" onclick={() => onSeek(u.start)}>{fmtTime(u.start)}</button>{:else}<span class="t">{fmtTime(u.start)}</span>{/if}
-          {#if r?.reaction}<span class="reaction" data-reaction={r.reaction}>{L('reaction', r.reaction)}</span>{/if}
         </header>
         <p class="tg-text" class:clamp={long && !opened.has(id)}>{#if view.lead}…{/if}{#each view.segs as seg, k (k)}{#if seg.on}<mark data-answered-span>{seg.text}</mark>{:else}{seg.text}{/if}{/each}</p>
         {#if long}<button type="button" class="tg-more" data-more={id} aria-expanded={opened.has(id)} onclick={() => toggle(id)}>{opened.has(id) ? '收起' : '全文'}</button>{/if}
-        {#if foot && r?.verdicts.length}<footer class="tg-foot">{@render foot(r)}</footer>{/if}
         {#if refsOf.get(id)?.length}
           <footer class="tg-refs">
             {#each refsOf.get(id) ?? [] as x (x.other + x.back)}
@@ -338,24 +304,18 @@
   .hovering .tg-line:not(.on) { opacity: 0.15; }
   .tg-hit { fill: none; stroke: transparent; stroke-width: 20; pointer-events: stroke; cursor: pointer; outline: none; }
   .tg-hit:focus-visible { stroke: color-mix(in srgb, var(--accent) 25%, transparent); }
-  .tg-tag { position: absolute; z-index: 2; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 4px; padding: 1px 9px; border: 1px solid var(--rule); border-radius: 999px; background: var(--surface); font-size: var(--fs-2xs); white-space: nowrap; }
-  .tg-tag.on { border-color: var(--accent); }
-  .tg-tag .sep { color: var(--muted); }
   .tg-stack { position: absolute; z-index: 0; box-sizing: border-box; border-radius: 18px; background: color-mix(in srgb, var(--line) 55%, transparent); }
-  .hovering .tg-tag:not(.on) { opacity: 0.25; }
   .tg-node { position: absolute; z-index: 1; box-sizing: border-box; padding: 12px 14px 14px; border: 1px solid var(--line); border-top: 4px solid var(--c); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); transition: opacity 0.12s; }
   .tg-node.dim { opacity: 0.3; }
   .tg-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-s); }
   .tg-head .who { display: inline-flex; align-items: center; font-weight: 600; }
   .tg-head :global(.ts) { width: auto; }
   .tg-head .t { color: var(--muted); font-variant-numeric: tabular-nums; }
-  .reaction { padding: 1px 8px; border: 1px solid var(--rule); border-radius: 6px; color: var(--muted); font-size: var(--fs-2xs); }
   .tg-text { margin: 8px 0 0; font-size: var(--fs-s); line-height: 1.7; }
   .tg-text.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
   .tg-more { margin-top: 4px; padding: 2px 0; border: 0; background: transparent; color: var(--accent); font-size: var(--fs-2xs); cursor: pointer; }
   .tg-more:hover { text-decoration: underline; }
   .tg-text mark { padding: 2px 0; border-radius: 3px; background: color-mix(in srgb, var(--accent) 32%, transparent); color: inherit; }
-  .tg-foot { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .tg-node.arrived { outline: 3px solid var(--accent); outline-offset: 2px; }
   .tg-refs { margin-top: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
   .tg-ref { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 28px; padding: 2px 10px; border: 1px dashed var(--rule); border-radius: 999px; background: transparent; color: var(--muted); font-size: var(--fs-2xs); text-align: left; cursor: pointer; }

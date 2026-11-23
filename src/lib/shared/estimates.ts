@@ -66,15 +66,6 @@ export function classifyEstimate(chars: number, items: number): Estimate {
   return { tokens, usd: (tokens / 1e6) * 0.042 };
 }
 
-/**
- * 回應那幾個階段的 Jev（只重做回應時）：每個問題對每位回應的候選人的判斷（回應最多 TURN_CHARS = 1200 字加上問題，連指示約 1700 token），
- * 每個反應約 1800 token。判斷和反應的數目在找交鋒之前不知道：用這份分析存著的數目
- */
-export function replyJevEstimate(judgments: number, reactions: number): Estimate {
-  const tokens = Math.round(judgments * 1700 + reactions * 1800);
-  return { tokens, usd: (tokens / 1e6) * 0.042 };
-}
-
 const usdText =(usd: number) => (usd < 0.01 ? '0.01 以下' : usd.toFixed(2));
 /** 「粗估約 X 萬 token，約 US$Y。」；不知道價錢時只有 token */
 export const formatEstimate = (e: Estimate): string => `粗估約 ${(e.tokens / 1e4).toFixed(1)} 萬 token${e.usd === null ? '' : `，約 US$${usdText(e.usd)}`}。`;

@@ -72,17 +72,6 @@ The public pages SHALL use the colors, radii and fonts of the local app, keep th
 - **WHEN** a visitor clicks every button on an analysis page
 - **THEN** no request is made except the example files and YouTube
 
-### Requirement: The analysis page shows the exchanges
-When the bundle has chains, the analysis page SHALL show the exchanges, read-only, in the same form as the local results. When the bundle has no chains the page SHALL NOT show an empty panel.
-
-#### Scenario: Bundle with exchanges
-- **WHEN** the user opens an analysis whose bundle has chains
-- **THEN** the exchanges are shown with no controls to change them
-
-#### Scenario: Bundle without exchanges
-- **WHEN** the user opens an analysis whose bundle has no chains
-- **THEN** no exchanges panel is shown
-
 ### Requirement: Each published analysis has a read-only explore page
 The address `/a/<id>/explore` SHALL show the explore page of the local app (see `debate-explorer`) for the published analysis: the canvas with the transcript, the panel with its modes and the video tab, and the mini-map. It SHALL fill the window and SHALL have a link back to the statistics page `/a/<id>`. It SHALL NOT have a control that changes data. When the id has no file, the page SHALL say that the analysis was not found and link to the home page.
 
@@ -96,7 +85,7 @@ The address `/a/<id>/explore` SHALL show the explore page of the local app (see 
 
 #### Scenario: No edit control
 - **WHEN** the visitor selects a chain and clicks one of its reply rows
-- **THEN** the verdicts are text and not menus, and no request is made except the example files and YouTube
+- **THEN** the page has no menu and no button that changes data, and no request is made except the example files and YouTube
 
 #### Scenario: Unknown id
 - **WHEN** the visitor opens `/a/<id>/explore` for an id that is not published
@@ -114,7 +103,7 @@ The hover card of a unit on the public explore page SHALL show the speaker, the 
 - **THEN** the card shows 類別 攻擊 and the topic with no percentage
 
 ### Requirement: The public pages have no control that starts work or changes data
-No public page SHALL have a control that starts a transcription, an analysis or a summary, publishes, downloads, or changes a category, a detail, a link or a verdict.
+No public page SHALL have a control that starts a transcription, an analysis or a summary, publishes, downloads, or changes a category, a detail or a link.
 
 #### Scenario: Statistics page
 - **WHEN** the statistics page shows an analysis with a summary

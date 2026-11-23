@@ -1,9 +1,8 @@
-// 探索頁的純函式：段落、回應鏈的清單、連線的說明、畫布的縮放
+// 探索頁的純函式：段落、回應鏈的清單、畫布的縮放
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { exchangeView, judgmentKey, pointChains } from '../src/lib/shared/exchanges.ts';
-import { between, boundsOf, centerColumn, centerOn, chainRows, chainTree, chainView, edgeDetail, edgePath, firstView, fitView, graphPath, isPhone, layoutGraph, markSpans, stackGraph, paragraphs, placeCard, preview, READABLE_K, unitAt, unitCard, zoomAt } from '../src/lib/shared/explore.ts';
-import { effJudgment } from '../src/lib/shared/label-edits.ts';
+import { exchangeView, pointChains } from '../src/lib/shared/exchanges.ts';
+import { between, boundsOf, centerColumn, centerOn, chainRows, chainTree, chainView, edgePath, firstView, fitView, graphPath, isPhone, layoutGraph, markSpans, stackGraph, paragraphs, placeCard, preview, READABLE_K, unitAt, unitCard, zoomAt } from '../src/lib/shared/explore.ts';
 import type { Sentence, UnitLink } from '../src/lib/shared/types.ts';
 
 const u = (idx: number, speaker: string, text: string, cue = idx): Sentence => ({ id: `s${idx}`, idx, speaker, start: idx * 10, end: idx * 10 + 9, text, cue });
@@ -39,27 +38,23 @@ const asks: UnitLink = { asks: true };
 const re = (...to: string[]): UnitLink => ({ replies: to.map((unit) => ({ unit, spans: [] })) });
 const viewOf = (units: Sentence[], m: Record<string, UnitLink>) => exchangeView(units, new Map(Object.entries(m)));
 
-test('chain rows: the title of the point, its first unit, its size and the verdicts of its questions, with the user edit', () => {
+test('chain rows: the title of the point, its first unit and its size; no verdict', () => {
   const units = [u(0, 'c1', '請問你知道斯文裡二期整合了幾年？'), u(1, 'c2', '謝謝'), u(2, 'c1', '你的回答有搭嗎'), u(3, 'c2', '有'), u(4, 'c1', '另一題？'), u(5, 'c2', '回答')];
   const view = viewOf(units, { s0: asks, s1: re('s0'), s2: re('s1'), s3: re('s2'), s4: asks, s5: re('s4') });
   const chains = pointChains([{ id: 'p1', title: '斯文裡二期', units: ['s0', 's1', 's2', 's3'] }, { id: 'p2', title: '另一題', units: ['s4', 's5'] }], view);
   const byId = new Map(units.map((x) => [x.id, x]));
-  const judgments = new Map([[judgmentKey('s0', 'c2'), { answered: 'none', nonReply: 'deflect' }]]);
-  const edits = new Map([[judgmentKey('s0', 'c2'), { answered: 'reply' }]]);
-  const rows = chainRows(chains, byId, [...judgments.keys()], (k) => effJudgment(k, judgments, edits));
+  const rows = chainRows(chains, byId);
   assert.equal(rows.length, 2);
-  assert.deepEqual(rows[0], { id: 'p1', title: '斯文裡二期', start: 0, speaker: 'c1', preview: '請問你知道斯文裡二期整合了幾年？', size: 4, verdicts: [{ key: 's0:c2', question: 's0', cand: 'c2', answered: 'reply' }] });
-  assert.deepEqual(rows[1].verdicts, []);
+  assert.deepEqual(rows[0], { id: 'p1', title: '斯文裡二期', start: 0, speaker: 'c1', preview: '請問你知道斯文裡二期整合了幾年？', size: 4 });
+  assert.equal(rows[1].size, 2);
 });
 
-test('chain tree: replies under the unit they point at in time order, role tags from the links, the reaction kind, verdicts on the first response of the candidate', () => {
+test('chain tree: replies under the unit they point at in time order; a row has only the id, the parent and the depth', () => {
   // s0 問（c1）→ s1 回應（c2）→ s2 反應（c1，追問）→ s4 回應（c2）；s0 → s3 回應（c2，第二個回應單位）；s0 → s5 回應（c3）
   const units = [u(0, 'c1', '請問？'), u(1, 'c2', '答一'), u(2, 'c1', '你沒有回答？'), u(3, 'c2', '答二'), u(4, 'c2', '再答'), u(5, 'c3', '我也回答')];
   const view = viewOf(units, { s0: asks, s1: re('s0'), s2: { asks: true, ...re('s1') }, s3: re('s0'), s4: re('s2'), s5: re('s0') });
   const [chain] = pointChains([{ id: 'p1', title: '一題', units: units.map((x) => x.id) }], view);
-  const byId = new Map(units.map((x) => [x.id, x]));
-  const verdicts: Record<string, { answered: string; nonReply: null }> = { 's0:c2': { answered: 'none', nonReply: null }, 's0:c3': { answered: 'reply', nonReply: null } };
-  const tree = chainTree(chain, byId, { roles: view, judgmentKeys: Object.keys(verdicts), judgmentOf: (k) => verdicts[k] ?? null, reactionOf: (id) => (id === 's2' ? 'challenges' : null) });
+  const tree = chainTree(chain);
   assert.deepEqual(
     tree.map((r) => [r.id, r.depth, r.parent]),
     [
@@ -71,40 +66,16 @@ test('chain tree: replies under the unit they point at in time order, role tags 
       ['s5', 1, 's0'],
     ]
   );
-  const at = Object.fromEntries(tree.map((r) => [r.id, r.verdicts.map((v) => `${v.key}=${v.answered}`)]));
-  assert.deepEqual(at.s1, ['s0:c2=none'], 'on the first response row of c2, not on s3 or s4');
-  assert.deepEqual([at.s3, at.s4, at.s0], [[], [], []]);
-  assert.deepEqual(at.s5, ['s0:c3=reply']);
-  assert.deepEqual(tree.map((r) => r.reaction), [undefined, undefined, 'challenges', undefined, undefined, undefined]);
+  assert.deepEqual(Object.keys(tree[2]).sort(), ['depth', 'id', 'parent']);
 });
 
-test('a point without the response of a candidate: the verdict goes to the question row; a lead-in is above its attack', () => {
+test('a point without the response of a candidate; a lead-in is above its attack', () => {
   // 媒體問 s0；c1 的回應 s1 不在這個討論點；c2 的 s2 在。另外：鋪陳 s3、攻擊 s4、回應 s5
   const units = [u(0, 'other', '請問午餐和機場？'), u(1, 'c1', '機場的回答'), u(2, 'c2', '午餐的回答'), u(3, 'c1', '先講背景'), u(4, 'c1', '你的午餐失敗'), u(5, 'c2', '沒有失敗')];
   const view = viewOf(units, { s0: asks, s1: re('s0'), s2: re('s0'), s3: { setup: 's4' }, s4: {}, s5: re('s4') });
   const [chain] = pointChains([{ id: 'p1', title: '營養午餐', units: ['s0', 's2', 's3', 's4', 's5'] }], view);
-  const byId = new Map(units.map((x) => [x.id, x]));
-  const judgmentOf = () => ({ answered: 'reply', nonReply: null });
-  const tree = chainTree(chain, byId, { roles: view, judgmentKeys: ['s0:c1', 's0:c2'], judgmentOf });
+  const tree = chainTree(chain);
   assert.deepEqual(tree.map((r) => [r.id, r.depth]), [['s0', 0], ['s2', 1], ['s3', 0], ['s4', 1], ['s5', 2]]);
-  assert.deepEqual(tree.map((r) => r.verdicts.map((v) => v.cand)), [['c1'], ['c2'], [], [], []]);
-});
-
-test('edge detail: the tag of the later unit, the verdict for a response to a judged question, the kind of a reaction', () => {
-  const q = u(0, 'c1', '請問？');
-  const a = u(1, 'c2', '我不回答');
-  const f = u(2, 'c1', '你沒有回答');
-  const b = u(3, 'c2', '好，我回答');
-  const r = u(4, 'c1', '還是沒有');
-  const view = viewOf([q, a, f, b, r], { s0: asks, s1: re('s0'), s2: re('s1'), s3: re('s2', 's0'), s4: re('s1') });
-  const judgments = new Map([[judgmentKey('s0', 'c2'), { answered: 'none', nonReply: 'deflect' }]]);
-  const opts = { roles: view, judgmentOf: (k: string) => effJudgment(k, judgments, null), reactionOf: (id: string) => (id === 's2' ? 'challenges' : null) };
-  assert.deepEqual(edgeDetail(a, q, opts), { child: 's1', parent: 's0', answered: 'none', nonReply: 'deflect' });
-  assert.deepEqual(edgeDetail(f, a, opts), { child: 's2', parent: 's1', reaction: 'challenges' });
-  // 回應一個反應，也回應問題：這條線的判斷是上面最近的那個問題的
-  assert.deepEqual(edgeDetail(b, f, opts), { child: 's3', parent: 's2', answered: 'none', nonReply: 'deflect' });
-  // 沒有判斷種類的反應：只有標籤
-  assert.deepEqual(edgeDetail(r, a, opts), { child: 's4', parent: 's1' });
 });
 
 test('view maths: fit, zoom around a point, clamp, center and ease', () => {

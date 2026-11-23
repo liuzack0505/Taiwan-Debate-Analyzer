@@ -6,13 +6,13 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { applyCorrections, buildSentences, CURRENT_UNITS, hasSentencePunctuation, markTrimmed, MIN_UNIT_CHARS } from '../shared/segment.ts';
 import type { Candidate, Cue, Label, Point, Run, Sentence, UnitLink } from '../shared/types.ts';
-import { exchangeView, judgmentKey, type Section } from '../shared/exchanges.ts';
-import { classify, cutText, jevModel, judgeAnswers, judgeReactions, mapPool, type ClassifyItem } from './jev.ts';
+import { exchangeView, type Section } from '../shared/exchanges.ts';
+import { classify, jevModel, mapPool, type ClassifyItem } from './jev.ts';
 import { settingNum } from './settings.ts';
 import { mockLinks } from './mock.ts';
 import { issuePoints, plainPoints } from './discussion-points.ts';
-import { buildClassifyQuestions, buildReactionQuestion, CONTEXT_AFTER, CONTEXT_BEFORE } from './questions.ts';
-import { applyJudgmentRecheck, applyLabelRecheck, applyReactionRecheck, canRecheck, judgmentQuestions, lowFields, recheckAll, recheckModel, type RecheckItem } from './recheck.ts';
+import { buildClassifyQuestions, CONTEXT_AFTER, CONTEXT_BEFORE } from './questions.ts';
+import { applyLabelRecheck, canRecheck, lowFields, recheckAll, recheckModel, type RecheckItem } from './recheck.ts';
 import { canExchange, exchangeConcurrency, exchangeIndex, exchangeModel, exchangeTranscript, exchangeTurn, roleName, unitTranscript, type ExchangeTurn } from './exchanges.ts';
 import * as runs from './runs.ts';
 import { state } from './state.ts';
@@ -119,29 +119,12 @@ interface JobInput {
   groups: number[];
   split?: Omit<SplitResult, 'groups'>;
   source: BuildInput;
-  /** 接續時已經做好的回應階段（連線、討論點、判斷、反應），和語言模型的花費 */
-  done?: { links?: [string, UnitLink][]; points?: Point[]; judgments?: [string, Judgment][]; reactions?: [string, Reaction][]; modelCost?: number; exchangeFailed?: FailedTurn[] };
+  /** 接續時已經做好的回應階段（連線、討論點），和語言模型的花費 */
+  done?: { links?: [string, UnitLink][]; points?: Point[]; modelCost?: number; exchangeFailed?: FailedTurn[] };
   /** 接續或只重做回應時：存著的分類是哪個服務、哪個模型做的（這次沒有再分類就照舊） */
   savedMeta?: { mode?: string; model?: string };
 }
 
-/** 一個問題、一位候選人：回答、隱含回答或沒有回答；沒有回答時的方式 */
-export interface Judgment {
-  answered: string;
-  nonReply: string | null;
-  confidence: number;
-  /** 沒有回答時，「哪一種不回答」的信心（Jev 的；沒有回答才有） */
-  nonReplyConfidence?: number;
-  /** 複查模型重選過：Jev 原本的答案（有這個欄位就是問過了） */
-  recheck?: { answered: string; nonReply: string | null };
-}
-/** 對回應的反應：接受、質疑或再問一次 */
-export interface Reaction {
-  kind: string;
-  confidence: number;
-  /** 複查模型重選過：Jev 原本的種類 */
-  recheck?: { kind: string };
-}
 async function runJob(runId: string, { signal, cfg, labels, tokens, mode, groups, split, source, done, savedMeta }: JobInput): Promise<void> {
   // 單位在「切分單位」那一步就切好了（startAnalysis 從 units.json 拿分組）；分析只依單位分類
   const { cands, sents, items, fingerprint, cues } = buildItems({ ...source, groups, minChars: cfg.minUnitChars, contextBefore: cfg.contextBefore, contextAfter: cfg.contextAfter });
@@ -149,11 +132,8 @@ async function runJob(runId: string, { signal, cfg, labels, tokens, mode, groups
   const jev = { signal, model: cfg.jevModel, concurrency: cfg.concurrency };
   const candPayload = cands.map(({ id, number, name: n, label }) => ({ id, number, name: n, label }));
   const meta: { mode: string; model: string | undefined; tokens: number; at: string | undefined; exchangeModel: string | null; modelCost: number; exchangeFailed: FailedTurn[] } = { mode: savedMeta?.mode ?? mode, model: savedMeta?.model, tokens, at: undefined, exchangeModel: cfg.exchangeModel, modelCost: done?.modelCost ?? 0, exchangeFailed: done?.exchangeFailed ?? [] };
-  // 回應的階段：每個單位的連線、討論線、問題被回答了多少、反應的種類。
-  // 只存連線；討論線的單位、要判斷的問題和判斷的依據都從連線算（shared/exchanges.ts）
+  // 回應的階段：每個單位的連線和討論點。只存連線；討論線的單位從連線算（shared/exchanges.ts）
   const links = new Map<string, UnitLink>(done?.links ?? []);
-  const judgments = new Map<string, Judgment>(done?.judgments ?? []);
-  const reactions = new Map<string, Reaction>(done?.reactions ?? []);
   // 討論點：有這個欄位（空的也算）就是做完了，接續時不再問
   let points: Point[] | null = done?.points ?? null;
   const body = (complete: boolean) => (cur: { overrides?: unknown[]; edits?: unknown } | null) => ({
@@ -170,8 +150,6 @@ async function runJob(runId: string, { signal, cfg, labels, tokens, mode, groups
     ...(split ? { split } : {}),
     links: [...links.entries()],
     ...(points ? { points } : {}),
-    judgments: [...judgments.entries()],
-    reactions: [...reactions.entries()],
   });
   const cancelled = () => Object.assign(new Error('已取消'), { cancelled: true });
 
@@ -196,18 +174,6 @@ async function runJob(runId: string, { signal, cfg, labels, tokens, mode, groups
   if (labels.size < items.length || items.some((it) => !labels.has(it.id))) throw new Error('分析結果不完整');
 
   const save = () => runs.updateStageFile(runId, 'analysis', body(false));
-  const step = async <T, R>(phase: string, list: T[], run: (batch: T[]) => Promise<{ inputTokens?: number; results: (R | undefined)[] }>, keep: (x: R) => void) => {
-    for (let i = 0; i < list.length; i += BATCH) {
-      if (signal.aborted) throw cancelled();
-      if (BATCH_DELAY_MS) await sleep(BATCH_DELAY_MS);
-      await runs.setProgress(runId, 'analysis', progressOf(phase, i, list.length));
-      const r = await run(list.slice(i, i + BATCH));
-      for (const x of r.results) if (x) keep(x);
-      meta.tokens += r.inputTokens || 0;
-      await save();
-      if (signal.aborted) throw cancelled();
-    }
-  };
   const kept = sents.filter((s) => s.speaker !== 'trimmed');
   const role = roleName(cands);
 
@@ -298,39 +264,12 @@ async function runJob(runId: string, { signal, cfg, labels, tokens, mode, groups
     if (signal.aborted) throw cancelled();
   }
 
-  // 回答的判斷：每個問題（要對方回答的開啟單位）、每位回應它的候選人：有沒有回答、沒有回答時的方式。
-  // Jev 讀的就是這位候選人在這個交鋒裡回應的單位；沒有人回應的問題沒有判斷
-  const textOf = (list: string[]) => list.map((id) => byId.get(id)!.text).join('');
-  const labelOf = (id: string) => cands.find((c) => c.id === id)?.label ?? id;
-  const evidence = view.evidence();
-  const answerItems = evidence.filter((w) => !judgments.has(judgmentKey(w.question, w.candidate))).map((w) => ({ key: judgmentKey(w.question, w.candidate), speakerId: w.candidate, question: byId.get(w.question)!.text, reply: textOf(w.units) }));
-  await step('answer', answerItems, (b) => judgeAnswers(b, candPayload, jev), (x) => judgments.set(x.key, { answered: x.answered, nonReply: x.nonReply, confidence: x.confidence, ...(x.nonReplyConfidence !== undefined ? { nonReplyConfidence: x.nonReplyConfidence } : {}) }));
-  const answerRecheck: RecheckItem[] = evidence.flatMap((w) => {
-    const key = judgmentKey(w.question, w.candidate);
-    const j = judgments.get(key);
-    const ask = j ? judgmentQuestions(j, low) : null;
-    if (!j || !ask) return [];
-    const who = labelOf(w.candidate);
-    return [{ id: key, where: `問題單位 ${w.question}；${who}的回答單位 ${w.units.join('、')}`, state: { speaker: who, question: cutText(byId.get(w.question)!.text), reply: cutText(textOf(w.units)) }, questions: ask }];
-  });
-  await recheckPass('recheck-answers', answerRecheck, (id, got) => judgments.set(id, applyJudgmentRecheck(judgments.get(id)!, got)));
-
-  // 反應的種類：候選人對一個回應的反應（提問的人聽完回答之後，或評論對手的回答）
-  const targets = view.reactions();
-  const reactionItems = targets.filter((f) => !reactions.has(f.unit)).map((f) => ({ id: f.unit, speakerId: byId.get(f.unit)!.speaker, question: byId.get(f.exchange)!.text, reply: textOf(f.reply), text: byId.get(f.unit)!.text }));
-  await step('reaction', reactionItems, (b) => judgeReactions(b, candPayload, jev), (x) => reactions.set(x.id, { kind: x.kind, confidence: x.confidence }));
-  const reactionRecheck: RecheckItem[] = targets.flatMap((f) => {
-    const cur = reactions.get(f.unit);
-    if (!cur || cur.recheck || cur.confidence >= low) return [];
-    return [{ id: f.unit, where: `開啟的單位 ${f.exchange}；回應的單位 ${f.reply.join('、')}`, state: { speaker: labelOf(byId.get(f.unit)!.speaker), question: cutText(byId.get(f.exchange)!.text), reply: cutText(textOf(f.reply)), sentence: byId.get(f.unit)!.text }, questions: buildReactionQuestion() }];
-  });
-  await recheckPass('recheck-reactions', reactionRecheck, (id, got) => reactions.set(id, applyReactionRecheck(reactions.get(id)!, got)));
   await runs.completeStage(runId, 'analysis', body(true), { keepLater });
 }
 
 // mode: 'restart' 從第 1 批重跑（丟掉舊結果）；'continue' 只做還沒做的（分類、回應的階段）；
 // 'continue' 只做還沒做的（分類、回應的階段）；
-// 'exchanges' 只重做交鋒的階段（交鋒、討論點、回答的判斷、反應的種類）：單位、分類和使用者的修正都留著，不再問分類
+// 'exchanges' 只重做交鋒的階段（交鋒、討論點）：單位、分類和使用者的修正都留著，不再問分類
 export const ANALYSIS_MODES = ['restart', 'continue', 'exchanges'];
 export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?: string } = {}): Promise<Run> {
   if (!ANALYSIS_MODES.includes(mode)) throw new runs.RunError("mode 必須是 'restart'、'continue' 或 'exchanges'", 400);
@@ -403,7 +342,7 @@ export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?
       await runs.discardStageFile(runId, 'summary');
     }
     // 只重做回應：舊的回應結果先拿掉（分類、使用者的修正留著），取消之後就是一份可以接續的部分結果
-    if (mode === 'exchanges') await runs.updateStageFile(runId, 'analysis', (cur) => ({ ...cur, complete: false, links: [], points: undefined, judgments: [], reactions: [], meta: { ...cur?.meta, modelCost: 0, exchangeFailed: [] } }));
+    if (mode === 'exchanges') await runs.updateStageFile(runId, 'analysis', (cur) => ({ ...cur, complete: false, links: [], points: undefined, meta: { ...cur?.meta, modelCost: 0, exchangeFailed: [] } }));
     await runs.setProgress(runId, 'analysis', progressOf('classify', labels.size, built.items.length));
   } catch (e) {
     jobs.delete(runId);
@@ -412,7 +351,7 @@ export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?
   }
 
   // 接續：存好的回應結果留著，只做還沒做的（段落的種類不影響回應的結果）
-  const done = mode === 'continue' && a ? { links: a.links, points: a.points, judgments: a.judgments, reactions: a.reactions, modelCost: a.meta?.modelCost, exchangeFailed: a.meta?.exchangeFailed } : undefined;
+  const done = mode === 'continue' && a ? { links: a.links, points: a.points, modelCost: a.meta?.modelCost, exchangeFailed: a.meta?.exchangeFailed } : undefined;
   const savedMeta = keep && a?.meta ? { mode: a.meta.mode, model: a.meta.model } : undefined;
   const job = () => runJob(runId, { signal: ac.signal, cfg, labels, tokens, mode, groups: groups!, split, source, done, savedMeta });
   job()

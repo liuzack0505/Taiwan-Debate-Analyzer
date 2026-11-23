@@ -4,7 +4,7 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import type { Label, Sentence, UnitLink } from '../../src/lib/shared/types.ts';
-import { ANSWERED_LABELS, NON_REPLY_LABELS, REACTION_LABELS, SECTION_LABELS } from '../../src/lib/shared/labels.ts';
+import { SECTION_LABELS } from '../../src/lib/shared/labels.ts';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 const { app } = await import('../../src/lib/client/app.svelte.ts');
@@ -47,7 +47,7 @@ beforeEach(() => {
   app.runId = 'r1';
   app.candidates = [{ id: 'c1', number: 1, name: '林志明' }, { id: 'c2', number: 2, name: '陳美玲' }] as typeof app.candidates;
   app.sections = [{ from: 0, to: 5, kind: 'cross' }];
-  app.config = { labels: { answered: ANSWERED_LABELS, nonReply: NON_REPLY_LABELS, reaction: REACTION_LABELS, section: SECTION_LABELS } } as unknown as typeof app.config;
+  app.config = { labels: { section: SECTION_LABELS } } as unknown as typeof app.config;
   app.sentences = units;
   app.labels.clear();
   for (const u of units) if (u.speaker !== 'mod') app.labels.set(u.id, lab());
@@ -55,10 +55,6 @@ beforeEach(() => {
   app.edits.clear();
   app.links.clear();
   for (const [k, v] of Object.entries(links)) app.links.set(k, v);
-  app.reactions.clear();
-  app.reactions.set('s4', { kind: 'challenges' });
-  app.judgments.clear();
-  app.judgments.set('s1:c2', { answered: 'none', nonReply: 'political_point' });
   app.points = [{ id: 'p1', title: '捷運怎麼蓋', units: ['s0'] }, { id: 'p2', title: '捷運的經費', units: ['s1', 's2', 's3', 's4', 's5'] }, { id: 'p3', title: '誰說錯了', units: ['s6', 's7', 's8'] }];
   app.seek = seek as never;
   seek.mockClear();
@@ -91,39 +87,31 @@ const fire = (el: Element, type: string) => {
 const marked = () => all('#track-graph mark[data-answered-span]').map((m) => [m.closest<HTMLElement>('[data-point-unit]')!.dataset.pointUnit, m.textContent]);
 const dimmed = () => all('#track-graph [data-point-unit].dim').map((r) => r.dataset.pointUnit);
 const px = (el: HTMLElement, k: 'left' | 'top') => parseFloat(el.style[k]);
-// 線上的說明：[線, 文字（不含圖示）]
-const tags = () => all('#track-graph [data-edge-tag]').map((t) => [t.dataset.edgeTag, t.textContent!.replace(t.querySelector('.vd-ico')?.textContent ?? '', '').trim()]);
-// 換成另一場：單位（[講者, 文字]，每個 30 秒）、連線、討論點、判斷
-function load(spec: [string, string][], ln: Record<string, UnitLink>, points: { id: string; title: string; units: string[] }[], judgments: Record<string, { answered: string; nonReply: string | null }> = {}) {
+// 沒有回答判斷、反應的種類、線上的說明
+const NO_VERDICT = '[data-edge-tag], [data-verdict], [data-verdict-key], .vd-ico, .vd-chip, .vd-sum, .reaction, .tg-foot, #verdict-legend';
+// 換成另一場：單位（[講者, 文字]，每個 30 秒）、連線、討論點
+function load(spec: [string, string][], ln: Record<string, UnitLink>, points: { id: string; title: string; units: string[] }[]) {
   app.sentences = spec.map(([speaker, text], idx) => ({ id: `s${idx}`, idx, speaker, start: idx * 30, end: idx * 30 + 20, text, cue: idx }));
   app.links.clear();
   for (const [k, v] of Object.entries(ln)) app.links.set(k, v);
-  app.reactions.clear();
-  app.judgments.clear();
-  for (const [k, v] of Object.entries(judgments)) app.judgments.set(k, v as never);
   app.points = points;
   flushSync();
 }
-const saved = async () => {
-  await app.flushOverrides();
-  return puts.at(-1)!.edits!;
-};
-
-test('the list has every point with its number, title, size and verdicts; the first point is selected', () => {
+test('the list has every point with its number, title and size, and no verdict; the first point is selected', () => {
   expect(all('[data-point-row]').map((r) => r.dataset.pointRow)).toEqual(['p1', 'p2', 'p3']);
   expect(q('[data-point-row="p2"]').textContent).toContain('捷運的經費');
   expect(q('[data-point-row="p2"]').textContent).toContain('5 段');
-  expect(q('[data-point-row="p2"]').getAttribute('aria-label')).toContain('沒有回答 1');
+  expect(q('[data-point-row="p2"]').getAttribute('aria-label')).toBe('第 2 個討論點：捷運的經費，5 段');
   expect(q('[data-point-row="p1"]').getAttribute('aria-current')).toBe('true');
   expect(q('#point-title').textContent).toBe('捷運怎麼蓋');
   expect(q('#track-graph').dataset.track).toBe('p1');
   expect(rowIds()).toEqual(['s0']); // 沒有人回應的問題：只有問題，沒有線
   expect(all('#track-graph path').filter((p) => !p.closest('marker')).length).toBe(0);
   expect(q('#points-hint').textContent).toBe('每個討論點是一件被爭論的事：誰提出來、對方怎麼回、後來怎麼追問。一個方塊是一段話，一條線是一個回應；把滑鼠移到線上，被回應的那幾句會標出來。');
-  expect(q('#verdict-legend').textContent).toContain('隱含：沒有直接說，但從內容可推出答案');
+  expect(target.querySelector(NO_VERDICT)).toBeNull();
 });
 
-test('the selected point is a graph: a node for each unit with its tag, speaker, time and whole text; a reaction shows its kind; the time plays the video', () => {
+test('the selected point is a graph: a node for each unit with its speaker, time and whole text, and no tag; the time plays the video', () => {
   click('[data-point-row="p2"]');
   expect(q('[data-point-row="p2"]').getAttribute('aria-current')).toBe('true');
   expect(q('#track-graph').dataset.track).toBe('p2');
@@ -131,7 +119,7 @@ test('the selected point is a graph: a node for each unit with its tag, speaker,
   expect(all('#track-graph [data-point-unit]').map((r) => r.tagName)).toEqual(Array(5).fill('ARTICLE'));
   expect(all('#track-graph [data-point-unit]').map((r) => r.dataset.layer)).toEqual(['0', '1', '1', '2', '3']);
   expect(q('#track-graph .role')).toBeNull(); // 方塊上沒有角色的標籤
-  expect(all('#track-graph .reaction').map((r) => [r.closest<HTMLElement>('[data-point-unit]')!.dataset.pointUnit, r.textContent])).toEqual([['s4', '質疑回答']]);
+  expect(target.querySelector(NO_VERDICT)).toBeNull(); // 沒有反應的種類，也沒有判斷
   expect(target.querySelector('#point-tree, [data-depth]')).toBeNull(); // 沒有縮排的樹了
   const row = node('s3');
   expect(row.textContent).toContain('陳美玲');
@@ -179,8 +167,8 @@ test('a unit that replies to two units is one node with a line to each of them, 
   expect(all('#track-graph [data-point-unit="s5"]').length).toBe(1);
   expect(node('s5').dataset.layer).toBe('3');
   expect(px(node('s5'), 'top')).toBeGreaterThan(px(node('s4'), 'top'));
-  // 線上的說明：回答的判斷（那條線在回答的問題的），或反應的種類；沒有判斷的線沒有。一條線代表的兩個回應判斷一樣：只寫一次
-  expect(tags()).toEqual([['s2>s1', '沒有回答'], ['s4>s2', '質疑回答'], ['s5>s1', '沒有回答']]);
+  // 線上沒有說明
+  expect(all('#track-graph [data-edge-tag]')).toEqual([]);
   // 滑鼠在這個方塊上：往上的兩條線都標出來
   fire(node('s5'), 'pointerenter');
   expect(marked()).toEqual([['s1', '預算又是多少？']]);
@@ -199,7 +187,6 @@ test('hovering or focusing a line marks the answered sentences in the upper node
   expect(node('s1').querySelector('.tg-text')!.textContent).toBe(texts[1]); // 短的單位：文字沒有變
   expect(dimmed()).toEqual(['s4', 's5']);
   expect(all('#track-graph path.tg-line.on').length).toBe(1);
-  expect(all('#track-graph [data-edge-tag].on').map((t) => t.dataset.edgeTag)).toEqual(['s2>s1']);
   fire(line('s2>s1'), 'pointerleave');
   expect([marked(), dimmed()]).toEqual([[], []]);
   // 滑鼠在一疊裡的一個方塊上：只有它自己的回應，同一疊的另一個變淡
@@ -239,7 +226,6 @@ test('a lead-in of the same turn is in one stack with its unit, above it, with n
   expect(px(node('s6'), 'top')).toBeLessThan(px(node('s7'), 'top'));
   expect(px(node('s6'), 'left')).toBe(px(node('s7'), 'left'));
   expect(px(node('s8'), 'top')).toBeGreaterThan(px(node('s7'), 'top'));
-  expect(all('#track-graph [data-edge-tag]')).toEqual([]); // 攻擊沒有回答的判斷
   fire(line('s8>s6'), 'pointerenter');
   expect(dimmed()).toEqual(['s6']); // 被回應的是 s7，不是它的鋪陳
 });
@@ -261,23 +247,17 @@ test('a lead-in that is not in the stack of its unit is a node above it, joined 
   expect(dimmed()).toEqual(['s5', 's6']);
 });
 
-test('a line between two stacks that stands for replies with different verdicts shows each verdict once', () => {
-  // 林志明一輪問兩題（一疊），陳美玲一段話回答兩題：一條線，兩個判斷；判斷的選單各自在它的問題的方塊
+test('a line between two stacks stands for all the replies between them and has no tag', () => {
+  // 林志明一輪問兩題（一疊），陳美玲一段話回答兩題：一條線
   load(
     [['c1', '捷運的錢從哪裡來？'], ['c1', '預算又是多少？'], ['c2', '中央會補助，預算是一百億。']],
     { s0: { asks: true }, s1: { asks: true }, s2: { replies: [re('s0', [0, 5]), re('s1', [0, 3], [3, 7])] } },
     [{ id: 'p1', title: '捷運的經費', units: ['s0', 's1', 's2'] }],
-    { 's0:c2': { answered: 'reply', nonReply: null }, 's1:c2': { answered: 'none', nonReply: 'political_point' } },
   );
   expect(all('#track-graph [data-point-unit]').map((r) => [r.dataset.pointUnit, r.dataset.stackOf, r.dataset.layer])).toEqual([['s0', 's0', '0'], ['s1', 's0', '0'], ['s2', 's2', '1']]);
   expect(all('#track-graph path.tg-hit').map((p) => [p.dataset.edge, p.dataset.spans])).toEqual([['s2>s0', '3']]);
   expect(line('s2>s0').getAttribute('aria-label')).toBe('陳美玲回應林志明的 3 句話');
-  const tag = q('#track-graph [data-edge-tag="s2>s0"]');
-  expect([...tag.querySelectorAll<HTMLElement>('.vd-ico')].map((i) => i.dataset.answered)).toEqual(['reply', 'none']);
-  expect(tag.querySelectorAll('.sep').length).toBe(1);
-  expect(tag.textContent!.replace(/\s+/g, '')).toMatch(/^.?有回答·.?沒有回答$/);
-  expect(all('#point-detail select').map((e) => [e.closest<HTMLElement>('[data-point-unit]')!.dataset.pointUnit, e.dataset.verdict])).toEqual([['s0', 's0:c2'], ['s1', 's1:c2']]);
-  expect(node('s2').querySelector('.tg-foot')).toBeNull();
+  expect(target.querySelector(NO_VERDICT)).toBeNull();
   // 滑鼠在線上：兩題被回應的句子都標出來
   fire(line('s2>s0'), 'pointerenter');
   expect(marked()).toEqual([['s0', '捷運的錢從'], ['s1', '預算又是多少？']]);
@@ -334,38 +314,11 @@ test('a collapsed unit with marked sentences starts at the first of them after a
   expect(marked()).toEqual([['s0', '這是一段很長的開場白，']]);
 });
 
-test('the structure is read-only: no checklist of points, no title field, no 「這不是回應」, no restore button', () => {
+test('the tab is read-only: no verdict menu, no checklist of points, no title field, no 「這不是回應」, no restore button', () => {
   click('[data-point-row="p2"]');
-  expect(target.querySelectorAll('[data-point-picker], [data-point-list], [data-unlink], [data-restore], [data-points-restore], input, #point-moved, #point-loose').length).toBe(0);
+  expect(target.querySelectorAll('[data-point-picker], [data-point-list], [data-unlink], [data-restore], [data-points-restore], input, select, #point-moved, #point-loose').length).toBe(0);
   expect(q('#point-title').tagName).toBe('H3');
-  expect(all('#point-detail select').map((e) => e.dataset.verdict)).toEqual(['s1:c2']); // 只有回答判斷可以改
   expect(puts).toEqual([]);
-});
-
-test('a verdict is a menu on the node of its question, not of the response: the change is saved and marked, and the menu names the model value', async () => {
-  click('[data-point-row="p2"]');
-  expect(node('s2').querySelector('[data-verdict], .tg-foot')).toBeNull(); // 不在第一個回應的方塊
-  const sel = q('[data-point-unit="s1"] [data-verdict="s1:c2"]') as HTMLSelectElement;
-  expect(sel.closest('.tg-foot')).not.toBeNull();
-  expect(sel.value).toBe('none');
-  expect(sel.getAttribute('aria-label')).toBe('陳美玲有沒有回答這個問題');
-  sel.value = 'implicit';
-  sel.dispatchEvent(new Event('change', { bubbles: true }));
-  flushSync();
-  expect(await saved()).toEqual({ 's1:c2': { answered: 'implicit' } });
-  expect(q('[data-point-unit="s1"] .vd-ico').textContent).toBe('◐');
-  expect(q('[data-point-unit="s1"] [data-verdict-edited="s1:c2"]').textContent).toBe('已修改');
-  expect([...(q('[data-verdict="s1:c2"]') as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(['有回答', '隱含回答', '沒有回答（模型）']);
-  expect(tags()[0]).toEqual(['s2>s1', '隱含回答']); // 線上的說明跟著改
-});
-
-test('each judged question has its own verdicts: a follow-up question that is judged gets a menu on its node too', () => {
-  app.judgments.set('s4:c2', { answered: 'reply', nonReply: null });
-  flushSync();
-  click('[data-point-row="p2"]');
-  expect(all('#point-detail select').map((e) => [e.closest<HTMLElement>('[data-point-unit]')!.dataset.pointUnit, e.dataset.verdict, (e as HTMLSelectElement).value])).toEqual([['s1', 's1:c2', 'none'], ['s4', 's4:c2', 'reply']]);
-  expect(tags()).toEqual([['s2>s1', '沒有回答'], ['s4>s2', '質疑回答'], ['s5>s4', '有回答'], ['s5>s1', '沒有回答']]);
-  expect(q('[data-point-row="p2"]').getAttribute('aria-label')).toContain('有回答 1、沒有回答 1');
 });
 
 test('a unit that replies to a unit of another point has a 回頭提 button with the title and the time; the button opens that point and marks the unit; a row of the list clears the mark', async () => {

@@ -3,7 +3,7 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import type { Label, Sentence, UnitLink } from '../../src/lib/shared/types.ts';
-import { ANSWERED_LABELS, NON_REPLY_LABELS, SECTION_LABELS } from '../../src/lib/shared/labels.ts';
+import { SECTION_LABELS } from '../../src/lib/shared/labels.ts';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 const { app } = await import('../../src/lib/client/app.svelte.ts');
@@ -36,7 +36,7 @@ beforeEach(() => {
   app.runId = 'r1';
   app.candidates = [{ id: 'c1', number: 1, name: '林志明' }, { id: 'c2', number: 2, name: '陳美玲' }] as typeof app.candidates;
   app.sections = [{ from: 0, to: 4, kind: 'cross' }];
-  app.config = { labels: { answered: ANSWERED_LABELS, nonReply: NON_REPLY_LABELS, section: SECTION_LABELS } } as unknown as typeof app.config;
+  app.config = { labels: { section: SECTION_LABELS } } as unknown as typeof app.config;
   app.sentences = units;
   app.labels.clear();
   for (const u of units) app.labels.set(u.id, lab());
@@ -44,11 +44,7 @@ beforeEach(() => {
   app.edits.clear();
   app.links.clear();
   for (const [k, v] of Object.entries(links)) app.links.set(k, v);
-  app.reactions.clear();
-  app.reactions.set('s3', { kind: 'challenges' });
   app.points = [{ id: 'p1', title: '捷運的經費', units: ['s0', 's1', 's2', 's3', 's4'] }, { id: 'p2', title: '誰說錯了', units: ['s5', 's6'] }];
-  app.judgments.clear();
-  app.judgments.set('s0:c2', { answered: 'none', nonReply: 'political_point' });
   target = document.createElement('div');
   document.body.append(target);
   c = mount(ExplorePage, { target, props: { source: app.exploreSource, title: '測試', backHref: '/runs/r1?step=summary', backLabel: '回到政見摘要' } });
@@ -74,11 +70,11 @@ const treeIds = () => all('[data-tree-row]').map((r) => r.dataset.treeRow);
 test('the point list jumps to a point; the point is a tree with its title, indentation and tags, and no verdict on the rows', () => {
   expect(q('[data-mode="chains"]').textContent).toBe('討論點');
   expect(q('#chain-count').textContent).toBe('2 個');
-  // 沒選：全部討論點的清單（標題、幾段、判斷的摘要）
+  // 沒選：全部討論點的清單（標題、幾段），沒有交鋒表
   expect(all('[data-chain-row]').map((r) => r.dataset.chainRow)).toEqual(['p1', 'p2']);
   expect(q('[data-chain-row="p1"] .tx').textContent).toBe('捷運的經費');
   expect(q('[data-chain-row="p1"]').textContent).toContain('5 段');
-  expect(q('[data-chain-row="p1"]').getAttribute('aria-label')).not.toContain('沒有回答'); // 清單的列上沒有回答判斷
+  expect(q('#exchange-counts, .ep-exchanges')).toBeNull();
   click('[data-chain-row="p2"]');
   expect(q('#chain-current').dataset.chain).toBe('p2');
   expect(q('#chain-name').textContent).toBe('誰說錯了');
@@ -95,12 +91,11 @@ test('the point list jumps to a point; the point is a tree with its title, inden
   expect(treeIds()).toEqual(['s0', 's1', 's3', 's4', 's2']);
   expect(all('[data-tree-row]').map((r) => r.dataset.depth)).toEqual(['0', '1', '2', '3', '1']);
   expect(q('[data-tree-row] .role')).toBeNull();
-  // 判斷不在樹的列上（在卡片的摘要和連線的卡片），樹裡沒有判斷的標籤
-  expect(all('[data-tree-row] [data-verdict-key]').length).toBe(0);
-  expect(q('#chain-body .vd-sum, #chain-body .vd-ico, #verdict-legend')).toBeNull(); // 面板裡沒有任何回答判斷
+  // 沒有任何回答判斷
+  expect(q('[data-verdict-key], .vd-sum, .vd-ico, .vd-chip, #verdict-legend')).toBeNull();
 });
 
-test('the page is read-only: no control or link that changes a link, a point or a verdict, and nothing is saved', async () => {
+test('the page is read-only: no control or link that changes a link or a point, and nothing is saved', async () => {
   click('[data-chain-row="p1"]');
   click('[data-chain-unit="s3"]');
   expect(all('#explore select, [data-unlink], [data-restore], [data-point-picker], #chain-edit-hint, #chain-undo, .edit-mark, #chain-body a')).toHaveLength(0);
@@ -108,8 +103,7 @@ test('the page is read-only: no control or link that changes a link, a point or 
   expect(puts).toHaveLength(0);
 });
 
-test('a verdict changed in step 4 does not change the tree; a point with one unit (a question nobody answered) is listed', () => {
-  app.setJudgment('s0:c2', { answered: 'implicit' });
+test('a point with one unit (a question nobody answered) is listed', () => {
   app.points = [...app.points!, { id: 'p3', title: '沒人回答的問題', units: ['s7'] }];
   flushSync();
   expect(all('[data-chain-row]').map((r) => r.dataset.chainRow)).toEqual(['p1', 'p2', 'p3']);
@@ -120,8 +114,6 @@ test('a verdict changed in step 4 does not change the tree; a point with one uni
   flushSync();
   click('[data-chain-row="p1"]');
   expect(treeIds()).toEqual(['s0', 's1', 's3', 's4', 's2']);
-  expect(all('[data-tree-row] [data-verdict-key]').length).toBe(0);
-  expect(q('#chain-body .vd-sum, #chain-body .vd-ico, #verdict-legend')).toBeNull();
 });
 
 test('units of a point get a mark on the canvas only in the points mode', () => {

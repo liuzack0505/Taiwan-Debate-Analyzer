@@ -62,7 +62,7 @@ Neighbouring turns of one kind SHALL be saved as one section with the speakers, 
 - **THEN** those turns are read as statements and nothing fails
 
 ### Requirement: A kind change keeps the analysis
-Changing the kind of a turn SHALL NOT discard the units or the labels of the analysis and SHALL NOT ask for a confirmation. The statistics by section SHALL use the current sections at once. The exchanges, the verdicts and the points SHALL NOT change, because they do not read the kind of a section.
+Changing the kind of a turn SHALL NOT discard the units or the labels of the analysis and SHALL NOT ask for a confirmation. The statistics by section SHALL use the current sections at once. The exchanges and the points SHALL NOT change, because they do not read the kind of a section.
 
 #### Scenario: A kind changed after the analysis
 - **WHEN** the user changes a turn from statement to cross-examination after the analysis is done

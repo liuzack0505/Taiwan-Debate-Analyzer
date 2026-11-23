@@ -1,11 +1,11 @@
-// 複查低信心（分類、回答的判斷、反應的種類各一次）：Jev 信心低於門檻的答案，送給語言模型（OpenRouter，預設 Claude Haiku 5.5）
+// 複查低信心（只有分類）：Jev 信心低於門檻的答案，送給語言模型（OpenRouter，預設 Claude Haiku 5.5）
 // 讀整場逐字稿後重選。問題和選項用 questions.ts 裡給 Jev 的那一份（不另寫一份），只問信心低的欄位。
 // 回答要通過檢查（每個項目剛好一次、問的欄位都有答案、答案是那一題的選項）；不通過就把原因告訴模型重問一次，
 // 還是不通過的欄位留著 Jev 的答案。網路、金鑰、取消直接丟出去：分析失敗，接續時只問還沒問過的。
 import './env.ts';
 import type { Label, RecheckField } from '../shared/types.ts';
 import { mapPool } from './jev.ts';
-import { buildAnswerQuestions, type Question } from './questions.ts';
+import type { Question } from './questions.ts';
 import { canExchange, type ChatFn } from './exchanges.ts';
 import { chatFull, parseJsonLoose, SpeakerError, type ChatInput } from './speakers.ts';
 import { DEFAULT_TEXT_MODEL, settingText } from './settings.ts';
@@ -24,8 +24,7 @@ export const RECHECK_REQUEST = { temperature: null, extra: { max_tokens: 16000, 
 export const RECHECK_SYSTEM = `你要重新判斷一場臺灣選舉辯論裡，另一個分類模型（Jev）不太確定的答案。
 使用者會先給整場辯論的逐字稿，每行一個單位，格式是「編號|說話者|文字」。
 接著會給一批項目（JSON）。每個項目有：
-- id：項目的編號。分類的項目是逐字稿裡那個單位的編號。
-- where：項目在逐字稿裡的位置（有的話）。
+- id：項目的編號，是逐字稿裡那個單位的編號。
 - state：分類模型看到的欄位，文字裡用反引號指到的欄位名稱都在這裡。
 - questions：要回答的題目。每題有 instructions（問題）和 criteria（選項：鍵和說明）。
 
@@ -34,10 +33,9 @@ export const RECHECK_SYSTEM = `你要重新判斷一場臺灣選舉辯論裡，�
 {"items":[{"id":"s115","answers":{"function":"attack","topic":"policy"}}]}
 每個項目都要出現一次，每一題都要有答案。`;
 
-/** 一個要複查的項目：編號、位置、分類模型看到的欄位、要問的題目 */
+/** 一個要複查的項目：單位的編號、分類模型看到的欄位、要問的題目 */
 export interface RecheckItem {
   id: string;
-  where?: string;
   state: Record<string, unknown>;
   questions: Record<string, Question>;
 }
@@ -178,29 +176,4 @@ export function applyLabelRecheck(l: Label, answers: Record<string, string>): La
     (out as unknown as Record<string, unknown>)[field] = v;
   }
   return out;
-}
-
-/**
- * 一個回答判斷要複查的題目：「有沒有回答」信心低就兩題一起問（沒有回答的方式跟著答案變）；
- * 只有「哪一種不回答」信心低（有沒有回答是有把握的沒有回答）就只問那一題；都不低或已經問過是 null
- */
-export function judgmentQuestions(j: { answered: string; confidence: number; nonReplyConfidence?: number; recheck?: unknown }, low: number): Record<string, Question> | null {
-  if (j.recheck) return null;
-  const all = buildAnswerQuestions();
-  if (j.confidence < low) return all;
-  if (j.answered === 'none' && j.nonReplyConfidence !== undefined && j.nonReplyConfidence < low) return { non_reply_type: all.non_reply_type };
-  return null;
-}
-
-/** 判斷的答案：問了哪一題就換哪一題（沒問的留著）；Jev 原本的答案記在 recheck，問過了就不再問 */
-export function applyJudgmentRecheck<J extends { answered: string; nonReply: string | null; recheck?: { answered: string; nonReply: string | null } }>(j: J, answers: Record<string, string>): J {
-  if (answers.answered === undefined && answers.non_reply_type === undefined) return j;
-  const answered = answers.answered ?? j.answered;
-  const nonReply = answered === 'none' ? (answers.non_reply_type ?? (j.answered === 'none' ? j.nonReply : null)) : null;
-  return { ...j, answered, nonReply, recheck: { answered: j.answered, nonReply: j.nonReply } };
-}
-
-export function applyReactionRecheck<F extends { kind: string; recheck?: { kind: string } }>(f: F, answers: Record<string, string>): F {
-  const kind = answers.reaction;
-  return kind === undefined ? f : { ...f, kind, recheck: { kind: f.kind } };
 }

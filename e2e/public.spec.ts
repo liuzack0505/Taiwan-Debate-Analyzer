@@ -90,8 +90,8 @@ test('the statistics page has its parts in order, no video, plain-text times and
 test('the explore button opens the read-only explore page, and its back link returns to the statistics page', async ({ page }) => {
   const urls = await watch(page);
   await page.goto(`${base}/a/${FIXTURE_IDS[2]}/`);
-  expect(await page.locator('main h2').allTextContents()).toEqual(['發言組成', '攻擊誰', '交鋒']);
-  await expect(page.locator('#exchanges select')).toHaveCount(0);
+  expect(await page.locator('main h2').allTextContents()).toEqual(['發言組成', '攻擊誰']);
+  await expect(page.locator('#exchanges')).toHaveCount(0);
   await page.click('#open-explore');
   await expect(page).toHaveURL(`${base}/a/${FIXTURE_IDS[2]}/explore/`);
   await expect(page.locator('#explore h1')).toHaveText('市長候選人辯論會');
@@ -108,8 +108,7 @@ test('the explore button opens the read-only explore page, and its back link ret
   await expect(page.locator('path.hit')).toHaveCount(4);
   expect((await page.locator('path.hit').evaluateAll((els) => els.map((e) => e.getAttribute('data-edge')))).sort()).toEqual(['s4>s3', 's5>s3', 's6>s2', 's6>s3']);
   await page.click('[data-chain-unit="s4"]');
-  await expect(page.locator('#chain-body .vd-sum, #chain-body .vd-ico, #verdict-legend')).toHaveCount(0); // 面板裡沒有回答判斷，在連線的卡片裡
-  await expect(page.locator('[data-tree-row] [data-verdict-key]')).toHaveCount(0);
+  await expect(page.locator('.vd-sum, .vd-ico, .vd-chip, #verdict-legend, [data-verdict-key]')).toHaveCount(0); // 沒有回答判斷
   await expect(page.locator('[data-unlink], [data-restore], #explore select, #chain-edit-hint, .edit-mark, [data-point-picker], #chain-body a')).toHaveCount(0);
   // 其他分頁都打得開
   for (const m of ['attacks', 'conclusion', 'composition']) {

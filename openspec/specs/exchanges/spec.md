@@ -51,7 +51,7 @@ A unit SHALL have `asks` when the other side can give an answer to it (a fact, a
 
 #### Scenario: Who said this
 - **WHEN** a candidate says 「雙城論壇是滲透的破口，這句話是誰說的？」
-- **THEN** the unit has no `asks`, and no verdict is made for it
+- **THEN** the unit has no `asks`
 
 ### Requirement: Procedure words are not replies
 A unit that only runs the procedure (it gives the floor to the next speaker, tells the time, states a rule or thanks someone) SHALL reply to nothing and SHALL NOT ask.
@@ -95,21 +95,6 @@ The units of the unit step SHALL stay as they are. A unit that replies to severa
 - **WHEN** a media asker asks in one unit about commuting, child care, the care of elders and weekends
 - **THEN** the unit stays one unit with `asks`, and each answer unit of the candidates replies to it at the part that it answers
 
-### Requirement: A reply is a response or a reaction
-The system SHALL compute from the links whether a unit that replies to something is a response or a reaction: it SHALL be a reaction when each unit that it replies to is itself a reply and not a question, and a response in the other cases. A unit that replies to nothing SHALL be neither. The system SHALL use this only to choose the evidence of a verdict and the units that get a reaction kind. No page and no download SHALL show a role tag (問, 攻擊, 鋪陳, 回應, 反應) for a unit.
-
-#### Scenario: A second answer after a reaction
-- **WHEN** the asker says that the answer did not answer the question, and the other candidate then replies to that unit
-- **THEN** the unit of the asker is a reaction, and the second answer is a reaction to it and is under the question in the graph
-
-#### Scenario: An attack nobody answers
-- **WHEN** a candidate criticizes the other in a closing statement and nobody replies to that unit
-- **THEN** the unit is neither a response nor a reaction and is in no track
-
-#### Scenario: No tag on the pages
-- **WHEN** the user reads the graph of a point, the explore page or the unit list
-- **THEN** no unit shows 問, 攻擊, 鋪陳, 回應 or 反應 as a tag
-
 ### Requirement: The units that reply to each other form tracks
 The system SHALL compute tracks from the links. A unit SHALL join the track of the unit that it prepares, or else of the units that it replies to directly. A reply is direct when the speaker of the replied-to unit did not speak again between the two units. A track SHALL hold a question or a reply; a question that nobody replies to SHALL be a track of one unit.
 
@@ -132,13 +117,6 @@ A question whose replies all point back past a later turn of the replied-to spea
 - **WHEN** a candidate answers, in a later section, a question from an hour before, and does not ask anything
 - **THEN** the unit joins the track of that question
 
-### Requirement: Every reader uses the links
-The questions that are judged, the units that are the evidence of a verdict, the reactions that get a kind, the tracks, the graph of a discussion point, and the lines of the explore page SHALL all be computed from the saved links when the run is read. The system SHALL NOT save or compute a second structure for any of them.
-
-#### Scenario: A verdict and its units
-- **WHEN** a question has a verdict for a candidate
-- **THEN** the units of that candidate that respond under the question exist, and the question is shown with them wherever the verdict is shown
-
 ### Requirement: Without the exchange model the links come from the turn order
 In mock mode or without an OpenRouter key, the system SHALL send no request and SHALL give simple links from the order of the turns and the categories, so that the app can be tried: a unit with a question mark asks, and the other units of the next candidate who speaks reply to it; a later unit of a candidate with the category defense replies to the latest unit with the category attack on that candidate.
 
@@ -155,15 +133,33 @@ The note that tells the user what is sent to OpenRouter SHALL name the step that
 
 #### Scenario: Disclosure
 - **WHEN** the user reads the note about external processing on the home page
-- **THEN** it names the step that finds who asks, who responds and who reacts
+- **THEN** it names the step that finds who asks and who replies
 
 #### Scenario: Estimate
 - **WHEN** the exchange model is the default Claude Haiku 5.5 and the analysis step is open for a debate of about 29,000 characters and 89 turns
 - **THEN** the card says 「找交鋒粗估約 …」 with a cost of about US$0.13
 
 ### Requirement: The downloads give the links of each unit
-The downloaded CSV and JSON SHALL give, for each unit, whether it asks for an answer, the units that it replies to, and the kind of a reaction. They SHALL NOT have a speech act, a parent, a link kind or a role tag.
+The downloaded CSV and JSON SHALL give, for each unit, whether it asks for an answer and the units that it replies to. They SHALL NOT have a speech act, a parent, a link kind, a role tag, a reaction kind or an answer judgment.
 
 #### Scenario: CSV
 - **WHEN** the user downloads the CSV of an analysis with links
-- **THEN** each row has the columns `asks`, `points_at` (unit ids joined with a space) and `reaction`, and no column `exchange_role`
+- **THEN** each row has the columns `asks` and `points_at` (unit ids joined with a space), and no column `exchange_role`, `reaction` or `judgments`
+
+### Requirement: The pages compute from the links
+The tracks, the graph of a discussion point, the replies of an attack and the lines of the explore page SHALL all be computed from the saved links when the run is read. The system SHALL NOT save or compute a second structure for any of them.
+
+#### Scenario: A graph and the explore page
+- **WHEN** a unit replies to a question in the saved links
+- **THEN** the graph of the point and the explore page both draw a line between the two units
+
+### Requirement: No unit has a role tag
+The system SHALL NOT compute or save a role (問, 攻擊, 鋪陳, 回應, 反應) for a unit, and no page and no download SHALL show one. A unit that replies to a reply SHALL be drawn under it in the graph as each other reply is.
+
+#### Scenario: A second answer after a comment
+- **WHEN** the asker says that the answer did not answer the question, and the other candidate then replies to that unit
+- **THEN** the second answer is under the unit of the asker in the graph, which is under the first answer
+
+#### Scenario: No tag on the pages
+- **WHEN** the user reads the graph of a point, the explore page or the unit list
+- **THEN** no unit shows 問, 攻擊, 鋪陳, 回應 or 反應 as a tag

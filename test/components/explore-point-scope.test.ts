@@ -3,7 +3,7 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import type { Label, Sentence } from '../../src/lib/shared/types.ts';
-import { ANSWERED_LABELS, NON_REPLY_LABELS, SECTION_LABELS } from '../../src/lib/shared/labels.ts';
+import { SECTION_LABELS } from '../../src/lib/shared/labels.ts';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 const { app } = await import('../../src/lib/client/app.svelte.ts');
@@ -33,7 +33,7 @@ beforeEach(() => {
   app.runId = 'r1';
   app.candidates = [{ id: 'c1', number: 1, name: '林志明' }, { id: 'c2', number: 2, name: '陳美玲' }] as typeof app.candidates;
   app.sections = [{ from: 0, to: 4, kind: 'cross' }];
-  app.config = { labels: { answered: ANSWERED_LABELS, nonReply: NON_REPLY_LABELS, section: SECTION_LABELS } } as unknown as typeof app.config;
+  app.config = { labels: { section: SECTION_LABELS } } as unknown as typeof app.config;
   app.sentences = units;
   app.labels.clear();
   for (const u of units) app.labels.set(u.id, lab());
@@ -45,8 +45,6 @@ beforeEach(() => {
   app.links.set('s5', {});
   app.links.set('s7', { asks: true });
   app.points = [{ id: 'p1', title: '捷運的經費', units: ['s0', 's1', 's2', 's3', 's4'] }, { id: 'p2', title: '誰說錯了', units: ['s5', 's6'] }, { id: 'p3', title: '要不要道歉', units: ['s7'] }];
-  app.judgments.clear();
-  app.judgments.set('s0:c2', { answered: 'none', nonReply: 'political_point' });
   target = document.createElement('div');
   document.body.append(target);
   c = mount(ExplorePage, { target, props: { source: app.exploreSource, title: '測試', backHref: '/runs/r1?step=summary', backLabel: '回到政見摘要' } });

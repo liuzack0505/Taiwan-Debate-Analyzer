@@ -44,7 +44,7 @@ test('the page is the explore page: the title, the transcript, the panel tabs, a
   expect(target.textContent).toContain('請問兩位候選人，怎麼改善大家的通勤？');
 });
 
-test('the chain mode is read-only: tags from the links of the bundle, no control that changes a link or a verdict', () => {
+test('the chain mode is read-only: the tree from the links of the bundle, no control that changes a link', () => {
   show(bundle);
   click('[data-mode="chains"]');
   const rows = all('[data-chain-row]');
@@ -53,7 +53,7 @@ test('the chain mode is read-only: tags from the links of the bundle, no control
   expect(q('[data-mode="chains"]').textContent).toBe('討論點');
   click('[data-chain-row="p1"]');
   expect(q('#chain-name').textContent).toBe('改善通勤的做法');
-  // 主持人的問題是「問」，候選人的回答是「回應」，被回應的指控是「攻擊」，對回答的質疑是「反應」；標籤從資料包的 links 算，和 app 同一支
+  // 樹從資料包的 links 算，和 app 同一支
   expect(all('[data-tree-row]').map((r) => r.dataset.treeRow)).toEqual(['s2', 's6', 's3', 's4', 's5']);
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
   flushSync();
@@ -62,9 +62,8 @@ test('the chain mode is read-only: tags from the links of the bundle, no control
   expect(all('[data-tree-row]').map((r) => r.dataset.treeRow)).toEqual(['s7', 's8', 's9']);
   click('[data-chain-unit="s8"]');
   expect(all('[data-unlink], [data-restore], select, #chain-edit-hint, #chain-undo, .edit-mark, [data-point-picker], #chain-body a').length).toBe(0);
-  // 判斷只在卡片的摘要和連線的卡片，樹的列上沒有
-  expect(all('[data-verdict-key]').length).toBe(0);
-  expect(q('#chain-body .vd-sum, #chain-body .vd-ico, #verdict-legend')).toBeNull();
+  // 沒有任何回答判斷
+  expect(q('[data-verdict-key], .vd-sum, .vd-ico, .vd-chip, #verdict-legend')).toBeNull();
 });
 
 test('nothing on the page starts work or changes data, and no request is made', () => {

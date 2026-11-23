@@ -14,7 +14,7 @@ process.env.ANALYSIS_BATCH_DELAY_MS = '30';
 
 const runs = await import('../src/lib/server/runs.ts');
 type FullRun = import('../src/lib/server/runs.ts').FullRun;
-const { buildItems, startAnalysis, cancelAnalysis } = await import('../src/lib/server/analysis.ts');
+const { buildItems, startAnalysis } = await import('../src/lib/server/analysis.ts');
 const { exchangeView, sectionsFromTurns } = await import('../src/lib/shared/exchanges.ts');
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/taipei-debate-2026.json', import.meta.url), 'utf8')) as { turns: { row: number; speaker: string; text: string; act: string | null; section: 'statement' | 'cross' | 'question'; expectedParentRow: number | null }[] };
@@ -59,42 +59,24 @@ async function waitFor(id: string, pred: (g: FullRun) => unknown, what: string) 
 }
 const status = (s: string) => (g: FullRun) => g.run.stages.analysis.status === s;
 
-test('a media question and the cross-examination: links, points and judgments are saved; a resumed job does not redo them', { timeout: 60000 }, async () => {
+test('a media question and the cross-examination: links and points are saved, and no judgment or reaction', { timeout: 60000 }, async () => {
   const id = await readyRun();
   await startAnalysis(id);
-  await waitFor(id, (g) => g.run.stages.analysis.progress?.phase === 'answer', 'answer phase');
-  cancelAnalysis(id);
-  const mid = await waitFor(id, status('failed'), 'cancelled');
-  assert.equal(mid.analysis.complete, false);
-  const linksBefore = new Map<string, unknown>(mid.analysis.links);
-  assert.ok(linksBefore.size > 0);
-
-  await startAnalysis(id, { mode: 'continue' });
   const g = await waitFor(id, status('done'), 'done');
   const a = g.analysis;
   assert.equal(a.units, 4);
   const built = buildItems({ transcript, speakers, groups: a.groups });
   const units = built.sents;
   const links = new Map<string, import('../src/lib/shared/types.ts').UnitLink>(a.links);
-  // 每個單位（每一位說話者，主持人也算）都有一筆連線；接續沒有改掉之前的答案
+  // 每個單位（每一位說話者，主持人也算）都有一筆連線
   assert.equal(links.size, units.filter((u) => u.speaker !== 'trimmed').length);
-  for (const [k, v] of linksBefore) assert.deepEqual(links.get(k), v);
   // 舊的結構都不存了：只有連線
   for (const gone of ['hostActs', 'replies', 'followUps', 'sections', 'roles']) assert.equal(gone in a, false, gone);
-  // 媒體提問：接著回答的候選人有一個判斷（模擬的連線只看輪次：下一位開口的候選人回應前面最近的問題）
+  // 媒體提問是問題；分析不存回答的判斷和反應
   const view = exchangeView(units, links);
   const tvbs = units.find((u) => u.speaker === 'mod' && u.text.includes('會不會更方便'))!;
   assert.equal(view.isQuestion(tvbs.id), true);
-  const keys = (a.judgments as [string, unknown][]).map(([k]) => k);
-  assert.ok(keys.includes(`${tvbs.id}:c2`), '媒體的問題，接著回答的候選人有判斷');
-  for (const [, j] of a.judgments as [string, { answered: string; nonReply: string | null }][]) {
-    assert.ok(['reply', 'implicit', 'none'].includes(j.answered));
-    assert.equal(j.nonReply === null, j.answered !== 'none'); // 只有沒有回答才有方式
-  }
-  // 每個判斷都有依據：剛好是「有候選人回應的問題」那幾個，沒有回應的問題沒有判斷
-  assert.deepEqual([...keys].sort(), view.evidence().map((e) => `${e.question}:${e.candidate}`).sort());
-  assert.ok(view.evidence().every((e) => e.units.length > 0));
-  assert.deepEqual(a.reactions, []); // 模擬的連線沒有反應
+  for (const gone of ['judgments', 'reactions']) assert.equal(gone in a, false, gone);
 
   // 討論線：連線連在一起的單位，編號 p1、p2…；一個單位只在一條線裡。模擬模式的標題是第一個單位開頭的字
   const byId = new Map(units.map((u) => [u.id, u]));
@@ -106,14 +88,14 @@ test('a media question and the cross-examination: links, points and judgments ar
   assert.equal(new Set(points.flatMap((p) => p.units)).size, points.flatMap((p) => p.units).length);
   assert.ok(points.every((p) => p.title && byId.get(p.units[0])!.text.startsWith(p.title.replace(/…$/, ''))));
 
-  // 修正：只收回答的判斷和單位的細項；連線和討論線（上層、討論線、標題）不能改，存好的修正不動
+  // 修正：只收單位的細項，不收回答的判斷；連線和討論線（上層、討論線、標題）不能改，存好的修正不動
   const { PUT } = await import('../src/routes/api/runs/[id]/overrides/+server.ts');
   const put = (edits: unknown) => PUT({ params: { id }, request: new Request('http://x/', { method: 'PUT', body: JSON.stringify({ edits }), headers: { 'content-type': 'application/json' } }) } as never) as Promise<Response>;
   const answer = units.find((x) => x.speaker === 'c2' && x.idx > tvbs.idx)!;
-  assert.equal((await put({ [`${tvbs.id}:c2`]: { answered: 'implicit' } })).status, 200);
-  for (const bad of [{ [answer.id]: { repliesTo: tvbs.id } }, { [answer.id]: { repliesTo: 'none' } }, { [answer.id]: { points: ['p1'] } }, { p1: { title: '新的標題' } }, { [answer.id]: { speechAct: 'question' } }, { [answer.id]: { followUp: 'challenges' } }])
+  assert.equal((await put({ [answer.id]: { topic: 'character' } })).status, 200);
+  for (const bad of [{ [`${tvbs.id}:c2`]: { answered: 'implicit' } }, { [answer.id]: { repliesTo: tvbs.id } }, { [answer.id]: { repliesTo: 'none' } }, { [answer.id]: { points: ['p1'] } }, { p1: { title: '新的標題' } }, { [answer.id]: { speechAct: 'question' } }, { [answer.id]: { followUp: 'challenges' } }])
     assert.equal((await put(bad)).status, 400, JSON.stringify(bad));
   const after = (await runs.getRun(id)).analysis;
-  assert.deepEqual(after.edits, { [`${tvbs.id}:c2`]: { answered: 'implicit' } });
+  assert.deepEqual(after.edits, { [answer.id]: { topic: 'character' } });
   assert.deepEqual(after.points, points, 'the points are not changed');
 });

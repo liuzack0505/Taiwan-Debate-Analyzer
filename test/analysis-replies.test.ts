@@ -1,5 +1,5 @@
-// 只重做交鋒（mode 'exchanges'）和只改段落種類：分類留著、一句都不再送 Jev 分類；可以取消再接續；
-// 段落改了之後接續，回應連結用新的段落重做；只改種類的講者存檔不讓後面的步驟作廢，改換人點照舊作廢。
+// 只重做交鋒（mode 'exchanges'）和只改段落種類：分類留著、一個請求都不再送 Jev；
+// 只改種類的講者存檔不讓後面的步驟作廢，改換人點照舊作廢。
 // 用假的 Jev（數分類的請求有幾個），回應連結沒有 OpenRouter 金鑰，用結構的假連結
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync } from 'node:fs';
@@ -11,14 +11,14 @@ import { afterAll, test } from 'vitest';
 import { splitUnits } from './helpers/units.ts';
 
 // 假的 Jev：分類的請求有 `function` 這一題；主持人和媒體的作用是 `speech_act` 加上 procedural 這個選項
-const count = { classify: 0, answer: 0 };
+const count = { classify: 0, other: 0 };
 const fake = createServer((req, res) => {
   let body = '';
   req.on('data', (d) => (body += d));
   req.on('end', () => {
     const b = JSON.parse(body) as { state: { sentence?: string }; questions: Record<string, { criteria?: Record<string, string> }> };
     if (b.questions.function) count.classify++;
-    else if (b.questions.answered) count.answer++;
+    else count.other++;
     const asks = /[？?]/.test(b.state.sentence ?? '');
     const answers = Object.fromEntries(
       Object.entries(b.questions).map(([k, q]) => {
@@ -82,7 +82,6 @@ async function waitFor(id: string, pred: (g: FullRun) => unknown, what: string) 
   throw new Error(`等不到：${what}`);
 }
 const status = (s: string) => (g: FullRun) => g.run.stages.analysis.status === s && !isAnalyzing(g.run.id);
-const phase = (p: string) => (g: FullRun) => g.run.stages.analysis.progress?.phase === p;
 const summaryFile = { model: 'fake', at: 'x', candidates: [] };
 
 // 一筆分析做完、有政見摘要、使用者改過一句的類別和細節
@@ -109,7 +108,7 @@ test("mode 'exchanges' keeps the labels and the corrections, sends no classifica
   const g = await waitFor(id, status('done'), 'replies done');
   assert.deepEqual(g.analysis.points, before.analysis.points, 'the points are made again (the same ones in mock mode)');
   assert.equal(count.classify - c0.classify, 0, 'no classification request');
-  assert.ok(count.answer > c0.answer, 'answers judged again');
+  assert.equal(count.other, 0, 'Jev gets no request for the reply passes');
   const a = g.analysis;
   assert.equal(a.complete, true);
   assert.deepEqual(a.labels, before.analysis.labels);
@@ -121,43 +120,12 @@ test("mode 'exchanges' keeps the labels and the corrections, sends no classifica
   assert.ok((a.links as unknown[]).length > 0);
   assert.equal('sections' in a, false); // 分析不存段落
   assert.equal(a.meta.model, 'jev-fake'); // 分類的模型照舊
-  assert.ok(a.meta.tokens > before.analysis.meta.tokens);
+  assert.equal(a.meta.tokens, before.analysis.meta.tokens);
+  for (const gone of ['judgments', 'reactions']) assert.equal(gone in a, false, gone);
   // 政見摘要只看類別：留著
   assert.equal(g.run.stages.summary.status, 'done');
   assert.deepEqual(g.summary, summaryFile);
   assert.equal(g.run.stages.units.status, 'done');
-});
-
-test("mode 'exchanges' is refused while a job runs, and can be cancelled and continued without classifying again", { timeout: 60000 }, async () => {
-  const { id, before } = await analysedRun();
-  const c0 = { ...count };
-  await startAnalysis(id, { mode: 'exchanges' });
-  // 開始時舊的回應結果就拿掉了，分類還在
-  const started = await runs.getRun(id);
-  assert.equal(started.analysis.complete, false);
-  assert.deepEqual(started.analysis.judgments, []); // 連線和討論線在模擬模式馬上就重做好了，判斷還沒
-  assert.deepEqual(started.analysis.labels, before.analysis.labels);
-  await assert.rejects(startAnalysis(id, { mode: 'exchanges' }), (e: { status: number }) => e.status === 409);
-  await assert.rejects(startAnalysis(id, { mode: 'restart' }), (e: { status: number }) => e.status === 409);
-  await waitFor(id, phase('answer'), 'answer phase');
-  cancelAnalysis(id);
-  const mid = await waitFor(id, status('failed'), 'cancelled');
-  assert.match(mid.run.stages.analysis.error ?? '', /已取消/);
-  assert.equal(mid.analysis.complete, false);
-  assert.deepEqual(mid.analysis.labels, before.analysis.labels);
-  const linksBefore = mid.analysis.links;
-  assert.ok(linksBefore.length > 0);
-  const pointsBefore = mid.analysis.points;
-  assert.ok(pointsBefore.length > 0, 'the points were saved before the answer pass');
-  assert.equal(mid.run.stages.summary.status, 'done'); // 取消也不動摘要
-
-  await startAnalysis(id, { mode: 'continue' });
-  const g = await waitFor(id, status('done'), 'continued');
-  assert.equal(count.classify - c0.classify, 0);
-  assert.deepEqual(g.analysis.links, linksBefore); // 做好的連線沒有重做
-  assert.deepEqual(g.analysis.points, pointsBefore);
-  assert.ok((g.analysis.judgments as unknown[]).length > 0);
-  assert.equal(g.run.stages.summary.status, 'done');
 });
 
 test("mode 'exchanges' is refused when a unit has no label or there is no analysis; an unknown mode is a 400", { timeout: 60000 }, async () => {
@@ -183,7 +151,7 @@ test('a restart resets the summary when it starts', { timeout: 60000 }, async ()
   await waitFor(id, status('done'), 'restart done');
 });
 
-test('a kind-only speaker save keeps the units, the labels, the reply results and the summary; continue after it does only what is missing; a turn-point change still resets', { timeout: 60000 }, async () => {
+test('a kind-only speaker save keeps the units, the labels, the reply results and the summary; the reply passes give the same links after it; a turn-point change still resets', { timeout: 60000 }, async () => {
   const { id, before } = await analysedRun();
   // 只改段落種類：步驟都不動，回應的結果也不動（交鋒不看段落）
   await putSpeakers(id, { candidates, marks, sections: noCross });
@@ -192,23 +160,15 @@ test('a kind-only speaker save keeps the units, the labels, the reply results an
   for (const s of ['speakers', 'units', 'analysis', 'summary']) assert.equal(g.run.stages[s as 'units'].status, 'done', s);
   assert.deepEqual(g.analysis.labels, before.analysis.labels);
   assert.deepEqual(g.analysis.links, before.analysis.links);
-  assert.deepEqual(g.analysis.judgments, before.analysis.judgments);
   assert.deepEqual(g.summary, summaryFile);
 
-  // 開始只重做回應，取消；改段落種類再接續：存好的連線和討論線留著，只做還沒做的
-  await putSpeakers(id, { candidates, marks, sections });
-  await startAnalysis(id, { mode: 'exchanges' });
-  await waitFor(id, phase('answer'), 'answer phase');
-  cancelAnalysis(id);
-  const mid = await waitFor(id, status('failed'), 'cancelled');
-  await putSpeakers(id, { candidates, marks, sections: noCross });
+  // 段落種類改了之後只重做回應：不送 Jev，連線和討論點和原來一樣（交鋒不看段落）
   const c0 = { ...count };
-  await startAnalysis(id, { mode: 'continue' });
-  g = await waitFor(id, status('done'), 'continued');
+  await startAnalysis(id, { mode: 'exchanges' });
+  g = await waitFor(id, status('done'), 'replies done');
   assert.equal(count.classify - c0.classify, 0);
-  assert.deepEqual(g.analysis.links, mid.analysis.links, 'the saved links are kept');
-  assert.deepEqual(g.analysis.points, mid.analysis.points, 'the saved points are kept');
-  assert.deepEqual(g.analysis.judgments, before.analysis.judgments, 'the same judgments as with the other sections');
+  assert.deepEqual(g.analysis.links, before.analysis.links);
+  assert.deepEqual(g.analysis.points, before.analysis.points);
 
   // 改換人點：分析作廢（和以前一樣）
   await putSpeakers(id, { candidates, marks: [...marks.slice(0, 2), { cue: marks[2].cue + 1, speaker: marks[2].speaker }, ...marks.slice(3)], sections: noCross });

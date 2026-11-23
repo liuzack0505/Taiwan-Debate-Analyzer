@@ -34,10 +34,6 @@ const PAIRS: [string, string, number][] = [
   ['ink', 'attack-tint', 4.5],
   ['ink', 'defense-tint', 4.5],
   ['ink', 'other-tint', 4.5],
-  ['ink', 'verdict-bg', 4.5],
-  ['verdict-yes', 'verdict-bg', 3],
-  ['verdict-part', 'verdict-bg', 3],
-  ['verdict-no', 'verdict-bg', 3],
   ['focus', 'paper', 3],
   ['focus', 'surface', 3],
   ['focus', 'accent-tint', 3], // 焦點框在滑鼠停留的底色旁邊也看得到

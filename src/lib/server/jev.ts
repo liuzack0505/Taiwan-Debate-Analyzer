@@ -1,8 +1,8 @@
 import './env.ts';
 import { settingNum, settingText } from './settings.ts';
 import type { Candidate, Label } from '../shared/types.ts';
-import { mockAnswer, mockClassify, mockReaction, type AnswerItem, type AnswerResult, type ReactionItem, type ReactionResult } from './mock.ts';
-import { buildAnswerQuestions, buildClassifyQuestions, buildReactionQuestion, TURN_CHARS, type Question } from './questions.ts';
+import { mockClassify } from './mock.ts';
+import { buildClassifyQuestions, type Question } from './questions.ts';
 
 const ENDPOINT = process.env.JEV_ENDPOINT || 'https://api.typesafe.ai/v1/systemone';
 /** 一次分析用的 Jev 設定：分析開始時讀一次（設定頁存的值），一直用到這次分析做完 */
@@ -122,50 +122,3 @@ export async function classify(items: ClassifyItem[], candidates: Candidate[], o
   }, signal);
   return { mode: 'jev', model, inputTokens: usage, results };
 }
-
-// ---- 回答的判斷和反應的種類 ----
-
-/** 太長的發言只留頭和尾（中間用「……」接起來），讓回答的判斷看得到開場和結論 */
-export function cutText(text: string, max = TURN_CHARS): string {
-  if (text.length <= max) return text;
-  const half = Math.floor((max - 1) / 2);
-  return `${text.slice(0, half)}……${text.slice(text.length - half)}`;
-}
-
-export interface Batch<R> {
-  mode: 'mock' | 'jev';
-  inputTokens?: number;
-  results: (R | undefined)[];
-}
-const labelOf = (candidates: Candidate[], id: string) => (candidates.find((c) => c.id === id) as { label?: string } | undefined)?.label ?? id;
-
-// 一個問題，某位候選人有沒有回答（回答、隱含回答、沒有回答）；沒有回答時是哪一種不回答
-export async function judgeAnswers(items: AnswerItem[], candidates: Candidate[], o: JevOpts = {}): Promise<Batch<AnswerResult>> {
-  const { signal, model: jm, concurrency } = opts(o);
-  if (isMock()) return { mode: 'mock', results: items.map(mockAnswer) };
-  let usage = 0;
-  const results = await mapPool(items, concurrency, async (it): Promise<AnswerResult> => {
-    const res = await callJev({ speaker: labelOf(candidates, it.speakerId), question: cutText(it.question), reply: cutText(it.reply) }, buildAnswerQuestions(), jm);
-    usage += res.usage?.input_tokens ?? 0;
-    const answered = pick(res.answers.answered);
-    const non = pick(res.answers.non_reply_type);
-    const value = (answered.value as string) ?? 'none';
-    return { key: it.key, answered: value, nonReply: value === 'none' ? ((non.value as string) ?? null) : null, confidence: answered.confidence, ...(value === 'none' ? { nonReplyConfidence: non.confidence } : {}) };
-  }, signal);
-  return { mode: 'jev', inputTokens: usage, results };
-}
-
-// 對回應的反應：接受、質疑或再問一次
-export async function judgeReactions(items: ReactionItem[], candidates: Candidate[], o: JevOpts = {}): Promise<Batch<ReactionResult>> {
-  const { signal, model: jm, concurrency } = opts(o);
-  if (isMock()) return { mode: 'mock', results: items.map(mockReaction) };
-  let usage = 0;
-  const results = await mapPool(items, concurrency, async (it): Promise<ReactionResult> => {
-    const res = await callJev({ speaker: labelOf(candidates, it.speakerId), question: cutText(it.question), reply: cutText(it.reply), sentence: it.text }, buildReactionQuestion(), jm);
-    usage += res.usage?.input_tokens ?? 0;
-    const ans = pick(res.answers.reaction);
-    return { id: it.id, kind: (ans.value as string) ?? 'challenges', confidence: ans.confidence };
-  }, signal);
-  return { mode: 'jev', inputTokens: usage, results };
-}
-

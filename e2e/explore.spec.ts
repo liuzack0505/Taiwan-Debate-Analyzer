@@ -81,21 +81,22 @@ test('explore an analyzed run: fit, chains with lines and their details, units, 
   const ab = (await page.locator('#ex-article').boundingBox())!;
   expect(ab.x >= panel.x + panel.width && ab.y >= stage.y - 1 && ab.x + ab.width <= stage.x + stage.width + 1 && ab.y + ab.height <= stage.y + stage.height + 1).toBe(true);
 
-  // 回應鏈模式一次一條：先是交鋒表；按 › 選第一條；n 個單位畫 n − 1 條線，線的一端在單位那一行的高度
+  // 回應鏈模式一次一條：先是全部討論點的清單（沒有交鋒表）；按 › 選第一條；n 個單位畫 n − 1 條線，線的一端在單位那一行的高度
   await page.click('[data-mode="chains"]');
-  await expect(page.locator('#explore-panel #exchange-counts')).toBeVisible();
+  await expect(page.locator('#explore-panel #chain-list')).toBeVisible();
+  await expect(page.locator('#explore-panel #exchange-counts')).toHaveCount(0);
   await page.click('#chain-next');
   await expect(page.locator('#chain-count')).toHaveText(/^1 \/ \d+$/);
   // 上一條、下一條是一個圈：第一條往前是統計，統計往前是最後一條，最後一條往後是統計
   const nChains = Number((await page.locator('#chain-count').textContent())!.split('/')[1]);
   await page.click('#chain-prev');
-  await expect(page.locator('#explore-panel #exchange-counts')).toBeVisible();
+  await expect(page.locator('#explore-panel #chain-list')).toBeVisible();
   await expect(page.locator('#chain-count')).toHaveText(`${nChains} 個`);
   await expect(page.locator('.u.lit')).toHaveCount(0);
   await page.click('#chain-prev');
   await expect(page.locator('#chain-count')).toHaveText(`${nChains} / ${nChains}`);
   await page.click('#chain-next');
-  await expect(page.locator('#explore-panel #exchange-counts')).toBeVisible();
+  await expect(page.locator('#explore-panel #chain-list')).toBeVisible();
   await page.click('#chain-next');
   await expect(page.locator('#chain-count')).toHaveText(`1 / ${nChains}`);
   await expect(page.locator('#chain-current')).toHaveCount(1);
@@ -132,20 +133,14 @@ test('explore an analyzed run: fit, chains with lines and their details, units, 
   const fr = await page.locator(`[data-unit="${first}"]`).evaluate((el) => { const r = el.getClientRects()[0]; return r.top + r.height / 2; });
   expect(Math.abs(fr - (stage.y + stage.height / 2))).toBeLessThan(2);
 
-  // 滑鼠移到連線上：浮動卡片寫著下層單位的角色和兩個單位（範例只有申論：攻擊和對它的回應）
+  // 滑鼠移到連線上：浮動卡片寫著兩個單位（範例只有申論：攻擊和對它的回應），沒有判斷
   const m = await midOf(page, 0);
   await page.mouse.move(m.x, m.y);
   await expect(page.locator('#edge-card')).toBeVisible();
-  await expect(page.locator('#edge-card .chip[data-kind]')).toHaveCount(0); // 沒有角色的標籤
+  await expect(page.locator('#edge-card .chip, #edge-card .vd-chip, #edge-card .vd-ico')).toHaveCount(0); // 沒有角色的標籤，沒有回答判斷
   await expect(page.locator('#edge-card .ec-arrow')).toHaveText('↓ 回應');
   await page.mouse.move(stage.x + stage.width - 300, stage.y + 20);
   await expect(page.locator('#edge-card')).toHaveCount(0);
-
-  // 回答的判斷只有「有人回應的問題」才有；範例只有申論（模擬的交鋒都是攻擊），卡片上沒有判斷（判斷的卡片在 test/explore.test.ts 測）
-  await page.mouse.move(m.x, m.y);
-  await expect(page.locator('#edge-card')).toBeVisible();
-  await expect(page.locator('#edge-card .vd-ico')).toHaveCount(0);
-  await page.mouse.move(stage.x + stage.width - 300, stage.y + 20);
 
   // 上一個、下一個（先取消點的單位：點了單位，‹ › 只在它的討論點之間換）
   await page.keyboard.press('Escape');

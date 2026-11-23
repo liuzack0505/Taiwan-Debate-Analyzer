@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import type { Label } from '../src/lib/shared/types.ts';
-import { buildAnswerQuestions, buildClassifyQuestions } from '../src/lib/server/questions.ts';
-import { applyJudgmentRecheck, applyLabelRecheck, applyReactionRecheck, buildRecheckMessages, judgmentQuestions, lowFields, RECHECK_REQUEST, RECHECK_SYSTEM, recheckBatch, validateRecheck, type RecheckItem } from '../src/lib/server/recheck.ts';
+import { buildClassifyQuestions } from '../src/lib/server/questions.ts';
+import { applyLabelRecheck, buildRecheckMessages, lowFields, RECHECK_REQUEST, RECHECK_SYSTEM, recheckBatch, validateRecheck, type RecheckItem } from '../src/lib/server/recheck.ts';
 import { SpeakerError } from '../src/lib/server/speakers.ts';
 
 const label = (over: Partial<Label> = {}): Label => ({ id: 's1', function: 'attack', functionConfidence: 0.97, functionProbs: {}, topic: 'character', topicConfidence: 0.49, target: 'c1', targetConfidence: 0.85, defenseType: 'counter_attack', defenseConfidence: 0.93, ...over });
@@ -16,7 +16,7 @@ test('only the fields below the threshold are asked, and only once', () => {
   assert.deepEqual(lowFields(label(), 0), []);
 });
 
-const items = (): RecheckItem[] => [{ id: 's1', state: { sentence: 'x' }, questions: { function: buildClassifyQuestions('c2', cands).function, topic: buildClassifyQuestions('c2', cands).topic } }, { id: 's2:c1', state: {}, questions: buildAnswerQuestions() }];
+const items = (): RecheckItem[] => [{ id: 's1', state: { sentence: 'x' }, questions: { function: buildClassifyQuestions('c2', cands).function, topic: buildClassifyQuestions('c2', cands).topic } }, { id: 's2', state: { sentence: 'y' }, questions: { target: buildClassifyQuestions('c1', cands).target, defense_type: buildClassifyQuestions('c1', cands).defense_type } }];
 
 test('the request: system prompt, the cached transcript, the batch as JSON, no temperature', () => {
   const m = buildRecheckMessages('s1|甲|你好', items());
@@ -30,11 +30,11 @@ test('the request: system prompt, the cached transcript, the batch as JSON, no t
 });
 
 test('the check: values must be choices of their question; every item once; passing fields are kept', () => {
-  const ok = validateRecheck({ items: [{ id: 's1', answers: { function: 'defense', topic: 'policy' } }, { id: 's2:c1', answers: { answered: 'none', non_reply_type: 'ignore_question' } }] }, items());
+  const ok = validateRecheck({ items: [{ id: 's1', answers: { function: 'defense', topic: 'policy' } }, { id: 's2', answers: { target: 'c2', defense_type: 'denial' } }] }, items());
   assert.deepEqual(ok.errors, []);
   const bad = validateRecheck({ items: [{ id: 's1', answers: { function: 'maybe', topic: 'policy' } }, { id: 's1', answers: {} }, { id: 'zz', answers: {} }] }, items());
   assert.deepEqual(bad.answers.get('s1'), { topic: 'policy' });
-  assert.equal(bad.errors.length, 4); // maybe 不是選項、s1 出現兩次、zz 不在這批、少了 s2:c1
+  assert.equal(bad.errors.length, 4); // maybe 不是選項、s1 出現兩次、zz 不在這批、少了 s2
   assert.deepEqual(validateRecheck({}, items()).errors, ['沒有 items 陣列']);
 });
 
@@ -44,7 +44,7 @@ test('a bad answer is asked once more with the problems; passing fields of both 
   const chatFn = async (messages: unknown[]) => {
     sent.push(messages);
     n++;
-    const content = n === 1 ? { items: [{ id: 's1', answers: { function: 'maybe', topic: 'policy' } }, { id: 's2:c1', answers: { answered: 'reply', non_reply_type: 'ignore_question' } }] } : { items: [{ id: 's1', answers: { function: 'maybe', topic: 'policy' } }, { id: 's2:c1', answers: { answered: 'reply', non_reply_type: 'ignore_question' } }] };
+    const content = n === 1 ? { items: [{ id: 's1', answers: { function: 'maybe', topic: 'policy' } }, { id: 's2', answers: { target: 'c2', defense_type: 'denial' } }] } : { items: [{ id: 's1', answers: { function: 'maybe', topic: 'policy' } }, { id: 's2', answers: { target: 'c2', defense_type: 'denial' } }] };
     return { content: JSON.stringify(content), usage: { cost: 0.01 } };
   };
   const r = await recheckBatch(items(), 't', { chatFn: chatFn as never, model: 'm' });
@@ -70,22 +70,4 @@ test('the new answer replaces the field; the answer of Jev is kept; the confiden
   assert.deepEqual(l.recheck, { function: 'attack', topic: 'character' });
   assert.equal(l.functionConfidence, 0.1);
   assert.deepEqual(lowFields(l, 0.5), []); // 都問過了
-  const j = applyJudgmentRecheck({ answered: 'implicit', nonReply: null, confidence: 0.04 }, { answered: 'none', non_reply_type: 'ignore_question' });
-  assert.deepEqual(j, { answered: 'none', nonReply: 'ignore_question', confidence: 0.04, recheck: { answered: 'implicit', nonReply: null } });
-  assert.equal(applyJudgmentRecheck({ answered: 'none', nonReply: 'decline', confidence: 0.3 }, { answered: 'reply' }).nonReply, null);
-  assert.equal(applyReactionRecheck({ kind: 'accepts', confidence: 0.2 }, { reaction: 'challenges' }).kind, 'challenges');
-  assert.deepEqual(applyReactionRecheck<{ kind: string; confidence: number; recheck?: { kind: string } }>({ kind: 'accepts', confidence: 0.2 }, { reaction: 'challenges' }).recheck, { kind: 'accepts' });
-});
-
-test('a judgment is asked when `answered` is low (both questions) or when only the type of non-reply is low (that question only)', () => {
-  const keys = (j: Parameters<typeof judgmentQuestions>[0]) => Object.keys(judgmentQuestions(j, 0.5) ?? {});
-  assert.deepEqual(keys({ answered: 'reply', confidence: 0.3 }), ['answered', 'non_reply_type']);
-  assert.deepEqual(keys({ answered: 'none', confidence: 0.9, nonReplyConfidence: 0.3 }), ['non_reply_type']);
-  assert.deepEqual(keys({ answered: 'none', confidence: 0.3, nonReplyConfidence: 0.3 }), ['answered', 'non_reply_type']);
-  assert.deepEqual(keys({ answered: 'none', confidence: 0.9, nonReplyConfidence: 0.8 }), []);
-  assert.deepEqual(keys({ answered: 'reply', confidence: 0.9, nonReplyConfidence: 0.1 }), []); // 有回答：沒有「不回答的方式」
-  assert.deepEqual(keys({ answered: 'none', confidence: 0.3, recheck: { answered: 'none', nonReply: null } } as never), []); // 問過了
-  // 只換問了的那一題：有回答不變，只有方式換
-  const j = applyJudgmentRecheck({ answered: 'none', nonReply: 'ignore_question', confidence: 0.9 }, { non_reply_type: 'attack_questioner' });
-  assert.deepEqual(j, { answered: 'none', nonReply: 'attack_questioner', confidence: 0.9, recheck: { answered: 'none', nonReply: 'ignore_question' } });
 });

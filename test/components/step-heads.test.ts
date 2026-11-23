@@ -157,11 +157,11 @@ test('step 4: 只重做交鋒分析 with its estimate when every unit has a labe
   app.sections = null;
   show(AnalysisPanel);
   expect(buttons().slice(0, 3)).toEqual(['下一步', '重新分析', '只重做交鋒分析']);
-  expect(target.querySelector('#redo-exchanges-info')!.textContent).toMatch(/^只重做交鋒分析粗估約 [\d.]+ 萬 token，約 US\$0\.01 以下。$/);
+  expect(target.querySelector('#redo-exchanges-info')).toBeNull(); // 沒有交鋒模型：只重做交鋒不送任何請求，沒有粗估
   expect(target.querySelector('#replies-stale')).toBeNull();
   app.config = { ...(app.config ?? {}), exchanges: { model: 'anthropic/claude-haiku-5.5' } };
   flushSync();
-  expect(target.querySelector('#redo-exchanges-info')!.textContent).toMatch(/。找交鋒粗估約 [\d.]+ 萬 token，約 US\$[\d.]+/);
+  expect(target.querySelector('#redo-exchanges-info')!.textContent).toMatch(/^只重做交鋒分析粗估約 [\d.]+ 萬 token，約 US\$[\d.]+( 以下)?。$/);
   app.config = { ...app.config, exchanges: { model: null } };
   // 段落改了：交鋒不看段落，沒有過時的說明
   app.sections = [{ from: 4, to: 7, kind: 'cross' }];

@@ -17,11 +17,11 @@ import {
   speakersFromMarks,
 } from '../shared/segment.ts';
 import { fillNumbers, moveCandidate, nextNumber } from '../shared/candidates.ts';
-import { effJudgment, trimEdit, trimJudgment, withEdits, type JudgmentValue, type LabelEdit } from '../shared/label-edits.ts';
+import { trimEdit, withEdits, type LabelEdit } from '../shared/label-edits.ts';
 import { exchangeView, pointChains, pointsOf, type Section } from '../shared/exchanges.ts';
 import { splitTurns, unitsOf, type UnitsFile } from '../shared/units.ts';
 import { capInputs, policyInputs, staleCandidates } from '../shared/policy.ts';
-import { classifyEstimate, formatEstimate, exchangeEstimate, replyJevEstimate, summaryEstimate, turnModelEstimate } from '../shared/estimates.ts';
+import { classifyEstimate, formatEstimate, exchangeEstimate, summaryEstimate, turnModelEstimate } from '../shared/estimates.ts';
 import type { Candidate, Cue, Label, Mark, Point, Progress, Run, Segment, Sentence, SummaryFile, UnitLink } from '../shared/types.ts';
 import { unitCard } from '../shared/explore.ts';
 import type { ExploreSource } from './explore-source.ts';
@@ -89,18 +89,13 @@ export class AppState {
   sections = $state<Section[] | null>(null); // 使用者給每一輪發言分的段落；沒分類的地方不存（分析時當成申論）
   labels = new SvelteMap<string, Label>();
   overrides = new SvelteMap<string, string>();
-  edits = new SvelteMap<string, LabelEdit>(); // 使用者改的細節，模型原本的判斷在 labels、judgments
+  edits = new SvelteMap<string, LabelEdit>(); // 使用者改的細節，模型原本的判斷在 labels
   // 改過細節之後的標記：統計、攻擊面板、摘要、下載都用這個
   viewLabels = $derived(withEdits(this.labels, this.edits));
-  // 交鋒：分析只存每個單位的連線（對著哪些話說、有沒有要對方回答、為哪個單位鋪陳）；討論線的圖、要判斷的問題都從連線算。
-  // 問題對每位候選人的判斷（鍵是「問題:候選人」）和反應的種類另外存。連線、討論線和反應的種類是唯讀的
+  // 交鋒：分析只存每個單位的連線（對著哪些話說、有沒有要對方回答、為哪個單位鋪陳）；討論線的圖從連線算。連線和討論點是唯讀的
   links = new SvelteMap<string, UnitLink>();
-  judgments = new SvelteMap<string, JudgmentValue & { confidence?: number }>();
-  reactions = new SvelteMap<string, { kind: string; confidence?: number }>();
   /** 有沒有分析過交鋒 */
   hasExchanges = $derived(this.links.size > 0);
-  judgmentOf = (key: string) => effJudgment(key, this.judgments, this.edits);
-  reactionOf = (id: string) => this.reactions.get(id)?.kind ?? null;
   exchanges = $derived(exchangeView(this.sentences, this.links));
   // 討論點：分析整理的（null 是這份分析沒有整理過），單位依時間
   points = $state<Point[] | null>(null);
@@ -110,8 +105,6 @@ export class AppState {
   unitPoints = $derived(pointsOf(this.points ?? []));
   /** 第 4 步結果的分頁（網址的 ?tab=） */
   resultsTab = $state<ResultsTab>('stats');
-  /** 有判斷的「問題:候選人」 */
-  judgmentKeys = $derived([...this.judgments.keys()]);
   // 探索頁要的資料和修正（探索頁只讀這個物件，公開網站給它另一份唯讀的）。每一項都是讀的時候才取值，跟著狀態變
   exploreSource: ExploreSource = ((a: AppState): ExploreSource => ({
     get sentences() { return a.sentences; },
@@ -122,9 +115,6 @@ export class AppState {
     eff: (id) => a.eff(id),
     get viewLabels() { return a.viewLabels; },
     get exchanges() { return a.exchanges; },
-    get judgmentKeys() { return a.judgmentKeys; },
-    judgmentOf: (key) => a.judgmentOf(key),
-    reactionOf: (id) => a.reactionOf(id),
     get hasExchanges() { return a.hasExchanges; },
     get points() { return a.points ? a.pointChains : null; },
     get summary() { return a.summary; },
@@ -914,18 +904,23 @@ export class AppState {
     return { text: counts + estimate, counts, estimate, items: items.length };
   });
   // 另外要找交鋒（OpenRouter）：整場逐字稿的字數、全部說話者的輪數；沒有用模型（模擬）就沒有這一段
-  #exchangeText(sents: Sentence[]): string {
+  #exchangeEstimate(sents: Sentence[]): string {
     const model = this.config?.exchanges?.model;
     if (!model) return '';
     const kept = sents.filter((s) => s.speaker !== 'trimmed');
     const turns = kept.filter((s, k) => kept[k - 1]?.speaker !== s.speaker).length;
     const chars = kept.reduce((n, s) => n + s.text.length, 0);
-    return `找交鋒${formatEstimate(exchangeEstimate(chars, turns, model))}`;
+    return formatEstimate(exchangeEstimate(chars, turns, model));
   }
-  // 「只重做交鋒分析」的粗估：這份分析的判斷和反應數目（Jev），加上找交鋒
+  #exchangeText(sents: Sentence[]): string {
+    const est = this.#exchangeEstimate(sents);
+    return est ? `找交鋒${est}` : '';
+  }
+  // 「只重做交鋒分析」的粗估：找交鋒（沒有交鋒模型就沒有）
   redoExchangesInfo = $derived.by(() => {
     if (!this.sentences.length) return '';
-    return `只重做交鋒分析${formatEstimate(replyJevEstimate(this.judgments.size, this.reactions.size))}${this.#exchangeText(this.sentences)}`;
+    const est = this.#exchangeEstimate(this.sentences);
+    return est ? `只重做交鋒分析${est}` : '';
   });
 
   // 第 2 步的說明：換人點和輪次，加上講者模型的粗估（送整份逐字稿的文字）
@@ -962,8 +957,6 @@ export class AppState {
     this.overrides.clear();
     this.edits.clear();
     this.links.clear();
-    this.judgments.clear();
-    this.reactions.clear();
     this.points = null;
     this.meta = null;
     this.stale = false;
@@ -990,10 +983,6 @@ export class AppState {
     for (const [k, v] of Object.entries(a.edits ?? {})) this.edits.set(k, v as LabelEdit);
     this.links.clear();
     for (const [k, v] of a.links ?? []) this.links.set(k, v);
-    this.judgments.clear();
-    for (const [k, v] of a.judgments ?? []) this.judgments.set(k, v);
-    this.reactions.clear();
-    for (const [k, v] of a.reactions ?? []) this.reactions.set(k, v);
     this.points = a.points ?? null;
     this.meta = a.meta;
     this.partial = a.complete === false; // 舊版網頁存的檔沒有 complete，視為完成
@@ -1006,7 +995,7 @@ export class AppState {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   showAnalysisProgress(p: any) {
     if (!p?.total) this.analysisProgress = { done: 0, total: 1, text: '分析開始中…' };
-    else this.analysisProgress = { done: p.done, total: p.total, text: p.phase === 'split' ? `切分單位 ${p.done} / ${p.total} 輪發言（可以關掉網頁，伺服器會繼續跑）` : p.phase === 'exchange' ? `找出每個單位是提問、回應還是反應 ${p.done} / ${p.total} 輪（可以關掉網頁，伺服器會繼續跑）` : p.phase === 'points' ? '整理討論點（約一分鐘；可以關掉網頁，伺服器會繼續跑）' : p.phase === 'answer' ? `判斷問題有沒有被回答 ${p.done} / ${p.total}` : p.phase === 'reaction' ? `判斷對回應的反應 ${p.done} / ${p.total}` : p.phase === 'recheck-labels' ? `複查低信心的分類 ${p.done} / ${p.total} 批` : p.phase === 'recheck-answers' ? `複查低信心的回答判斷 ${p.done} / ${p.total} 批` : p.phase === 'recheck-reactions' ? `複查低信心的反應 ${p.done} / ${p.total} 批` : `分類中 ${p.done} / ${p.total} 句（可以關掉網頁，伺服器會繼續跑）` };
+    else this.analysisProgress = { done: p.done, total: p.total, text: p.phase === 'split' ? `切分單位 ${p.done} / ${p.total} 輪發言（可以關掉網頁，伺服器會繼續跑）` : p.phase === 'exchange' ? `找出每個單位回應誰 ${p.done} / ${p.total} 輪（可以關掉網頁，伺服器會繼續跑）` : p.phase === 'points' ? '整理討論點（約一分鐘；可以關掉網頁，伺服器會繼續跑）' : p.phase === 'recheck-labels' ? `複查低信心的分類 ${p.done} / ${p.total} 批` : `分類中 ${p.done} / ${p.total} 句（可以關掉網頁，伺服器會繼續跑）` };
   }
 
   // 讀這一筆目前的狀態並顯示；還在跑就繼續定時讀
@@ -1164,8 +1153,6 @@ export class AppState {
       if (mode === 'exchanges') {
         // 伺服器已經拿掉舊的回應結果：畫面也不再顯示
         this.links.clear();
-        this.judgments.clear();
-        this.reactions.clear();
         this.points = null;
       }
       this.stale = false;
@@ -1253,13 +1240,6 @@ export class AppState {
   // ---------- 步驟 4：結果 ----------
 
   // 分析本身由伺服器跑並存檔；網頁只會存「手動改的類別」
-  // 改一個問題對某位候選人的判斷（鍵是「問題:候選人」）
-  setJudgment(key: string, patch: LabelEdit) {
-    const edit = trimJudgment({ ...this.edits.get(key), ...patch }, this.judgments.get(key));
-    if (edit) this.edits.set(key, edit);
-    else this.edits.delete(key);
-    this.#queueCorrections();
-  }
   setOverride(id: string, fn: string) {
     if (fn === this.labels.get(id)?.function) this.overrides.delete(id);
     else this.overrides.set(id, fn);

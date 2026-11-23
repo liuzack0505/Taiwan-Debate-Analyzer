@@ -84,8 +84,6 @@ export function fixtureBundleExchanges(id: string, title: string): Bundle {
     sentences,
     labels,
     links,
-    judgments: [['s3:c1', { answered: 'reply', nonReply: null }], ['s3:c2', { answered: 'none', nonReply: 'political_point' }], ['s7:c1', { answered: 'none', nonReply: 'incomplete_reply' }]],
-    reactions: [['s9', { kind: 'challenges' }]],
     sections: [{ from: 0, to: 2, kind: 'statement' }, { from: 3, to: 5, kind: 'question' }, { from: 6, to: 9, kind: 'cross' }],
     // 兩條討論線（連線連在一起的單位）：s6 回應 s2 的攻擊、也回答 s3，所以 s2 到 s6 是一條；s7 到 s9 是另一條
     points: [{ id: 'p1', title: '改善通勤的做法', units: ['s2', 's3', 's4', 's5', 's6'] }, { id: 'p2', title: '捷運的經費', units: ['s7', 's8', 's9'] }],

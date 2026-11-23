@@ -221,7 +221,8 @@ test('sections: every turn starts unclassified, the user classifies turns, kinds
   await unitsThenAnalysis(page);
   await page.click('#analyze');
   await expect.poll(async () => (await post('GET', `/api/runs/${id}`)).run.stages.analysis.status, { timeout: 30000 }).toBe('done');
-  await expect(page.locator('#exchanges')).toBeVisible(); // 交鋒出現在結果裡
+  await expect(page.locator('#points-count')).toBeVisible(); // 討論點出現在結果裡
+  await expect(page.locator('#exchanges')).toHaveCount(0); // 沒有交鋒表
   const g = await post('GET', `/api/runs/${id}`);
   expect(g.analysis.units).toBe(4);
   expect(Array.isArray(g.analysis.links)).toBe(true);
@@ -241,7 +242,8 @@ test('a kind change after the analysis asks nothing and keeps the analysis and t
   await expect.poll(async () => (await post('GET', `/api/runs/${id}`)).run.stages.analysis.status, { timeout: 30000 }).toBe('done');
   await expect(page.locator('#comp .comp-name')).toHaveCount(3);
   const { labels, links } = (await post('GET', `/api/runs/${id}`)).analysis;
-  await expect(page.locator('#redo-exchanges-info')).toContainText('只重做交鋒分析粗估約');
+  await expect(page.locator('#redo-exchanges')).toBeVisible();
+  await expect(page.locator('#redo-exchanges-info')).toHaveCount(0); // 模擬模式沒有交鋒模型：只重做交鋒不送請求，沒有粗估
   await expect(page.locator('#replies-stale')).toHaveCount(0);
 
   // 改一輪的種類：不用確認，分析還是做完的

@@ -37,7 +37,7 @@ A run SHALL have five steps: fetching the transcript, assigning speakers, splitt
 
 #### Scenario: Analysis step result saved
 - **WHEN** the Jev analysis finishes
-- **THEN** the run folder contains the labels, the link of each unit, the discussion points, the answer judgments, the reaction kinds, manual overrides, and the model, token and model cost information, and the analysis step is done
+- **THEN** the run folder contains the labels, the link of each unit, the discussion points, manual overrides, and the model, token and model cost information, and the analysis step is done
 
 #### Scenario: Summary step result saved
 - **WHEN** the policy summary finishes for every candidate
@@ -301,11 +301,11 @@ A job that stops because of the delete SHALL NOT write to the run again, SHALL N
 - **THEN** the answer is 400 for the bad id and 404 for the unknown id, and nothing is removed
 
 ### Requirement: The reply passes can be done again alone
-For an analysis whose candidate units all have a label, the user SHALL be able to do only the reply passes again: the exchange pass, the discussion points, the answer judgments and the reaction kinds, with the rechecks of the judgments and of the reactions. The system SHALL keep the units, the labels, the answers that the recheck model chose for the labels, and the user's corrections of labels, SHALL send no classification request to Jev, and SHALL use the current models and pipeline settings for the reply passes. It SHALL remove the old reply results when it starts.
+For an analysis whose candidate units all have a label, the user SHALL be able to do only the reply passes again: the exchange pass and the discussion points. The system SHALL keep the units, the labels, the answers that the recheck model chose for the labels, and the user's corrections of labels, SHALL send no request to Jev, and SHALL use the current models and pipeline settings for the reply passes. It SHALL remove the old reply results when it starts.
 
 #### Scenario: Only the reply passes
 - **WHEN** the user does the reply passes again on a done analysis with 350 labels and a corrected category
-- **THEN** no classification request is sent, the 350 labels and the correction stay, and the links, points, judgments and reaction kinds are made again
+- **THEN** no request is sent to Jev, the 350 labels and the correction stay, and the links and the points are made again
 
 #### Scenario: The rechecked labels stay
 - **WHEN** the user does the reply passes again on an analysis whose labels were rechecked
@@ -338,7 +338,7 @@ The user SHALL be able to cancel the reply passes. A cancelled or failed run SHA
 - **THEN** no turn is sent to the exchange model again and the point request is sent again
 
 ### Requirement: Manual corrections do not replace the analysis and unknown fields are refused
-The system SHALL save the user's manual corrections through a request that changes only the corrections, and SHALL NOT accept labels from the page. A correction SHALL cover the category, topic, target or defense method of a unit, or the answered value or type of non-reply of a question for a candidate. A correction that equals the model's value SHALL NOT be kept. A correction with an unknown field or value SHALL be rejected.
+The system SHALL save the user's manual corrections through a request that changes only the corrections, and SHALL NOT accept labels from the page. A correction SHALL cover the category, topic, target or defense method of a unit. A correction that equals the model's value SHALL NOT be kept. A correction with an unknown field or value SHALL be rejected.
 
 #### Scenario: Correct a category
 - **WHEN** the user changes the category of a sentence in a finished or partial analysis
@@ -349,15 +349,15 @@ The system SHALL save the user's manual corrections through a request that chang
 - **THEN** the correction is saved in the run and the saved labels are unchanged
 
 #### Scenario: Correct a link or a judgment
-- **WHEN** the user changes the answered value or the type of non-reply of a question
-- **THEN** the correction is saved in the run and the saved model values are unchanged
+- **WHEN** a request carries a correction for a question and a candidate (a key such as `s12:c1`)
+- **THEN** the request is rejected and the saved corrections are unchanged
 
 #### Scenario: Correct a point
 - **WHEN** a request carries the discussion points of a unit or the title of a point
 - **THEN** the request is rejected and the saved points are unchanged
 
 #### Scenario: Value that does not exist
-- **WHEN** a request carries a field that the system does not know, such as the removed speech act, parent, follow-up kind, discussion points or point title, or a topic, defense method, target, type of non-reply or other value that the system does not know
+- **WHEN** a request carries a field that the system does not know, such as the removed speech act, parent, follow-up kind, answered value, type of non-reply, discussion points or point title, or a topic, defense method, target or other value that the system does not know
 - **THEN** the request is rejected and the saved corrections are unchanged
 
 #### Scenario: Labels sent by the page

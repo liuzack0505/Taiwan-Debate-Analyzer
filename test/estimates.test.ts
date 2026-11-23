@@ -1,7 +1,7 @@
 // 粗估的常數對過 2026-11-06 TVBS 那場（逐字稿 28,975 字、92 輪）的實際花費
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { classifyEstimate, DEFAULT_TEXT_MODEL, formatEstimate, exchangeEstimate, replyJevEstimate, summaryEstimate, transcriptionCost, turnModelEstimate, unitSplitEstimate } from '../src/lib/shared/estimates.ts';
+import { classifyEstimate, DEFAULT_TEXT_MODEL, formatEstimate, exchangeEstimate, summaryEstimate, transcriptionCost, turnModelEstimate, unitSplitEstimate } from '../src/lib/shared/estimates.ts';
 
 const near = (got: number | null, want: number, tol = 0.35) => assert.ok(got !== null && Math.abs(got - want) <= want * tol, `${got} ≈ ${want}`);
 
@@ -28,11 +28,4 @@ test('with another model there is no price, only tokens; the text has the same s
 
 test('the classification estimate keeps the formula of the analysis page', () => {
   assert.deepEqual(classifyEstimate(1000, 10), { tokens: Math.round(1300 + 5200), usd: (6500 / 1e6) * 0.042 });
-});
-
-test('the Jev estimate of the reply passes: the judgments and the reactions; under US$0.01 for the TVBS sizes', () => {
-  const all = replyJevEstimate(60, 20);
-  assert.equal(all.tokens, 60 * 1700 + 20 * 1800);
-  assert.ok(all.usd! > 0 && all.usd! < 0.01);
-  assert.equal(formatEstimate(replyJevEstimate(0, 0)), '粗估約 0.0 萬 token，約 US$0.01 以下。');
 });

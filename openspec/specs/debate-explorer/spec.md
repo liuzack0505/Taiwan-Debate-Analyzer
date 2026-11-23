@@ -18,8 +18,8 @@ The app SHALL have a page `/runs/<id>/explore` for each run. When the summary (s
 - **THEN** the page says the analysis is not done and links back to the run
 
 #### Scenario: A correction is kept when the user goes back
-- **WHEN** the user changes a verdict in the 討論點 tab of step 4 and then opens the explore page
-- **THEN** the explore page shows the changed verdict, and it has no control that changes it
+- **WHEN** the user changes the category of a unit in step 4 and then opens the explore page
+- **THEN** the explore page shows the changed category, and it has no control that changes it
 
 ### Requirement: The canvas can be panned and zoomed
 The canvas SHALL move when the user drags it or turns the wheel, as in Figma. It SHALL zoom around the pointer when the user turns the wheel with Ctrl or ⌘ held, or pinches. The zoom SHALL go from a smallest scale that shows the whole article to a largest scale of at least 2×. The canvas SHALL have buttons to zoom in, zoom out and 「全部顯示」 (fit the whole article in the window). A move to a unit, a chain or an attack SHALL animate briefly and SHALL end at a scale at which the text can be read.
@@ -63,9 +63,9 @@ In the 討論點 mode, the previous and next buttons SHALL step through a set of
 - When the user chose a unit that is in one chain or more (see "Selecting a chain shows its lines"), the set is only the chains that hold that unit, in time order. The panel SHALL show the line 「這個單位的討論點」, and the position in this set (an example is 「1 / 2」). The buttons go around in a loop in this set only, without the statistics. When the unit is in one chain, the row SHALL show only the title. The set SHALL be all chains again when no unit is chosen: after Escape, a click on empty canvas, or a click on a unit that is in no chain.
 
 The panel SHALL also show:
-- Only the selected chain: its title, the time and the speaker of its first unit, the number of units. The card SHALL NOT show answer verdicts.
+- Only the selected chain: its title, the time and the speaker of its first unit, the number of units.
 
-When no chain is selected, the panel SHALL show a list of all chains in time order, which the user can scroll. Each row SHALL show the number of the chain, the speaker colour and the time of its first unit, its title and the number of units. A row SHALL NOT show answer verdicts. A click on a row SHALL select that chain, as the next button does. Below the list, the panel SHALL show the exchange table: for each candidate and section, the number of questions answered, answered implicitly and not answered. When the run has no discussion points, the panel SHALL tell the user that the points were not analyzed. A chain is a discussion point (see `discussion-points`).
+When no chain is selected, the panel SHALL show a list of all chains in time order, which the user can scroll. Each row SHALL show the number of the chain, the speaker colour and the time of its first unit, its title and the number of units. A click on a row SHALL select that chain, as the next button does. The panel SHALL NOT show an exchange table. When the run has no discussion points, the panel SHALL tell the user that the points were not analyzed. A chain is a discussion point (see `discussion-points`).
 
 #### Scenario: Next chain
 - **WHEN** chain 3 is selected and the user presses the next button
@@ -119,7 +119,7 @@ When the user selects a chain with the panel, the canvas SHALL move to the chain
 
 A selected chain SHALL highlight its units and SHALL fade the other text. It SHALL draw a curved line for each reply line of the chain (see `discussion-points`), from the unit that replies to the unit that is replied to.
 
-The panel SHALL list the units of the selected chain as a tree: each unit SHALL be indented under the first unit of the chain that it has a line from, a unit with no line from above SHALL be at the top level, and the units of one level SHALL be in time order. Each row SHALL show the time, the speaker colour and the first words of the unit, and SHALL NOT show a role tag. The panel SHALL NOT have a control that changes a link, a point or a verdict. The graph of a point with its boxes is only in the 討論點 tab of step 4.
+The panel SHALL list the units of the selected chain as a tree: each unit SHALL be indented under the first unit of the chain that it has a line from, a unit with no line from above SHALL be at the top level, and the units of one level SHALL be in time order. Each row SHALL show the time, the speaker colour and the first words of the unit, and SHALL NOT show a role tag. The panel SHALL NOT have a control that changes a link or a point. The graph of a point with its boxes is only in the 討論點 tab of step 4.
 
 A click on a unit in that list SHALL move the canvas to that unit and focus it immediately. Escape or a click on empty canvas SHALL clear the selection and the chosen unit.
 
@@ -149,21 +149,19 @@ A click on a unit in that list SHALL move the canvas to that unit and focus it i
 
 ### Requirement: Hovering a line shows the connection
 When the user hovers on a line or focuses it, a floating card SHALL show near the pointer (or near the middle of the focused line). The card SHALL show these items:
-- The two units that the line connects: speaker, time and text, with 「↓ 回應」 between them. The card SHALL NOT show a role tag.
-- When the later unit is a response and the upper unit, or the nearest unit above it in the links, is a judged question of another speaker: the answer verdict of that question for the speaker of the later unit (有回答, 隱含回答 or 沒有回答) in the verdict style (see `reply-classification`). For 沒有回答, the card SHALL also show the non-reply type.
-- When the later unit is a reaction with a kind: the kind (接受, 質疑 or 再問).
+- The two units that the line connects: speaker, time and text, with 「↓ 回應」 between them.
 
-The values SHALL include the changes of the user. The card SHALL go away when the pointer leaves the line.
+The card SHALL NOT show a role tag, an answer verdict or a reaction kind. The card SHALL go away when the pointer leaves the line.
 
 The whole card SHALL be in the window. The page SHALL measure the card after it draws it, and SHALL put it right-below the pointer. When it does not fit there, the page SHALL try right-above, left-below and left-above, and SHALL push the card into the window when no place fits. The card SHALL NOT cover the focused unit when another place does not cover it. On a phone, the card SHALL NOT be wider than the window.
 
 #### Scenario: A question not answered
-- **WHEN** the user hovers on the line from the reply of a candidate to a question of the opponent, and the question was judged not answered with the type 轉移話題
-- **THEN** the card shows both units, 「回應」, 「✕」 with 「沒有回答」, and 「轉移話題」
+- **WHEN** the user hovers on the line from the reply of a candidate to a question of the opponent, and the reply talks about another matter
+- **THEN** the card shows both units with 「↓ 回應」 between them, and no chip
 
 #### Scenario: A rebuttal
 - **WHEN** the user hovers on the line from a unit of the asker that challenges an answer to that answer
-- **THEN** the card shows 「反應」 with 「質疑回答」, and the arrow between the units says 「↓ 反應」
+- **THEN** the card shows both units with 「↓ 回應」 between them, and no chip
 
 #### Scenario: A line near the bottom of the window
 - **WHEN** the user hovers on a line 40 px above the bottom of the window
@@ -361,17 +359,6 @@ The card SHALL close when the pointer leaves the unit, and when the canvas is dr
 #### Scenario: Drag the canvas
 - **WHEN** the card is open and the user drags the canvas
 - **THEN** the card closes and does not open again during the drag
-
-### Requirement: The chain panel shows no answer verdicts
-The 討論點 tab of the panel SHALL NOT show answer verdicts: not on the card of the selected chain, not on a row of the chain list, not on a row of the tree, and not as a legend of the verdict icons. The verdict of a question for a candidate is shown on the line card (see "Hovering a line shows the connection"). The panel SHALL NOT have a control or a link to correct a verdict; the user corrects them in the 討論點 tab of step 4. The exchange table of the panel, which counts the verdicts per candidate and section, is not changed.
-
-#### Scenario: Legend
-- **WHEN** the user selects a chain with a judged question
-- **THEN** the card, the tree rows and the chain list show no verdict icon, no verdict count and no legend, and the line card of the answer shows the verdict
-
-#### Scenario: Read-only
-- **WHEN** the user selects a chain with a judged question, in the app or on the public explore page
-- **THEN** the panel shows the title, the units and no menu, button or link that corrects a verdict
 
 ### Requirement: Chain units are marked on the canvas
 In the 討論點 mode, every unit that is part of a chain SHALL have a thin mark at its left on the canvas, in a theme colour, that does not move the text. Other modes SHALL NOT show the mark.

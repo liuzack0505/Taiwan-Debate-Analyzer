@@ -1,45 +1,33 @@
 <script lang="ts">
   import { preview, type ChainRow, type TreeRow } from '../../shared/explore.ts';
-  import type { Section } from '../../shared/exchanges.ts';
-  import type { JudgmentValue } from '../../shared/label-edits.ts';
     import { fmtTime } from '../../shared/segment.ts';
   import type { Sentence } from '../../shared/types.ts';
   import type { Who } from '../../client/util.ts';
-  import Exchanges from '../Exchanges.svelte';
   import Switcher from './Switcher.svelte';
 
   // 面板的「討論點」模式：一次只看一個討論點（一條鏈），上一個、下一個換；收起來還留著第幾個和上一個、下一個。
   // ‹ › 換的是一組討論點：
   // - 沒有點單位（scope 是 null）：全部討論點，是一個圈：統計 → 第 1 個 → … → 最後一個 → 統計。
   // - 點了畫布上的一個單位（scope 是有它的討論點）：只在這幾個之間換，標「這個單位的討論點」；只有一個就沒有 ‹ ›。
-  // 還沒選時（統計）是全部討論點的清單（點一個就跳過去）和交鋒表。選了就是標題和一棵樹：每個單位縮排在它回應的單位下面，
-  // 唯讀：回答判斷在逐句分類的「討論點」分頁改。只依傳進來的資料畫
+  // 還沒選時（統計）是全部討論點的清單（點一個就跳過去）。選了就是標題和一棵樹：每個單位縮排在它回應的單位下面，
+  // 唯讀。只依傳進來的資料畫
   let {
     rows,
     analyzed,
-    exchanges = analyzed,
     selectedId,
     scope = null,
     units,
     tree = [],
     focusId,
     who,
-    L,
     onSelect,
     onUnit,
     onPlay = () => {},
     open = true,
-    all = [],
-    judgmentKeys = [],
-    judgmentOf = () => null,
-    sections = null,
-    cands = [],
   }: {
     rows: ChainRow[];
     /** 這份分析有沒有整理討論點 */
     analyzed: boolean;
-    /** 這份分析有沒有回應的資料（交鋒表） */
-    exchanges?: boolean;
     selectedId: string | null;
     /** 畫布上點的單位在的討論點；null 是沒有點單位（‹ › 換全部討論點） */
     scope?: string[] | null;
@@ -49,7 +37,6 @@
     tree?: TreeRow[];
     focusId: string | null;
     who: (id: string) => Who;
-    L: (kind: string, key: string) => string;
     /** 選一個討論點；null 是回到統計 */
     onSelect: (id: string | null) => void;
     onUnit: (id: string) => void;
@@ -57,12 +44,6 @@
     onPlay?: (id: string) => void;
     /** 面板展開（收起來只留第幾個和上一個、下一個） */
     open?: boolean;
-    /** 交鋒表用：全部的單位、判斷、段落、候選人 */
-    all?: Sentence[];
-    judgmentKeys?: string[];
-    judgmentOf?: (key: string) => JudgmentValue | null;
-    sections?: Section[] | null;
-    cands?: Who[];
   } = $props();
 
   let at = $derived(rows.findIndex((r) => r.id === selectedId));
@@ -99,7 +80,7 @@
 {#if open}
   <div class="ep-body" id="chain-body">
     {#if !analyzed}
-      <p class="ep-none" id="chains-none">這份分析沒有整理討論點。重做回應分析之後，這裡可以一個一個看每一件事的提問、回應和反應。</p>
+      <p class="ep-none" id="chains-none">這份分析沒有整理討論點。重做回應分析之後，這裡可以一個一個看每一件事的提問和回應。</p>
     {:else if !rows.length}
       <p class="ep-none">這場沒有找到交鋒。</p>
     {:else if row}
@@ -137,9 +118,6 @@
         {/each}
       </ol>
     {/if}
-    {#if !row && exchanges}
-      <div class="ep-exchanges"><Exchanges units={all} {judgmentKeys} {judgmentOf} {sections} {cands} {L} analyzed={exchanges} /></div>
-    {/if}
   </div>
 {/if}
 
@@ -159,9 +137,4 @@
   .cl-row .t { color: var(--muted); font-variant-numeric: tabular-nums; }
   .cl-row .tx { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cl-size { flex: 0 0 auto; color: var(--muted); font-size: 12px; }
-  .ep-exchanges { margin-top: 8px; font-size: 13px; }
-  .ep-exchanges :global(.sec) { margin: 0; padding: 0; }
-  .ep-exchanges :global(h2) { margin: 8px 6px; font-size: 15px; }
-  .ep-exchanges :global(.ex-table th), .ep-exchanges :global(.ex-table td) { padding: 6px; }
-  .ep-exchanges :global(.ex-table th[scope='row']) { white-space: nowrap; }
 </style>

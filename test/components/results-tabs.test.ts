@@ -2,7 +2,7 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import type { Label, Sentence } from '../../src/lib/shared/types.ts';
-import { ANSWERED_LABELS, FUNCTION_LABELS, SECTION_LABELS } from '../../src/lib/shared/labels.ts';
+import { FUNCTION_LABELS, SECTION_LABELS } from '../../src/lib/shared/labels.ts';
 
 const goto = vi.fn(async (_url: string, _opts?: unknown) => {});
 vi.mock('$app/navigation', () => ({ goto: (url: string, opts?: unknown) => goto(url, opts) }));
@@ -28,7 +28,7 @@ beforeEach(() => {
   app.runId = 'r1';
   app.view = 'run';
   app.candidates = [{ id: 'c1', number: 1, name: '林志明' }, { id: 'c2', number: 2, name: '陳美玲' }] as typeof app.candidates;
-  app.config = { lowConfidence: 0.5, labels: { function: FUNCTION_LABELS, answered: ANSWERED_LABELS, section: SECTION_LABELS } } as unknown as typeof app.config;
+  app.config = { lowConfidence: 0.5, labels: { function: FUNCTION_LABELS, section: SECTION_LABELS } } as unknown as typeof app.config;
   app.sentences = units;
   app.labels.clear();
   units.forEach((u, i) => app.labels.set(u.id, lab(u.id, i === 3 ? 0.3 : 0.9)));
@@ -59,7 +59,8 @@ test('three tabs in order; the statistics show first and only the selected tab s
   expect(all('[role="tab"]').map((t) => t.textContent!.replace(/\s+/g, ''))).toEqual(['統計', '單位', '討論點2']);
   expect(selected()).toEqual(['stats']);
   expect(q('[role="tabpanel"]').getAttribute('aria-labelledby')).toBe('rtab-stats');
-  expect(q('#exchanges')).not.toBeNull();
+  expect(q('#comp')).not.toBeNull();
+  expect(q('#exchanges, #exchange-counts')).toBeNull(); // 沒有交鋒表
   expect(q('#sentence-section')).toBeNull();
   expect(q('#points-section')).toBeNull();
   expect(q('#low-notice')).toBeNull();
@@ -72,7 +73,7 @@ test('the units tab has the low-confidence notice and the unit list; the points 
   expect(goto).toHaveBeenLastCalledWith('?step=analysis&tab=units', { replace: true, reset: false });
   expect(q('#low-notice').textContent).toContain('1 句');
   expect(q('#sentence-section')).not.toBeNull();
-  expect(q('#exchanges')).toBeNull();
+  expect(q('#comp')).toBeNull();
   q('[data-tab="points"]').click();
   flushSync();
   expect(selected()).toEqual(['points']);

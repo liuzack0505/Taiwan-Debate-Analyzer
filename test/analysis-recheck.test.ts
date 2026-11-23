@@ -71,7 +71,7 @@ function fakeRecheck(order: string[]) {
   const fn = async (messages: { content: unknown }[], opts: Record<string, unknown>) => {
     const parts = messages[1].content as { text: string }[];
     const items = JSON.parse(parts[1].text.split('\n').slice(1).join('\n')) as { id: string; questions: Record<string, { criteria: Record<string, string> }> }[];
-    const kinds = Object.keys(items[0].questions).includes('answered') ? 'answers' : Object.keys(items[0].questions).includes('reaction') ? 'reactions' : 'labels';
+    const kinds = 'labels';
     calls.push({ kinds, ids: items.map((i) => i.id), asked: Object.fromEntries(items.map((i) => [i.id, Object.keys(i.questions)])) });
     order.push(`recheck-${kinds}`);
     assert.equal(opts.temperature, null);
@@ -85,7 +85,7 @@ async function withModels<T>(order: string[], run: (rc: ReturnType<typeof fakeRe
   const realPoints = pointsMod.deps.chatFn;
   const realSplit = split.deps.chatFn;
   const realRecheck = recheck.deps.chatFn;
-  // 假的找交鋒模型：每一輪的第一個單位是問題，第二個單位回應整場的第一個單位（別人說的才通過檢查），所以有判斷可以複查。
+  // 假的找交鋒模型：每一輪的第一個單位是問題，第二個單位回應整場的第一個單位（別人說的才通過檢查），所以有連線。
   // 第一輪的第二個單位沒有 asks（欄位的形狀不對），而且回應的是自己說的話
   const fl = fakeExchangeChat((_u, k, turn) => (k === 0 ? { asks: true } : k === 1 ? { replies: [0], asks: turn.units[0].from === 0 ? undefined : false } : {}));
   links.deps.chatFn = async (m, o) => (order.push('links'), fl.fn(m, o as never)) as never;
@@ -131,11 +131,10 @@ test('low-confidence answers are chosen again; the label recheck runs before the
       assert.notEqual(l.function, r.function);
       assert.equal(l.functionConfidence, 0.2); // 信心是 Jev 的
     }
-    // 判斷：有，而且都問過；反應：只要有，就問過
-    assert.ok(g.analysis.judgments.length > 0, 'there are judgments');
-    assert.ok(order.indexOf('points') < order.indexOf('recheck-answers'));
-    for (const [, j] of g.analysis.judgments as [string, { recheck?: unknown; confidence: number }][]) assert.ok(j.recheck, 'judgment rechecked');
-    for (const [, f] of g.analysis.reactions as [string, { recheck?: unknown }][]) assert.ok(f.recheck, 'reaction rechecked');
+    // 只複查分類：討論點之後沒有複查的請求，分析不存判斷和反應
+    assert.ok(order.lastIndexOf('recheck-labels') < order.indexOf('links'));
+    for (const c of rc.calls) for (const asked of Object.values(c.asked)) for (const q of asked) assert.ok(['function', 'topic', 'target', 'defense_type'].includes(q), q);
+    for (const gone of ['judgments', 'reactions']) assert.equal(gone in g.analysis, false, gone);
     // 費用：每個複查請求 0.002，加進語言模型的花費
     const asked = rc.calls.length;
     assert.ok(asked > 0);
@@ -167,7 +166,6 @@ test('without a recheck model (no OpenRouter key) no recheck is sent and no rech
   const g = await waitFor(id, done, 'done');
   assert.equal(g.analysis.settings.recheckModel, null);
   for (const [, l] of g.analysis.labels as [string, { recheck?: unknown }][]) assert.equal(l.recheck, undefined);
-  for (const [, j] of g.analysis.judgments as [string, { recheck?: unknown }][]) assert.equal(j.recheck, undefined);
 });
 
 test('a continue after a failed recheck asks only what was not asked yet', async () => {

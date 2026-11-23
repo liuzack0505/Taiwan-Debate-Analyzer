@@ -93,23 +93,23 @@ test('the panel has four tabs in order, marks the current one, reports a tab cha
 });
 
 const rows: ChainRow[] = [
-  { id: 's3', title: '捷運的經費', start: 30, speaker: 'c2', preview: '請問捷運錢從哪裡來？', size: 2, verdicts: [{ key: 's3:c1', question: 's3', cand: 'c1', answered: 'none' }] },
-  { id: 's7', title: '另一個', start: 70, speaker: 'c1', preview: '另一條', size: 3, verdicts: [] },
+  { id: 's3', title: '捷運的經費', start: 30, speaker: 'c2', preview: '請問捷運錢從哪裡來？', size: 2 },
+  { id: 's7', title: '另一個', start: 70, speaker: 'c1', preview: '另一條', size: 3 },
 ];
 const tree: TreeRow[] = [
-  { id: 's3', parent: null, depth: 0, verdicts: [] },
-  { id: 's4', parent: 's3', depth: 1, verdicts: [rows[0].verdicts[0]] },
+  { id: 's3', parent: null, depth: 0 },
+  { id: 's4', parent: 's3', depth: 1 },
 ];
-const chainProps = { rows, analyzed: true, who, L, all: units, judgmentKeys: ['s3:c1'], judgmentOf: () => ({ answered: 'none' as const }), sections, cands: [who('c1'), who('c2')] };
+const chainProps = { rows, analyzed: true, who };
 
-test('the chain mode: the chain list and the exchange table without a chain, then one chain at a time as a tree; folded keeps the counter', () => {
+test('the chain mode: the chain list and no exchange table without a chain, then one chain at a time as a tree; folded keeps the counter', () => {
   const onSelect = vi.fn();
   const onUnit = vi.fn();
   put(ChainMode, { ...chainProps, selectedId: null, units: [], focusId: null, onSelect, onUnit });
   expect(q('#chain-count').textContent).toBe('2 個');
   expect(q('[data-chain-row="s3"] .tx').textContent).toBe('捷運的經費');
   expect(q('#chain-hint')).toBeNull();
-  expect(q('#exchange-counts [data-cand="c1"] [data-kind="cross"]').textContent).toContain('沒有回答 1');
+  expect(q('#exchange-counts, #exchanges')).toBeNull();
   // 全部回應鏈的清單：點一條就選它
   expect(all('[data-chain-row]').map((x) => x.dataset.chainRow)).toEqual(['s3', 's7']);
   expect(q('[data-chain-row="s3"] .vd-ico')).toBeNull(); // 清單的列上沒有回答判斷
@@ -131,8 +131,8 @@ test('the chain mode: the chain list and the exchange table without a chain, the
   expect(q('#chain-current .vd-sum')).toBeNull();
   expect(q('#chain-body .vd-ico')).toBeNull();
   expect(q('[data-tree-row] .role')).toBeNull(); // 沒有角色的標籤
-  // 唯讀：判斷只顯示，沒有「這不是回應」
-  expect(q('[data-tree-row] .vd-edit')).toBeNull();
+  // 唯讀：沒有判斷，沒有「這不是回應」
+  expect(q('.vd-chip, .vd-edit')).toBeNull();
   expect(q('[data-verdict]')).toBeNull();
   expect(q('[data-unlink]')).toBeNull();
   q('#chain-prev').click();
@@ -161,7 +161,7 @@ test('the chain mode: the chain list and the exchange table without a chain, the
 
 test('the chain mode for a clicked unit: the arrows step only through the points of that unit; one point has no arrows', () => {
   const onSelect = vi.fn();
-  const three: ChainRow[] = [...rows, { id: 's9', title: '第三個', start: 90, speaker: 'c1', preview: '第三', size: 2, verdicts: [] }];
+  const three: ChainRow[] = [...rows, { id: 's9', title: '第三個', start: 90, speaker: 'c1', preview: '第三', size: 2 }];
   const base = { ...chainProps, rows: three, units: [], focusId: null, onSelect, onUnit: () => {} };
   put(ChainMode, { ...base, selectedId: 's9', scope: ['s3', 's9'] });
   expect(q('#chain-scope').textContent).toBe('這個單位的討論點');

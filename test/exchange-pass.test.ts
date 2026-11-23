@@ -180,8 +180,7 @@ test('mock links from the turn order and the categories: a question mark asks an
   const lab: Record<string, { function: string; target: string }> = { s0: { function: 'acclaim', target: 'none' }, s1: { function: 'attack', target: 'c1' }, s2: { function: 'attack', target: 'c1' }, s3: { function: 'defense', target: 'c2' }, s4: { function: 'attack', target: 'other_actor' } };
   const links = mockLinks(st, (id) => lab[id]);
   assert.deepEqual(links, [['s0', {}], ['s1', {}], ['s2', {}], ['s3', to('s2')], ['s4', {}]]);
-  const v = exchangeView(st, new Map(links));
-  assert.deepEqual(['s0', 's1', 's2', 's3', 's4'].map(v.replyKind), [null, null, null, 'response', null]);
+  assert.deepEqual(exchangeView(st, new Map(links)).tracks(), [['s2', 's3']]);
 });
 
 test('the transcript for the recheck: section headings, a blank line between turns, one line for each unit, no skipped content', () => {

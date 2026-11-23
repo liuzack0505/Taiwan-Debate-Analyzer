@@ -20,7 +20,7 @@ const base = { id: 'abc', title: '政見會', videoId: 'Uu0abOLw5bs', candidates
 
 test('title, video, candidates, sentences with times and speakers, and the duration', () => {
   const b = buildBundle(base);
-  expect(b).toMatchObject({ version: 4, id: 'abc', title: '政見會', videoId: 'Uu0abOLw5bs', duration: 34 });
+  expect(b).toMatchObject({ version: 5, id: 'abc', title: '政見會', videoId: 'Uu0abOLw5bs', duration: 34 });
   expect(b.candidates).toEqual([{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: null, name: '乙' }]);
   expect(b.sentences.map((x) => [x.id, x.speaker, x.start, x.end])).toEqual([['s0', 'mod', 0, 4], ['s1', 'c1', 10, 14], ['s2', 'c2', 20, 24], ['s3', 'c1', 30, 34]]);
 });
@@ -62,28 +62,24 @@ test('nothing private or model-related is in the bundle: the exact list of keys'
   const text = JSON.stringify(b);
   for (const secret of ['secret/model', 'functionProbs', 'Confidence', '2026-10-31T00:00:00Z', 'inputIds']) expect(text).not.toContain(secret);
   const _check: Bundle = b;
-  expect(_check.version).toBe(4);
+  expect(_check.version).toBe(5);
 });
 
-test('version 4 with links: the links of the units, the reaction kinds, the sections and the judgments with corrections applied', () => {
+test('version 5 with links: the links of the units and the sections; no reaction kind and no judgment', () => {
   const sections = [{ from: 0, to: 1, kind: 'statement' as const }, { from: 2, to: 3, kind: 'cross' as const }];
   const b = buildBundle({
     ...base,
     links: [['s0', {}], ['s1', { asks: true }], ['s2', { replies: [{ unit: 's1', spans: [[0, 2]] }, { unit: 's9', spans: [] }] }], ['s3', { replies: [{ unit: 's2', spans: [] }], setup: 's9' }], ['s9', { asks: true }]],
-    judgments: [['s1:c2', { answered: 'none', nonReply: 'ignore_question' }]],
-    reactions: [['s3', { kind: 'challenges' }], ['s2', { kind: 'accepts' }]],
     sections,
-    edits: { 's1:c2': { nonReply: 'attack_questioner' }, 's7:c1': { answered: 'reply' } },
   });
-  expect(b.version).toBe(4);
+  expect(b.version).toBe(5);
   expect(b.labels.s1).toEqual({ function: 'acclaim', topic: 'policy', target: 'none', defenseType: 'not_defense' }); // 沒有言語行為、上層、追問
   // 沒有連線的和不在資料包裡的單位不放；指到不在資料包裡的單位（回應、鋪陳）也拿掉；被回應的那幾句留著
   expect(b.links).toEqual({ s1: { asks: true }, s2: { replies: [{ unit: 's1', spans: [[0, 2]] }] }, s3: { replies: [{ unit: 's2', spans: [] }] } });
-  expect(b.reactions).toEqual({ s3: 'challenges' }); // 只有反應的單位有種類
   expect(b.sections).toEqual(sections);
-  expect(b.judgments).toEqual({ 's1:c2': { answered: 'none', nonReply: 'attack_questioner' } }); // 模型沒有判斷的鍵（舊的修正）不放
+  for (const k of ['reactions', 'judgments']) expect(k in b).toBe(false);
   const text = JSON.stringify(b);
-  expect(text).not.toMatch(/confidence|hasEvidence|isPromise|speechAct|repliesTo|followUp|hostQuestions|"roles"|"role"/);
+  expect(text).not.toMatch(/confidence|hasEvidence|isPromise|speechAct|repliesTo|followUp|hostQuestions|"roles"|"role"|answered|nonReply/);
 });
 
 test('an analysis without links gives no links, reactions, sections, judgments or points', () => {
@@ -92,8 +88,6 @@ test('an analysis without links gives no links, reactions, sections, judgments o
   // 找過連線、但一條都沒有：還是算分析過
   const none = buildBundle({ ...base, links: [['s1', {}]] });
   expect(none.links).toEqual({});
-  expect(none.reactions).toEqual({});
-  expect(none.judgments).toEqual({});
 });
 
 test('the sections of the bundle are positions in its units, not cue numbers', () => {

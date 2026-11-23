@@ -29,7 +29,7 @@ test('the CSV rows are the same with or without a summary', () => {
   expect(Object.keys(exportRows(appWith(summary))[0])).not.toContain('summary');
 });
 
-test('the rows carry whether the unit asks, what it points at, the reaction kind and the answers of a question (corrections applied); the JSON lists the judgments', () => {
+test('the rows carry whether the unit asks and what it points at; no reaction kind and no judgment', () => {
   const app = new AppState();
   app.candidates = [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: 2, name: '乙' }];
   const s = (id: string, idx: number, speaker: string, text: string): Sentence => ({ id, idx, speaker, start: idx, end: idx + 1, text, cue: idx });
@@ -43,21 +43,18 @@ test('the rows carry whether the unit asks, what it points at, the reaction kind
   app.links.set('s4', { setup: 's5' });
   app.links.set('s5', {});
   app.links.set('s6', to('s5', 's0'));
-  app.reactions.set('s2', { kind: 'challenges' });
-  app.judgments.set('s0:c2', { answered: 'none', nonReply: 'ignore_question' });
-  app.edits.set('s0:c2', { nonReply: 'political_point' });
   const rows = exportRows(app);
-  expect(rows.map((r) => [r.asks, r.points_at, r.reaction, r.answers])).toEqual([
-    ['true', '', '', '2號 乙=none/political_point'],
-    ['', 's0', '', ''],
-    ['', 's1', 'challenges', ''],
-    ['', '', '', ''],
-    ['', '', '', ''],
-    ['', '', '', ''], // 沒有要回答、但有人回應
-    ['', 's5 s0', '', ''], // 對著兩個單位說
+  expect(rows.map((r) => [r.asks, r.points_at])).toEqual([
+    ['true', ''],
+    ['', 's0'],
+    ['', 's1'],
+    ['', ''],
+    ['', ''],
+    ['', ''], // 沒有要回答、但有人回應
+    ['', 's5 s0'], // 對著兩個單位說
   ]);
-  expect(exportPayload(app).judgments).toEqual([{ question: 's0', candidate: 'c2', answered: 'none', non_reply: 'political_point' }]);
-  for (const gone of ['exchange_role', 'has_evidence', 'speech_act', 'replies_to', 'reply_kind', 'follow_up']) expect(rows[0]).not.toHaveProperty(gone);
+  expect(exportPayload(app)).not.toHaveProperty('judgments');
+  for (const gone of ['reaction', 'answers', 'exchange_role', 'has_evidence', 'speech_act', 'replies_to', 'reply_kind', 'follow_up']) expect(rows[0]).not.toHaveProperty(gone);
 });
 
 test('the rows give the title of the point of each unit; the JSON lists the points', () => {

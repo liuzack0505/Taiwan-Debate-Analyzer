@@ -1,7 +1,6 @@
 <script lang="ts">
   import { app } from '../client/app.svelte.ts';
   import { RESULTS_TABS, type ResultsTab } from '../client/util.ts';
-  import Exchanges from './Exchanges.svelte';
   import PointsTab from './PointsTab.svelte';
   import SentenceList from './SentenceList.svelte';
   import Stats from './Stats.svelte';
@@ -54,7 +53,6 @@
   <div role="tabpanel" id="rpanel-{tab}" aria-labelledby="rtab-{tab}" class="rpanel">
     {#if tab === 'stats'}
       <Stats sentences={app.sentences} labels={app.viewLabels} eff={app.eff} repliesTo={app.exchanges.repliesTo} cands={app.cands} who={app.who} L={app.L} sections={app.sections} onSeek={(t) => app.seek(t)} />
-      <Exchanges units={app.sentences} judgmentKeys={app.judgmentKeys} judgmentOf={app.judgmentOf} sections={app.sections} cands={app.cands} L={app.L} analyzed={app.hasExchanges} />
     {:else if tab === 'units'}
       {#if lowCount}
         <div class="notice" id="low-notice">

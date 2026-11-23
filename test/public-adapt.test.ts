@@ -37,30 +37,23 @@ test('the explore source has the units, the sections, the names, the video and t
   expect(ex.hasExchanges).toBe(true);
   expect(ex.who('c1').name).toBe('林志明');
   expect(ex.L('function', 'attack')).toBe('攻擊');
-  expect(ex.L('reaction', 'challenges')).toBe('質疑回答');
-  expect(ex.judgmentOf('s3:c2')).toEqual({ answered: 'none', nonReply: 'political_point' });
-  expect(ex.reactionOf('s9')).toBe('challenges');
-  expect(ex.reactionOf('s8')).toBeNull();
+  expect(ex.L('reaction', 'challenges')).toBe('challenges'); // 沒有反應的名稱
+  for (const gone of ['judgmentOf', 'judgmentKeys', 'reactionOf']) expect(gone in ex).toBe(false);
 });
 
-test('questions and tags come from the links of the bundle', () => {
+test('questions come from the links of the bundle', () => {
   const x = view.explore.exchanges;
   expect(x.isQuestion('s3')).toBe(true); // 主持人的提問
   expect(x.isQuestion('s0')).toBe(false); // 主持人的程序
   expect(x.isQuestion('s7')).toBe(true); // 候選人的問題
   expect(x.isQuestion('s2')).toBe(false); // 攻擊
-  expect(['s2', 's4', 's6', 's7', 's8', 's9', 's1'].map(x.replyKind)).toEqual([null, 'response', 'response', null, 'response', 'reaction', null]);
   expect(x.repliesTo('s2')).toEqual(['s6']); // 攻擊的回應（跨段落）
 });
 
-test('the tracks, the evidence and the reactions are the same as the app computes from the same links', () => {
+test('the tracks are the same as the app computes from the same links', () => {
   const app = exchangeView(view.sentences, new Map(Object.entries(b.links!)));
   expect(view.exchanges.tracks()).toEqual(app.tracks());
-  expect(view.exchanges.evidence()).toEqual(app.evidence());
-  expect(view.exchanges.reactions()).toEqual(app.reactions());
   expect(view.exchanges.tracks()).toEqual(b.points!.map((p) => p.units)); // 資料包的討論線就是連線連在一起的單位
-  expect(view.exchanges.reactions()).toEqual([{ unit: 's9', exchange: 's7', reply: ['s8'] }]);
-  expect(view.exchanges.evidence()).toEqual([{ question: 's3', candidate: 'c1', units: ['s4', 's6'] }, { question: 's3', candidate: 'c2', units: ['s5'] }, { question: 's7', candidate: 'c1', units: ['s8'] }]);
 });
 
 test('the hover card has the category and the topic with no confidence and no model line', () => {

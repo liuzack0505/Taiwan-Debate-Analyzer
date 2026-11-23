@@ -47,12 +47,6 @@ export function mockClassify(item: { id: string; text: string; speakerId: string
   };
 }
 
-function bigrams(s: string): Set<string> {
-  const set = new Set<string>();
-  for (let i = 0; i < s.length - 1; i++) set.add(s.slice(i, i + 2));
-  return set;
-}
-
 // ---- 交鋒 ----
 
 // 模擬的連線（沒有 OpenRouter 金鑰或模擬模式）：只看輪次的順序和模擬的分類，讓介面試得起來。
@@ -96,46 +90,3 @@ export function mockLinks(units: Pick<Sentence, 'id' | 'speaker' | 'text'>[], la
   flush();
   return out;
 }
-
-export interface AnswerItem {
-  key: string;
-  speakerId: string;
-  question: string;
-  reply: string;
-}
-export interface AnswerResult {
-  key: string;
-  answered: string;
-  nonReply: string | null;
-  confidence: number;
-  /** 沒有回答時，「哪一種不回答」的信心 */
-  nonReplyConfidence?: number;
-}
-// 模擬：問題和回答的字重疊越多，越算有回答（重疊一些算隱含回答）；沒有回答一律算「轉而談自己的政治論點」
-export function mockAnswer(item: AnswerItem): AnswerResult {
-  const q = bigrams(item.question);
-  let n = 0;
-  for (const b of bigrams(item.reply)) if (q.has(b)) n++;
-  const answered = n >= 6 ? 'reply' : n >= 2 ? 'implicit' : 'none';
-  return { key: item.key, answered, nonReply: answered === 'none' ? 'political_point' : null, confidence: 0.6 };
-}
-
-/** 一個反應：開啟的單位（question）、被反應的那一位在這個交鋒裡的回應（reply）、反應的單位（text） */
-export interface ReactionItem {
-  id: string;
-  speakerId: string;
-  question: string;
-  reply: string;
-  text: string;
-}
-export interface ReactionResult {
-  id: string;
-  kind: string;
-  confidence: number;
-}
-export function mockReaction(item: ReactionItem): ReactionResult {
-  const t = item.text;
-  const kind = /謝謝|同意|沒錯/.test(t) ? 'accepts' : /[？?]/.test(t) ? 're_asks' : 'challenges';
-  return { id: item.id, kind, confidence: 0.6 };
-}
-

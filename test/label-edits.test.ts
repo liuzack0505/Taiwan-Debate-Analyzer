@@ -34,24 +34,8 @@ test('parseEdits refuses a field it does not know, such as the removed evidence 
   assert.equal(parseEdits({ s2: { isPromise: false } }), null);
 });
 
-test('a judgment of a question for a candidate: the edit wins; only "none" has a non-reply type; a question the model did not judge has no judgment', async () => {
-  const { effJudgment, trimJudgment } = await import('../src/lib/shared/label-edits.ts');
-  const model = { answered: 'none', nonReply: 'ignore_question' };
-  assert.deepEqual(trimJudgment({ answered: 'none', nonReply: 'attack_questioner' }, model), { nonReply: 'attack_questioner' });
-  assert.equal(trimJudgment({ answered: 'none', nonReply: 'ignore_question' }, model), null);
-  const j = new Map([['s3:c2', model]]);
-  assert.deepEqual(effJudgment('s3:c2', j, { 's3:c2': { nonReply: 'attack_questioner' } }), { answered: 'none', nonReply: 'attack_questioner' });
-  assert.deepEqual(effJudgment('s3:c2', j, { 's3:c2': { answered: 'reply' } }), { answered: 'reply', nonReply: null });
-  assert.deepEqual(effJudgment('s3:c2', j, { 's3:c2': { answered: 'implicit' } }), { answered: 'implicit', nonReply: null }); // 隱含回答不是不回答
-  assert.equal(effJudgment('s9:c1', j, null), null); // 沒有分析過
-  // 沒有人回應的問題沒有判斷：留著的舊修正也不會變成判斷
-  assert.equal(effJudgment('s9:c1', j, { 's9:c1': { answered: 'none', nonReply: 'incomplete_reply' } }), null);
-});
-
-test('parseEdits accepts a judgment on a "question:candidate" key with known values only', () => {
-  const ok = { s1: { topic: 'character' }, 's3:c2': { answered: 'none', nonReply: 'political_point' } };
-  assert.deepEqual(parseEdits(ok), ok);
-  for (const bad of [{ 's3:c2': { answered: 'maybe' } }, { 's3:c2': { answered: 'full' } }, { 's3:c2': { nonReply: 'lie' } }, { 's3:c2': { topic: 'policy' } }, { 's3:x2': { answered: 'none' } }, { s1: { answered: 'none' } }])
+test('parseEdits refuses a judgment of a question for a candidate', () => {
+  for (const bad of [{ 's3:c2': { answered: 'none' } }, { 's3:c2': { nonReply: 'political_point' } }, { 's3:c2': { topic: 'policy' } }, { s1: { answered: 'none' } }, { s1: { nonReply: 'decline' } }])
     assert.equal(parseEdits(bad), null, JSON.stringify(bad));
 });
 

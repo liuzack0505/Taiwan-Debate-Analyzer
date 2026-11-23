@@ -3,8 +3,7 @@
   import type { ExploreSource } from '../../client/explore-source.ts';
   import { attackPairs } from '../../shared/attacks.ts';
   import { SECTION_KINDS, type SectionKind } from '../../shared/exchanges.ts';
-  import { boundsOf, centerColumn, chainRows, chainTree, chainView, edgeDetail, edgePath, firstView, fitView, isPhone, paragraphs, placeCard, preview, READABLE_K, unitAt, zoomAt, type EdgeDetail, type Rect, type Size, type Space, type View } from '../../shared/explore.ts';
-  import { VERDICT_ICONS } from '../../shared/labels.ts';
+  import { boundsOf, centerColumn, chainRows, chainTree, chainView, edgePath, firstView, fitView, isPhone, paragraphs, placeCard, preview, READABLE_K, unitAt, zoomAt, type Rect, type Size, type Space, type View } from '../../shared/explore.ts';
   import { fmtTime } from '../../shared/segment.ts';
   import Composition from '../Composition.svelte';
   import Player from '../Player.svelte';
@@ -36,7 +35,7 @@
     for (const c of chains) for (const id of c.ids) out.set(id, [...(out.get(id) ?? []), c.id]);
     return out;
   });
-  let rows = $derived(chainRows(chains, byId, app.judgmentKeys, app.judgmentOf));
+  let rows = $derived(chainRows(chains, byId));
   const fnOf = (id: string) => app.eff(id);
   const nameOf = (id: string) => {
     const w = app.who(id);
@@ -63,12 +62,8 @@
   let scopeUnit = $state<string | null>(null);
   let scope = $derived(scopeUnit && chain ? (chainsOf.get(scopeUnit) ?? null) : null);
   let chainUnits = $derived(chain ? chain.ids.flatMap((id) => byId.get(id) ?? []) : []);
-  // 選了的鏈排成樹（回答判斷）
-  let tree = $derived(
-    chain
-      ? chainTree(chain, byId, { roles: app.exchanges, judgmentKeys: app.judgmentKeys, judgmentOf: app.judgmentOf, reactionOf: app.reactionOf })
-      : [],
-  );
+  // 選了的鏈排成樹
+  let tree = $derived(chain ? chainTree(chain) : []);
   function ideaOf(key: string) {
     const [cid, di, ii] = key.split('|');
     const idea = app.summary?.candidates.find((c) => c.id === cid)?.directions[Number(di)]?.ideas[Number(ii)];
@@ -344,12 +339,9 @@
     selected = { kind: 'attack', a, t };
     showAttack(0);
   }
-  // 連線的說明：一個單位回應另一個單位
-  const detailOf = (c: (typeof app.sentences)[number], p: (typeof app.sentences)[number]) =>
-    edgeDetail(c, p, { roles: app.exchanges, judgmentOf: app.judgmentOf, reactionOf: app.reactionOf });
-
   // ---- 連線 ----
-  type Edge = { key: string; d: string; mid: { x: number; y: number }; detail: EdgeDetail };
+  // child 回應 parent
+  type Edge = { key: string; d: string; mid: { x: number; y: number }; child: string; parent: string };
   // 要畫的連線（回應的單位 → 被回應的單位）：鏈是每個單位到它回應的單位；攻擊是每個回應到那一句攻擊；主張不畫線
   let pairs = $derived.by<[string, string][]>(() => {
     if (chain) return chain.edges.filter((e) => e.kind === 'reply').map((e) => [e.to, e.from] as [string, string]);
@@ -366,7 +358,7 @@
       if (!a || !b || !c || !pu) return [];
       // 手機上文章欄左邊的空白比較小：連線彎得少一點，才不會跑出畫面
       const { d, mid } = edgePath(x0, a.y + a.h / 2, b.y + b.h / 2, phone ? 44 : 178);
-      return [{ key: `${id}>${p}`, d, mid, detail: detailOf(c, pu) }];
+      return [{ key: `${id}>${p}`, d, mid, child: c.id, parent: pu.id }];
     });
   });
 
@@ -490,7 +482,7 @@
                 d={e.d}
                 role="button"
                 tabindex="0"
-                aria-label="{nameOf(byId.get(e.detail.child)!.speaker)} 回應 {nameOf(byId.get(e.detail.parent)!.speaker)}"
+                aria-label="{nameOf(byId.get(e.child)!.speaker)} 回應 {nameOf(byId.get(e.parent)!.speaker)}"
                 onpointerenter={(ev) => showAt(e, ev.clientX, ev.clientY)}
                 onpointermove={(ev) => showAt(e, ev.clientX, ev.clientY)}
                 onpointerleave={() => (hover = null)}
@@ -514,8 +506,7 @@
               </div>
             {/if}
           {:else if mode === 'chains'}
-            <ChainMode {rows} analyzed={app.points !== null} exchanges={app.hasExchanges} selectedId={chain?.id ?? null} {scope} units={chainUnits} {tree} {focusId} who={app.who} L={app.L} onSelect={(id) => (id ? selectChain(id) : clear())} onUnit={chainUnit} onPlay={play} {open}
-              all={app.sentences} judgmentKeys={app.judgmentKeys} judgmentOf={app.judgmentOf} sections={app.sections} cands={app.cands} />
+            <ChainMode {rows} analyzed={app.points !== null} selectedId={chain?.id ?? null} {scope} units={chainUnits} {tree} {focusId} who={app.who} onSelect={(id) => (id ? selectChain(id) : clear())} onUnit={chainUnit} onPlay={play} {open} />
           {:else if mode === 'attacks'}
             <AttackMode sentences={app.sentences} labels={app.viewLabels} eff={app.eff} L={app.L} cands={app.cands} who={app.who} {cell} items={attackItems} index={attackIdx} {focusId} {open}
               onCell={selectCell} onIndex={showAttack} onBack={clear} onUnit={chainUnit} onPlay={play} />
@@ -550,19 +541,11 @@
   {#if hover}
     {@const e = hover.edge}
     <div class="edge-card" id="edge-card" role="tooltip" bind:this={edgeCard} style="left:{cardAt?.left ?? 0}px; top:{cardAt?.top ?? 0}px; visibility:{cardAt ? 'visible' : 'hidden'}">
-      {#if e.detail}
-        {@const d = e.detail}
-        {@const p = byId.get(d.parent)!}
-        {@const c = byId.get(d.child)!}
-        <p class="ec-kind">
-          {#if d.answered}<span class="vd-chip" data-answered={d.answered}><i class="vd-ico" data-answered={d.answered} aria-hidden="true">{VERDICT_ICONS[d.answered] ?? ''}</i>{nameOf(c.speaker)}：{app.L('answered', d.answered)}</span>{/if}
-          {#if d.nonReply}<span class="chip">{app.L('nonReply', d.nonReply)}</span>{/if}
-          {#if d.reaction}<span class="chip" data-reaction={d.reaction}>{app.L('reaction', d.reaction)}</span>{/if}
-        </p>
+      {#each [{ p: byId.get(e.parent)!, c: byId.get(e.child)! }] as { p, c } (e.key)}
         <div class="ec-unit"><p class="ec-who">{nameOf(p.speaker)}・{fmtTime(p.start)}</p><p class="ec-text">{preview(p.text, 90)}</p></div>
         <p class="ec-arrow">↓ 回應</p>
         <div class="ec-unit"><p class="ec-who">{nameOf(c.speaker)}・{fmtTime(c.start)}</p><p class="ec-text">{preview(c.text, 90)}</p></div>
-      {/if}
+      {/each}
     </div>
   {/if}
 </div>
@@ -613,8 +596,6 @@
   .uc-conf { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .uc-model { margin: 0 0 4px 42px; font-size: 12px; color: var(--muted); }
   .edge-card { position: fixed; z-index: 30; width: min(360px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: hidden; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); pointer-events: none; font-size: 14px; }
-  .ec-kind { margin: 0 0 10px; display: flex; flex-wrap: wrap; gap: 6px; }
-  .chip { padding: 2px 10px; border-radius: 999px; background: var(--accent-tint); font-size: 12px; }
   .ec-unit { padding: 8px 10px; border-radius: 12px; background: var(--paper); }
   .ec-who { margin: 0 0 2px; font-size: 12px; color: var(--muted); }
   .ec-text { margin: 0; line-height: 1.6; }

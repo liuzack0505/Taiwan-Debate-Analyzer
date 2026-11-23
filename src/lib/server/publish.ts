@@ -67,8 +67,6 @@ export async function bundleOf(id: string): Promise<Bundle> {
     edits: a.edits,
     summary: got.run.stages.summary?.status === 'done' ? got.summary : null,
     links: a.links ?? null,
-    judgments: a.judgments ?? null,
-    reactions: a.reactions ?? null,
     points: a.points ?? null,
     sections: got.speakers.sections ?? null,
   });

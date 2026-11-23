@@ -321,21 +321,6 @@ A candidate without a ballot number SHALL get the smallest number that no other 
 - **WHEN** the candidates have the numbers 3, 5 and 7 and the user drags a row
 - **THEN** the numbers are still 3, 5 and 7, handed out in the new order
 
-### Requirement: The results show the exchanges as a table
-The results SHALL show an exchanges panel with one table: for each candidate and for question rounds and cross-examination, how many questions put to the candidate were answered, answered by implication or not answered, and the most frequent types of non-reply. The panel SHALL NOT show the chains; the 討論點 tab shows them.
-
-#### Scenario: Counts
-- **WHEN** the run has judgments of questions in question rounds and cross-examination
-- **THEN** the table shows the counts per candidate and kind of section, using the corrected values
-
-#### Scenario: No chains
-- **WHEN** the run has chains
-- **THEN** the panel shows only the table, with no chain, unit or control
-
-#### Scenario: Not analyzed
-- **WHEN** the run has no links
-- **THEN** the panel says that the exchanges are not analyzed and that doing the analysis again makes them
-
 ### Requirement: Every step starts with the same header
 Under the step banner, the view of every step SHALL start with the video title, then the step name as the page heading, then one card. The card SHALL hold one or two lines about the step, the step's notices and errors, and all the buttons of the step. No step SHALL show its buttons anywhere else on the page.
 
@@ -421,7 +406,7 @@ The step banner SHALL NOT show a redo action. A step SHALL be done again only fr
 - **THEN** the summary starts again with no further question
 
 ### Requirement: The analysis card offers to redo only the reply analysis
-When an analysis has a label for every candidate unit and no job runs, the card of the sentence classification step SHALL show the button 「只重做交鋒分析」 with a line that gives its estimate (Jev for the reply passes, and the exchange pass when an exchange model is used). The button SHALL start the reply passes with no confirmation, because no later result is removed. It SHALL be disabled when the analysis cannot start.
+When an analysis has a label for every candidate unit and no job runs, the card of the sentence classification step SHALL show the button 「只重做交鋒分析」 with a line that gives the estimate of the exchange pass when an exchange model is used. The button SHALL start the reply passes with no confirmation, because no later result is removed. It SHALL be disabled when the analysis cannot start.
 
 #### Scenario: Done analysis
 - **WHEN** the analysis is done
@@ -450,11 +435,11 @@ When the window is narrower than 600 px, the unit list SHALL show each unit as a
 - **THEN** the unit list is a table with the columns time, speaker, unit text, category, detail and confidence
 
 ### Requirement: Names and counts in tables do not break
-In every table of the app, a candidate name SHALL NOT break inside the name, and a count SHALL stay on the same line as the last word of its label. The exchange table and the attack matrix SHALL fit in 358 px (a 390 px window with its margins) without a sideways scroll.
+In every table of the app, a candidate name SHALL NOT break inside the name, and a count SHALL stay on the same line as the last word of its label. The attack matrix SHALL fit in 358 px (a 390 px window with its margins) without a sideways scroll.
 
 #### Scenario: Names and counts
-- **WHEN** the exchange table and the attack matrix are shown in a window 390 px wide
-- **THEN** no candidate name breaks, 「轉而談自己的政治論點 16」 does not leave 「16」 alone on a line, and neither table scrolls sideways
+- **WHEN** the attack matrix is shown in a window 390 px wide
+- **THEN** no candidate name breaks, and the table does not scroll sideways
 
 ### Requirement: Candidate cards fill the row
 The composition cards and the policy summary cards SHALL use as many columns as fit (each at least 320 px wide), so that two candidates fill the row and no empty column is left. A narrow window SHALL show one card per row.
@@ -504,7 +489,7 @@ Below the card of the sentence classification step and its notices, the results 
 
 #### Scenario: Open
 - **WHEN** the user opens step 4 of a run with labels
-- **THEN** the 統計 tab is selected and shows the section filter with the composition, the attack matrix and panel, and the exchanges
+- **THEN** the 統計 tab is selected and shows the section filter with the composition, and the attack matrix and panel, and no exchanges table
 
 #### Scenario: Units
 - **WHEN** the user selects 單位

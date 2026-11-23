@@ -1,7 +1,6 @@
 // 探索頁（全螢幕的畫布）用的純函式：逐字稿排成段落、回應鏈的清單、連線的說明、畫布的移動和縮放。
 // 不碰畫面和瀏覽器，方便測試
-import { judgmentKey, kindAt, type Chain, type ExchangeView, type GraphEdge, type Section, type SectionKind } from './exchanges.ts';
-import type { JudgmentValue } from './label-edits.ts';
+import { kindAt, type Chain, type GraphEdge, type Section, type SectionKind } from './exchanges.ts';
 import type { Label, Sentence } from './types.ts';
 
 // ---- 段落 ----
@@ -39,14 +38,6 @@ export const preview = (text: string, n = 20): string => {
   return [...t].length > n ? `${[...t].slice(0, n).join('')}…` : t;
 };
 
-export interface ChainVerdict {
-  /** 判斷的鍵「問題:候選人」 */
-  key: string;
-  question: string;
-  cand: string;
-  answered: string;
-}
-
 export interface ChainRow {
   id: string;
   /** 討論點的標題 */
@@ -55,132 +46,40 @@ export interface ChainRow {
   speaker: string;
   preview: string;
   size: number;
-  /** 鏈裡每一個被判斷過的問題、每位候選人的回答判斷（使用者改過的優先），依時間 */
-  verdicts: ChainVerdict[];
 }
 
-/** 判斷的鍵依問題分組（鍵是「問題:候選人」） */
-function keysByQuestion(judgmentKeys: readonly string[]): Map<string, string[]> {
-  const out = new Map<string, string[]>();
-  for (const k of judgmentKeys) {
-    const at = k.indexOf(':');
-    if (at < 0) continue;
-    const q = k.slice(0, at);
-    out.set(q, [...(out.get(q) ?? []), k]);
-  }
-  return out;
-}
-
-function verdictsOf(id: string, byQ: Map<string, string[]>, judgmentOf: (key: string) => JudgmentValue | null): ChainVerdict[] {
-  return (byQ.get(id) ?? []).flatMap((key) => {
-    const j = judgmentOf(key);
-    return j ? [{ key, question: id, cand: key.slice(id.length + 1), answered: j.answered }] : [];
-  });
-}
-
-export function chainRows(chains: readonly (Chain & { title?: string })[], byId: ReadonlyMap<string, Sentence>, judgmentKeys: readonly string[], judgmentOf: (key: string) => JudgmentValue | null): ChainRow[] {
-  const byQ = keysByQuestion(judgmentKeys);
+export function chainRows(chains: readonly (Chain & { title?: string })[], byId: ReadonlyMap<string, Sentence>): ChainRow[] {
   return chains.flatMap((c) => {
     const first = byId.get(c.ids[0] ?? '');
     if (!first) return [];
-    const verdicts = c.ids.flatMap((id) => verdictsOf(id, byQ, judgmentOf));
-    return [{ id: c.id, title: c.title ?? preview(first.text), start: first.start, speaker: first.speaker, preview: preview(first.text), size: c.ids.length, verdicts }];
+    return [{ id: c.id, title: c.title ?? preview(first.text), start: first.start, speaker: first.speaker, preview: preview(first.text), size: c.ids.length }];
   });
 }
-
-type Roles = Pick<ExchangeView, 'replyKind' | 'questionFor' | 'repliesTo'>;
 
 export interface TreeRow {
   id: string;
   parent: string | null;
   /** 第幾層：最上層是 0 */
   depth: number;
-  /** 反應的種類（接受、質疑、再問一次）；不是反應或沒有判斷就沒有 */
-  reaction?: string;
-  /** 放在這一列的回答判斷：某位候選人對一個問題的判斷，放在他在這個討論點裡回應那個問題的第一個單位；沒有就放在問題那一列 */
-  verdicts: ChainVerdict[];
 }
 
-/** 一條鏈排成樹：回應和反應接在鏈給的上層下面（同一層依時間），沒有上層的在最上層；標出回答判斷 */
-export function chainTree(
-  chain: Chain,
-  byId: ReadonlyMap<string, Sentence>,
-  {
-    roles,
-    judgmentKeys,
-    judgmentOf,
-    reactionOf = () => null,
-  }: {
-    roles: Roles;
-    judgmentKeys: readonly string[];
-    judgmentOf: (key: string) => JudgmentValue | null;
-    reactionOf?: (id: string) => string | null;
-  },
-): TreeRow[] {
+/** 一條鏈排成樹：每個單位接在鏈給的上層下面（同一層依時間），沒有上層的在最上層 */
+export function chainTree(chain: Chain): TreeRow[] {
   const kids = new Map<string, string[]>();
   for (const id of chain.ids) {
     const p = chain.parent[id];
     if (p) kids.set(p, [...(kids.get(p) ?? []), id]);
   }
-  const byQ = keysByQuestion(judgmentKeys);
-  const placed = new Map<string, ChainVerdict[]>();
-  const add = (id: string, v: ChainVerdict) => placed.set(id, [...(placed.get(id) ?? []), v]);
-  for (const id of chain.ids) {
-    for (const v of verdictsOf(id, byQ, judgmentOf)) {
-      const below = new Set(roles.repliesTo(id));
-      const answer = chain.ids.find((k) => byId.get(k)?.speaker === v.cand && roles.replyKind(k) === 'response' && below.has(k));
-      add(answer ?? id, v);
-    }
-  }
   const out: TreeRow[] = [];
   const walk = (id: string, depth: number, seen: Set<string>) => {
     if (seen.has(id)) return;
     seen.add(id);
-    const reaction = reactionOf(id);
-    out.push({ id, parent: chain.parent[id] ?? null, depth, ...(reaction ? { reaction } : {}), verdicts: placed.get(id) ?? [] });
+    out.push({ id, parent: chain.parent[id] ?? null, depth });
     for (const k of kids.get(id) ?? []) walk(k, depth + 1, seen);
   };
   const seen = new Set<string>();
   for (const id of chain.ids) if (!chain.parent[id]) walk(id, 0, seen);
   return out;
-}
-
-// ---- 連線的說明 ----
-
-export interface EdgeDetail {
-  child: string;
-  parent: string;
-  /** 下層是回應、而且它的交鋒是一個問題、有對下層講者的判斷：有沒有回答 */
-  answered?: string;
-  nonReply?: string | null;
-  /** 下層是反應：種類 */
-  reaction?: string;
-}
-
-export function edgeDetail(
-  child: Sentence,
-  parent: Sentence,
-  {
-    roles,
-    judgmentOf,
-    reactionOf,
-  }: {
-    roles: Roles;
-    judgmentOf: (key: string) => JudgmentValue | null;
-    reactionOf: (id: string) => string | null;
-  },
-): EdgeDetail {
-  const kind = roles.replyKind(child.id);
-  // 下層在回答的問題：上層自己，或上層上面最近的一個別人問的問題
-  const question = kind === 'response' ? roles.questionFor(child.id, parent.id) : undefined;
-  const j = question ? judgmentOf(judgmentKey(question, child.speaker)) : null;
-  const reaction = kind === 'reaction' ? reactionOf(child.id) : null;
-  return {
-    child: child.id,
-    parent: parent.id,
-    ...(j ? { answered: j.answered, nonReply: j.nonReply } : {}),
-    ...(reaction ? { reaction } : {}),
-  };
 }
 
 // ---- 畫布的移動和縮放 ----

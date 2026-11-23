@@ -1,4 +1,4 @@
-// 段落、回應的連線（標籤、討論線、判斷的依據、反應）、討論線的圖
+// 段落、回應的連線（討論線）、討論線的圖
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { pointChains, pointsOf, defaultSections, exchangeView, kindAt, sectionAt, sectionsFromTurns, validateSections, fillKinds } from '../src/lib/shared/exchanges.ts';
@@ -13,11 +13,10 @@ const links = (m: Record<string, UnitLink>) => new Map(Object.entries(m));
 const asks: UnitLink = { asks: true };
 const re = (...to: string[]): UnitLink => ({ replies: to.map((unit) => ({ unit, spans: [] })) });
 
-test('a question, its answer and the reaction of the asker: tags, parents, children and one track', () => {
+test('a question, its answer and the comment of the asker: parents, children and one track', () => {
   n = 0;
   const units = [u('c1', '你知道原因嗎？'), u('c2', '原因是產權。'), u('c1', '你說的不對。')];
   const v = exchangeView(units, links({ s0: asks, s1: re('s0'), s2: re('s1') }));
-  assert.deepEqual(['s0', 's1', 's2'].map(v.replyKind), [null, 'response', 'reaction']);
   assert.equal(v.isQuestion('s0'), true);
   assert.equal(v.isQuestion('s1'), false);
   assert.deepEqual(v.parents('s2'), [{ unit: 's1', spans: [] }]);
@@ -26,12 +25,10 @@ test('a question, its answer and the reaction of the asker: tags, parents, child
   assert.deepEqual(v.tracks(), [['s0', 's1', 's2']]);
 });
 
-test('tags are derived: a unit nobody replies to has none; a unit with a reply and no question is an attack; a lead-in is context', () => {
+test('an attack with a reply and its lead-in are one track; a unit nobody replies to is in none', () => {
   n = 0;
   const units = [u('c1', '你的政策失敗。'), u('c1', '先講背景。'), u('c1', '你還超支。'), u('c2', '沒有超支。'), u('c2', '大家好。')];
   const v = exchangeView(units, links({ s0: {}, s1: { setup: 's2' }, s2: {}, s3: re('s2'), s4: {} }));
-  assert.deepEqual(['s0', 's1', 's2', 's3', 's4', 's9'].map(v.replyKind), [null, null, null, 'response', null, null]);
-  assert.deepEqual(v.evidence(), []); // 攻擊沒有要判斷的回答
   assert.deepEqual(v.tracks(), [['s1', 's2', 's3']]);
 });
 
@@ -41,7 +38,6 @@ test('tracks: units joined by reply and setup links, in time order; a question a
   const v = exchangeView(units, links({ s0: asks, s1: asks, s2: re('s0'), s3: re('s1'), s4: {}, s5: { setup: 's6' }, s6: {}, s7: asks }));
   assert.deepEqual(v.tracks(), [['s0', 's2'], ['s1', 's3'], ['s7']]);
   assert.equal(v.setupOf('s5'), 's6');
-  assert.equal(v.replyKind('s6'), null);
   assert.deepEqual(exchangeView(units, new Map()).tracks(), []);
 });
 
@@ -50,69 +46,16 @@ test('setup: a lead-in points at a later unit of the same speaker and is in its 
   const units = [u('c1', '先講背景。'), u('c1', '再講一點。'), u('c1', '所以你要怎麼做？'), u('c2', '我會這樣做。'), u('c2', '補充。')];
   const v = exchangeView(units, links({ s0: { setup: 's2' }, s1: { setup: 's2' }, s2: asks, s3: { ...re('s2'), setup: 's2' }, s4: { setup: 's3' } }));
   assert.deepEqual(['s0', 's1', 's2', 's3', 's4'].map(v.setupOf), ['s2', 's2', undefined, undefined, undefined]); // 別人的單位、前面的單位不算
-  assert.deepEqual(['s0', 's1', 's4'].map(v.replyKind), [null, null, null]);
   assert.deepEqual(v.tracks(), [['s0', 's1', 's2', 's3']]);
 });
 
-test('a follow-up: a reaction that asks is a question of its own; the answer to it is a response and is evidence for both questions', () => {
-  n = 0;
-  const units = [u('c1', '你會不會做？'), u('c2', '先講別的。'), u('c1', '你沒有回答，會不會？'), u('c2', '我會做。')];
-  const plain = exchangeView(units, links({ s0: asks, s1: re('s0'), s2: re('s1'), s3: re('s2') }));
-  assert.deepEqual(['s2', 's3'].map(plain.replyKind), ['reaction', 'reaction']); // 對一個反應說的話也是反應
-  assert.deepEqual(plain.evidence(), [{ question: 's0', candidate: 'c2', units: ['s1'] }]);
-  const v = exchangeView(units, links({ s0: asks, s1: re('s0'), s2: { asks: true, ...re('s1') }, s3: re('s2') }));
-  assert.deepEqual(['s2', 's3'].map(v.replyKind), ['reaction', 'response']);
-  assert.deepEqual(v.evidence(), [
-    { question: 's0', candidate: 'c2', units: ['s1', 's3'] },
-    { question: 's2', candidate: 'c2', units: ['s3'] },
-  ]);
-});
-
-test('a unit with several parents: it is under each of them, joins their tracks and is evidence for each question; a reply makes its target an attack', () => {
+test('a unit with several parents: it is under each of them and joins their tracks', () => {
   n = 0;
   const units = [u('c1', '第一個？'), u('c1', '第二個？'), u('c1', '閒話。'), u('c2', '一起回答。'), u('c2', '回應閒話。')];
   const v = exchangeView(units, links({ s0: asks, s1: asks, s2: {}, s3: re('s0', 's1'), s4: re('s2') }));
   assert.deepEqual(v.pointsAt('s3'), ['s0', 's1']);
   assert.deepEqual([v.children('s0'), v.children('s1')], [['s3'], ['s3']]);
   assert.deepEqual(v.tracks(), [['s0', 's1', 's3'], ['s2', 's4']]);
-  assert.deepEqual(['s2', 's4'].map(v.replyKind), [null, 'response']);
-  assert.deepEqual(v.evidence().map((e) => [e.question, e.units]), [['s0', ['s3']], ['s1', ['s3']]]);
-  // 對著一個問題和一個回應說：不是每個對象都是回應，所以是回應
-  n = 0;
-  const mixed = [u('other', '問？'), u('c1', '答。'), u('c2', '也答，順便反駁。'), u('c2', '只反駁。')];
-  const m = exchangeView(mixed, links({ s0: asks, s1: re('s0'), s2: re('s0', 's1'), s3: re('s1') }));
-  assert.deepEqual(['s2', 's3'].map(m.replyKind), ['response', 'reaction']);
-});
-
-test('evidence: one item for each candidate who responds below the question; the asker and the moderator are never judged; an attack has none', () => {
-  n = 0;
-  const units = [u('other', '請問兩位？'), u('c1', '甲的回答。'), u('mod', '請乙回答。'), u('c2', '乙的回答。'), u('c1', '你亂講。'), u('c2', '我沒有。')];
-  const v = exchangeView(units, links({ s0: asks, s1: re('s0'), s2: re('s0'), s3: re('s0'), s4: {}, s5: re('s4') }));
-  assert.deepEqual(v.evidence(), [
-    { question: 's0', candidate: 'c1', units: ['s1'] },
-    { question: 's0', candidate: 'c2', units: ['s3'] },
-  ]);
-  // 問的人在自己的問題下面的回應不算：甲問、乙反問、甲回答
-  n = 0;
-  const back = [u('c1', '你做了什麼？'), u('c2', '那你呢？'), u('c1', '我做了很多。')];
-  const b = exchangeView(back, links({ s0: asks, s1: { asks: true, ...re('s0') }, s2: re('s1') }));
-  assert.deepEqual(['s1', 's2'].map(b.replyKind), ['response', 'response']);
-  assert.deepEqual(b.evidence(), [
-    { question: 's0', candidate: 'c2', units: ['s1'] },
-    { question: 's1', candidate: 'c1', units: ['s2'] },
-  ]);
-});
-
-test('reactions to judge: candidate units that react to a response, with the units they react to and the unit those respond to', () => {
-  n = 0;
-  const units = [u('other', '請問？'), u('c1', '答一。'), u('c1', '答二。'), u('c2', '他沒有回答。'), u('mod', '謝謝。'), u('c2', '對主持人說。'), u('mod', '主持人的反應。'), u('c2', '兩個都不對。')];
-  const v = exchangeView(units, links({ s0: asks, s1: re('s0'), s2: re('s0'), s3: re('s2'), s4: {}, s5: re('s4'), s6: re('s3'), s7: re('s1', 's2') }));
-  assert.equal(v.replyKind('s5'), 'response'); // 對著的話不是回應
-  assert.equal(v.replyKind('s6'), 'reaction');
-  assert.deepEqual(v.reactions(), [
-    { unit: 's3', exchange: 's0', reply: ['s2'] },
-    { unit: 's7', exchange: 's0', reply: ['s1', 's2'] },
-  ]); // 主持人的反應不判斷
 });
 
 test('links are read safely: later units, the unit itself, the same speaker, unknown ids and skipped content do not count; spans of one target are joined', () => {
@@ -133,16 +76,13 @@ test('links are read safely: later units, the unit itself, the same speaker, unk
   assert.deepEqual(v.tracks(), [['s1', 's3']]);
 });
 
-test('replies to a unit: every unit below it, in time order; the question a reply answers is the nearest question above that another speaker asked', () => {
+test('replies to a unit: every unit below it, in time order', () => {
   n = 0;
   const units = [u('c1', '你會做嗎？'), u('c2', '先講別的。'), u('c1', '就是不會。'), u('c2', '再說一次會。')];
   const v = exchangeView(units, links({ s0: asks, s1: re('s0'), s2: re('s1'), s3: re('s2') }));
   assert.deepEqual(v.repliesTo('s0'), ['s1', 's2', 's3']);
   assert.deepEqual(v.repliesTo('s1'), ['s2', 's3']);
   assert.deepEqual(v.repliesTo('s3'), []);
-  assert.equal(v.questionFor('s1', 's0'), 's0');
-  assert.equal(v.questionFor('s3', 's2'), 's0');
-  assert.equal(v.questionFor('s2', 's1'), undefined); // 上面只有他自己問的問題
 });
 
 test('a point as a graph: a reply edge for each parent inside the point with its spans, lead-ins in a row down to their unit, the layer of each unit and its first parent; a reply to a unit of another point is a reference on both sides', () => {
