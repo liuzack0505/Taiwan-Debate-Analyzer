@@ -67,6 +67,8 @@
 </script>
 
 {#if idea}
+  <!-- 「回到政見」在「依據」那一列的上面；面板收起來只留「依據」那一列 -->
+  {#if open}<div class="back-row"><button type="button" class="ep-back" id="idea-cancel" onclick={onCancel}>← 回到政見</button></div>{/if}
   <Switcher id="idea" prevLabel="上一句" nextLabel="下一句" onPrev={units.length > 1 ? () => onStep(-1) : undefined} onNext={units.length > 1 ? () => onStep(1) : undefined}>
     依據 <span class="count" id="idea-count">{units.length ? `第 ${at + 1} / ${units.length} 句` : ''}</span>
   </Switcher>
@@ -82,7 +84,6 @@
     {#if !summary}
       <p class="ep-none" id="ex-no-summary">還沒有產生結論。到「政見摘要」那一步產生之後，這裡會列出每位候選人的政見，點一項就會標出它依據的發言。</p>
     {:else if idea}
-      <button type="button" class="ep-back" id="idea-cancel" onclick={onCancel}>← 回到政見</button>
       <div class="ep-card" id="idea-current" data-idea={selected}>
         <p class="it">{idea.text}</p>
       </div>
@@ -124,6 +125,8 @@
 {/if}
 
 <style>
+  .back-row { padding: 0 12px 2px; }
+  .back-row :global(.ep-back) { margin-top: 0; }
   .it { font-size: 15px; line-height: 1.6; }
   .dirs { margin: 10px -12px 0; }
   .dirs :global(.sw-title) { font-size: 14px; }
