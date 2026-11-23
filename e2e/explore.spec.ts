@@ -905,3 +905,54 @@ test('on a wide screen: the column clears the mini-map, the graph of a point sta
   expect(cb.y + cb.height).toBeLessThan(m.y); // 在指標上面
   expect(errors).toEqual([]);
 });
+
+test('on a touch screen: a tap on a box of the graph shows the replied-to units in the sheet until a tap on empty canvas; a folded sheet stays folded', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  const page = await ctx.newPage();
+  const errors = consoleErrors(page);
+  await stubYouTube(page);
+  await analyzedExplore(page);
+  await page.click('[data-mode="chains"]');
+  await expect(page.locator('#explore')).toHaveAttribute('data-section', 'graph');
+  await page.waitForTimeout(700);
+  const sheet = page.locator('#explore-panel');
+  // 一個有回應別人的方塊（不在最上層）；點它的文字（不是按鈕）
+  const box = page.locator('#ex-graph [data-point-unit]:not([data-layer="0"])').first();
+  const id = (await box.getAttribute('data-point-unit'))!;
+  const tapBox = async () => {
+    const t = (await box.locator('.tg-text').boundingBox())!;
+    expect(t.y + 8).toBeLessThan((await sheet.boundingBox())!.y); // 在抽屜上面
+    await page.touchscreen.tap(t.x + t.width / 2, t.y + 8);
+  };
+  await tapBox();
+  // 手指離開之後還在：方塊選了、被回應的那幾句標著、抽屜的清單換成「回應的是」（全文，不截行）
+  await expect(page.locator(`#ex-graph [data-point-unit="${id}"]`)).toHaveClass(/picked/);
+  await expect(sheet.locator('#replied-units .ru-h')).toHaveText('回應的是');
+  await expect(sheet.locator('#chain-list')).toBeHidden();
+  await page.waitForTimeout(500);
+  await expect(sheet.locator('#replied-units')).toBeVisible();
+  await expect(sheet.locator('.ru-text.cut')).toHaveCount(0);
+  await expect(page.locator('#ex-graph .tg-node.dim').first()).toBeAttached();
+  // 再點一下同一個方塊：取消
+  await tapBox();
+  await expect(sheet.locator('#replied-units')).toHaveCount(0);
+  await expect(sheet.locator('#chain-list')).toBeVisible();
+  // 點畫布空白的地方：取消
+  await tapBox();
+  await expect(sheet.locator('#replied-units')).toBeVisible();
+  const stage = (await page.locator('.ex-stage').boundingBox())!;
+  await page.touchscreen.tap(stage.x + 4, stage.y + 4);
+  await expect(sheet.locator('#replied-units')).toHaveCount(0);
+  await expect(page.locator('#ex-graph .tg-node.picked')).toHaveCount(0);
+  // 抽屜收起來時點：不會自己展開，圖上有標記；展開就看得到「回應的是」
+  await page.locator('#panel-fold').tap();
+  await expect(page.locator('#panel-fold')).toHaveAttribute('aria-expanded', 'false');
+  await tapBox();
+  await expect(page.locator(`#ex-graph [data-point-unit="${id}"]`)).toHaveClass(/picked/);
+  await expect(page.locator('#panel-fold')).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('#chain-body')).toHaveCount(0);
+  await page.locator('#panel-fold').tap();
+  await expect(sheet.locator('#replied-units')).toBeVisible();
+  expect(errors).toEqual([]);
+  await ctx.close();
+});

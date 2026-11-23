@@ -12,12 +12,15 @@
     byId,
     who,
     column,
+    fit = true,
   }: {
     replied: { id: string; spans: [number, number][] }[];
     byId: ReadonlyMap<string, Sentence>;
     who: (id: string) => Who;
     /** 放這一塊的那一欄（量它的高度） */
     column: HTMLElement | null;
+    /** 文字只留這一欄放得下的行數；這一欄自己會捲（手機的抽屜）就不用（false） */
+    fit?: boolean;
   } = $props();
 
   let shown = $derived(replied.flatMap((r) => (byId.get(r.id) ? [{ ...r, unit: byId.get(r.id)!, segs: nearSpans(byId.get(r.id)!.text, r.spans) }] : [])));
@@ -29,7 +32,7 @@
   $effect(() => {
     void shown;
     const box = column?.querySelector<HTMLElement>('#replied-units');
-    if (!box) return void (clamps = []);
+    if (!box || !fit) return void (clamps = []);
     const units = [...box.querySelectorAll<HTMLElement>('.ru')];
     const texts = units.map((u) => u.querySelector<HTMLElement>('.ru-text')!);
     const line = texts.map((t) => parseFloat(getComputedStyle(t).lineHeight) || 0);

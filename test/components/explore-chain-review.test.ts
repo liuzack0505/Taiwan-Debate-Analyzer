@@ -217,3 +217,34 @@ test('an analysis with no points says so and shows the transcript', () => {
   expect(q('#ex-graph')).toBeNull();
   expect(section()).toBe('article');
 });
+
+test('a tap on a box (touch) shows the replied-to units in the panel until a tap on empty canvas; a folded panel stays folded and shows them when it opens', () => {
+  const touchTap = (el: Element) => {
+    el.dispatchEvent(Object.assign(new Event('pointerenter'), { pointerType: 'touch' }));
+    el.dispatchEvent(new Event('pointerleave'));
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    flushSync();
+  };
+  const repliedIds = () => all('#explore-panel [data-replied-unit]').map((r) => r.dataset.repliedUnit);
+  // s3（林志明）回應 s1：手指離開之後還在
+  touchTap(q('[data-point-unit="s3"]'));
+  expect(repliedIds()).toEqual(['s1']);
+  expect(q('#chain-list').hidden).toBe(true);
+  expect(q('[data-point-unit="s3"]').classList.contains('picked')).toBe(true);
+  // 點畫布空白的地方：取消，清單回來
+  q('.ex-viewport').click();
+  flushSync();
+  expect(repliedIds()).toEqual([]);
+  expect(q('#chain-list').hidden).toBe(false);
+  // 面板收起來時點：不會自己展開；展開之後看得到「回應的是」
+  click('#panel-fold');
+  touchTap(q('[data-point-unit="s3"]'));
+  expect(q('#panel-fold').getAttribute('aria-expanded')).toBe('false');
+  expect(q('#chain-body')).toBeNull();
+  click('#panel-fold');
+  expect(repliedIds()).toEqual(['s1']);
+  // 方塊的按鈕到逐字稿：選了的也取消
+  click('[data-locate="s3"]');
+  expect(repliedIds()).toEqual([]);
+  expect(q('.tg-node.picked')).toBeNull();
+});

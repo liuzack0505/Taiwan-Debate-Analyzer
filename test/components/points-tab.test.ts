@@ -347,19 +347,56 @@ test('the list column shows the replied-to units while the pointer is on a box o
   fire(node('s1'), 'pointerleave');
 });
 
-test('a touch on a box marks the sentences in the graph and does not change the list column; no strip floats over the graph', () => {
+test('a tap on a touch screen selects a box or a line: the marks and the list column stay after the finger lifts; a second tap, the background or Escape ends it; a button and a mouse click do not select', () => {
   click('[data-point-row="p2"]');
-  const tap = Object.assign(new Event('pointerenter'), { pointerType: 'touch' });
-  node('s5').dispatchEvent(tap);
-  flushSync();
+  // 手指：pointerenter（touch）、pointerleave（手指離開）、click
+  const touchTap = (el: Element, at: Element = el) => {
+    el.dispatchEvent(Object.assign(new Event('pointerenter'), { pointerType: 'touch' }));
+    el.dispatchEvent(new Event('pointerleave'));
+    at.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    flushSync();
+  };
+  touchTap(node('s5'));
   expect(marked()).toEqual([['s1', '預算又是多少？']]);
+  expect(repliedIds()).toEqual(['s1', 's4']);
+  expect(listShown()).toBe(false);
+  expect(node('s5').classList.contains('picked')).toBe(true);
+  // 再點同一個：取消
+  touchTap(node('s5'));
+  expect(marked()).toEqual([]);
   expect(target.querySelector('#replied-units')).toBeNull();
   expect(listShown()).toBe(true);
-  fire(node('s5'), 'pointerleave');
+  // 點另一個：換成它；點方塊裡的按鈕（時間）不選、也不取消
+  touchTap(node('s5'));
+  touchTap(node('s2'));
+  expect(repliedIds()).toEqual(['s1']);
+  touchTap(node('s4'), node('s4').querySelector('button')!);
+  expect(repliedIds()).toEqual(['s1']);
+  expect(node('s2').classList.contains('picked')).toBe(true);
+  // 點一條線：只有那條線的單位
+  const line = q('#track-graph path.tg-hit[data-edge="s5>s4"]');
+  touchTap(line);
+  expect(repliedIds()).toEqual(['s4']);
+  // 點圖上空白的地方：取消
+  q('#track-graph .tg').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  flushSync();
+  expect(target.querySelector('#replied-units')).toBeNull();
+  // Esc 取消
+  touchTap(node('s5'));
+  expect(repliedIds()).toEqual(['s1', 's4']);
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  flushSync();
+  expect(target.querySelector('#replied-units')).toBeNull();
+  // 滑鼠：指著才有，點一下不會留著
   fire(node('s5'), 'pointerenter');
-  expect(repliedIds()).toEqual(['s1', 's4']); // 滑鼠
+  expect(repliedIds()).toEqual(['s1', 's4']);
+  node('s5').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  fire(node('s5'), 'pointerleave');
+  expect(target.querySelector('#replied-units')).toBeNull();
+  expect(marked()).toEqual([]);
   expect(target.querySelector('#replied-strip, .tg-ctx')).toBeNull();
-  // 換討論點：清單回來
+  // 換討論點：選了的也清掉，清單回來
+  touchTap(node('s5'));
   click('[data-point-row="p3"]');
   expect(target.querySelector('#replied-units')).toBeNull();
 });

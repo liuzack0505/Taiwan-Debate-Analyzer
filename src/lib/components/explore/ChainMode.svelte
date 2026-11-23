@@ -6,7 +6,7 @@
 
   // 面板的「討論點」模式：和第 4 步的「討論點」分頁一樣的清單（第幾個、標題、幾段），選了的那個標出來；圖在畫布上。
   // 最上面一列是「討論點」和選了的討論點的標題（沒有 ‹ ›，也沒有第幾個）；面板收起來只留這一列。
-  // 滑鼠指著圖上的一個方塊或一條線時（replied 不是空的），清單暫時換成「回應的是」；這一欄的高度固定，換了高度不變，
+  // 滑鼠指著圖上的一個方塊或一條線時，或觸控點了一個（replied 不是空的），清單暫時換成「回應的是」；這一欄的高度固定，換了高度不變，
   // 清單只是藏起來（捲到哪裡會留著）。
   // 唯讀。只依傳進來的資料畫
   let {
@@ -18,6 +18,7 @@
     who,
     onSelect,
     open = true,
+    phone = false,
   }: {
     /** 全部討論點（依時間） */
     rows: { id: string; title: string; size: number }[];
@@ -32,6 +33,8 @@
     onSelect: (id: string) => void;
     /** 面板展開（收起來只留最上面一列） */
     open?: boolean;
+    /** 手機的抽屜：內容在抽屜裡捲，「回應的是」的文字不用只留放得下的行數 */
+    phone?: boolean;
   } = $props();
 
   let row = $derived(rows.find((r) => r.id === selectedId) ?? null);
@@ -50,7 +53,7 @@
       <p class="ep-none">這場沒有找到交鋒。</p>
     {:else}
       <nav class="cm-col" class:replied={shown.length > 0} aria-label="全部討論點" bind:this={column}>
-        <RepliedUnits replied={shown} {byId} {who} {column} />
+        <RepliedUnits replied={shown} {byId} {who} {column} fit={!phone} />
         <ol class="chain-list" id="chain-list" hidden={shown.length > 0}>
           {#each rows as r, i (r.id)}
             <li>
@@ -79,8 +82,8 @@
   .cl-n { flex: none; min-width: 20px; color: var(--muted); font-size: 12px; font-weight: 400; text-align: right; font-variant-numeric: tabular-nums; }
   .cl-row .tx { flex: 1 1 auto; min-width: 0; }
   .cl-size { flex: 0 0 auto; color: var(--muted); font-size: 12px; font-weight: 400; white-space: nowrap; }
-  /* 手機的抽屜：內容在抽屜裡捲，這一欄不用自己的高度（觸控也不會換成「回應的是」） */
+  /* 手機的抽屜：內容在抽屜裡捲，這一欄不用自己的高度（點了方塊換成「回應的是」時也是） */
   @media (max-width: 699px) {
-    .cm-col { height: auto; overflow: visible; }
+    .cm-col, .cm-col.replied { height: auto; overflow: visible; }
   }
 </style>

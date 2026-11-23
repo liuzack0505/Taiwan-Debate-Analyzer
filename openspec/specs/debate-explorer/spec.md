@@ -351,7 +351,9 @@ In the 討論點 mode, one point SHALL always be selected when the run has point
 
 The panel SHALL show a list of all points in time order, which the user can scroll, as the 討論點 tab of step 4 does. Each row SHALL show the number of the point, its title and the number of units. The row of the selected point SHALL be marked. A click on a row SHALL select that point and SHALL move the canvas to the top of its graph, also when the point is already selected. The panel SHALL NOT show a tree of the units of a point, and SHALL NOT show an exchange table. The panel SHALL NOT have a control that changes a link or a point.
 
-While the pointer is on a line or a box of the graph (or a line has the keyboard focus), the list SHALL be replaced by 「回應的是」: the units that the line or the box replies to, each with its speaker, its time and its text with the replied-to words marked, as in step 4. The height of the panel SHALL NOT change. The list SHALL come back, at the same scroll position, when the pointer leaves. A touch SHALL NOT replace the list.
+While the pointer is on a line or a box of the graph (or a line has the keyboard focus), the list SHALL be replaced by 「回應的是」: the units that the line or the box replies to, each with its speaker, its time and its text with the replied-to words marked, as in step 4. The height of the panel SHALL NOT change. The list SHALL come back, at the same scroll position, when the pointer leaves.
+
+On a touch screen, a box or a line that the user selected with a tap (see `discussion-points`) SHALL replace the list with 「回應的是」 in the same way, until the selection ends; a tap on empty canvas SHALL end the selection. In the bottom sheet of a phone, 「回應的是」 SHALL show the whole text of each unit and the sheet SHALL scroll. A folded panel or sheet SHALL NOT open by itself; 「回應的是」 SHALL show when the user opens it while the selection lasts.
 
 When the run has no discussion points, the panel SHALL tell the user that the points were not analyzed. A chain is a discussion point (see `discussion-points`).
 
@@ -378,6 +380,14 @@ When the run has no discussion points, the panel SHALL tell the user that the po
 #### Scenario: Switch mode
 - **WHEN** the graph of a point is in view and the user selects the 攻擊 tab
 - **THEN** the graph is removed, the panel shows the attack table, and the canvas shows the transcript at the first unit of that point, with no highlight
+
+#### Scenario: Tap a box on a phone
+- **WHEN** on a phone the sheet is open and the user taps the box of an answer in the graph
+- **THEN** the sheet shows 「回應的是」 with the question in place of the list, and keeps it after the finger lifts; a tap on empty canvas brings the list back
+
+#### Scenario: Tap with the sheet folded
+- **WHEN** on a phone the sheet is folded and the user taps the box of an answer, then opens the sheet
+- **THEN** the sheet stays folded after the tap, the replied-to words are marked in the graph, and the open sheet shows 「回應的是」
 
 ### Requirement: The 討論點 mode shows the graph of one point
 In the 討論點 mode, the canvas SHALL have a second section: the graph of the selected point. The graph SHALL be the graph of the 討論點 tab of step 4 (see `discussion-points`): one box for each unit with its speaker, its time and its text (the first three lines, with a 「全文」 button for a long unit), one line for each reply, a dashed line for a setup, units of one turn in one stack, the replied-to words marked while the pointer is on a line or a box, and the 「回頭提」 buttons. The boxes SHALL NOT show the category or the topic of a unit. The graph SHALL be to the right of the transcript column, with its top at the height of the first unit of the point. Other modes SHALL NOT have this section.

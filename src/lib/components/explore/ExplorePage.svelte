@@ -70,6 +70,7 @@
   let graphFocus = $state<string | null>(null);
   // 圖上指著的方塊（或線）回應的單位：面板把清單換成「回應的是」
   let replied = $state<{ id: string; spans: [number, number][] }[]>([]);
+  let graph = $state<ReturnType<typeof TrackGraph> | null>(null);
   function ideaOf(key: string) {
     const [cid, di, ii] = key.split('|');
     const idea = app.summary?.candidates.find((c) => c.id === cid)?.directions[Number(di)]?.ideas[Number(ii)];
@@ -314,6 +315,7 @@
   }
   function clear() {
     cancelClick();
+    graph?.unpick();
     selected = null;
     focusId = null;
     graphFocus = null;
@@ -346,7 +348,7 @@
   function locate(id: string) {
     section = 'article';
     graphFocus = null;
-    replied = [];
+    graph?.unpick();
     focusId = id;
     goToUnit(id);
   }
@@ -580,6 +582,7 @@
             <div class="ex-sec ex-graph" id="ex-graph" data-point={c.id} class:off={!inGraph} inert={!inGraph} style="left:{gAt.x}px; top:{gAt.y}px">
               {#key c.id}
                 <TrackGraph
+                  bind:this={graph}
                   chain={c}
                   {byId}
                   who={app.who}
@@ -587,7 +590,7 @@
                   focus={graphFocus}
                   playing={playingId}
                   onSeek={videoId && !noSync ? playAt : undefined}
-                  onReplied={(list) => (replied = panelOpen && !phone ? list : [])}
+                  onReplied={(list) => (replied = list)}
                   refTitle={(id) => titleOf.get(id) ?? ''}
                   onJump={(point, unit) => showPoint(point, unit)}
                   onLocate={locate}
@@ -611,7 +614,7 @@
               </div>
             {/if}
           {:else if mode === 'chains'}
-            <ChainMode {rows} analyzed={app.points !== null} selectedId={chain?.id ?? null} {replied} {byId} who={app.who} onSelect={(id) => showPoint(id)} {open} />
+            <ChainMode {rows} analyzed={app.points !== null} selectedId={chain?.id ?? null} {replied} {byId} who={app.who} onSelect={(id) => showPoint(id)} {open} {phone} />
           {:else if mode === 'attacks'}
             <AttackMode sentences={app.sentences} labels={app.viewLabels} eff={app.eff} L={app.L} cands={app.cands} who={app.who} {cell} items={attackItems} index={attackIdx} {focusId} {open}
               onCell={selectCell} onIndex={showAttack} onBack={clear} onUnit={chainUnit} onPlay={play} />
