@@ -1,5 +1,5 @@
-// 探索頁：從政見摘要打開全螢幕的畫布（上面只有逐字稿），面板先開在發言組成；全部顯示；回應鏈模式選鏈畫出連線、滑鼠移到連線上看說明；
-// 點文章裡的單位選鏈、Esc 和點空白取消；換模式清掉連線；攻擊模式點一格一次看一句；小地圖移動畫布；結論模式選候選人和主張、取消時畫布停在原地；
+// 探索頁：從政見摘要打開全螢幕的畫布（逐字稿），面板先開在發言組成；全部顯示；討論點模式畫布移到選了的討論點的圖（另一區，逐字稿看不到）、
+// 滑鼠移到線上面板換成「回應的是」、方塊的按鈕到逐字稿、點討論點裡的單位回到圖、拖曳留在這一區；攻擊模式點一格一次看一句；小地圖移動畫布；結論模式選候選人和主張、取消時畫布停在原地；
 // 回到政見摘要。還沒分析的一筆只有說明
 import { expect, test, type Page } from '@playwright/test';
 import { consoleErrors, Fakes, startSite, stubYouTube, splitUnits } from './support.ts';
@@ -23,15 +23,15 @@ test.beforeEach(async ({ page }) => {
 
 const worldY = (page: Page) => page.locator('.ex-world').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).f);
 // 一條連線中間的點（畫面座標）
-const midOf = (page: Page, i: number) =>
-  page.locator('path.hit').nth(i).evaluate((el) => {
+const midOf = (page: Page, i: number, sel = 'path.hit') =>
+  page.locator(sel).nth(i).evaluate((el) => {
     const p = el as SVGPathElement;
     const q = p.getPointAtLength(p.getTotalLength() / 2);
     const m = p.getScreenCTM()!;
     return { x: q.x * m.a + m.e, y: q.y * m.d + m.f };
   });
 
-test('explore an analyzed run: fit, chains with lines and their details, units, the mini-map, a conclusion idea and back', async ({ page }) => {
+test('explore an analyzed run: fit, the graph of a point and its place in the transcript, attacks, the mini-map, a conclusion idea and back', async ({ page }) => {
   const errors = consoleErrors(page);
   await page.goto(site.url + '/');
   await page.click('#load-sample');
@@ -81,105 +81,138 @@ test('explore an analyzed run: fit, chains with lines and their details, units, 
   const ab = (await page.locator('#ex-article').boundingBox())!;
   expect(ab.x >= panel.x + panel.width && ab.y >= stage.y - 1 && ab.x + ab.width <= stage.x + stage.width + 1 && ab.y + ab.height <= stage.y + stage.height + 1).toBe(true);
 
-  // 回應鏈模式一次一條：先是全部討論點的清單（沒有交鋒表）；按 › 選第一條；n 個單位畫 n − 1 條線，線的一端在單位那一行的高度
+  // 討論點模式：畫布移到第一個討論點的圖（和第 4 步一樣的圖），逐字稿看不到；面板是全部討論點的清單，沒有 ‹ ›、第幾個、樹、交鋒表
   await page.click('[data-mode="chains"]');
+  await expect(page.locator('#explore')).toHaveAttribute('data-section', 'graph');
   await expect(page.locator('#explore-panel #chain-list')).toBeVisible();
-  await expect(page.locator('#explore-panel #exchange-counts')).toHaveCount(0);
-  await page.click('#chain-next');
-  await expect(page.locator('#chain-count')).toHaveText(/^1 \/ \d+$/);
-  // 上一條、下一條是一個圈：第一條往前是統計，統計往前是最後一條，最後一條往後是統計
-  const nChains = Number((await page.locator('#chain-count').textContent())!.split('/')[1]);
-  await page.click('#chain-prev');
-  await expect(page.locator('#explore-panel #chain-list')).toBeVisible();
-  await expect(page.locator('#chain-count')).toHaveText(`${nChains} 個`);
-  await expect(page.locator('.u.lit')).toHaveCount(0);
-  await page.click('#chain-prev');
-  await expect(page.locator('#chain-count')).toHaveText(`${nChains} / ${nChains}`);
-  await page.click('#chain-next');
-  await expect(page.locator('#explore-panel #chain-list')).toBeVisible();
-  await page.click('#chain-next');
-  await expect(page.locator('#chain-count')).toHaveText(`1 / ${nChains}`);
-  await expect(page.locator('#chain-current')).toHaveCount(1);
-  const size = Number(await page.locator('#chain-current .size').getAttribute('data-size'));
-  await expect(page.locator('path.hit')).toHaveCount(size - 1);
-  await expect(page.locator('.u.lit')).toHaveCount(size);
-  await expect(page.locator('[data-chain-unit]')).toHaveCount(size);
-  const first = await page.locator('[data-chain-unit]').nth(1).getAttribute('data-chain-unit');
-  await page.waitForTimeout(400);
-  const end = await page.locator('path.hit').first().evaluate((el) => {
-    const p = el as SVGPathElement;
-    const q = p.getPointAtLength(0);
-    const m = p.getScreenCTM()!;
-    return q.y * m.d + m.f;
-  });
-  const childEdge = (await page.locator('path.hit').first().getAttribute('data-edge'))!.split('>')[0];
-  const ub = await page.locator(`[data-unit="${childEdge}"]`).evaluate((el) => {
-    const r = el.getClientRects()[0];
-    return r.top + r.height / 2;
-  });
-  expect(Math.abs(end - ub)).toBeLessThan(3);
-
-  // 清單裡點鏈的一個單位：畫布移到那裡、標成焦點；文章欄縮放到剛好放進面板和小地圖中間（兩邊各留 72，左邊放連線）、置中，那一句在高度中間
-  await page.locator(`[data-chain-unit="${first}"]`).click();
-  await expect(page.locator(`[data-unit="${first}"]`)).toHaveClass(/focus/);
-  await page.waitForTimeout(400);
-  const fb = (await page.locator(`[data-unit="${first}"]`).boundingBox())!;
-  expect(fb.y > stage.y && fb.y < stage.y + stage.height).toBe(true);
+  await expect(page.locator('#chain-prev, #chain-next, #chain-count, #chain-scope, [data-tree-row], #explore-panel #exchange-counts')).toHaveCount(0);
+  const nChains = await page.locator('[data-chain-row]').count();
+  expect(nChains).toBeGreaterThan(1);
+  const row1 = page.locator('[data-chain-row]').first();
+  await expect(row1).toHaveAttribute('aria-current', 'true');
+  const p1 = (await row1.getAttribute('data-chain-row'))!;
+  await expect(page.locator('#chain-name')).toHaveText((await row1.locator('.tx').textContent())!);
+  const size = Number((await row1.locator('.cl-size').textContent())!.replace(/\D/g, ''));
+  await expect(page.locator('#ex-graph')).toHaveAttribute('data-point', p1);
+  await expect(page.locator('#ex-graph [data-point-unit]')).toHaveCount(size);
+  await expect(page.locator('#ex-graph [data-locate]')).toHaveCount(size);
+  await page.waitForTimeout(600);
+  await expect(page.locator('#ex-article')).toBeHidden();
+  await expect(page.locator('path.hit')).toHaveCount(0); // 逐字稿上沒有討論點的連線
+  // 圖在面板右邊、小地圖左邊；100%；小地圖畫的是圖的方塊
   const pb = (await page.locator('#explore-panel').boundingBox())!;
   const mb = (await page.locator('#ex-minimap').boundingBox())!;
+  const boxAt = async (id: string) => (await page.locator(`#ex-graph [data-point-unit="${id}"]`).boundingBox())!;
+  const unitIds = await page.locator('#ex-graph [data-point-unit]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.pointUnit!));
+  const b0 = await boxAt(unitIds[0]);
+  expect(b0.x).toBeGreaterThanOrEqual(pb.x + pb.width);
+  expect(b0.x + b0.width).toBeLessThanOrEqual(mb.x);
+  expect(b0.y).toBeGreaterThanOrEqual(stage.y);
+  expect(b0.y).toBeLessThan(stage.y + stage.height);
+  expect(Math.round(b0.width)).toBe(340);
+  await expect(page.locator('#zoom-pct')).toHaveText('100%');
+  await expect(page.locator('#ex-minimap svg rect[fill]')).toHaveCount(size);
+  await expect(page.locator('#ex-minimap svg rect.band')).toHaveCount(0);
+
+  // 拖曳留在這一區：往逐字稿那邊捲很遠，圖還在畫面裡，逐字稿還是看不到
+  await page.mouse.move(stage.x + stage.width - 300, stage.y + 300);
+  await page.mouse.wheel(-6000, 0);
+  await page.waitForTimeout(200);
+  const g1 = (await page.locator('#ex-graph').boundingBox())!;
+  expect(g1.x).toBeLessThan(stage.x + stage.width);
+  await page.mouse.wheel(0, -6000);
+  await page.waitForTimeout(200);
+  const g2 = (await page.locator('#ex-graph').boundingBox())!;
+  expect(g2.y).toBeLessThan(stage.y + stage.height);
+  await expect(page.locator('#ex-article')).toBeHidden();
+  // 全部顯示：整張圖在面板右邊的畫面裡
+  await page.click('#fit-all');
+  await page.waitForTimeout(400);
+  const g3 = (await page.locator('#ex-graph').boundingBox())!;
+  expect(g3.x >= pb.x + pb.width && g3.y >= stage.y - 1 && g3.x + g3.width <= stage.x + stage.width + 1 && g3.y + g3.height <= stage.y + stage.height + 1).toBe(true);
+
+  // 滑鼠移到線上：面板的清單換成「回應的是」（面板的高度不變），被回應的方塊其他的變淡；離開就換回清單
+  const panelH = (await page.locator('#explore-panel').boundingBox())!.height;
+  const m = await midOf(page, 0, '#ex-graph path.tg-hit');
+  await page.mouse.move(m.x, m.y);
+  await expect(page.locator('#explore-panel #replied-units')).toBeVisible();
+  await expect(page.locator('#explore-panel #replied-units .ru-h')).toHaveText('回應的是');
+  await expect(page.locator('#explore-panel #chain-list')).toBeHidden();
+  expect(Math.abs((await page.locator('#explore-panel').boundingBox())!.height - panelH)).toBeLessThan(1);
+  await expect(page.locator('#edge-card')).toHaveCount(0);
+  await page.mouse.move(stage.x + stage.width - 300, stage.y + 20);
+  await expect(page.locator('#explore-panel #replied-units')).toHaveCount(0);
+  await expect(page.locator('#explore-panel #chain-list')).toBeVisible();
+
+  // 方塊上的圖示按鈕：到逐字稿的那個單位（焦點）；模式還是討論點，這個討論點的單位標著，圖看不到。
+  // 文章欄縮放到剛好放進面板和小地圖中間（兩邊各留 72）、置中，那一句在高度中間
+  const first = unitIds[1];
+  await expect(page.locator(`[data-locate="${first}"]`)).toHaveAccessibleName('在逐字稿看');
+  await page.click(`[data-locate="${first}"]`);
+  await expect(page.locator('#explore')).toHaveAttribute('data-section', 'article');
+  await expect(page.locator(`[data-unit="${first}"]`)).toHaveClass(/focus/);
+  await expect(page.locator('[data-mode="chains"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.u.lit')).toHaveCount(size);
+  await page.waitForTimeout(600);
+  await expect(page.locator('#ex-graph')).toBeHidden();
+  await expect(page.locator('#ex-article')).toBeVisible();
   const col = (await page.locator('#ex-article').boundingBox())!;
   expect(Math.abs(col.x - (pb.x + pb.width + 16 + 72))).toBeLessThan(2);
   expect(Math.abs(col.x + col.width - (mb.x - 16 - 72))).toBeLessThan(2);
   const fr = await page.locator(`[data-unit="${first}"]`).evaluate((el) => { const r = el.getClientRects()[0]; return r.top + r.height / 2; });
   expect(Math.abs(fr - (stage.y + stage.height / 2))).toBeLessThan(2);
+  // 小地圖是逐字稿：有這個討論點的記號
+  await expect(page.locator('#ex-minimap svg rect.mark')).toHaveCount(size);
+  // 逐字稿這一區的拖曳也留在這一區
+  await page.mouse.move(stage.x + stage.width - 300, stage.y + 300);
+  await page.mouse.wheel(6000, 0);
+  await page.waitForTimeout(200);
+  const a1 = (await page.locator('#ex-article').boundingBox())!;
+  expect(a1.x + a1.width).toBeGreaterThan(stage.x);
+  await expect(page.locator('#ex-graph')).toBeHidden();
 
-  // 滑鼠移到連線上：浮動卡片寫著兩個單位（範例只有申論：攻擊和對它的回應），沒有判斷
-  const m = await midOf(page, 0);
-  await page.mouse.move(m.x, m.y);
-  await expect(page.locator('#edge-card')).toBeVisible();
-  await expect(page.locator('#edge-card .chip, #edge-card .vd-chip, #edge-card .vd-ico')).toHaveCount(0); // 沒有角色的標籤，沒有回答判斷
-  await expect(page.locator('#edge-card .ec-arrow')).toHaveText('↓ 回應');
-  await page.mouse.move(stage.x + stage.width - 300, stage.y + 20);
-  await expect(page.locator('#edge-card')).toHaveCount(0);
+  // 點這個討論點裡的另一個單位：回到圖，那個方塊標出來、在畫面裡
+  await page.locator(`.u[data-unit="${unitIds[0]}"]`).dispatchEvent('click');
+  await expect(page.locator('#explore')).toHaveAttribute('data-section', 'graph');
+  await expect(page.locator('#ex-graph .tg-node.arrived')).toHaveAttribute('data-point-unit', unitIds[0]);
+  await page.waitForTimeout(600);
+  const back = await boxAt(unitIds[0]);
+  expect(back.x >= pb.x + pb.width && back.x + back.width <= stage.x + stage.width && back.y >= stage.y && back.y < stage.y + stage.height).toBe(true);
+  await expect(page.locator('#ex-article')).toBeHidden();
 
-  // 上一個、下一個（先取消點的單位：點了單位，‹ › 只在它的討論點之間換）
+  // 從清單選另一個討論點；Esc 和點空白的地方都不會取消它
+  const row2 = page.locator('[data-chain-row]').nth(1);
+  const p2 = (await row2.getAttribute('data-chain-row'))!;
+  await row2.click();
+  await expect(page.locator('#ex-graph')).toHaveAttribute('data-point', p2);
+  await expect(row2).toHaveAttribute('aria-current', 'true');
+  await expect(page.locator('#explore-panel #chain-list [data-chain-row]')).toHaveCount(nChains);
   await page.keyboard.press('Escape');
-  await page.click('#chain-next');
-  const sel = await page.locator('#chain-current').getAttribute('data-chain');
-  await page.click('#chain-next');
-  await expect(page.locator('#chain-current')).not.toHaveAttribute('data-chain', sel!);
-  await page.click('#chain-prev');
-  await expect(page.locator('#chain-current')).toHaveAttribute('data-chain', sel!);
+  await page.mouse.click(stage.x + 12, stage.y + stage.height - 12); // 左下角：面板下面的空白
+  await expect(page.locator('#ex-graph')).toHaveAttribute('data-point', p2);
 
-  // 收起來只剩標題列，再展開
+  // 收起來只剩標題列（選了的討論點的標題），再展開
   await page.click('#panel-fold');
   await expect(page.locator('#chain-body')).toHaveCount(0);
-  await expect(page.locator('#chain-count')).toBeVisible();
+  await expect(page.locator('#chain-name')).toBeVisible();
   await expect(page.locator('[data-mode="attacks"]')).toBeVisible();
   await page.click('#panel-fold');
-  await expect(page.locator('#chain-current')).toHaveAttribute('data-chain', sel!);
+  await expect(row2).toHaveAttribute('aria-current', 'true');
 
-  // Esc 取消；點文章裡鏈上的單位就選那條鏈；點空白的地方取消
-  await page.keyboard.press('Escape');
-  await expect(page.locator('.u.lit')).toHaveCount(0);
-  await expect(page.locator('path.hit')).toHaveCount(0);
-  const inChain = page.locator('.u.chain').first();
-  await inChain.scrollIntoViewIfNeeded().catch(() => {});
-  await inChain.dispatchEvent('click');
-  await expect(page.locator('#chain-current')).toHaveCount(1);
-  await expect(page.locator('.u.lit').first()).toBeVisible();
-  await page.mouse.click(stage.x + 12, stage.y + stage.height - 12); // 左下角：面板下面的空白
-  await expect(page.locator('.u.lit')).toHaveCount(0);
-
-  // 換模式清掉選的鏈和連線，畫布不動
-  await page.click('#chain-next');
-  await expect(page.locator('path.hit').first()).toBeAttached();
-  await page.waitForTimeout(400);
-  const beforeSwitch = await page.locator('.ex-world').evaluate((el) => getComputedStyle(el).transform);
+  // 換模式：圖不見了，回到逐字稿上這個討論點的第一個單位，沒有標出來的單位；再回來還是這個討論點
+  const p2first = (await page.locator('#ex-graph [data-point-unit]').first().getAttribute('data-point-unit'))!;
   await page.click('[data-mode="attacks"]');
+  await expect(page.locator('#ex-graph')).toHaveCount(0);
+  await expect(page.locator('#explore')).toHaveAttribute('data-section', 'article');
   await expect(page.locator('path.hit')).toHaveCount(0);
   await expect(page.locator('.u.lit')).toHaveCount(0);
-  expect(await page.locator('.ex-world').evaluate((el) => getComputedStyle(el).transform)).toBe(beforeSwitch);
+  await page.waitForTimeout(600);
+  const pf = (await page.locator(`[data-unit="${p2first}"]`).boundingBox())!;
+  expect(pf.y > stage.y && pf.y < stage.y + stage.height).toBe(true);
+  await page.click('[data-mode="chains"]');
+  await expect(page.locator('#ex-graph')).toHaveAttribute('data-point', p2);
+  await page.click('[data-mode="attacks"]');
+  await page.waitForTimeout(400);
 
   // 攻擊模式：點一格，一次一句攻擊；標出攻擊和回應，每個回應一條線連到攻擊；畫布移到那一句；回到表格
   const cellBtn = page.locator('#explore-panel [data-cell]').first();
@@ -250,7 +283,7 @@ test('explore an analyzed run: fit, chains with lines and their details, units, 
   expect(errors).toEqual([]);
 });
 
-test('discussion points: a read-only graph in the 討論點 tab of step 4, the same points in the explore page, and a clicked unit shows its point', async ({ page }) => {
+test('discussion points: a read-only graph in the 討論點 tab of step 4, the same graph in the explore page, and a clicked unit shows its box', async ({ page }) => {
   const errors = consoleErrors(page);
   await page.goto(site.url + '/');
   await page.click('#load-sample');
@@ -389,31 +422,29 @@ test('discussion points: a read-only graph in the 討論點 tab of step 4, the s
   await expect(page.locator('[data-unit]').first()).toBeVisible();
   await expect(page.locator('[data-mode="chains"]')).toHaveText('討論點');
   await page.click('[data-mode="chains"]');
-  await expect(page.locator('.u.chain').first()).toBeVisible();
-  await expect(page.locator('#chain-count')).toHaveText(`${n} 個`);
+  await expect(page.locator('[data-chain-row]')).toHaveCount(n);
   await expect(page.locator('[data-chain-row="p1"]')).toContainText(title);
-  await page.click('[data-chain-row="p1"]');
   await expect(page.locator('#chain-name')).toHaveText(title);
-  await expect(page.locator('#chain-count')).toHaveText(`1 / ${n}`);
-  await expect(page.locator('[data-tree-row]')).toHaveCount(size);
-  await expect(page.locator('[data-tree-row] .role')).toHaveCount(0);
-  await page.click(`[data-chain-unit="${id}"]`);
+  await expect(page.locator('#ex-graph')).toHaveAttribute('data-point', 'p1');
+  await expect(page.locator('#ex-graph [data-point-unit]')).toHaveCount(size);
+  await expect(page.locator('[data-tree-row], #chain-count, #chain-prev, #chain-next, #chain-scope')).toHaveCount(0);
   await expect(page.locator('#explore select, [data-unlink], [data-restore], [data-point-picker], .edit-mark, #chain-body a')).toHaveCount(0);
 
-  // 點畫布上只在一個討論點的單位：顯示它的討論點，沒有 ‹ ›；Esc 回到全部
-  await page.keyboard.press('Escape');
+  // 方塊的按鈕到逐字稿的那個單位；點畫布上那個單位回到圖上它的方塊
+  await page.click(`[data-locate="${id}"]`);
+  await expect(page.locator('#explore')).toHaveAttribute('data-section', 'article');
+  await expect(page.locator(`.u[data-unit="${id}"]`)).toHaveClass(/focus/);
+  await expect(page.locator('.u.chain').first()).toBeVisible();
   await page.locator(`.u[data-unit="${id}"]`).dispatchEvent('click');
-  await expect(page.locator('#chain-scope')).toHaveText('這個單位的討論點');
-  await expect(page.locator('#chain-current')).toHaveAttribute('data-chain', 'p1');
-  await expect(page.locator('#chain-prev, #chain-next, #chain-count')).toHaveCount(0);
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#chain-scope')).toHaveCount(0);
-  await expect(page.locator('#chain-count')).toHaveText(`${n} 個`);
+  await expect(page.locator('#explore')).toHaveAttribute('data-section', 'graph');
+  await expect(page.locator('#ex-graph .tg-node.arrived')).toHaveAttribute('data-point-unit', id);
 
-  // 手機：一樣的規則
+  // 手機：一樣的規則；圖的第一個方塊在抽屜上面
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.click(`[data-locate="${id}"]`);
+  await expect(page.locator('#explore')).toHaveAttribute('data-section', 'article');
   await page.locator(`.u[data-unit="${id}"]`).dispatchEvent('click');
-  await expect(page.locator('#chain-scope')).toBeVisible();
+  await expect(page.locator('#explore')).toHaveAttribute('data-section', 'graph');
   expect(errors).toEqual([]);
 });
 
@@ -502,19 +533,31 @@ test('the video tab: a double click plays from a unit in any tab, the playing un
   await expect(page.locator('#follow')).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(() => worldY(page)).not.toBe(y1);
 
-  // 回應鏈：影片藏起來但繼續播；點一下鏈上的一句選鏈，不動影片；清單點一下移過去（跟隨關掉），連點兩下才播（跟隨打開）
+  // 討論點：影片藏起來但繼續播；方塊的時間從那裡播，正在播的方塊有記號，畫布不跟著走；
+  // 到逐字稿之後，點一下不動影片，連點兩下才播（跟隨打開），不會跳回圖
   await page.click('[data-mode="chains"]');
   await expect(page.locator('#explore-video')).toBeHidden();
   expect((await yt(page)).playing).toBe(true);
-  await page.click('#chain-next');
+  await expect(page.locator('#ex-graph [data-point-unit]').first()).toBeVisible();
+  await page.waitForTimeout(500);
   const n = (await yt(page)).seeks.length;
-  const second = page.locator('[data-chain-unit]').nth(1);
-  const cid = await second.getAttribute('data-chain-unit');
-  await second.click();
-  expect((await yt(page)).seeks).toHaveLength(n);
-  await second.dblclick();
+  const gbox = page.locator('#ex-graph [data-point-unit]').nth(1);
+  const cid = (await gbox.getAttribute('data-point-unit'))!;
+  await gbox.locator('[data-seek]').click();
   expect((await yt(page)).seeks).toHaveLength(n + 1);
-  await expect(playing(page)).toHaveAttribute('data-unit', cid!);
+  await expect(page.locator('#ex-graph .tg-node.playing')).toHaveAttribute('data-point-unit', cid);
+  const gy = await worldY(page);
+  await page.waitForTimeout(400);
+  expect(await worldY(page)).toBe(gy);
+  await gbox.locator('[data-locate]').click();
+  await expect(page.locator('#explore')).toHaveAttribute('data-section', 'article');
+  await page.waitForTimeout(500);
+  const other = (await page.locator('#ex-graph [data-point-unit]').first().getAttribute('data-point-unit'))!;
+  await page.locator(`.u[data-unit="${other}"]`).dblclick();
+  expect((await yt(page)).seeks).toHaveLength(n + 2);
+  await expect(playing(page)).toHaveAttribute('data-unit', other);
+  await page.waitForTimeout(500);
+  await expect(page.locator('#explore')).toHaveAttribute('data-section', 'article');
   await page.click('[data-mode="video"]');
   await expect(page.locator('#follow')).toHaveAttribute('aria-pressed', 'true');
 
@@ -680,7 +723,7 @@ async function longestChain(page: Page) {
   return sizes.indexOf(Math.max(...sizes));
 }
 
-test('on a phone: the panel is a bottom sheet that folds to a peek, the top bar stays on one line, and a selected chain stays readable', async ({ page }) => {
+test('on a phone: the panel is a bottom sheet that folds to a peek, the top bar stays on one line, and the graph of a point stays readable', async ({ page }) => {
   const errors = consoleErrors(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await analyzedExplore(page);
@@ -748,32 +791,37 @@ test('on a phone: the panel is a bottom sheet that folds to a peek, the top bar 
   expect(kb.y).toBeGreaterThan(bar.y + bar.height - 1);
   expect(await page.locator(`[data-unit="${under![1]}"]`).evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
 
-  // 選最長的一條鏈：縮放不小於看得清楚的 65%，第一句在抽屜上面看得到
+  // 選最長的一個討論點：縮放不小於看得清楚的 65%，圖的第一個方塊在抽屜上面看得到；沒有小地圖
   await page.click('[data-mode="chains"]');
   const pick = await longestChain(page);
   const row = page.locator('[data-chain-row]').nth(pick);
   const root = (await row.getAttribute('data-chain-row'))!;
   await row.click();
-  await expect(page.locator('#chain-current')).toHaveAttribute('data-chain', root);
-  await page.waitForTimeout(500);
+  await expect(page.locator('#ex-graph')).toHaveAttribute('data-point', root);
+  await page.waitForTimeout(600);
   expect(await zoomPct(page)).toBeGreaterThanOrEqual(65);
   const top = (await sheet.boundingBox())!.y;
-  const firstUnit = (await page.locator('[data-chain-unit]').first().getAttribute('data-chain-unit'))!;
-  const fb = (await page.locator(`[data-unit="${firstUnit}"]`).boundingBox())!;
+  const fb = (await page.locator('#ex-graph [data-point-unit]').first().boundingBox())!;
   expect(fb.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
   expect(fb.y).toBeLessThan(top);
-  // 點樹裡的一句：也一樣看得清楚，在抽屜上面
-  const last = (await page.locator('[data-tree-row]').last().getAttribute('data-tree-row'))!;
-  await page.click(`[data-chain-unit="${last}"]`);
-  await page.waitForTimeout(500);
+  expect(fb.x).toBeGreaterThanOrEqual(0);
+  expect(fb.x + fb.width).toBeLessThanOrEqual(390);
+  await expect(page.locator('#ex-article')).toBeHidden();
+  // 方塊的按鈕到逐字稿：也一樣看得清楚，在抽屜上面
+  const last = (await page.locator('#ex-graph [data-point-unit]').first().getAttribute('data-point-unit'))!;
+  await page.locator(`[data-locate="${last}"]`).click();
+  await page.waitForTimeout(600);
   expect(await zoomPct(page)).toBeGreaterThanOrEqual(65);
   const lb = (await page.locator(`[data-unit="${last}"]`).boundingBox())!;
   expect(lb.y + lb.height / 2).toBeLessThan(top);
   expect(lb.y).toBeGreaterThan(bar.y + bar.height - 1);
+  // 收起來的抽屜留著討論點的標題那一列
+  await page.click('#panel-fold');
+  await expect(page.locator('#chain-name')).toBeVisible();
   expect(errors).toEqual([]);
 });
 
-test('on a wide screen: the column clears the mini-map, a selected chain fits at a readable zoom, the line card stays in the window, and only keyboard focus shows a ring', async ({ page }) => {
+test('on a wide screen: the column clears the mini-map, the graph of a point starts in view at a readable zoom, the line card stays in the window, and only keyboard focus shows a ring', async ({ page }) => {
   const errors = consoleErrors(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await analyzedExplore(page);
@@ -798,27 +846,47 @@ test('on a wide screen: the column clears the mini-map, a selected chain fits at
   await page.locator(`[data-unit="${ids[4]}"]`).click();
   expect(await page.locator(`[data-unit="${ids[4]}"]`).evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('none');
 
-  // 矮的視窗，選最長的一條鏈：整條鏈放進畫面；放不下就停在 65%，第一句在畫面裡
+  // 矮的視窗，選最長的一個討論點：縮放不小於 65%；整張圖放得下就都在畫面裡，放不下就從最上面開始，第一個方塊在畫面裡
   await page.setViewportSize({ width: 1440, height: 520 });
   await page.waitForTimeout(300);
   await page.click('[data-mode="chains"]');
   const pick = await longestChain(page);
   await page.locator('[data-chain-row]').nth(pick).click();
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(600);
   const k = await zoomPct(page);
   expect(k).toBeGreaterThanOrEqual(65);
+  expect(k).toBeLessThanOrEqual(100);
   const stage = (await page.locator('.ex-stage').boundingBox())!;
-  const lit = await page.locator('.u.lit').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; }));
-  const allIn = lit.every((r) => r.top >= stage.y - 1 && r.bottom <= stage.y + stage.height + 1);
-  expect(allIn || k === 65).toBe(true);
-  const root = (await page.locator('[data-chain-unit]').first().getAttribute('data-chain-unit'))!;
-  const rb = (await page.locator(`[data-unit="${root}"]`).boundingBox())!;
+  const rb = (await page.locator('#ex-graph [data-point-unit]').first().boundingBox())!;
   expect(rb.y).toBeGreaterThanOrEqual(stage.y - 1);
   expect(rb.y).toBeLessThan(stage.y + stage.height);
+  expect(rb.x).toBeGreaterThanOrEqual(panel.x + panel.width);
+  expect(rb.x + rb.width).toBeLessThanOrEqual(stage.x + stage.width);
+  // 縮到最小：整張圖都在畫面裡，逐字稿還是看不到
+  for (let i = 0; i < 12; i++) await page.click('#zoom-out');
+  await page.waitForTimeout(300);
+  await expect(page.locator('#ex-article')).toBeHidden();
 
-  // 線的卡片：線靠近畫面下面時，卡片翻到上面，整張在視窗裡
+  // 線的卡片（攻擊模式的線）：線靠近畫面下面時，卡片翻到上面，整張在視窗裡
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.waitForTimeout(300);
+  await page.click('[data-mode="attacks"]');
+  // 找一句有回應的攻擊（有線）
+  const cells = await page.locator('#explore-panel [data-cell]').count();
+  search: for (let ci = 0; ci < cells; ci++) {
+    const cell = page.locator('#explore-panel [data-cell]').nth(ci);
+    const total = Number(await cell.textContent());
+    if (!total) continue;
+    await cell.click();
+    for (let i = 0; i < total; i++) {
+      await expect(page.locator('#attack-count')).toHaveText(`${i + 1} / ${total}`);
+      if (await page.locator('path.hit').count()) break search;
+      if (i < total - 1) await page.click('#attack-next');
+    }
+    await page.click('#attack-back');
+  }
+  await expect(page.locator('path.hit').first()).toBeAttached();
+  await page.waitForTimeout(500);
   let m = await midOf(page, 0);
   await page.mouse.move(1000, 450);
   await page.mouse.wheel(0, m.y - (900 - 40));
@@ -828,6 +896,8 @@ test('on a wide screen: the column clears the mini-map, a selected chain fits at
   const card = page.locator('#edge-card');
   await expect(card).toBeVisible();
   await expect(card).toHaveCSS('visibility', 'visible');
+  await expect(card.locator('.ec-arrow')).toHaveText('↓ 回應');
+  await expect(card.locator('.chip, .vd-chip, .vd-ico')).toHaveCount(0); // 沒有角色的標籤，沒有回答判斷
   const cb = (await card.boundingBox())!;
   expect(cb.y).toBeGreaterThanOrEqual(0);
   expect(cb.y + cb.height).toBeLessThanOrEqual(900);

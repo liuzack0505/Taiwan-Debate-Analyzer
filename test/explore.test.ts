@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { exchangeView, pointChains } from '../src/lib/shared/exchanges.ts';
-import { between, boundsOf, centerColumn, centerOn, chainRows, chainTree, chainView, edgePath, firstView, fitView, graphPath, isPhone, layoutGraph, markSpans, nearSpans, shareHeights, stackGraph, paragraphs, placeCard, preview, READABLE_K, unitAt, unitCard, zoomAt } from '../src/lib/shared/explore.ts';
+import { between, boundsOf, centerColumn, centerOn, clampView, edgePath, firstView, fitView, graphPath, graphView, isPhone, layoutGraph, markSpans, nearSpans, shareHeights, stackGraph, paragraphs, placeCard, preview, READABLE_K, unitAt, unitCard, zoomAt } from '../src/lib/shared/explore.ts';
 import type { Sentence, UnitLink } from '../src/lib/shared/types.ts';
 
 const u = (idx: number, speaker: string, text: string, cue = idx): Sentence => ({ id: `s${idx}`, idx, speaker, start: idx * 10, end: idx * 10 + 9, text, cue });
@@ -38,44 +38,12 @@ const asks: UnitLink = { asks: true };
 const re = (...to: string[]): UnitLink => ({ replies: to.map((unit) => ({ unit, spans: [] })) });
 const viewOf = (units: Sentence[], m: Record<string, UnitLink>) => exchangeView(units, new Map(Object.entries(m)));
 
-test('chain rows: the title of the point, its first unit and its size; no verdict', () => {
-  const units = [u(0, 'c1', '請問你知道斯文裡二期整合了幾年？'), u(1, 'c2', '謝謝'), u(2, 'c1', '你的回答有搭嗎'), u(3, 'c2', '有'), u(4, 'c1', '另一題？'), u(5, 'c2', '回答')];
-  const view = viewOf(units, { s0: asks, s1: re('s0'), s2: re('s1'), s3: re('s2'), s4: asks, s5: re('s4') });
-  const chains = pointChains([{ id: 'p1', title: '斯文裡二期', units: ['s0', 's1', 's2', 's3'] }, { id: 'p2', title: '另一題', units: ['s4', 's5'] }], view);
-  const byId = new Map(units.map((x) => [x.id, x]));
-  const rows = chainRows(chains, byId);
-  assert.equal(rows.length, 2);
-  assert.deepEqual(rows[0], { id: 'p1', title: '斯文裡二期', start: 0, speaker: 'c1', preview: '請問你知道斯文裡二期整合了幾年？', size: 4 });
-  assert.equal(rows[1].size, 2);
-});
-
-test('chain tree: replies under the unit they point at in time order; a row has only the id, the parent and the depth', () => {
-  // s0 問（c1）→ s1 回應（c2）→ s2 反應（c1，追問）→ s4 回應（c2）；s0 → s3 回應（c2，第二個回應單位）；s0 → s5 回應（c3）
-  const units = [u(0, 'c1', '請問？'), u(1, 'c2', '答一'), u(2, 'c1', '你沒有回答？'), u(3, 'c2', '答二'), u(4, 'c2', '再答'), u(5, 'c3', '我也回答')];
-  const view = viewOf(units, { s0: asks, s1: re('s0'), s2: { asks: true, ...re('s1') }, s3: re('s0'), s4: re('s2'), s5: re('s0') });
-  const [chain] = pointChains([{ id: 'p1', title: '一題', units: units.map((x) => x.id) }], view);
-  const tree = chainTree(chain);
-  assert.deepEqual(
-    tree.map((r) => [r.id, r.depth, r.parent]),
-    [
-      ['s0', 0, null],
-      ['s1', 1, 's0'],
-      ['s2', 2, 's1'],
-      ['s4', 3, 's2'],
-      ['s3', 1, 's0'],
-      ['s5', 1, 's0'],
-    ]
-  );
-  assert.deepEqual(Object.keys(tree[2]).sort(), ['depth', 'id', 'parent']);
-});
-
 test('a point without the response of a candidate; a lead-in is above its attack', () => {
   // 媒體問 s0；c1 的回應 s1 不在這個討論點；c2 的 s2 在。另外：鋪陳 s3、攻擊 s4、回應 s5
   const units = [u(0, 'other', '請問午餐和機場？'), u(1, 'c1', '機場的回答'), u(2, 'c2', '午餐的回答'), u(3, 'c1', '先講背景'), u(4, 'c1', '你的午餐失敗'), u(5, 'c2', '沒有失敗')];
   const view = viewOf(units, { s0: asks, s1: re('s0'), s2: re('s0'), s3: { setup: 's4' }, s4: {}, s5: re('s4') });
   const [chain] = pointChains([{ id: 'p1', title: '營養午餐', units: ['s0', 's2', 's3', 's4', 's5'] }], view);
-  const tree = chainTree(chain);
-  assert.deepEqual(tree.map((r) => [r.id, r.depth]), [['s0', 0], ['s2', 1], ['s3', 0], ['s4', 1], ['s5', 2]]);
+  assert.deepEqual(chain.ids.map((id) => [id, chain.layer[id]]), [['s0', 0], ['s2', 1], ['s3', 0], ['s4', 1], ['s5', 2]]);
 });
 
 test('view maths: fit, zoom around a point, clamp, center and ease', () => {
@@ -164,38 +132,57 @@ test('boundsOf: the box around all rects; none is null', () => {
   assert.equal(boundsOf([]), null);
 });
 
-test('chainView: a short chain at the column zoom, centred; a long chain fits down to the readable zoom; a very long chain keeps the readable zoom around the first unit', () => {
-  const lim = { min: 0.05, max: 2.5 };
-  const col = { x: 80, w: 720 };
+test('graphView: a small graph at 100 % in the middle; a wide graph zooms out to the readable zoom and starts at its top; a focus box is in the middle', () => {
+  const lim = { min: 0.3, max: 2.5 };
   const space = { left: 432, right: 1260, top: 0, bottom: 840 };
-  const kCol = (828 - 144) / 720;
-  // 短的鏈：和移到單位一樣的縮放，鏈在高度中間
-  const short = { x: 80, y: 1000, w: 700, h: 300 };
-  const a = chainView(short, { x: 80, y: 1000, w: 600, h: 38 }, col, space, lim);
-  assert.ok(Math.abs(a.k - kCol) < 1e-9);
-  assert.ok(Math.abs((1000 + 150) * a.k + a.y - 420) < 1e-6);
-  // 比一個畫面長：縮小到整條鏈放進來（上下各留 32）
-  const long = { x: 80, y: 1000, w: 700, h: 1100 };
-  const b = chainView(long, { x: 80, y: 1000, w: 600, h: 38 }, col, space, lim);
-  assert.ok(Math.abs(b.k - 776 / 1100) < 1e-9);
-  assert.ok(b.k >= READABLE_K);
-  assert.ok(1000 * b.k + b.y >= 32 - 1e-6 && 2100 * b.k + b.y <= 840 - 32 + 1e-6, 'the whole chain is in view');
-  assert.ok(Math.abs(80 * b.k + b.x + (720 * b.k) / 2 - (432 + 1260) / 2) < 1e-6, 'the column is centred');
-  // 很長：停在看得清楚的縮放，第一句在畫面裡，不移到鏈的上面太多
-  const huge = { x: 80, y: 1000, w: 700, h: 6000 };
-  const first = { x: 80, y: 1000, w: 600, h: 38 };
-  const c = chainView(huge, first, col, space, lim);
-  assert.equal(c.k, READABLE_K);
-  const top = 1000 * c.k + c.y;
-  assert.ok(top >= 0 && top + 38 * c.k <= 840, 'the first unit is in view');
-  assert.ok(Math.abs(top - 32) < 1e-6, 'the view starts at the top of the chain, not above it');
-  // 選了中間的一句：那一句在高度中間
-  const mid = chainView(huge, { x: 80, y: 4000, w: 600, h: 38 }, col, space, lim);
-  assert.ok(Math.abs(4019 * mid.k + mid.y - 420) < 1e-6);
-  // 手機：抽屜蓋住下面，空白只有 380 高；縮放不小於看得清楚的縮放
-  const phone = chainView({ x: 48, y: 500, w: 400, h: 1400 }, { x: 48, y: 500, w: 400, h: 38 }, { x: 48, w: 400 }, { left: 0, right: 390, top: 0, bottom: 380 }, lim, { pad: 40 });
+  // 小的圖：100%，在空白的正中間
+  const small = { x: 1200, y: 500, w: 340, h: 400 };
+  const first = { x: 1200, y: 500, w: 340, h: 120 };
+  const a = graphView(small, first, null, space, lim);
+  assert.equal(a.k, 1);
+  assert.ok(Math.abs(1370 + a.x - 846) < 1e-6 && Math.abs(700 + a.y - 420) < 1e-6);
+  // 比空白高：從圖的最上面開始（留 32），左右置中
+  const tall = { x: 1200, y: 500, w: 708, h: 3000 };
+  const b = graphView(tall, { x: 1384, y: 500, w: 340, h: 120 }, null, space, lim);
+  assert.equal(b.k, 1);
+  assert.ok(Math.abs(500 + b.y - 32) < 1e-6);
+  assert.ok(Math.abs(1554 + b.x - 846) < 1e-6, 'the graph is centred across');
+  // 比空白寬：縮小到寬度放得下
+  const wide = { x: 1200, y: 500, w: 1076, h: 300 };
+  const c = graphView(wide, { x: 1568, y: 500, w: 340, h: 120 }, null, space, lim);
+  assert.ok(Math.abs(c.k - 764 / 1076) < 1e-9);
+  assert.ok(1200 * c.k + c.x >= 432 + 32 - 1e-6 && 2276 * c.k + c.x <= 1260 - 32 + 1e-6);
+  // 很寬：停在看得清楚的縮放，第一個方塊左右在中間（但不移到圖的外面）
+  const huge = { x: 1200, y: 500, w: 3000, h: 3000 };
+  const hf = { x: 2530, y: 500, w: 340, h: 120 };
+  const d = graphView(huge, hf, null, space, lim);
+  assert.equal(d.k, READABLE_K);
+  assert.ok(Math.abs(2700 * d.k + d.x - 846) < 1e-6);
+  assert.ok(Math.abs(500 * d.k + d.y - 32) < 1e-6);
+  // 有 focus：那個方塊在中間；在圖的邊上就不移到圖外面
+  const e = graphView(huge, hf, { x: 2530, y: 2000, w: 340, h: 100 }, space, lim);
+  assert.ok(Math.abs(2050 * e.k + e.y - 420) < 1e-6);
+  const edge = graphView(huge, hf, { x: 1200, y: 500, w: 340, h: 100 }, space, lim);
+  assert.ok(Math.abs(1200 * edge.k + edge.x - (432 + 32)) < 1e-6 && Math.abs(500 * edge.k + edge.y - 32) < 1e-6);
+  // 手機：不小於看得清楚的縮放
+  const phone = graphView({ x: 600, y: 300, w: 708, h: 900 }, { x: 784, y: 300, w: 340, h: 100 }, null, { left: 0, right: 390, top: 0, bottom: 380 }, lim);
   assert.equal(phone.k, READABLE_K);
-  assert.ok(500 * phone.k + phone.y >= 0 && 538 * phone.k + phone.y <= 380);
+});
+
+test('clampView: a section smaller than the free space stays in it, a larger one covers it; both with some slack', () => {
+  const space = { left: 400, right: 1200, top: 0, bottom: 800 };
+  const sec = { x: 1000, y: 500, w: 400, h: 2000 };
+  // 在裡面：不動
+  const ok = { k: 1, x: -400, y: -600 };
+  assert.deepEqual(clampView(ok, sec, space), ok);
+  // 寬度比空白小：左邊不能離開空白的左邊超過 120，右邊也是
+  assert.equal(clampView({ k: 1, x: -2000, y: -600 }, sec, space).x, 400 - 1000 - 120);
+  assert.equal(clampView({ k: 1, x: 2000, y: -600 }, sec, space).x, 1200 - 1400 + 120);
+  // 高度比空白大：上面的邊不能往下進到空白裡超過 120，下面的邊不能往上超過 120
+  assert.equal(clampView({ k: 1, x: -400, y: 900 }, sec, space).y, 0 - 500 + 120);
+  assert.equal(clampView({ k: 1, x: -400, y: -9000 }, sec, space).y, 800 - 2500 - 120);
+  // 縮放不變
+  assert.equal(clampView({ k: 0.5, x: 9000, y: 0 }, sec, space).k, 0.5);
 });
 
 test('edgePath: the line bends left of the column, more for a long line, never more than maxBend', () => {

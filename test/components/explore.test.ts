@@ -2,7 +2,7 @@
 // 發言組成（段落篩選）、攻擊（矩陣的一格、一次一句、回到表格）
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
-import { paragraphs, type ChainRow, type TreeRow } from '../../src/lib/shared/explore.ts';
+import { paragraphs } from '../../src/lib/shared/explore.ts';
 import type { Label, Sentence, SummaryFile } from '../../src/lib/shared/types.ts';
 import ExploreArticle from '../../src/lib/components/explore/ExploreArticle.svelte';
 import ExplorePanel from '../../src/lib/components/explore/ExplorePanel.svelte';
@@ -92,112 +92,59 @@ test('the panel has four tabs in order, marks the current one, reports a tab cha
   expect(q('#panel-fold').getAttribute('aria-expanded')).toBe('true');
 });
 
-const rows: ChainRow[] = [
-  { id: 's3', title: '捷運的經費', start: 30, speaker: 'c2', preview: '請問捷運錢從哪裡來？', size: 2 },
-  { id: 's7', title: '另一個', start: 70, speaker: 'c1', preview: '另一條', size: 3 },
+const rows = [
+  { id: 'p1', title: '捷運的經費', size: 2 },
+  { id: 'p2', title: '另一個', size: 3 },
 ];
-const tree: TreeRow[] = [
-  { id: 's3', parent: null, depth: 0 },
-  { id: 's4', parent: 's3', depth: 1 },
-];
-const chainProps = { rows, analyzed: true, who };
+const byId = new Map(units.map((x) => [x.id, x]));
+const chainProps = { rows, analyzed: true, who, byId };
 
-test('the chain mode: the chain list and no exchange table without a chain, then one chain at a time as a tree; folded keeps the counter', () => {
+test('the chain mode: the list of all points with the selected one marked, the title row with no arrows and no position; folded keeps the title', () => {
   const onSelect = vi.fn();
-  const onUnit = vi.fn();
-  put(ChainMode, { ...chainProps, selectedId: null, units: [], focusId: null, onSelect, onUnit });
-  expect(q('#chain-count').textContent).toBe('2 個');
-  expect(q('[data-chain-row="s3"] .tx').textContent).toBe('捷運的經費');
-  expect(q('#chain-hint')).toBeNull();
-  expect(q('#exchange-counts, #exchanges')).toBeNull();
-  // 全部回應鏈的清單：點一條就選它
-  expect(all('[data-chain-row]').map((x) => x.dataset.chainRow)).toEqual(['s3', 's7']);
-  expect(q('[data-chain-row="s3"] .vd-ico')).toBeNull(); // 清單的列上沒有回答判斷
-  expect(q('#verdict-legend')).toBeNull();
-  q('[data-chain-row="s7"]').click();
-  expect(onSelect).toHaveBeenLastCalledWith('s7');
-  q('#chain-next').click();
-  expect(onSelect).toHaveBeenLastCalledWith('s3');
-  q('#chain-prev').click();
-  expect(onSelect).toHaveBeenLastCalledWith('s7');
-  unmount(c!);
-  target.remove();
-
-  put(ChainMode, { ...chainProps, selectedId: 's3', units: [units[3], units[4]], tree, focusId: 's4', onSelect, onUnit });
-  expect(q('#chain-count').textContent).toBe('1 / 2');
-  expect(q('#exchanges')).toBeNull();
-  expect(q('#chain-list')).toBeNull();
+  put(ChainMode, { ...chainProps, selectedId: 'p1', onSelect });
+  // 最上面一列：「討論點」和選了的那個的標題；沒有 ‹ ›，沒有第幾個
+  expect(q('#chain-title').textContent).toBe('討論點捷運的經費');
   expect(q('#chain-name').textContent).toBe('捷運的經費');
-  expect(q('#chain-current .vd-sum')).toBeNull();
-  expect(q('#chain-body .vd-ico')).toBeNull();
-  expect(q('[data-tree-row] .role')).toBeNull(); // 沒有角色的標籤
-  // 唯讀：沒有判斷，沒有「這不是回應」
-  expect(q('.vd-chip, .vd-edit')).toBeNull();
-  expect(q('[data-verdict]')).toBeNull();
-  expect(q('[data-unlink]')).toBeNull();
-  q('#chain-prev').click();
-  expect(onSelect).toHaveBeenLastCalledWith(null);
-  q('#chain-next').click();
-  expect(onSelect).toHaveBeenLastCalledWith('s7');
-  expect(all('[data-chain-unit]').map((x) => x.dataset.chainUnit)).toEqual(['s3', 's4']);
-  expect(q('[data-chain-unit="s4"]').classList.contains('focus')).toBe(true);
-  q('[data-chain-unit="s4"]').click();
-  expect(onUnit).toHaveBeenCalledWith('s4');
+  expect(q('#chain-prev, #chain-next, #chain-count, #chain-scope')).toBeNull();
+  // 清單：第幾個、標題、幾段；選了的那個標出來；沒有樹、沒有交鋒表、沒有回答判斷
+  expect(all('[data-chain-row]').map((x) => x.dataset.chainRow)).toEqual(['p1', 'p2']);
+  expect(q('[data-chain-row="p1"]').textContent!.replace(/\s+/g, ' ').trim()).toBe('1 捷運的經費 2 段');
+  expect(q('[data-chain-row="p1"]').getAttribute('aria-current')).toBe('true');
+  expect(q('[data-chain-row="p2"]').getAttribute('aria-current')).toBeNull();
+  expect(q('[data-tree-row], [data-chain-unit], #chain-current, #exchange-counts, #exchanges, .vd-ico, #verdict-legend, [data-unlink]')).toBeNull();
+  q('[data-chain-row="p2"]').click();
+  expect(onSelect).toHaveBeenLastCalledWith('p2');
+  // 已經選了的也可以再點（回到圖的最上面）
+  q('[data-chain-row="p1"]').click();
+  expect(onSelect).toHaveBeenLastCalledWith('p1');
   unmount(c!);
   target.remove();
 
-  put(ChainMode, { ...chainProps, selectedId: 's3', units: [units[3], units[4]], tree, focusId: null, onSelect, onUnit, open: false });
+  put(ChainMode, { ...chainProps, selectedId: 'p2', onSelect, open: false });
   expect(q('#chain-body')).toBeNull();
-  expect(q('#chain-count').textContent).toBe('1 / 2');
-  expect(q('#chain-next')).not.toBeNull();
-  unmount(c!);
-  target.remove();
-
-  // 最後一條按下一條回到統計
-  put(ChainMode, { ...chainProps, selectedId: 's7', units: [], focusId: null, onSelect, onUnit });
-  q('#chain-next').click();
-  expect(onSelect).toHaveBeenLastCalledWith(null);
+  expect(q('#chain-name').textContent).toBe('另一個');
+  expect(q('#chain-prev, #chain-next')).toBeNull();
 });
 
-test('the chain mode for a clicked unit: the arrows step only through the points of that unit; one point has no arrows', () => {
-  const onSelect = vi.fn();
-  const three: ChainRow[] = [...rows, { id: 's9', title: '第三個', start: 90, speaker: 'c1', preview: '第三', size: 2 }];
-  const base = { ...chainProps, rows: three, units: [], focusId: null, onSelect, onUnit: () => {} };
-  put(ChainMode, { ...base, selectedId: 's9', scope: ['s3', 's9'] });
-  expect(q('#chain-scope').textContent).toBe('這個單位的討論點');
-  expect(q('#chain-count').textContent).toBe('2 / 2');
-  q('#chain-next').click();
-  expect(onSelect).toHaveBeenLastCalledWith('s3'); // 圈只有這兩個，沒有統計
-  q('#chain-prev').click();
-  expect(onSelect).toHaveBeenLastCalledWith('s3');
+test('the chain mode shows the replied-to units in place of the list while the pointer is on a line or a box', () => {
+  put(ChainMode, { ...chainProps, selectedId: 'p1', onSelect: () => {}, replied: [{ id: 's3', spans: [[0, 2]] }] });
+  expect(q('#replied-units .ru-h').textContent).toBe('回應的是');
+  expect(all('[data-replied-unit]').map((x) => x.dataset.repliedUnit)).toEqual(['s3']);
+  expect(q('[data-replied-unit="s3"] .name').textContent).toBe('陳美玲');
+  expect(q('[data-replied-unit="s3"] mark').textContent).toBe('請問');
+  // 清單只是藏起來（捲到哪裡會留著）
+  expect(q('#chain-list').hidden).toBe(true);
+  expect(all('[data-chain-row]')).toHaveLength(2);
   unmount(c!);
   target.remove();
 
-  // 收起來：還是這個單位的那一組
-  put(ChainMode, { ...base, selectedId: 's3', scope: ['s3', 's9'], open: false });
-  expect(q('#chain-count').textContent).toBe('1 / 2');
-  q('#chain-next').click();
-  expect(onSelect).toHaveBeenLastCalledWith('s9');
-  unmount(c!);
-  target.remove();
-
-  // 這個單位只在一個討論點：只有標題
-  put(ChainMode, { ...base, selectedId: 's7', scope: ['s7'] });
-  expect(q('#chain-scope').textContent).toBe('這個單位的討論點');
-  expect(q('#chain-count')).toBeNull();
-  expect(q('#chain-prev')).toBeNull();
-  expect(q('#chain-next')).toBeNull();
-  unmount(c!);
-  target.remove();
-
-  // 沒有點單位：全部討論點
-  put(ChainMode, { ...base, selectedId: 's7', scope: null });
-  expect(q('#chain-scope')).toBeNull();
-  expect(q('#chain-count').textContent).toBe('2 / 3');
+  put(ChainMode, { ...chainProps, selectedId: 'p1', onSelect: () => {}, replied: [] });
+  expect(q('#replied-units')).toBeNull();
+  expect(q('#chain-list').hidden).toBe(false);
 });
 
 test('the chain mode without reply links says the chains were not analyzed', () => {
-  put(ChainMode, { ...chainProps, rows: [], analyzed: false, selectedId: null, units: [], focusId: null, onSelect: () => {}, onUnit: () => {} });
+  put(ChainMode, { ...chainProps, rows: [], analyzed: false, selectedId: null, onSelect: () => {} });
   expect(q('#chains-none').textContent).toContain('沒有整理討論點');
 });
 

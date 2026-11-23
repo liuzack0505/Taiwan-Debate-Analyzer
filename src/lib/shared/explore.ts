@@ -30,57 +30,11 @@ export function paragraphs(units: Sentence[], sections: Section[] | null | undef
   return out;
 }
 
-// ---- 回應鏈的清單 ----
-
 /** 文字的前幾個字（太長加「…」） */
 export const preview = (text: string, n = 20): string => {
   const t = text.replace(/\s+/g, ' ').trim();
   return [...t].length > n ? `${[...t].slice(0, n).join('')}…` : t;
 };
-
-export interface ChainRow {
-  id: string;
-  /** 討論點的標題 */
-  title: string;
-  start: number;
-  speaker: string;
-  preview: string;
-  size: number;
-}
-
-export function chainRows(chains: readonly (Chain & { title?: string })[], byId: ReadonlyMap<string, Sentence>): ChainRow[] {
-  return chains.flatMap((c) => {
-    const first = byId.get(c.ids[0] ?? '');
-    if (!first) return [];
-    return [{ id: c.id, title: c.title ?? preview(first.text), start: first.start, speaker: first.speaker, preview: preview(first.text), size: c.ids.length }];
-  });
-}
-
-export interface TreeRow {
-  id: string;
-  parent: string | null;
-  /** 第幾層：最上層是 0 */
-  depth: number;
-}
-
-/** 一條鏈排成樹：每個單位接在鏈給的上層下面（同一層依時間），沒有上層的在最上層 */
-export function chainTree(chain: Chain): TreeRow[] {
-  const kids = new Map<string, string[]>();
-  for (const id of chain.ids) {
-    const p = chain.parent[id];
-    if (p) kids.set(p, [...(kids.get(p) ?? []), id]);
-  }
-  const out: TreeRow[] = [];
-  const walk = (id: string, depth: number, seen: Set<string>) => {
-    if (seen.has(id)) return;
-    seen.add(id);
-    out.push({ id, parent: chain.parent[id] ?? null, depth });
-    for (const k of kids.get(id) ?? []) walk(k, depth + 1, seen);
-  };
-  const seen = new Set<string>();
-  for (const id of chain.ids) if (!chain.parent[id]) walk(id, 0, seen);
-  return out;
-}
 
 // ---- 畫布的移動和縮放 ----
 
@@ -200,29 +154,48 @@ export function boundsOf(rects: readonly Rect[]): Rect | null {
 }
 
 /**
- * 選了一條鏈時的視角。文章欄的縮放和移到單位一樣（欄放進空白、不小於 minK）。
- * 整條鏈放得下就把鏈放在空白的正中間；放不下就縮小到整條鏈放進來（像「全部顯示」），但不小於 minK；
- * 還是放不下就用 minK，選了的單位（focus）放在中間，盡量多看到鏈（不移到鏈的範圍外面）
+ * 一個討論點的圖的視角（探索頁）。縮放 100%；圖比空白寬就縮小到寬度放得下（左右各留 pad），但不小於 minK。
+ * 沒有 focus：整張圖放得下就放在空白的正中間；放不下就從圖的最上面開始，第一個方塊（first）左右置中。
+ * 有 focus（從逐字稿或「回頭提」過來的方塊）：那個方塊放在空白的中間，但不移到圖的範圍外面
  */
-export function chainView(
-  chain: Rect,
-  focus: Rect,
-  col: { x: number; w: number },
+export function graphView(
+  graph: Rect,
+  first: Rect,
+  focus: Rect | null,
   space: Space,
   limits: Limits,
-  { pad = 72, minK = READABLE_K, vpad = 32 }: { pad?: number; minK?: number; vpad?: number } = {},
+  { pad = 32, minK = READABLE_K }: { pad?: number; minK?: number } = {},
 ): View {
-  const avail = Math.max(1, space.bottom - space.top - 2 * vpad);
-  let k = columnZoom(col.w, space, limits, pad, minK);
-  if (chain.h * k > avail) k = clamp(Math.max(minK, avail / Math.max(1, chain.h)), limits.min, limits.max);
-  const visible = (space.bottom - space.top) / k; // 看得到的高度（畫布的座標）
-  let top: number;
-  if (chain.h * k <= avail + 1e-6) top = chain.y + chain.h / 2 - visible / 2;
-  else {
-    const m = vpad / k;
-    top = clamp(focus.y + focus.h / 2 - visible / 2, chain.y - m, chain.y + chain.h + m - visible);
-  }
-  return { k, x: columnX(col, space, k, pad), y: space.top - top * k };
+  const freeW = Math.max(1, space.right - space.left);
+  const freeH = Math.max(1, space.bottom - space.top);
+  const k = clamp(Math.min(1, Math.max(minK, (freeW - 2 * pad) / Math.max(1, graph.w))), Math.min(limits.min, 1), limits.max);
+  const fitsW = graph.w * k + 2 * pad <= freeW + 1e-6;
+  const fitsH = graph.h * k + 2 * pad <= freeH + 1e-6;
+  // 一個方向上：放得下就置中；放不下就讓 target 在中間，但圖的邊不離開空白的邊（留 pad）
+  const axis = (g0: number, gLen: number, lo: number, len: number, fits: boolean, target: number | null) => {
+    if (fits) return lo + (len - gLen * k) / 2 - g0 * k;
+    if (target === null) return lo + pad - g0 * k;
+    return clamp(lo + len / 2 - target * k, lo + len - pad - (g0 + gLen) * k, lo + pad - g0 * k);
+  };
+  const t = focus ?? first;
+  return {
+    k,
+    x: axis(graph.x, graph.w, space.left, freeW, fitsW, t.x + t.w / 2),
+    y: axis(graph.y, graph.h, space.top, freeH, fitsH, focus ? focus.y + focus.h / 2 : null),
+  };
+}
+
+/**
+ * 使用者拖曳或縮放之後，把視角拉回來：畫布上的一區（section）不能離開沒被蓋住的空白超過 slack。
+ * 一個方向上：這一區比空白小就留在空白裡，比空白大就蓋滿空白（邊不進到空白裡面）；兩種都多給 slack 的餘裕
+ */
+export function clampView(view: View, section: Rect, space: Space, slack = 120): View {
+  const axis = (v: number, s0: number, sLen: number, lo: number, hi: number) => {
+    const a = lo - s0 * view.k;
+    const b = hi - (s0 + sLen) * view.k;
+    return clamp(v, Math.min(a, b) - slack, Math.max(a, b) + slack);
+  };
+  return { k: view.k, x: axis(view.x, section.x, section.w, space.left, space.right), y: axis(view.y, section.y, section.h, space.top, space.bottom) };
 }
 
 /** 回應的連線：從 y1 到 y2，在文章欄左邊（x0）往左彎出去，越長彎越多但不超過 maxBend。mid 是放說明的點 */

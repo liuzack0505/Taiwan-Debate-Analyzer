@@ -97,17 +97,23 @@ test('the explore button opens the read-only explore page, and its back link ret
   await expect(page.locator('#explore h1')).toHaveText('市長候選人辯論會');
   await expect(page.locator('.site-head')).toHaveCount(0); // 全螢幕：沒有頁首
   await expect(page.locator('#explore')).toContainText('請問兩位候選人，怎麼改善大家的通勤？');
-  // 回應鏈：選一條、點一句回應，沒有任何修改的控制項
+  // 討論點：畫布是第一個討論點的圖（和本機一樣），方塊的按鈕到逐字稿；沒有任何修改的控制項
   await page.click('[data-mode="chains"]');
-  await page.click('[data-chain-row="p1"]');
+  await expect(page.locator('#explore')).toHaveAttribute('data-section', 'graph');
+  await expect(page.locator('[data-chain-row="p1"]')).toHaveAttribute('aria-current', 'true');
   await expect(page.locator('#chain-name')).toHaveText('改善通勤的做法');
-  await expect(page.locator('[data-tree-row="s4"]')).toHaveAttribute('data-depth', '1');
-  await expect(page.locator('[data-tree-row="s2"]')).toHaveAttribute('data-depth', '0');
-  await expect(page.locator('[data-tree-row] .role')).toHaveCount(0); // 沒有角色的標籤
-  // 每條回應的連線都畫：s6 有兩個上層（s2 和 s3），兩條線都在
-  await expect(page.locator('path.hit')).toHaveCount(4);
-  expect((await page.locator('path.hit').evaluateAll((els) => els.map((e) => e.getAttribute('data-edge')))).sort()).toEqual(['s4>s3', 's5>s3', 's6>s2', 's6>s3']);
-  await page.click('[data-chain-unit="s4"]');
+  await expect(page.locator('#ex-graph [data-point-unit]')).toHaveCount(5);
+  await expect(page.locator('#ex-graph [data-point-unit="s2"]')).toHaveAttribute('data-layer', '0');
+  await expect(page.locator('#ex-graph [data-point-unit] .role, [data-tree-row]')).toHaveCount(0); // 沒有角色的標籤，沒有樹
+  await expect(page.locator('#ex-graph path.tg-hit').first()).toBeAttached();
+  await expect(page.locator('path.hit')).toHaveCount(0); // 逐字稿上沒有討論點的連線
+  await page.waitForTimeout(500);
+  await expect(page.locator('#ex-article')).toBeHidden();
+  await page.click('[data-locate="s4"]');
+  await expect(page.locator('#explore')).toHaveAttribute('data-section', 'article');
+  await expect(page.locator('.u[data-unit="s4"]')).toHaveClass(/focus/);
+  await page.locator('.u[data-unit="s5"]').dispatchEvent('click');
+  await expect(page.locator('#ex-graph .tg-node.arrived')).toHaveAttribute('data-point-unit', 's5');
   await expect(page.locator('.vd-sum, .vd-ico, .vd-chip, #verdict-legend, [data-verdict-key]')).toHaveCount(0); // 沒有回答判斷
   await expect(page.locator('[data-unlink], [data-restore], #explore select, #chain-edit-hint, .edit-mark, [data-point-picker], #chain-body a')).toHaveCount(0);
   // 其他分頁都打得開

@@ -3,10 +3,11 @@
   import type { ExploreSource } from '../../client/explore-source.ts';
   import { attackPairs } from '../../shared/attacks.ts';
   import { SECTION_KINDS, type SectionKind } from '../../shared/exchanges.ts';
-  import { boundsOf, centerColumn, chainRows, chainTree, chainView, edgePath, firstView, fitView, isPhone, paragraphs, placeCard, preview, READABLE_K, unitAt, zoomAt, type Rect, type Size, type Space, type View } from '../../shared/explore.ts';
+  import { centerColumn, clampView, edgePath, firstView, fitView, graphView, isPhone, paragraphs, placeCard, preview, READABLE_K, unitAt, zoomAt, type GraphBox, type Rect, type Size, type Space, type View } from '../../shared/explore.ts';
   import { fmtTime } from '../../shared/segment.ts';
   import Composition from '../Composition.svelte';
   import Player from '../Player.svelte';
+  import TrackGraph from '../TrackGraph.svelte';
   import AttackMode from './AttackMode.svelte';
   import ChainMode from './ChainMode.svelte';
   import ConclusionMode from './ConclusionMode.svelte';
@@ -18,11 +19,13 @@
 
   // 探索頁：全螢幕的畫布上只有整篇逐字稿（像文章）；左上角浮著面板，分成發言組成、討論點、攻擊、結論四個模式，右下是小地圖。
   // 手機（窄於 700 px）：面板是底部的抽屜、沒有小地圖、文章欄比較窄，上面一列的按鈕只有圖示；移到單位或鏈不會縮到看不清楚字
-  // 討論點：一次一個（一條鏈），標出它的單位、畫出每個單位到它回應的單位的連線（上層在同一個討論點才畫），滑鼠移到連線上看說明。
-  // ‹ › 換的是一組討論點：沒有點單位時是全部；點了畫布上一個單位，就只在有這個單位的討論點之間換（一個單位可以在好幾個）。
+  // 討論點：畫布上有兩區，一次只看得到一區：逐字稿，和選了的討論點的圖（TrackGraph，和第 4 步一樣），圖在文章欄的右邊、
+  // 和這個討論點的第一個單位一樣高。進這個模式就移到圖；一定有一個選了的討論點（第一次是第一個）。
+  // 圖上每個方塊有一個按鈕移到逐字稿的那個單位；在逐字稿點一個在討論點裡的單位就回到圖上它的方塊。
+  // 拖曳和縮放留在看得到的那一區裡，另一區藏起來。面板是全部討論點的清單（ChainMode）。
   // 攻擊：點矩陣的一格，一次看一句攻擊和它的回應（回應連到攻擊）。結論：點一項主張，標出它依據的單位。
   // 換模式就清掉前一個模式標出來的東西。資料都從 source 來（本機網站是 app，公開網站是資料包）：這一頁不知道資料從哪裡來。
-  // 這一頁是唯讀的：討論點、回應和回答判斷在逐句分類的「討論點」分頁改
+  // 這一頁是唯讀的
   let { source: app, title, backHref, backLabel }: { source: ExploreSource; title: string; backHref: string; backLabel: string } = $props();
 
   // ---- 資料 ----
@@ -35,7 +38,8 @@
     for (const c of chains) for (const id of c.ids) out.set(id, [...(out.get(id) ?? []), c.id]);
     return out;
   });
-  let rows = $derived(chainRows(chains, byId));
+  let rows = $derived(chains.map((c) => ({ id: c.id, title: c.title, size: c.ids.length })));
+  let titleOf = $derived(new Map(chains.map((c) => [c.id, c.title])));
   const fnOf = (id: string) => app.eff(id);
   const nameOf = (id: string) => {
     const w = app.who(id);
@@ -44,7 +48,7 @@
 
   // ---- 模式、選了什麼 ----
   let mode = $state<Mode>('composition');
-  type Sel = { kind: 'chain'; id: string } | { kind: 'idea'; key: string } | { kind: 'attack'; a: string; t: string } | null;
+  type Sel = { kind: 'idea'; key: string } | { kind: 'attack'; a: string; t: string } | null;
   let selected = $state<Sel>(null);
   let attackAt = $state(0);
   let focusId = $state<string | null>(null);
@@ -56,14 +60,16 @@
     const n = SECTION_LOOP.length;
     only = SECTION_LOOP[(((SECTION_LOOP.indexOf(only) + by) % n) + n) % n];
   }
-  let chainId = $derived(selected?.kind === 'chain' ? selected.id : null);
-  let chain = $derived(chainId ? (chains.find((c) => c.id === chainId) ?? null) : null);
-  // 在畫布上點的單位：‹ › 只在有它的討論點之間換。沒有（null）就是全部討論點
-  let scopeUnit = $state<string | null>(null);
-  let scope = $derived(scopeUnit && chain ? (chainsOf.get(scopeUnit) ?? null) : null);
-  let chainUnits = $derived(chain ? chain.ids.flatMap((id) => byId.get(id) ?? []) : []);
-  // 選了的鏈排成樹
-  let tree = $derived(chain ? chainTree(chain) : []);
+  // 選了的討論點：不在 selected 裡（Esc 不會取消它），離開討論點模式再回來還是它；第一次是第一個
+  let pointId = $state('');
+  let chain = $derived(mode === 'chains' ? (chains.find((c) => c.id === pointId) ?? chains[0] ?? null) : null);
+  // 畫布上看得到的那一區：逐字稿，或選了的討論點的圖
+  let section = $state<'article' | 'graph'>('article');
+  let inGraph = $derived(section === 'graph' && !!chain);
+  // 圖上標出來的方塊（從逐字稿或「回頭提」過來的）
+  let graphFocus = $state<string | null>(null);
+  // 圖上指著的方塊（或線）回應的單位：面板把清單換成「回應的是」
+  let replied = $state<{ id: string; spans: [number, number][] }[]>([]);
   function ideaOf(key: string) {
     const [cid, di, ii] = key.split('|');
     const idea = app.summary?.candidates.find((c) => c.id === cid)?.directions[Number(di)]?.ideas[Number(ii)];
@@ -98,10 +104,17 @@
   // 從這個單位開始播，並且重新跟隨
   function play(id: string) {
     const u = byId.get(id);
+    cancelClick();
     if (!u || !videoId || noSync || !player?.seek(u.start)) return;
     playTime = u.start;
     started = true;
     follow = true;
+  }
+  // 圖上方塊的時間：從那裡播（圖這一區不跟隨）
+  function playAt(t: number) {
+    if (!player?.seek(t)) return;
+    playTime = t;
+    started = true;
   }
 
   // ---- 畫布：視角、量好的位置 ----
@@ -130,7 +143,27 @@
     return { left: leftCover, right, top: 0, bottom };
   }
 
-  let fitK = $derived(fitView({ x: 0, y: 0, w: world.w, h: world.h }, vp, { max: 1 }).k);
+  // ---- 討論點的圖這一區：在文章欄的右邊，和這個討論點的第一個單位一樣高 ----
+  const GRAPH_GAP = 320;
+  const GRAPH_PAD = 24;
+  let gBoxes = $state<ReadonlyMap<string, GraphBox>>(new Map());
+  let gSize = $state<Size>({ w: 1, h: 1 });
+  // 量好的是哪一個討論點的圖
+  let gFor = $state('');
+  let gAt = $derived.by(() => {
+    const first = chain?.ids.flatMap((id) => unitBox.get(id) ?? [])[0];
+    return { x: article.x + article.w + GRAPH_GAP, y: first?.y ?? 0 };
+  });
+  const boxOf = (id: string): Rect | null => {
+    const b = gBoxes.get(id);
+    return b ? { x: gAt.x + b.x, y: gAt.y + b.y, w: b.w, h: b.h } : null;
+  };
+  let graphRect = $derived<Rect>({ x: gAt.x, y: gAt.y, w: gSize.w, h: gSize.h });
+  // 看得到的那一區的範圍：拖曳、縮放和「全部顯示」都在它裡面
+  let sectionRect = $derived<Rect>(inGraph ? graphRect : { x: 0, y: 0, w: world.w, h: world.h });
+  const bound = (v: View) => (ready ? clampView(v, sectionRect, freeSpace()) : v);
+
+  let fitK = $derived(fitView(sectionRect, vp, { max: 1 }).k);
   let limits = $derived({ min: Math.min(0.5, fitK * 0.9), max: 2.5 });
 
   // 量每個單位（第一行）、段落和文章欄在畫布上的位置；換版面寬度、字型載入或內容變了才需要再量
@@ -207,7 +240,7 @@
   function fitAll() {
     follow = false;
     const s = freeSpace();
-    const v = fitView({ x: 0, y: 0, w: world.w, h: world.h }, { w: s.right - s.left, h: s.bottom - s.top }, { max: 1 });
+    const v = fitView(sectionRect, { w: s.right - s.left, h: s.bottom - s.top }, { max: 1 });
     canvas?.animateTo({ ...v, x: v.x + s.left, y: v.y + s.top });
   }
   const zoomBy = (f: number) => {
@@ -225,7 +258,7 @@
   function followTo(id: string, always = false) {
     const b = unitBox.get(id);
     const v = columnAt(id);
-    if (!b || !v || (!always && inView(b))) return;
+    if (!b || !v || inGraph || (!always && inView(b))) return;
     canvas?.animateTo(v);
   }
   // 鍵盤把焦點移到一個單位：不在沒被蓋住的地方（例如在手機的抽屜下面）就把它移到那裡的高度中間，縮放不變。
@@ -259,54 +292,89 @@
   });
 
   // ---- 選擇 ----
-  // 換模式：清掉前一個模式選的東西，畫布不動
+  // 換模式：清掉前一個模式選的東西，畫布不動；進討論點就移到選了的討論點的圖，從圖離開就回到逐字稿上它的第一個單位
+  // （已經在逐字稿這一區就不動）
   function setMode(m: Mode) {
     hideTip();
+    const left = inGraph ? chain : null;
     clear();
     mode = m;
+    if (m === 'chains') {
+      const id = chains.find((c) => c.id === pointId)?.id ?? chains[0]?.id;
+      if (id) showPoint(id);
+    } else {
+      section = 'article';
+      const first = left?.ids.find((id) => unitBox.has(id));
+      if (first) goToUnit(first);
+    }
   }
-  // 取消（Esc、取消按鈕）：只取消選擇（主張回到清單、攻擊回到表格），畫布停在原地
+  // 取消（Esc、取消按鈕）：只取消選擇（主張回到清單、攻擊回到表格；討論點留著，只清掉標出來的單位），畫布停在原地
   function cancel() {
     clear();
   }
   function clear() {
+    cancelClick();
     selected = null;
-    scopeUnit = null;
+    focusId = null;
+    graphFocus = null;
+    hover = null;
+  }
+  // 看一個討論點的圖：unit 是要標出來、放在中間的方塊（沒有就從圖的最上面開始）。圖量好了才移（pending）
+  let pending = $state<{ unit: string | null } | null>(null);
+  function showPoint(id: string, unit: string | null = null) {
+    cancelClick();
+    hideTip();
+    pointId = id;
+    section = 'graph';
+    graphFocus = unit;
     focusId = null;
     hover = null;
+    pending = { unit };
   }
-  // 從清單選一條鏈：整條鏈放得下就放進空白；太長就縮小放進來，但不小於看得清楚的縮放，再不行就以第一句為中心
-  function selectChain(id: string) {
-    // 在「這個單位的討論點」之間換：點的單位留著（焦點也留在它）；選了別的討論點就回到全部
-    if (scopeUnit && !chainsOf.get(scopeUnit)?.includes(id)) scopeUnit = null;
-    const c = chains.find((x) => x.id === id);
-    const firstId = c?.ids[0];
-    if (!c || !firstId) return;
-    selected = { kind: 'chain', id };
-    focusId = scopeUnit ?? firstId;
-    hover = null;
-    follow = false;
-    const box = boundsOf(c.ids.flatMap((u) => unitBox.get(u) ?? []));
-    const first = unitBox.get(firstId);
-    if (!box || !first) return goToUnit(firstId);
-    canvas?.animateTo(chainView(box, first, { x: article.x, w: article.w }, freeSpace(), limits, { pad: columnPad, minK: READABLE_K }));
+  $effect(() => {
+    const p = pending;
+    if (!p || !chain || gFor !== chain.id || !ready || !gBoxes.size) return;
+    untrack(() => {
+      pending = null;
+      const all = [...gBoxes.values()];
+      const top = all.reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x < a.x) ? b : a));
+      const first = { x: gAt.x + top.x, y: gAt.y + top.y, w: top.w, h: top.h };
+      canvas?.animateTo(graphView(graphRect, first, p.unit ? boxOf(p.unit) : null, freeSpace(), limits, { pad: phone ? 16 : 32 }));
+    });
+  });
+  // 方塊上的按鈕：到逐字稿的那個單位（模式還是討論點，這個討論點的單位還是標著）
+  function locate(id: string) {
+    section = 'article';
+    graphFocus = null;
+    replied = [];
+    focusId = id;
+    goToUnit(id);
   }
-  // 點文章裡的單位：討論點模式下，在討論點裡就看「這個單位的討論點」（畫布不動）：現在選的那個有它就留著，不然選它的第一個；
-  // 不在任何討論點就取消選擇，只標成焦點；
+  // 點文章裡的單位：討論點模式下，在討論點裡的單位就到圖上它的方塊：現在選的那個有它就留著，不然選第一個有它的；
+  // 等一下才移（連點兩下是從這一句播影片，不移）。不在任何討論點的只標成焦點；
   // 其他模式只有標出來的單位可以點（標成焦點），其他的不理
+  const CLICK_WAIT = 220;
+  let clickTimer: ReturnType<typeof setTimeout> | null = null;
+  function cancelClick() {
+    if (clickTimer) clearTimeout(clickTimer);
+    clickTimer = null;
+  }
   function clickUnit(id: string) {
     if (mode !== 'chains') {
       if (lit?.has(id)) focusId = id;
       return;
     }
-    const cs = chainsOf.get(id);
-    scopeUnit = cs ? id : null;
-    if (!cs) selected = null;
-    else if (!chainId || !cs.includes(chainId)) selected = { kind: 'chain', id: cs[0] };
+    cancelClick();
     focusId = id;
     hover = null;
+    const cs = chainsOf.get(id);
+    if (!cs) return;
+    clickTimer = setTimeout(() => {
+      clickTimer = null;
+      showPoint(chain && cs.includes(chain.id) ? chain.id : cs[0], id);
+    }, CLICK_WAIT);
   }
-  // 面板清單裡點一個單位（鏈、主張的依據、攻擊和回應）：移到那個單位
+  // 面板清單裡點一個單位（主張的依據、攻擊和回應）：移到那個單位
   function chainUnit(id: string) {
     focusId = id;
     goToUnit(id);
@@ -342,9 +410,8 @@
   // ---- 連線 ----
   // child 回應 parent
   type Edge = { key: string; d: string; mid: { x: number; y: number }; child: string; parent: string };
-  // 要畫的連線（回應的單位 → 被回應的單位）：鏈是每個單位到它回應的單位；攻擊是每個回應到那一句攻擊；主張不畫線
+  // 要畫的連線（回應的單位 → 被回應的單位）：攻擊是每個回應到那一句攻擊；討論點（線在它的圖上）和主張不畫線
   let pairs = $derived.by<[string, string][]>(() => {
-    if (chain) return chain.edges.filter((e) => e.kind === 'reply').map((e) => [e.to, e.from] as [string, string]);
     if (attack) return attack.replies.map((r) => [r.id, attack.attack.id] as [string, string]);
     return [];
   });
@@ -397,7 +464,7 @@
     void view;
     untrack(() => (tipTimer || unitTip) && hideTip());
   });
-  onMount(() => hideTip);
+  onMount(() => () => (hideTip(), cancelClick()));
   const pct = (c: number) => `${Math.round(c * 100)}%`;
 
   // ---- 連線的說明（浮動卡片） ----
@@ -431,8 +498,23 @@
   function jump(p: { x: number; y: number }) {
     follow = false;
     canvas?.stop();
-    view = { ...view, x: vp.w / 2 - p.x * view.k, y: vp.h / 2 - p.y * view.k };
+    view = bound({ ...view, x: vp.w / 2 - p.x * view.k, y: vp.h / 2 - p.y * view.k });
   }
+  // 小地圖畫看得到的那一區：圖這一區是每個方塊（講者的顏色），四邊留一點空白
+  let mapAt = $derived(inGraph ? { x: gAt.x - GRAPH_PAD, y: gAt.y - GRAPH_PAD } : { x: 0, y: 0 });
+  let mapWorld = $derived<Size>(inGraph ? { w: gSize.w + 2 * GRAPH_PAD, h: gSize.h + 2 * GRAPH_PAD } : world);
+  const inMap = (r: Rect): Rect => ({ ...r, x: r.x - mapAt.x, y: r.y - mapAt.y });
+  let mapParas = $derived(
+    inGraph
+      ? [...gBoxes].flatMap(([id, b]) => (byId.get(id) ? [{ rect: { x: b.x + GRAPH_PAD, y: b.y + GRAPH_PAD, w: b.w, h: b.h }, color: app.who(byId.get(id)!.speaker).color }] : []))
+      : paraBox.map((p) => ({ rect: p.rect, color: app.who(p.speaker).color })),
+  );
+  let mapPlaying = $derived.by(() => {
+    if (!playingId) return null;
+    if (!inGraph) return unitBox.get(playingId) ?? null;
+    const b = boxOf(playingId);
+    return b ? inMap(b) : null;
+  });
 </script>
 
 <!-- 只有這一頁把畫面延伸到手機的安全區域外：抽屜和上面一列自己留安全區域的空白 -->
@@ -451,7 +533,7 @@
   </div>
 {/snippet}
 
-<div class="explore" id="explore">
+<div class="explore" id="explore" data-section={inGraph ? 'graph' : 'article'}>
   <header class="ex-bar">
     <a class="ex-back" href={backHref} id="explore-back"><span aria-hidden="true">←</span><span class="lbl">{backLabel}</span></a>
     <h1 title={title}>{title || '探索'}</h1>
@@ -467,8 +549,9 @@
 
   <div class="ex-main">
     <div class="ex-stage">
-      <ExploreCanvas bind:this={canvas} bind:view bind:viewport {limits} onBackground={clear} onUserMove={() => (follow = false)}>
+      <ExploreCanvas bind:this={canvas} bind:view bind:viewport {limits} {bound} onBackground={clear} onUserMove={() => (follow = false)}>
         <div class="ex-layout" bind:this={layout} onfocusin={focusIn}>
+          <div class="ex-sec" id="ex-transcript" class:off={inGraph} inert={inGraph}>
           <ExploreArticle {paras} who={app.who} L={app.L} {fnOf} {lit} {focusId} {playingId} inChain={(id) => mode === 'chains' && chainsOf.has(id)} onUnit={clickUnit} onPlay={play} onHover={hoverUnit} onLeave={leaveUnit} />
           <svg class="ex-lines" width={world.w} height={world.h} aria-hidden={edges.length ? undefined : 'true'}>
             <defs>
@@ -491,6 +574,28 @@
               />
             {/each}
           </svg>
+          </div>
+          {#if chain}
+            {@const c = chain}
+            <div class="ex-sec ex-graph" id="ex-graph" data-point={c.id} class:off={!inGraph} inert={!inGraph} style="left:{gAt.x}px; top:{gAt.y}px">
+              {#key c.id}
+                <TrackGraph
+                  chain={c}
+                  {byId}
+                  who={app.who}
+                  fixed
+                  focus={graphFocus}
+                  playing={playingId}
+                  onSeek={videoId && !noSync ? playAt : undefined}
+                  onReplied={(list) => (replied = panelOpen && !phone ? list : [])}
+                  refTitle={(id) => titleOf.get(id) ?? ''}
+                  onJump={(point, unit) => showPoint(point, unit)}
+                  onLocate={locate}
+                  onLayout={(boxes, size) => ((gBoxes = boxes), (gSize = size), (gFor = c.id))}
+                />
+              {/key}
+            </div>
+          {/if}
         </div>
       </ExploreCanvas>
 
@@ -506,7 +611,7 @@
               </div>
             {/if}
           {:else if mode === 'chains'}
-            <ChainMode {rows} analyzed={app.points !== null} selectedId={chain?.id ?? null} {scope} units={chainUnits} {tree} {focusId} who={app.who} onSelect={(id) => (id ? selectChain(id) : clear())} onUnit={chainUnit} onPlay={play} {open} />
+            <ChainMode {rows} analyzed={app.points !== null} selectedId={chain?.id ?? null} {replied} {byId} who={app.who} onSelect={(id) => showPoint(id)} {open} />
           {:else if mode === 'attacks'}
             <AttackMode sentences={app.sentences} labels={app.viewLabels} eff={app.eff} L={app.L} cands={app.cands} who={app.who} {cell} items={attackItems} index={attackIdx} {focusId} {open}
               onCell={selectCell} onIndex={showAttack} onBack={clear} onUnit={chainUnit} onPlay={play} />
@@ -517,7 +622,7 @@
         {/snippet}
       </ExplorePanel>
 
-      {#if !phone}<ExploreMinimap {world} {vp} {view} paras={paraBox.map((p) => ({ rect: p.rect, color: app.who(p.speaker).color }))} {bands} {marks} playing={playingId ? (unitBox.get(playingId) ?? null) : null} onJump={jump} />{/if}
+      {#if !phone}<ExploreMinimap world={mapWorld} {vp} view={{ k: view.k, x: view.x + mapAt.x * view.k, y: view.y + mapAt.y * view.k }} paras={mapParas} bands={inGraph ? [] : bands} marks={inGraph ? [] : marks} playing={mapPlaying} onJump={(p) => jump({ x: p.x + mapAt.x, y: p.y + mapAt.y })} />{/if}
     </div>
   </div>
 
@@ -574,6 +679,10 @@
   .ex-main { flex: 1 1 auto; min-height: 0; display: flex; }
   .ex-stage { position: relative; flex: 1 1 auto; min-width: 0; }
   .ex-layout { position: relative; padding: 80px; width: max-content; }
+  /* 畫布上的兩區（逐字稿、討論點的圖）：一次只看得到一區，另一區淡出之後藏起來（也點不到、聚焦不到：inert） */
+  .ex-sec { transition: opacity 0.25s; }
+  .ex-sec.off { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.25s, visibility 0s 0.25s; }
+  .ex-graph { position: absolute; cursor: default; }
   @media (max-width: 699px) { .ex-layout { padding: 48px; } }
   .ep-comp :global(.section-filter) { margin: 12px 2px 0; }
   .ep-comp :global(.comp) { grid-template-columns: 1fr; gap: 10px; margin-top: 12px; }

@@ -1,81 +1,46 @@
 <script lang="ts">
-  import { preview, type ChainRow, type TreeRow } from '../../shared/explore.ts';
-    import { fmtTime } from '../../shared/segment.ts';
   import type { Sentence } from '../../shared/types.ts';
   import type { Who } from '../../client/util.ts';
+  import RepliedUnits from '../RepliedUnits.svelte';
   import Switcher from './Switcher.svelte';
 
-  // 面板的「討論點」模式：一次只看一個討論點（一條鏈），上一個、下一個換；收起來還留著第幾個和上一個、下一個。
-  // ‹ › 換的是一組討論點：
-  // - 沒有點單位（scope 是 null）：全部討論點，是一個圈：統計 → 第 1 個 → … → 最後一個 → 統計。
-  // - 點了畫布上的一個單位（scope 是有它的討論點）：只在這幾個之間換，標「這個單位的討論點」；只有一個就沒有 ‹ ›。
-  // 還沒選時（統計）是全部討論點的清單（點一個就跳過去）。選了就是標題和一棵樹：每個單位縮排在它回應的單位下面，
+  // 面板的「討論點」模式：和第 4 步的「討論點」分頁一樣的清單（第幾個、標題、幾段），選了的那個標出來；圖在畫布上。
+  // 最上面一列是「討論點」和選了的討論點的標題（沒有 ‹ ›，也沒有第幾個）；面板收起來只留這一列。
+  // 滑鼠指著圖上的一個方塊或一條線時（replied 不是空的），清單暫時換成「回應的是」；這一欄的高度固定，換了高度不變，
+  // 清單只是藏起來（捲到哪裡會留著）。
   // 唯讀。只依傳進來的資料畫
   let {
     rows,
     analyzed,
     selectedId,
-    scope = null,
-    units,
-    tree = [],
-    focusId,
+    replied = [],
+    byId,
     who,
     onSelect,
-    onUnit,
-    onPlay = () => {},
     open = true,
   }: {
-    rows: ChainRow[];
+    /** 全部討論點（依時間） */
+    rows: { id: string; title: string; size: number }[];
     /** 這份分析有沒有整理討論點 */
     analyzed: boolean;
     selectedId: string | null;
-    /** 畫布上點的單位在的討論點；null 是沒有點單位（‹ › 換全部討論點） */
-    scope?: string[] | null;
-    /** 選了的討論點的單位（依時間） */
-    units: Sentence[];
-    /** 選了的討論點排成的樹（chainTree） */
-    tree?: TreeRow[];
-    focusId: string | null;
+    /** 圖上指著的方塊（或線）回應的單位和被回應的那幾句 */
+    replied?: { id: string; spans: [number, number][] }[];
+    byId: ReadonlyMap<string, Sentence>;
     who: (id: string) => Who;
-    /** 選一個討論點；null 是回到統計 */
-    onSelect: (id: string | null) => void;
-    onUnit: (id: string) => void;
-    /** 連點兩下清單裡的一句：影片從那裡播 */
-    onPlay?: (id: string) => void;
-    /** 面板展開（收起來只留第幾個和上一個、下一個） */
+    /** 選一個討論點（已經選了的也算：回到它的圖的最上面） */
+    onSelect: (id: string) => void;
+    /** 面板展開（收起來只留最上面一列） */
     open?: boolean;
   } = $props();
 
-  let at = $derived(rows.findIndex((r) => r.id === selectedId));
-  let row = $derived(at >= 0 ? rows[at] : null);
-  let byId = $derived(new Map(units.map((u) => [u.id, u])));
-  // 這個單位的討論點（選了的那個要在裡面才算）
-  let inScope = $derived(scope && selectedId && scope.includes(selectedId) ? scope : null);
-  let scopeAt = $derived(inScope ? inScope.indexOf(selectedId!) : -1);
-  let canStep = $derived(analyzed && rows.length > 0 && (!inScope || inScope.length > 1));
-  // 全部討論點的圈：0 是統計，1…n 是第幾個。這個單位的討論點：只在它們之間換
-  const go = (by: number) => {
-    if (inScope) {
-      const n = inScope.length;
-      return onSelect(inScope[(((scopeAt + by) % n) + n) % n]);
-    }
-    const n = rows.length + 1;
-    const i = (((at + 1 + by) % n) + n) % n;
-    onSelect(i === 0 ? null : rows[i - 1].id);
-  };
-  const nameOf = (id: string) => {
-    const w = who(id);
-    return w.mod ? '主持人' : w.name || w.label;
-  };
+  let row = $derived(rows.find((r) => r.id === selectedId) ?? null);
+  let shown = $derived(replied.filter((r) => byId.has(r.id)));
+  let column = $state<HTMLElement | null>(null);
 </script>
 
-<Switcher id="chain" prevLabel="上一個討論點" nextLabel="下一個討論點" onPrev={canStep ? () => go(-1) : undefined} onNext={canStep ? () => go(1) : undefined}>
-  {#if inScope}
-    <span id="chain-scope" data-scope={inScope.length}>這個單位的討論點</span>
-    {#if inScope.length > 1}<span class="count" id="chain-count">{scopeAt + 1} / {inScope.length}</span>{/if}
-  {:else}
-    討論點 <span class="count" id="chain-count">{at >= 0 ? `${at + 1} / ${rows.length}` : `${rows.length} 個`}</span>
-  {/if}
+<Switcher id="chain" prevLabel="上一個討論點" nextLabel="下一個討論點">
+  <span class="count">討論點</span>{#if row}<span class="sw-sub cm-name" id="chain-name" data-chain={row.id}>{row.title}</span>{/if}
 </Switcher>
 {#if open}
   <div class="ep-body" id="chain-body">
@@ -83,58 +48,39 @@
       <p class="ep-none" id="chains-none">這份分析沒有整理討論點。重做回應分析之後，這裡可以一個一個看每一件事的提問和回應。</p>
     {:else if !rows.length}
       <p class="ep-none">這場沒有找到交鋒。</p>
-    {:else if row}
-      <div class="ep-card" id="chain-current" data-chain={row.id}>
-        <p class="pv" id="chain-name">{row.title}</p>
-        <p class="ep-meta"><span class="dot" style="--c:{who(row.speaker).color}"></span>{nameOf(row.speaker)}・{fmtTime(row.start)}<span class="size" data-size={row.size}>{row.size} 段</span></p>
-      </div>
-      <ol class="ep-units tree" id="chain-tree" aria-label="這個討論點的單位：每一句縮排在它回應的那一句下面">
-        {#each tree as r (r.id)}
-          {@const u = byId.get(r.id)}
-          {#if u}
-            <li class="tr" data-tree-row={r.id} data-depth={r.depth} style="--d:{Math.min(r.depth, 4)}">
-              <div class="tr-main">
-                <button type="button" class="ep-unit" class:focus={focusId === u.id} data-chain-unit={u.id} aria-label="{nameOf(u.speaker)} {fmtTime(u.start)} {preview(u.text, 16)}" onclick={() => onUnit(u.id)} ondblclick={() => onPlay(u.id)}>
-                  <span class="dot" style="--c:{who(u.speaker).color}"></span><span class="t">{fmtTime(u.start)}</span><span class="tx">{preview(u.text, 16)}</span>
-                </button>
-              </div>
+    {:else}
+      <nav class="cm-col" class:replied={shown.length > 0} aria-label="全部討論點" bind:this={column}>
+        <RepliedUnits replied={shown} {byId} {who} {column} />
+        <ol class="chain-list" id="chain-list" hidden={shown.length > 0}>
+          {#each rows as r, i (r.id)}
+            <li>
+              <button type="button" class="cl-row" data-chain-row={r.id} aria-current={r.id === selectedId ? 'true' : undefined} aria-label="第 {i + 1} 個討論點：{r.title}，{r.size} 段" onclick={() => onSelect(r.id)}>
+                <span class="cl-n">{i + 1}</span>
+                <span class="tx">{r.title}</span>
+                <span class="cl-size">{r.size} 段</span>
+              </button>
             </li>
-          {/if}
-        {/each}
-      </ol>
-    {/if}
-    {#if !row && analyzed && rows.length}
-      <ol class="chain-list" id="chain-list" aria-label="全部討論點">
-        {#each rows as r, i (r.id)}
-          <li>
-            <button type="button" class="cl-row" data-chain-row={r.id} aria-label="第 {i + 1} 個討論點：{r.title}，{nameOf(r.speaker)} {fmtTime(r.start)}，{r.size} 段" onclick={() => onSelect(r.id)}>
-              <span class="cl-n">{i + 1}</span>
-              <span class="dot" style="--c:{who(r.speaker).color}"></span>
-              <span class="t">{fmtTime(r.start)}</span>
-              <span class="tx">{r.title}</span>
-              <span class="cl-size">{r.size} 段</span>
-            </button>
-          </li>
-        {/each}
-      </ol>
+          {/each}
+        </ol>
+      </nav>
     {/if}
   </div>
 {/if}
 
 <style>
-  .size { margin-left: auto; }
-  .pv { margin: 0 0 4px !important; font-size: 16px; font-weight: 600; line-height: 1.5; }
-  /* 樹：每一層往右縮一點（最多四層），左邊有一條細線連到上一層 */
-  .tree { margin-top: 4px; }
-  .tr { position: relative; margin-left: calc(var(--d, 0) * 16px); padding: 2px 0; }
-  .tr[data-depth]:not([data-depth='0'])::before { content: ''; position: absolute; left: -9px; top: 0; bottom: 0; border-left: 1px solid var(--rule); }
-  .tr-main { display: flex; align-items: center; gap: 4px; min-width: 0; }
-  .tr-main :global(.ep-unit) { flex: 1 1 auto; min-width: 0; min-height: 32px; }
-  .chain-list { list-style: none; margin: 4px 0 0; padding: 0 2px 0 0; max-height: min(42vh, 340px); overflow-y: auto; }
-  .cl-row { width: 100%; min-height: 36px; display: flex; align-items: center; gap: 6px; padding: 4px 8px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font-size: 13px; text-align: left; cursor: pointer; }
+  .cm-name { display: inline-block; max-width: 100%; margin-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+  /* 這一欄的高度固定：換成「回應的是」再換回來，面板的高度都不變 */
+  .cm-col { box-sizing: border-box; height: min(42vh, 340px); margin-top: 4px; overflow-y: auto; }
+  .cm-col.replied { overflow: hidden; }
+  .chain-list { list-style: none; margin: 0; padding: 0 2px 0 0; }
+  .cl-row { width: 100%; min-height: 40px; display: flex; align-items: center; gap: 8px; padding: 5px 8px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font-size: 14px; text-align: left; cursor: pointer; }
   .cl-row:hover { background: color-mix(in srgb, var(--line) 70%, transparent); }
-  .cl-n { min-width: 20px; color: var(--muted); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
-  .cl-row .t { color: var(--muted); font-variant-numeric: tabular-nums; }
-  .cl-row .tx { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .cl-size { flex: 0 0 auto; color: var(--muted); font-size: 12px; }
+  .cl-row[aria-current='true'] { background: var(--accent-tint); font-weight: 600; }
+  .cl-n { flex: none; min-width: 20px; color: var(--muted); font-size: 12px; font-weight: 400; text-align: right; font-variant-numeric: tabular-nums; }
+  .cl-row .tx { flex: 1 1 auto; min-width: 0; }
+  .cl-size { flex: 0 0 auto; color: var(--muted); font-size: 12px; font-weight: 400; white-space: nowrap; }
+  /* 手機的抽屜：內容在抽屜裡捲，這一欄不用自己的高度（觸控也不會換成「回應的是」） */
+  @media (max-width: 699px) {
+    .cm-col { height: auto; overflow: visible; }
+  }
 </style>

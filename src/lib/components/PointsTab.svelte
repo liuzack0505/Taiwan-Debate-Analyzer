@@ -1,7 +1,6 @@
 <script lang="ts">
   import { app } from '../client/app.svelte.ts';
-  import { nearSpans, shareHeights } from '../shared/explore.ts';
-  import { fmtTime } from '../shared/segment.ts';
+  import RepliedUnits from './RepliedUnits.svelte';
   import TrackGraph from './TrackGraph.svelte';
 
   // 第 4 步的「討論點」分頁：左邊是全部討論線的清單，右邊是選了的那一條：標題，和它的圖（TrackGraph）：
@@ -28,31 +27,10 @@
 
   // 「回應的是」：圖告訴這裡指著的方塊（或線）回應哪些單位；清單藏起來（不拿掉，捲到哪裡才會留著）
   let replied = $state<{ id: string; spans: [number, number][] }[]>([]);
-  let shownReplied = $derived(replied.flatMap((r) => (byId.get(r.id) ? [{ ...r, unit: byId.get(r.id)!, segs: nearSpans(byId.get(r.id)!.text, r.spans) }] : [])));
+  let shownReplied = $derived(replied.filter((r) => byId.has(r.id)));
   // 窄的視窗（清單在圖的上面）不換
   const setReplied = (list: typeof replied) => (replied = typeof matchMedia === 'function' && matchMedia('(max-width: 760px)').matches ? [] : list);
-  const nameOf = (id: string) => {
-    const w = app.who(id);
-    return w.mod ? '主持人' : w.name || w.label;
-  };
-  // 這一欄的高度放不下時：每個單位分到的高度（shareHeights），文字只留放得下的行數（結尾是「…」）。沒有捲軸
   let column = $state<HTMLElement | null>(null);
-  let clamps = $state<(number | null)[]>([]);
-  $effect(() => {
-    void shownReplied;
-    const box = column?.querySelector<HTMLElement>('#replied-units');
-    if (!box) return void (clamps = []);
-    const units = [...box.querySelectorAll<HTMLElement>('.ru')];
-    const texts = units.map((u) => u.querySelector<HTMLElement>('.ru-text')!);
-    const line = texts.map((t) => parseFloat(getComputedStyle(t).lineHeight) || 0);
-    const head = units.map((u, i) => u.offsetHeight - texts[i].clientHeight);
-    const natural = units.map((_, i) => head[i] + texts[i].scrollHeight);
-    // 這一欄的高度（固定的），扣掉留白、標題和間距，剩下的給單位分
-    const gap = parseFloat(getComputedStyle(box).rowGap) || 0;
-    const over = 16 + 14 + (box.querySelector<HTMLElement>('.ru-h')?.offsetHeight ?? 0) + gap * units.length;
-    const got = shareHeights(natural, (column!.clientHeight || window.innerHeight) - over);
-    clamps = got.map((h, i) => (h < natural[i] && line[i] ? Math.max(1, Math.floor((h - head[i]) / line[i])) : null));
-  });
 </script>
 
 <section class="sec pt-sec" id="points-section" aria-labelledby="h-points">
@@ -69,17 +47,7 @@
     {:else}
       <div class="pt">
         <nav class="pt-list" class:replied={shownReplied.length > 0} aria-label="全部討論點" bind:this={column}>
-          {#if shownReplied.length}
-            <div class="ru-box" id="replied-units" aria-live="off">
-              <p class="ru-h">回應的是</p>
-              {#each shownReplied as r, k (r.id)}
-                <div class="ru" data-replied-unit={r.id}>
-                  <p class="ru-who"><span class="dot" style="--c:{app.who(r.unit.speaker).color}"></span><span class="name">{nameOf(r.unit.speaker)}</span><span class="t">{fmtTime(r.unit.start)}</span></p>
-                  <p class="ru-text" class:cut={clamps[k] != null} style={clamps[k] != null ? `-webkit-line-clamp:${clamps[k]}; line-clamp:${clamps[k]}` : undefined}>{#each r.segs as seg, n (n)}{#if seg.on}<mark>{seg.text}</mark>{:else if seg.gap}<span class="gap">…</span>{:else}{seg.text}{/if}{/each}</p>
-                </div>
-              {/each}
-            </div>
-          {/if}
+          <RepliedUnits replied={shownReplied} {byId} who={app.who} {column} />
           <ol id="point-list" hidden={shownReplied.length > 0}>
             {#each chains as p, i (p.id)}
               <li>
@@ -118,17 +86,6 @@
   .pt-list ol { list-style: none; margin: 0; padding: 0; }
   /* 「回應的是」：這一欄暫時不捲；清單藏著（留著它捲到的位置） */
   .pt-list.replied { overflow: hidden; }
-  .ru-box { display: flex; flex-direction: column; gap: 10px; padding: 6px 8px 8px; }
-  .ru-h { margin: 0; color: var(--muted); font-size: var(--fs-2xs); font-weight: 600; }
-  .ru { min-height: 0; padding-top: 8px; border-top: 1px solid var(--line); }
-  .ru-who { margin: 0 0 4px; display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); }
-  .ru-who .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
-  .ru-who .name { font-weight: 600; }
-  .ru-who .t { color: var(--muted); font-variant-numeric: tabular-nums; }
-  .ru-text { margin: 0; font-size: var(--fs-s); line-height: 1.7; overflow-wrap: anywhere; }
-  .ru-text.cut { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
-  .ru-text .gap { color: var(--muted); }
-  .ru-text mark { padding: 2px 0; border-radius: 3px; background: color-mix(in srgb, var(--accent) 32%, transparent); color: inherit; }
   .pl-row { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 0; border-radius: 12px; background: transparent; color: var(--ink); font-size: var(--fs-s); text-align: left; cursor: pointer; }
   .pl-row:hover { background: color-mix(in srgb, var(--line) 70%, transparent); }
   .pl-row[aria-current='true'] { background: var(--accent-tint); font-weight: 600; }

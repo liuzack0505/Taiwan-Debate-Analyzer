@@ -11,6 +11,7 @@
     onBackground = () => {},
     onUserMove = () => {},
     viewport = $bindable(null),
+    bound = (v) => v,
   }: {
     view: View;
     limits: Limits;
@@ -20,6 +21,8 @@
     /** 使用者自己拖曳、滾輪或兩指縮放移動了畫布（不含 animateTo） */
     onUserMove?: () => void;
     viewport?: HTMLDivElement | null;
+    /** 使用者拖曳、滾輪或兩指縮放之後的視角要留在哪裡（探索頁：留在看得到的那一區）；animateTo 不經過它 */
+    bound?: (v: View) => View;
   } = $props();
 
   let moving = $state(false);
@@ -60,8 +63,8 @@
       e.preventDefault();
       stop();
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1;
-      if (e.ctrlKey || e.metaKey) view = zoomAt(view, local(e), Math.exp(-e.deltaY * unit * 0.01), limits);
-      else view = { ...view, x: view.x - e.deltaX * unit, y: view.y - e.deltaY * unit };
+      if (e.ctrlKey || e.metaKey) view = bound(zoomAt(view, local(e), Math.exp(-e.deltaY * unit * 0.01), limits));
+      else view = bound({ ...view, x: view.x - e.deltaX * unit, y: view.y - e.deltaY * unit });
       nudge();
       onUserMove();
     };
@@ -107,7 +110,7 @@
     if (pinch && pointers.size === 2) {
       const [a, b] = [...pointers.values()];
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      view = zoomAt(view, mid, (pinch.k * (dist() / pinch.d)) / view.k, limits);
+      view = bound(zoomAt(view, mid, (pinch.k * (dist() / pinch.d)) / view.k, limits));
       dragged = true;
       nudge();
       onUserMove();
@@ -120,7 +123,7 @@
     if (!dragged) viewport!.setPointerCapture(e.pointerId);
     dragged = true;
     grabbing = true;
-    view = { ...view, x: dragFrom.vx + dx, y: dragFrom.vy + dy };
+    view = bound({ ...view, x: dragFrom.vx + dx, y: dragFrom.vy + dy });
     nudge();
     onUserMove();
   }
@@ -141,7 +144,7 @@
       return;
     }
     const t = e.target as Element;
-    if (!t.closest('[data-unit], [data-idea], [data-edge], button, a, select, input, label, summary, [role="button"]')) onBackground();
+    if (!t.closest('[data-unit], [data-point-unit], [data-idea], [data-edge], button, a, select, input, label, summary, [role="button"]')) onBackground();
   }
 </script>
 

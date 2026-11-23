@@ -44,23 +44,24 @@ test('the page is the explore page: the title, the transcript, the panel tabs, a
   expect(target.textContent).toContain('請問兩位候選人，怎麼改善大家的通勤？');
 });
 
-test('the chain mode is read-only: the tree from the links of the bundle, no control that changes a link', () => {
+test('the chain mode is read-only: the graph from the links of the bundle, no control that changes a link', () => {
   show(bundle);
   click('[data-mode="chains"]');
   const rows = all('[data-chain-row]');
-  expect(rows.length).toBeGreaterThan(0);
   expect(rows.map((r) => r.dataset.chainRow)).toEqual(['p1', 'p2']);
   expect(q('[data-mode="chains"]').textContent).toBe('討論點');
-  click('[data-chain-row="p1"]');
+  // 第一個討論點選了：畫布是它的圖（和 app 同一個元件，從資料包的 links 算）
+  expect(q('#explore').dataset.section).toBe('graph');
   expect(q('#chain-name').textContent).toBe('改善通勤的做法');
-  // 樹從資料包的 links 算，和 app 同一支
-  expect(all('[data-tree-row]').map((r) => r.dataset.treeRow)).toEqual(['s2', 's6', 's3', 's4', 's5']);
-  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-  flushSync();
+  expect(q('#ex-graph').dataset.point).toBe('p1');
+  expect(all('[data-point-unit]').map((r) => r.dataset.pointUnit)).toEqual(['s2', 's3', 's4', 's5', 's6']);
   click('[data-chain-row="p2"]');
   expect(q('#chain-name').textContent).toBe('捷運的經費');
-  expect(all('[data-tree-row]').map((r) => r.dataset.treeRow)).toEqual(['s7', 's8', 's9']);
-  click('[data-chain-unit="s8"]');
+  expect(all('[data-point-unit]').map((r) => r.dataset.pointUnit)).toEqual(['s7', 's8', 's9']);
+  // 方塊上的按鈕：到逐字稿的那個單位
+  click('[data-locate="s8"]');
+  expect(q('#explore').dataset.section).toBe('article');
+  expect(q('.u[data-unit="s8"]').classList.contains('focus')).toBe(true);
   expect(all('[data-unlink], [data-restore], select, #chain-edit-hint, #chain-undo, .edit-mark, [data-point-picker], #chain-body a').length).toBe(0);
   // 沒有任何回答判斷
   expect(q('[data-verdict-key], .vd-sum, .vd-ico, .vd-chip, #verdict-legend')).toBeNull();
