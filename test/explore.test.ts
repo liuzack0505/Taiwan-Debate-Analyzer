@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { exchangeView, pointChains } from '../src/lib/shared/exchanges.ts';
-import { between, boundsOf, centerColumn, centerOn, chainRows, chainTree, chainView, edgePath, firstView, fitView, graphPath, isPhone, layoutGraph, markSpans, stackGraph, paragraphs, placeCard, preview, READABLE_K, unitAt, unitCard, zoomAt } from '../src/lib/shared/explore.ts';
+import { between, boundsOf, centerColumn, centerOn, chainRows, chainTree, chainView, edgePath, firstView, fitView, graphPath, isPhone, layoutGraph, markSpans, nearSpans, shareHeights, stackGraph, paragraphs, placeCard, preview, READABLE_K, unitAt, unitCard, zoomAt } from '../src/lib/shared/explore.ts';
 import type { Sentence, UnitLink } from '../src/lib/shared/types.ts';
 
 const u = (idx: number, speaker: string, text: string, cue = idx): Sentence => ({ id: `s${idx}`, idx, speaker, start: idx * 10, end: idx * 10 + 9, text, cue });
@@ -426,4 +426,35 @@ test('layoutGraph、graphPath：跨過一層的線在中間那一層有自己的
   assert.ok(p.d.includes(`L ${route[0].x} ${route[0].y + route[0].h}`));
   // floor：比同一層矮的方塊，線先直直往下
   assert.match(graphPath({ x: 0, y: 0, w: 100, h: 40 }, { x: 200, y: 150, w: 100, h: 40 }, 32, { floor: 100 }).d, /^M 50 40 L 50 100 C /);
+});
+
+test('nearSpans: the marked sentences with one sentence before and after, 「…」 where text is cut, parts that touch are joined, no span gives the full text', () => {
+  const text = '一句。二句？三句！四句；五句。';
+  const show = (spans: [number, number][]) => nearSpans(text, spans).map((x) => (x.on ? `[${x.text}]` : x.text)).join('');
+  assert.equal(show([[6, 9]]), '…二句？[三句！]四句；…'); // 中間的一句
+  assert.equal(show([[0, 3]]), '[一句。]二句？…'); // 第一句：前面沒有「…」
+  assert.equal(show([[12, 15]]), '…四句；[五句。]'); // 最後一句：後面沒有「…」
+  assert.equal(show([[3, 6], [6, 9]]), '一句。[二句？三句！]四句；…'); // 連著的兩句是一段
+  assert.equal(show([]), text);
+  assert.deepEqual(nearSpans(text, []), [{ text, on: false }]);
+  assert.equal(show([[0, 0]]), text); // 空的範圍不算
+  // 離得遠的兩段：中間用「…」隔開；離得近的（前後那一句碰在一起）接成一段
+  const long = '一。二。三。四。五。六。七。八。';
+  const far = nearSpans(long, [[0, 2], [10, 12]]);
+  assert.equal(far.map((x) => (x.on ? `[${x.text}]` : x.text)).join(''), '[一。]二。…五。[六。]七。…');
+  assert.deepEqual(far.filter((x) => x.gap).length, 2);
+  assert.equal(nearSpans(long, [[0, 2], [6, 8]]).map((x) => (x.on ? `[${x.text}]` : x.text)).join(''), '[一。]二。三。[四。]五。…');
+  // 沒有標點的文字：整段是一句
+  assert.equal(nearSpans('沒有標點的一段話', [[2, 4]]).map((x) => (x.on ? `[${x.text}]` : x.text)).join(''), '沒有[標點]的一段話');
+});
+
+test('shareHeights: all fit keeps the natural heights; a short unit keeps its height and the long ones divide the rest', () => {
+  assert.deepEqual(shareHeights([100, 200], 400), [100, 200]);
+  assert.deepEqual(shareHeights([60, 900], 400), [60, 340]);
+  assert.deepEqual(shareHeights([900, 60], 400), [340, 60]);
+  assert.deepEqual(shareHeights([50, 500, 700], 450), [50, 200, 200]);
+  assert.deepEqual(shareHeights([500, 500], 301), [150, 150]);
+  assert.deepEqual(shareHeights([300, 500, 80], 600), [260, 260, 80]);
+  assert.deepEqual(shareHeights([500], 0), [0]);
+  assert.deepEqual(shareHeights([], 100), []);
 });

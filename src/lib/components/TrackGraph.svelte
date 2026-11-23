@@ -9,16 +9,17 @@
   // 一條討論線畫成圖：一個方塊是一個單位（全文都看得到），一條線是一個回應（從被回應的單位到回應的單位），虛線是鋪陳。
   // 一個單位裡不同的問題被不同的單位回應：它下面有幾個方塊。一個單位回應兩個單位：它上面有兩條線。
   // 滑鼠移到一條線（或回應的方塊）上：被回應的那幾句在上面的方塊裡標出來，其他的方塊變淡。
-  // 方塊先只顯示開頭三行，按「全文」打開；有線被標出來時，收著的方塊從被回應的那一句開始顯示。
+  // 方塊先只顯示開頭三行，按「全文」打開。
   // 一個單位回頭提別條線的話（或別條線後來回來講它）：方塊下面有一個按鈕，按了到那條線的那個方塊。
   // 圖沒有自己的上下捲動（整頁只有一個捲軸）；圖比畫面寬時才左右捲。
-  // 指著的方塊（或線）回應的話不在畫面裡時：圖的最上面浮出一條「回應的是」，寫那段話（講者、時間、被回應的那幾句），按了捲到那個方塊。
+  // 指著的方塊（或線）回應的單位告訴用的地方（onReplied）：討論點分頁把它們寫在左邊那一欄。觸控不算
   // 只依傳進來的資料畫
   let {
     chain,
     byId,
     who,
     onSeek,
+    onReplied,
     refTitle,
     onJump,
     focus,
@@ -27,6 +28,8 @@
     byId: ReadonlyMap<string, Sentence>;
     who: (id: string) => Who;
     onSeek?: (t: number) => void;
+    /** 滑鼠指著（或鍵盤聚焦）的方塊或線回應的單位（依時間）和被回應的那幾句；沒有指著是空的 */
+    onReplied?: (units: { id: string; spans: [number, number][] }[]) => void;
     /** 別條討論線的標題（給「回頭提」的按鈕） */
     refTitle?: (point: string) => string;
     /** 按了「回頭提」的按鈕：到那條線的那個單位 */
@@ -39,11 +42,6 @@
   let refsOf = $derived(Map.groupBy((chain.refs ?? []).filter((r) => r.back).filter((r, i, all) => all.findIndex((x) => sg.stackOf.get(x.unit) === sg.stackOf.get(r.unit) && x.point === r.point) === i), (r) => r.unit));
   let opened = new SvelteSet<string>();
   const toggle = (id: string) => (opened.has(id) ? opened.delete(id) : opened.add(id));
-  // 收著的方塊要顯示的文字：有被標出來的句子時從第一句開始（前面用「…」），標記的位置跟著移
-  const shown = (id: string, text: string, spans: [number, number][]) => {
-    const start = !opened.has(id) && text.length > LONG && spans.length ? Math.min(...spans.map((x) => x[0])) : 0;
-    return { lead: start > 0, segs: markSpans(text.slice(start), spans.map(([a, b]) => [a - start, b - start] as [number, number])) };
-  };
   const arrive = (el: HTMLElement, on: boolean) => {
     if (on) requestAnimationFrame(() => requestAnimationFrame(() => el.scrollIntoView({ block: 'center', inline: 'center' })));
   };
@@ -121,56 +119,16 @@
     const c = byId.get(e.to)!;
     return e.kind === 'setup' ? `${nameOf(p.speaker)}為後面的話鋪陳` : `${nameOf(c.speaker)}回應${nameOf(p.speaker)}${e.spans ? `的 ${e.spans} 句話` : ''}`;
   };
-  // 「回應的是」：最後指著的那些回應裡，被回應的方塊不在畫面裡的。滑鼠離開後留一下（才按得到）；觸控留到指別的地方
-  let canvas = $state<HTMLElement | null>(null);
-  let held = $state<typeof activeLinks>([]);
-  let moved = $state(0);
-  let flash = $state<string | null>(null);
-  let overStrip = false;
-  let drop: ReturnType<typeof setTimeout> | undefined;
+  // 被回應的單位告訴用的地方；觸控（點一下）不算，離開或換討論點就清掉
+  let touch = $state(false);
+  const enter = (e: Event) => (touch = ['touch', 'pen'].includes((e as PointerEvent).pointerType));
   $effect(() => {
-    if (activeLinks.length) (clearTimeout(drop), (held = activeLinks));
+    const by = new Map<string, [number, number][]>();
+    if (!touch) for (const l of activeLinks) by.set(l.from, [...(by.get(l.from) ?? []), ...l.spans]);
+    const order = [...byId.keys()];
+    onReplied?.([...by].map(([id, spans]) => ({ id, spans })).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)));
   });
-  const release = (e: PointerEvent) => {
-    if (e.pointerType !== 'mouse') return;
-    clearTimeout(drop);
-    drop = setTimeout(() => !overStrip && (held = []), 900);
-  };
-  $effect(() => {
-    let raf = 0;
-    const on = () => (raf ||= requestAnimationFrame(() => ((raf = 0), moved++)));
-    window.addEventListener('scroll', on, { passive: true, capture: true });
-    window.addEventListener('resize', on, { passive: true });
-    return () => (window.removeEventListener('scroll', on, { capture: true }), window.removeEventListener('resize', on), cancelAnimationFrame(raf), clearTimeout(drop));
-  });
-  let away = $derived.by(() => {
-    void moved;
-    if (!canvas || !held.length) return [];
-    const base = canvas.getBoundingClientRect();
-    const out = new Map<string, { id: string; up: boolean; spans: [number, number][] }>();
-    for (const l of held) {
-      const b = boxes.get(l.from);
-      if (!b) continue;
-      const top = base.top + b.y;
-      const up = top + b.h < 140; // 上面有固定的頁首
-      if (!up && top <= window.innerHeight - 48) continue;
-      const had = out.get(l.from);
-      if (had) had.spans.push(...l.spans);
-      else out.set(l.from, { id: l.from, up, spans: [...l.spans] });
-    }
-    return [...out.values()];
-  });
-  // 條上寫的字：被回應的那幾句；沒有標句子就寫開頭
-  const quote = (text: string, spans: [number, number][]) => {
-    const parts = [...spans].sort((a, b) => a[0] - b[0]).map(([a, b]) => text.slice(a, b).trim()).filter(Boolean);
-    return parts.length ? [...new Set(parts)].join(' … ') : text;
-  };
-  const goTo = (id: string) => {
-    canvas?.querySelector<HTMLElement>(`[data-point-unit="${id}"]`)?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
-    flash = id;
-    held = [];
-    setTimeout(() => flash === id && (flash = null), 2500);
-  };
+  $effect(() => () => onReplied?.([]));
   // 圖比畫面寬時：一開始左右捲到最上面第一個方塊在中間（不然圖的開頭可能在畫面外面）；從別條線跳過來的由 arrive 捲
   let scroller = $state<HTMLElement | null>(null);
   let centred: string | null = null;
@@ -194,26 +152,9 @@
   }
 </script>
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && (held = [])} />
 <div class="tg-wrap">
-<div class="tg-pin">
-  {#if away.length}
-    <div class="tg-ctx" id="replied-strip" role="group" aria-label="回應的是（不在畫面裡的段落）" onpointerenter={() => (overStrip = true)} onpointerleave={() => ((overStrip = false), (held = []))}>
-      <span class="tg-ctx-h">回應的是</span>
-      {#each away as p (p.id)}
-        {@const u = byId.get(p.id)!}
-        <button type="button" class="tg-ctx-row" data-replied={p.id} aria-label="捲到{nameOf(u.speaker)} {fmtTime(u.start)} 的這段話" onclick={() => goTo(p.id)}>
-          <span class="who"><span class="dot" style="--c:{who(u.speaker).color}"></span>{nameOf(u.speaker)}</span>
-          <span class="t">{fmtTime(u.start)}</span>
-          <span class="q">{quote(u.text, p.spans)}</span>
-          <span class="go" aria-hidden="true">{p.up ? '↑' : '↓'}</span>
-        </button>
-      {/each}
-    </div>
-  {/if}
-</div>
 <div class="tg-scroll" id="track-graph" data-track={chain.id} bind:this={scroller} use:sized>
-  <div class="tg" bind:this={canvas} style="width:{layout.size.w}px; height:{layout.size.h}px" class:hovering={active.size > 0}>
+  <div class="tg" style="width:{layout.size.w}px; height:{layout.size.h}px" class:hovering={active.size > 0}>
     <svg class="tg-lines" width={layout.size.w} height={layout.size.h}>
       <defs>
         <marker id="tg-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L10 5 L0 10 z" /></marker>
@@ -229,9 +170,9 @@
             role="button"
             tabindex="0"
             aria-label={edgeLabel(e)}
-            onpointerenter={() => (hoverEdge = e.key)}
-            onpointerleave={(e) => ((hoverEdge = null), release(e))}
-            onfocus={() => (hoverEdge = e.key)}
+            onpointerenter={(ev) => (enter(ev), (hoverEdge = e.key))}
+            onpointerleave={() => (hoverEdge = null)}
+            onfocus={() => ((touch = false), (hoverEdge = e.key))}
             onblur={() => (hoverEdge = null)}
           />
         {/if}
@@ -245,25 +186,25 @@
       {@const u = byId.get(id)!}
       {@const b = boxes.get(id)}
       {@const long = u.text.length > LONG}
-      {@const view = shown(id, u.text, lit.spans.get(id) ?? [])}
+      {@const segs = markSpans(u.text, lit.spans.get(id) ?? [])}
       <article
         class="tg-node"
         class:dim={active.size > 0 && !lit.ends.has(id)}
-        class:arrived={focus === id || flash === id}
+        class:arrived={focus === id}
         use:arrive={focus === id}
         data-point-unit={id}
         data-layer={sg.layer[sg.stackOf.get(id) ?? ''] ?? 0}
         data-stack-of={sg.stackOf.get(id)}
         style="left:{b?.x ?? 0}px; top:{b?.y ?? 0}px; width:{W}px; --c:{who(u.speaker).color}"
         use:measured={id}
-        onpointerenter={() => (hoverNode = id)}
-        onpointerleave={(e) => ((hoverNode = null), release(e))}
+        onpointerenter={(ev) => (enter(ev), (hoverNode = id))}
+        onpointerleave={() => (hoverNode = null)}
       >
         <header class="tg-head">
           <span class="who"><span class="dot" style="--c:{who(u.speaker).color}"></span>{nameOf(u.speaker)}</span>
           {#if onSeek}<button class="ts" type="button" data-seek={u.start} aria-label="從 {fmtTime(u.start)} 播放影片" onclick={() => onSeek(u.start)}>{fmtTime(u.start)}</button>{:else}<span class="t">{fmtTime(u.start)}</span>{/if}
         </header>
-        <p class="tg-text" class:clamp={long && !opened.has(id)}>{#if view.lead}…{/if}{#each view.segs as seg, k (k)}{#if seg.on}<mark data-answered-span>{seg.text}</mark>{:else}{seg.text}{/if}{/each}</p>
+        <p class="tg-text" class:clamp={long && !opened.has(id)}>{#each segs as seg, k (k)}{#if seg.on}<mark data-answered-span>{seg.text}</mark>{:else}{seg.text}{/if}{/each}</p>
         {#if long}<button type="button" class="tg-more" data-more={id} aria-expanded={opened.has(id)} onclick={() => toggle(id)}>{opened.has(id) ? '收起' : '全文'}</button>{/if}
         {#if refsOf.get(id)?.length}
           <footer class="tg-refs">
@@ -284,15 +225,6 @@
 
 <style>
   .tg-wrap { margin-top: 16px; }
-  .tg-pin { position: sticky; top: 64px; z-index: 6; height: 0; }
-  .tg-ctx { position: absolute; top: 0; left: 50%; transform: translateX(-50%); box-sizing: border-box; width: min(640px, 100%); display: flex; flex-direction: column; gap: 4px; padding: 8px 10px 10px; border: 1px solid var(--accent); border-radius: 14px; background: var(--surface); box-shadow: 0 8px 28px rgb(0 0 0 / 0.18); }
-  .tg-ctx-h { color: var(--muted); font-size: var(--fs-2xs); font-weight: 600; }
-  .tg-ctx-row { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: baseline; gap: 8px; min-height: 32px; padding: 4px 8px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: var(--fs-s); text-align: left; cursor: pointer; }
-  .tg-ctx-row:hover, .tg-ctx-row:focus-visible { background: var(--accent-tint); }
-  .tg-ctx-row .who { display: inline-flex; align-items: center; font-weight: 600; white-space: nowrap; }
-  .tg-ctx-row .t { color: var(--muted); font-variant-numeric: tabular-nums; }
-  .tg-ctx-row .q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; line-height: 1.6; }
-  .tg-ctx-row .go { color: var(--accent); font-weight: 600; }
   .tg-scroll { overflow-x: auto; padding: 12px 4px 24px; }
   .tg { position: relative; margin: 0 auto; }
   .tg-lines { position: absolute; inset: 0; overflow: visible; pointer-events: none; }

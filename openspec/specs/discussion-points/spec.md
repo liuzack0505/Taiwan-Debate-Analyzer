@@ -211,7 +211,7 @@ When the pointer is on a line, or the keyboard focus is on it, the sentences tha
 - **THEN** the two boxes stay clear, the other boxes fade, and no sentence is marked
 
 ### Requirement: A long unit is folded
-A box whose text is longer than about three lines SHALL show three lines and a 「全文」 button that opens the whole text; the button SHALL then say 「收起」. When sentences of a folded box are marked, the folded text SHALL start at the first marked sentence, after 「…」.
+A box whose text is longer than about three lines SHALL show three lines and a 「全文」 button that opens the whole text; the button SHALL then say 「收起」. A folded box SHALL always start at the start of its text: marked sentences SHALL NOT change the text that a folded box shows.
 
 #### Scenario: Open a long unit
 - **WHEN** the user presses 「全文」 on a box
@@ -219,7 +219,7 @@ A box whose text is longer than about three lines SHALL show three lines and a �
 
 #### Scenario: A marked sentence far down a folded box
 - **WHEN** the answered sentence is the last sentence of a long folded box and the user moves the pointer on the line
-- **THEN** the box shows 「…」 and then the marked sentence
+- **THEN** the folded box still shows its first three lines, and the column of the point list shows the marked sentence
 
 ### Requirement: The graph is laid out so that it can be read
 The graph SHALL be laid out in layers: a stack is one layer below the stacks that it replies to, and the stacks of one layer are in time order from left to right. A line SHALL NOT go through a box: a line that passes several layers SHALL have its own lane in each layer between its ends. Two boxes SHALL NOT overlap. Groups of a point that no line connects SHALL each be laid out alone and placed one below the other in time order.
@@ -250,28 +250,6 @@ The graph SHALL NOT have a vertical scroll of its own: it SHALL have its full he
 - **WHEN** the user has scrolled to the last boxes of point 18 and clicks point 19 in the list
 - **THEN** the list was still in view, and the page shows the title and the first boxes of point 19
 
-### Requirement: A strip shows the replied-to words that are out of the window
-When the pointer is on a box or a line (or the keyboard focus is on a line) and a box that it replies to is out of the window, a strip 「回應的是」 SHALL float at the top of the graph. The strip SHALL have one row for each such box, with the speaker, the time and the sentences that are answered (the start of the text when the reply has no saved sentences). A box that is in the window SHALL have no row. The strip SHALL NOT move the boxes when it appears.
-
-#### Scenario: The question is far above
-- **WHEN** an answer is at the bottom of a tall graph, the question that it replies to is above the window, and the user moves the pointer on the answer box
-- **THEN** the strip shows the asker, the time of the question and the answered sentences
-
-#### Scenario: Everything in view
-- **WHEN** the user moves the pointer on a box whose replied-to boxes are all in the window
-- **THEN** no strip shows
-
-### Requirement: The strip leads to the replied-to box
-A click on a row of the strip SHALL scroll to that box and outline it for a moment. With a mouse the strip SHALL stay for about one second after the pointer leaves the box and while the pointer is on the strip; with touch it SHALL stay until another box is pointed at. Escape SHALL close it.
-
-#### Scenario: Go to the replied-to box
-- **WHEN** the user clicks the row of the strip
-- **THEN** the page scrolls to the box of the question, the box is outlined, and the strip goes away
-
-#### Scenario: Move the pointer to the strip
-- **WHEN** the strip shows and the user moves the mouse from the box to the strip within one second
-- **THEN** the strip stays until the pointer leaves it
-
 ### Requirement: A box links to the other point that it refers back to
 When a unit of the point replies to a unit that is in another point and not in this point, the box SHALL show a button 「↖ 回頭提：」 with the title of that point and the time of that unit. The button SHALL select that point and mark and scroll to that unit. A stack SHALL show one button for each other point.
 
@@ -285,3 +263,66 @@ The 討論點 tab SHALL have no control that changes saved data.
 #### Scenario: Read-only structure
 - **WHEN** the user reads a point
 - **THEN** no box has a verdict menu, a checklist of points, a 「這不是回應」 button or a title field
+
+### Requirement: The list column shows the replied-to units during a hover
+In a window 760 px wide or wider, when the mouse pointer is on a box that replies to a unit of the point, or on a reply line, or when the keyboard focus is on a reply line, the column of the point list SHALL show the heading 「回應的是」 and the replied-to units in the place of the list. A box SHALL give each unit of the point that it replies to, in time order. A line SHALL give only the units of that line. Each unit SHALL show the speaker with the colour of the speaker, the time and the text (see "The column shows the text near the marked sentences"), and SHALL have no button. The column SHALL do this also when the replied-to box is in the window. The graph SHALL NOT move when the column changes. The column SHALL have a fixed height (the window minus the site header) with the list and with the replied-to units, so that its height does not change; the replied-to units SHALL start at the top of the column.
+
+The list SHALL come back when the pointer leaves the box or the line, or the focus leaves the line, with no delay and no animation, and at the scroll position that it had. A box that replies to no unit of the point SHALL NOT change the column. A touch SHALL NOT change the column.
+
+#### Scenario: Hover on an answer
+- **WHEN** the user moves the mouse pointer on the box of an answer to a question
+- **THEN** the column shows 「回應的是」, the name of the asker, the time of the question and its text, and the point list does not show
+
+#### Scenario: The height of the column
+- **WHEN** the point list has three rows and the user moves the pointer on a box and off it
+- **THEN** the column has the same height before, during and after the hover
+
+#### Scenario: The pointer leaves
+- **WHEN** the list was scrolled to point 12, the user moves the pointer on a box and then off it
+- **THEN** the list shows again at once, at point 12
+
+#### Scenario: A box that replies to two units
+- **WHEN** the user moves the pointer on a box that replies to two units of the point
+- **THEN** the column shows both units, the earlier one first
+
+#### Scenario: One line of two
+- **WHEN** a box replies to two units and the user moves the pointer on the line to the second unit
+- **THEN** the column shows only the second unit
+
+#### Scenario: The first box of a point
+- **WHEN** the user moves the pointer on a box that replies to nothing
+- **THEN** the column keeps the point list
+
+#### Scenario: Touch
+- **WHEN** the user touches a box on a touch screen
+- **THEN** the column keeps the point list
+
+### Requirement: The column shows the text near the marked sentences
+For a reply with saved sentence positions, the column SHALL show the marked sentences, the sentence before the first and the sentence after the last of each marked part, and 「…」 at each place where text of the unit is not shown. The marked sentences SHALL have the same mark as in the graph. For a reply with no saved sentence positions, the column SHALL show the full text of the unit with no mark.
+
+#### Scenario: A sentence in the middle
+- **WHEN** a unit has five sentences and the reply answers the third
+- **THEN** the column shows 「…」, sentences two to four with the third marked, and 「…」
+
+#### Scenario: The first sentence
+- **WHEN** the reply answers the first sentence of a unit of four sentences
+- **THEN** the column shows sentences one and two, with the first marked, and then 「…」, and no 「…」 at the start
+
+#### Scenario: Two marked parts
+- **WHEN** the reply answers the first and the sixth sentence of a unit of eight sentences
+- **THEN** the column shows sentences one and two, 「…」, sentences five to seven, and 「…」
+
+#### Scenario: A reply to the whole unit
+- **WHEN** a reply has no saved sentence positions
+- **THEN** the column shows the full text of the replied-to unit, and no sentence is marked
+
+### Requirement: The replied-to units share the height of the column
+The replied-to units SHALL fit in the height of the column with no scroll bar. When they do not fit, the height SHALL be divided between them: a unit that needs less than an equal part SHALL keep its full height, and the other units SHALL share the remaining height. A unit that does not fit in its part SHALL be cut at its end with 「…」.
+
+#### Scenario: Everything fits
+- **WHEN** two short units are shown
+- **THEN** each shows its whole text and nothing is cut
+
+#### Scenario: One short and one long
+- **WHEN** a unit of two lines and a unit longer than the column are shown
+- **THEN** the short unit shows its whole text, and the long unit takes the remaining height and ends with 「…」

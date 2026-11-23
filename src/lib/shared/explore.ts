@@ -476,6 +476,73 @@ export function markSpans(text: string, spans: readonly (readonly [number, numbe
   return out;
 }
 
+/** 一句話的結尾：句號、問號、驚嘆號、分號，或換行 */
+const SENTENCE_END = /[。！？!?；\n]/;
+/** 文字裡每一句的範圍 [開頭, 結尾)（結尾含標點） */
+function sentenceRanges(text: string): [number, number][] {
+  const out: [number, number][] = [];
+  let from = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (!SENTENCE_END.test(text[i])) continue;
+    out.push([from, i + 1]);
+    from = i + 1;
+  }
+  if (from < text.length) out.push([from, text.length]);
+  return out;
+}
+
+/**
+ * 被回應的那幾句附近的文字：標出來的句子，加上前面一句和後面一句；沒有顯示的地方用「…」。
+ * 沒有標出來的句子（回應整個單位）就是全文，不標。回傳的每一段：on 是標出來的，gap 是「…」
+ */
+export function nearSpans(text: string, spans: readonly (readonly [number, number])[]): { text: string; on: boolean; gap?: true }[] {
+  const marked = markSpans(text, spans);
+  if (!marked.some((m) => m.on)) return [{ text, on: false }];
+  const sents = sentenceRanges(text);
+  const windows: [number, number][] = [];
+  let at = 0;
+  for (const m of marked) {
+    const [a, b] = [at, at + m.text.length];
+    at = b;
+    if (!m.on) continue;
+    const first = sents.findIndex(([, e]) => e > a);
+    const last = sents.findLastIndex(([f]) => f < b);
+    const w: [number, number] = [sents[Math.max(0, first - 1)][0], sents[Math.min(sents.length - 1, last + 1)][1]];
+    const prev = windows.at(-1);
+    if (prev && w[0] <= prev[1]) prev[1] = Math.max(prev[1], w[1]);
+    else windows.push(w);
+  }
+  const out: { text: string; on: boolean; gap?: true }[] = [];
+  const gap = () => out.push({ text: '…', on: false, gap: true });
+  windows.forEach(([a, b], i) => {
+    if (a > (i ? windows[i - 1][1] : 0)) gap();
+    out.push(...markSpans(text.slice(a, b), spans.map(([x, y]) => [Math.max(0, x - a), Math.min(b, y) - a] as [number, number])));
+  });
+  if (windows.at(-1)![1] < text.length) gap();
+  return out;
+}
+
+/**
+ * 幾個方塊分一個高度：放得下就各用自己的高度；放不下時，比平均少的照自己的高度，其他的平分剩下的。
+ * natural 是每個方塊要的高度，回傳每個方塊分到的高度（不超過它要的）
+ */
+export function shareHeights(natural: readonly number[], total: number): number[] {
+  const out = [...natural];
+  if (natural.reduce((a, b) => a + b, 0) <= total) return out;
+  let pending = natural.map((_, i) => i);
+  let left = Math.max(0, total);
+  for (;;) {
+    const share = left / pending.length;
+    const small = pending.filter((i) => natural[i] <= share);
+    if (!small.length || small.length === pending.length) {
+      for (const i of pending) out[i] = Math.min(natural[i], Math.floor(share));
+      return out;
+    }
+    for (const i of small) left -= natural[i];
+    pending = pending.filter((i) => !small.includes(i));
+  }
+}
+
 /** 圖上的一疊：同一輪發言裡，回應同一些單位的單位（依時間由上到下）。id 是第一個單位的編號 */
 export interface GraphStack {
   id: string;

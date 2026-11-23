@@ -279,21 +279,47 @@ test('discussion points: a read-only graph in the 討論點 tab of step 4, the s
   await expect(page.locator('#point-tree, [data-depth]')).toHaveCount(0);
   // 圖沒有自己的上下捲動：整頁只有一個捲軸
   expect(await page.locator('#track-graph').evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
-  // 畫面很矮時，指著回應的方塊，它回應的話不在畫面裡：最上面浮出「回應的是」，按了捲到那個方塊
+  // 滑鼠指著回應的方塊：左邊那一欄換成「回應的是」和它回應的單位，清單藏起來，圖上的方塊不動；一離開清單就回來。沒有浮在圖上的條
   {
-    const was = page.viewportSize()!;
-    await page.setViewportSize({ width: was.width, height: 260 });
     const reply = page.locator('#track-graph [data-point-unit]').nth(1);
     const parentId = (await page.locator('#track-graph [data-point-unit]').first().getAttribute('data-point-unit'))!;
-    await reply.evaluate((el) => el.scrollIntoView({ block: 'end' }));
-    await expect(page.locator('#replied-strip')).toHaveCount(0);
+    const spots = () => page.locator('#track-graph [data-point-unit]').evaluateAll((els) => els.map((e) => [(e as HTMLElement).offsetLeft, (e as HTMLElement).offsetTop, (e as HTMLElement).offsetHeight]));
+    const before = await spots();
+    const colH = async () => Math.round((await page.locator('.pt-list').boundingBox())!.height);
+    const listH = await colH();
+    expect(listH).toBe(page.viewportSize()!.height - 84); // 這一欄的高度固定：視窗扣掉頁首
+    await expect(page.locator('#replied-units')).toHaveCount(0);
     await reply.hover({ position: { x: 20, y: 10 } });
-    await expect(page.locator(`#replied-strip [data-replied="${parentId}"]`)).toBeVisible();
-    await page.locator(`#replied-strip [data-replied="${parentId}"]`).click();
-    await expect(page.locator('#replied-strip')).toHaveCount(0);
-    await expect(page.locator(`#track-graph [data-point-unit="${parentId}"]`)).toBeInViewport();
+    await expect(page.locator(`#replied-units [data-replied-unit="${parentId}"]`)).toBeVisible();
+    await expect(page.locator('#replied-units .ru-h')).toHaveText('回應的是');
+    await expect(page.locator('#point-list')).toBeHidden();
+    await expect(page.locator('#replied-strip, .tg-ctx')).toHaveCount(0);
+    expect(await spots()).toEqual(before);
+    expect(await colH()).toBe(listH); // 換成「回應的是」高度不變
+    const col = (await page.locator('.pt-list').boundingBox())!;
+    expect(Math.round(col.width)).toBe(300);
+    await page.mouse.move(0, 0);
+    await expect(page.locator('#replied-units')).toHaveCount(0);
+    await expect(page.locator('#point-list')).toBeVisible();
+  }
+  // 整個網站同一個欄寬：1200px 的欄、左右留白 16px（內容 1168px）。三個分頁、上面的步驟卡片和頁首都一樣寬、同一個左邊；手機上不會左右捲
+  {
+    const was = page.viewportSize()!;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const frame = async () => { const b = (await page.locator('.rpanel').boundingBox())!; return [Math.round(b.x), Math.round(b.width)]; };
+    const points = await frame();
+    expect(points).toEqual([136, 1168]);
+    for (const t of ['stats', 'units']) {
+      await page.click(`#results-tabs [data-tab="${t}"]`);
+      expect(await frame()).toEqual(points);
+    }
+    for (const part of ['#step-analyze .step-head', '.site-head .wrap > *:first-child']) expect(Math.round((await page.locator(part).first().boundingBox())!.x)).toBe(136);
+    expect(Math.round((await page.locator('#step-analyze .step-head').boundingBox())!.width)).toBe(1168);
+    expect(Math.round((await page.locator('#results-tabs').boundingBox())!.x)).toBe(136);
+    await page.click('#results-tabs [data-tab="points"]');
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await page.setViewportSize(was);
-    await page.evaluate(() => window.scrollTo(0, 0));
     await page.mouse.move(0, 0);
   }
   // 同一輪裡回應同一句攻擊的單位疊成一疊：一疊對一疊只有一條線（不是每個回應一條），那條線的名字是「下面那一疊>上面那一疊」

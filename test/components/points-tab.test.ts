@@ -283,7 +283,7 @@ test('a unit of more than 62 characters shows three lines with a 全文 button t
   expect([text('s0').classList.contains('clamp'), q('[data-more="s0"]').textContent, q('[data-more="s0"]').getAttribute('aria-expanded')]).toEqual([true, '全文', 'false']);
 });
 
-test('a collapsed unit with marked sentences starts at the first of them after a 「…」; opened, it shows the whole text with the same marks', () => {
+test('a collapsed unit keeps its first words when a sentence far down is marked; opened, it shows the marks', () => {
   const full = `${LEAD}請問預算多少？錢從哪裡來？`;
   load(
     [['c1', full], ['c2', '預算是一百億。'], ['c1', '那錢呢？'], ['c2', '中央會補助。']],
@@ -293,25 +293,75 @@ test('a collapsed unit with marked sentences starts at the first of them after a
   const text = () => node('s0').querySelector('.tg-text')!.textContent;
   expect(text()).toBe(full);
   fire(line('s1>s0'), 'pointerenter');
-  expect(text()).toBe('…請問預算多少？錢從哪裡來？');
+  expect(text()).toBe(full); // 收著的方塊不跳到被標的那一句
+  expect(node('s0').querySelector('.tg-text')!.classList.contains('clamp')).toBe(true);
   expect(marked()).toEqual([['s0', '請問預算多少？']]);
+  // 左邊那一欄寫被回應的那一句和前後各一句（開場白只用逗號，整段是一句，所以是全文）
+  expect(q('#replied-units .ru-text').textContent).toBe(full);
+  expect(all('#replied-units mark').map((m) => m.textContent)).toEqual(['請問預算多少？']);
   fire(line('s1>s0'), 'pointerleave');
-  expect(text()).toBe(full);
+  click('[data-more="s0"]');
   fire(line('s3>s0'), 'pointerenter');
-  expect(text()).toBe('…錢從哪裡來？');
-  expect(marked()).toEqual([['s0', '錢從哪裡來？']]);
-  // 打開之後：全文，標記在原來的位置
-  click('[data-more="s0"]');
   expect(text()).toBe(full);
   expect(marked()).toEqual([['s0', '錢從哪裡來？']]);
-  fire(line('s3>s0'), 'pointerleave');
-  // 一句從頭開始的話被標出來：沒有「…」
-  app.links.set('s1', { replies: [re('s0', [0, 11])] });
+});
+
+const repliedIds = () => all('#replied-units [data-replied-unit]').map((r) => r.dataset.repliedUnit);
+const listShown = () => !q('#point-list').hidden;
+
+test('the list column shows the replied-to units while the pointer is on a box or a line, and the list comes back at once', () => {
+  click('[data-point-row="p2"]');
+  expect(target.querySelector('#replied-units')).toBeNull();
+  expect(listShown()).toBe(true);
+  // 線：只有那條線的單位；被回應的那一句標出來，前後各一句，沒有顯示的地方是「…」
+  fire(line('s2>s1'), 'pointerenter');
+  expect(q('#replied-units .ru-h').textContent).toBe('回應的是');
+  expect(repliedIds()).toEqual(['s1']);
+  expect(q('[data-replied-unit="s1"] .ru-who').textContent).toBe('林志明0:30');
+  expect(q('[data-replied-unit="s1"] .ru-text').textContent).toBe(texts[1]);
+  expect(all('#replied-units mark').map((m) => m.textContent)).toEqual(['請問捷運的錢從哪裡來？']);
+  expect(listShown()).toBe(false);
+  expect(target.querySelectorAll('#replied-units button, #replied-units a').length).toBe(0);
+  expect(all('[data-point-row]').length).toBe(3); // 清單只是藏著，沒有拿掉
+  fire(line('s2>s1'), 'pointerleave');
+  expect(target.querySelector('#replied-units')).toBeNull();
+  expect(listShown()).toBe(true);
+  // 方塊：它回應的每個單位，依時間
+  fire(node('s5'), 'pointerenter');
+  expect(repliedIds()).toEqual(['s1', 's4']);
+  expect(all('[data-replied-unit="s1"] mark').map((m) => m.textContent)).toEqual(['預算又是多少？']);
+  // 沒有標句子的回應（回應整個單位）：全文，不標
+  expect(q('[data-replied-unit="s4"] .ru-text').textContent).toBe(texts[4]);
+  expect(all('[data-replied-unit="s4"] mark')).toEqual([]);
+  fire(node('s5'), 'pointerleave');
+  expect(listShown()).toBe(true);
+  // 鍵盤聚焦在線上也一樣
+  fire(line('s5>s1'), 'focus');
+  expect(repliedIds()).toEqual(['s1']);
+  fire(line('s5>s1'), 'blur');
+  expect(listShown()).toBe(true);
+  // 沒有回應誰的方塊：清單不動
+  fire(node('s1'), 'pointerenter');
+  expect(target.querySelector('#replied-units')).toBeNull();
+  expect(listShown()).toBe(true);
+  fire(node('s1'), 'pointerleave');
+});
+
+test('a touch on a box marks the sentences in the graph and does not change the list column; no strip floats over the graph', () => {
+  click('[data-point-row="p2"]');
+  const tap = Object.assign(new Event('pointerenter'), { pointerType: 'touch' });
+  node('s5').dispatchEvent(tap);
   flushSync();
-  click('[data-more="s0"]');
-  fire(line('s1>s0'), 'pointerenter');
-  expect(text()).toBe(full);
-  expect(marked()).toEqual([['s0', '這是一段很長的開場白，']]);
+  expect(marked()).toEqual([['s1', '預算又是多少？']]);
+  expect(target.querySelector('#replied-units')).toBeNull();
+  expect(listShown()).toBe(true);
+  fire(node('s5'), 'pointerleave');
+  fire(node('s5'), 'pointerenter');
+  expect(repliedIds()).toEqual(['s1', 's4']); // 滑鼠
+  expect(target.querySelector('#replied-strip, .tg-ctx')).toBeNull();
+  // 換討論點：清單回來
+  click('[data-point-row="p3"]');
+  expect(target.querySelector('#replied-units')).toBeNull();
 });
 
 test('the tab is read-only: no verdict menu, no checklist of points, no title field, no 「這不是回應」, no restore button', () => {

@@ -79,7 +79,8 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: var(--fs-body)/1.6 var(--sans); letter-spacing: -0.005em; }
-.wrap { max-width: 1200px; margin: 0 auto; padding: 0 40px; }
+/* 頁面的欄：1200px，左右留白 16px（內容 1168px）；頁首和每一頁（公開網站也是）都用它 */
+.wrap { max-width: 1200px; margin: 0 auto; padding: 0 16px; }
 button, input, textarea, select { font: inherit; color: inherit; }
 a { color: var(--accent); }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -476,7 +477,6 @@ span.ts, .ap-line span.ts, .ideas span.ts { display: inline-block; cursor: auto;
   .blabel { font-size: var(--fs-m); }
 }
 @media (max-width: 640px) {
-  .wrap { padding: 0 16px; }
   /* 表格在手機上：格子的留白小一點，才放得下（名字不斷行） */
   .matrix-box { padding: 8px; }
   .matrix th, .matrix th[scope="row"] { padding: 10px 6px; }
