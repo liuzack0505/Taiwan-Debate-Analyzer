@@ -5,16 +5,18 @@
   import type { IndexEntry } from "../lib/data.ts";
   import PublicCard from "./PublicCard.svelte";
 
-  // 公開首頁：標題、分區（桌面在左邊，手機是一排可以橫向捲動的按鈕）、選到的分區的卡片（最新的在前）、結尾的說明。
+  // 公開首頁：標題、分區（桌面在左邊，手機是一排可以橫向捲動的按鈕）、選到的分區的卡片（照標題排，筆畫順序）、結尾的說明。
   // 分區照本機排的順序；不在任何一區的分析在最後的「其他」。沒有分區就和以前一樣只有「所有分析」。
   // 選到的分區記在網址的 ?collection=（預先產生的頁面在瀏覽器打開後才讀網址）。index 是 null 代表清單讀不到
   let { index, collections = [] }: { index: IndexEntry[] | null; collections?: Collection[] } = $props();
 
-  let groups = $derived(index ? groupByCollection(collections, index, { id: OTHER, name: OTHER_NAME, keepRest: false }).filter((g) => g.items.length) : []);
+  const byTitle = new Intl.Collator("zh-Hant-TW", { numeric: true }).compare;
+  let sorted = $derived(index ? [...index].sort((a, b) => byTitle(a.title, b.title)) : null);
+  let groups = $derived(sorted ? groupByCollection(collections, sorted, { id: OTHER, name: OTHER_NAME, keepRest: false }).filter((g) => g.items.length) : []);
   let split = $derived(groups.some((g) => g.id !== OTHER)); // 有分區
   let picked = $state<string | null>(null);
   let group = $derived(split ? (groups.find((g) => g.id === picked) ?? groups[0]) : null);
-  let shown = $derived(group ? group.items : (index ?? []));
+  let shown = $derived(group ? group.items : (sorted ?? []));
 
   onMount(() => {
     picked = new URLSearchParams(location.search).get("collection");

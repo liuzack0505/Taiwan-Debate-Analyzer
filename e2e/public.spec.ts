@@ -55,16 +55,17 @@ async function watch(page: Page) {
 }
 const only = (urls: string[]) => urls.filter((u) => !u.startsWith(base) && !u.startsWith('https://www.youtube.com/') && !u.startsWith('https://i.ytimg.com/') && !u.startsWith('https://fonts.') && !u.startsWith('data:'));
 
-test('home: the first collection is open, its cards come newest first, and a card opens its analysis page', async ({ page }) => {
+test('home: the first collection is open, its cards come in title (stroke) order, and a card opens its analysis page', async ({ page }) => {
   const urls = await watch(page);
   await page.goto(base + '/');
   await expect(page.locator('h1')).toHaveText('政見發表會逐句分析');
   await expect(page.locator('#h-runs')).toHaveText('2026地方選舉');
   await expect(page.locator('#runs-count')).toHaveText('共 2 場');
-  expect(await page.locator('a.tile').evaluateAll((els) => els.map((e) => e.getAttribute('data-id')))).toEqual([FIXTURE_IDS[0], FIXTURE_IDS[2]]);
-  await expect(page.locator('a.tile').first()).toContainText('新港市長候選人電視政見發表會');
-  await expect(page.locator('a.tile').first()).toContainText('2026/10/29 發布');
-  await page.locator('a.tile').first().click();
+  // 市長候選人辯論會（市 5 畫）排在新港市長候選人電視政見發表會（新 13 畫）前面，和發佈的先後無關
+  expect(await page.locator('a.tile').evaluateAll((els) => els.map((e) => e.getAttribute('data-id')))).toEqual([FIXTURE_IDS[2], FIXTURE_IDS[0]]);
+  await expect(page.locator('a.tile').nth(1)).toContainText('新港市長候選人電視政見發表會');
+  await expect(page.locator('a.tile').nth(1)).toContainText('2026/10/29 發布');
+  await page.locator('a.tile').nth(1).click();
   await expect(page).toHaveURL(`${base}/a/${FIXTURE_IDS[0]}/`);
   await expect(page.locator('h1')).toHaveText('新港市長候選人電視政見發表會');
   expect(only(urls)).toEqual([]);
