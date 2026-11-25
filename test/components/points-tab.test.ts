@@ -84,6 +84,19 @@ const fire = (el: Element, type: string) => {
   el.dispatchEvent(new Event(type));
   flushSync();
 };
+// 選一個方塊或一條線：點一下（往上傳到 window）；取消：Esc
+const pick = (el: Element) => {
+  el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  flushSync();
+};
+const enter = (el: Element, key = 'Enter') => {
+  el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+  flushSync();
+};
+const esc = () => {
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  flushSync();
+};
 const marked = () => all('#track-graph mark[data-answered-span]').map((m) => [m.closest<HTMLElement>('[data-point-unit]')!.dataset.pointUnit, m.textContent]);
 const dimmed = () => all('#track-graph [data-point-unit].dim').map((r) => r.dataset.pointUnit);
 const px = (el: HTMLElement, k: 'left' | 'top') => parseFloat(el.style[k]);
@@ -107,7 +120,7 @@ test('the list has every point with its number, title and size, and no verdict; 
   expect(q('#track-graph').dataset.track).toBe('p1');
   expect(rowIds()).toEqual(['s0']); // 沒有人回應的問題：只有問題，沒有線
   expect(all('#track-graph path').filter((p) => !p.closest('marker')).length).toBe(0);
-  expect(q('#points-hint').textContent).toBe('每個討論點是一件被爭論的事：誰提出來、對方怎麼回、後來怎麼追問。一個方塊是一段話，一條線是一個回應；把滑鼠移到線上，被回應的那幾句會標出來。');
+  expect(q('#points-hint').textContent).toBe('每個討論點是一件被爭論的事：誰提出來、對方怎麼回、後來怎麼追問。一個方塊是一段話，一條線是一個回應；點一條線或一個方塊，被回應的那幾句會標出來。');
   expect(target.querySelector(NO_VERDICT)).toBeNull();
 });
 
@@ -169,47 +182,51 @@ test('a unit that replies to two units is one node with a line to each of them, 
   expect(px(node('s5'), 'top')).toBeGreaterThan(px(node('s4'), 'top'));
   // 線上沒有說明
   expect(all('#track-graph [data-edge-tag]')).toEqual([]);
-  // 滑鼠在這個方塊上：往上的兩條線都標出來
-  fire(node('s5'), 'pointerenter');
+  // 點這個方塊：往上的兩條線都標出來
+  pick(node('s5'));
   expect(marked()).toEqual([['s1', '預算又是多少？']]);
   expect(dimmed()).toEqual(['s2', 's3']);
   expect(all('#track-graph path.tg-line.on').length).toBe(2);
-  fire(node('s5'), 'pointerleave');
+  esc();
   expect([marked(), dimmed()]).toEqual([[], []]);
 });
 
-test('hovering or focusing a line marks the answered sentences in the upper node and dims the nodes that are not on it', () => {
+test('clicking a line, or Enter on a focused line, marks the answered sentences in the upper node and dims the nodes that are not on it', () => {
   click('[data-point-row="p2"]');
   expect([marked(), dimmed()]).toEqual([[], []]);
   // 這條線代表 s2、s3 兩個回應：兩個都不變淡；標出來的是它們回應的句子
-  fire(line('s2>s1'), 'pointerenter');
+  pick(line('s2>s1'));
   expect(marked()).toEqual([['s1', '請問捷運的錢從哪裡來？']]);
   expect(node('s1').querySelector('.tg-text')!.textContent).toBe(texts[1]); // 短的單位：文字沒有變
   expect(dimmed()).toEqual(['s4', 's5']);
   expect(all('#track-graph path.tg-line.on').length).toBe(1);
-  fire(line('s2>s1'), 'pointerleave');
+  esc();
   expect([marked(), dimmed()]).toEqual([[], []]);
-  // 滑鼠在一疊裡的一個方塊上：只有它自己的回應，同一疊的另一個變淡
-  fire(node('s3'), 'pointerenter');
+  // 點一疊裡的一個方塊：只有它自己的回應，同一疊的另一個變淡
+  pick(node('s3'));
   expect(marked()).toEqual([]); // s3 回應整個單位：沒有句子可以標
   expect(dimmed()).toEqual(['s2', 's4', 's5']);
   expect(all('#track-graph path.tg-line.on').length).toBe(1);
-  fire(node('s3'), 'pointerleave');
+  esc();
   // 同一個單位的另一句
-  fire(line('s5>s1'), 'pointerenter');
+  pick(line('s5>s1'));
   expect(marked()).toEqual([['s1', '預算又是多少？']]);
   expect(dimmed()).toEqual(['s2', 's3', 's4']);
-  fire(line('s5>s1'), 'pointerleave');
+  esc();
   // 回應整個單位的線：沒有句子可以標，其他的方塊還是變淡（上面那一疊裡沒有被回應的單位也是）
-  fire(line('s4>s2'), 'pointerenter');
+  pick(line('s4>s2'));
   expect(marked()).toEqual([]);
   expect(dimmed()).toEqual(['s1', 's3', 's5']);
-  fire(line('s4>s2'), 'pointerleave');
-  // 鍵盤：線可以聚焦
+  esc();
+  // 鍵盤：線可以聚焦，聚焦不算；按 Enter 選它
   expect(line('s5>s1').getAttribute('tabindex')).toBe('0');
-  fire(line('s5>s1'), 'focus');
+  line('s5>s1').focus();
+  flushSync();
+  expect(marked()).toEqual([]);
+  enter(line('s5>s1'));
   expect(marked()).toEqual([['s1', '預算又是多少？']]);
-  fire(line('s5>s1'), 'blur');
+  line('s5>s1').blur();
+  esc();
   expect([marked(), dimmed()]).toEqual([[], []]);
 });
 
@@ -226,7 +243,7 @@ test('a lead-in of the same turn is in one stack with its unit, above it, with n
   expect(px(node('s6'), 'top')).toBeLessThan(px(node('s7'), 'top'));
   expect(px(node('s6'), 'left')).toBe(px(node('s7'), 'left'));
   expect(px(node('s8'), 'top')).toBeGreaterThan(px(node('s7'), 'top'));
-  fire(line('s8>s6'), 'pointerenter');
+  pick(line('s8>s6'));
   expect(dimmed()).toEqual(['s6']); // 被回應的是 s7，不是它的鋪陳
 });
 
@@ -243,7 +260,7 @@ test('a lead-in that is not in the stack of its unit is a node above it, joined 
   expect(all('#track-graph path.tg-hit').map((p) => p.dataset.edge)).toEqual(['s6>s5', 's8>s7']); // 鋪陳的線不能指
   expect(px(node('s6'), 'top')).toBeLessThan(px(node('s7'), 'top'));
   expect(px(node('s6'), 'left')).toBe(px(node('s7'), 'left'));
-  fire(line('s8>s7'), 'pointerenter');
+  pick(line('s8>s7'));
   expect(dimmed()).toEqual(['s5', 's6']);
 });
 
@@ -258,8 +275,8 @@ test('a line between two stacks stands for all the replies between them and has 
   expect(all('#track-graph path.tg-hit').map((p) => [p.dataset.edge, p.dataset.spans])).toEqual([['s2>s0', '3']]);
   expect(line('s2>s0').getAttribute('aria-label')).toBe('陳美玲回應林志明的 3 句話');
   expect(target.querySelector(NO_VERDICT)).toBeNull();
-  // 滑鼠在線上：兩題被回應的句子都標出來
-  fire(line('s2>s0'), 'pointerenter');
+  // 點這條線：兩題被回應的句子都標出來
+  pick(line('s2>s0'));
   expect(marked()).toEqual([['s0', '捷運的錢從'], ['s1', '預算又是多少？']]);
   expect(dimmed()).toEqual([]);
 });
@@ -292,16 +309,16 @@ test('a collapsed unit keeps its first words when a sentence far down is marked;
   );
   const text = () => node('s0').querySelector('.tg-text')!.textContent;
   expect(text()).toBe(full);
-  fire(line('s1>s0'), 'pointerenter');
+  pick(line('s1>s0'));
   expect(text()).toBe(full); // 收著的方塊不跳到被標的那一句
   expect(node('s0').querySelector('.tg-text')!.classList.contains('clamp')).toBe(true);
   expect(marked()).toEqual([['s0', '請問預算多少？']]);
-  // 左邊那一欄寫被回應的那一句和前後各一句（開場白只用逗號，整段是一句，所以是全文）
+  // 左邊那一欄寫全文，被回應的那一句標出來
   expect(q('#replied-units .ru-text').textContent).toBe(full);
   expect(all('#replied-units mark').map((m) => m.textContent)).toEqual(['請問預算多少？']);
-  fire(line('s1>s0'), 'pointerleave');
+  esc();
   click('[data-more="s0"]');
-  fire(line('s3>s0'), 'pointerenter');
+  pick(line('s3>s0'));
   expect(text()).toBe(full);
   expect(marked()).toEqual([['s0', '錢從哪裡來？']]);
 });
@@ -309,12 +326,19 @@ test('a collapsed unit keeps its first words when a sentence far down is marked;
 const repliedIds = () => all('#replied-units [data-replied-unit]').map((r) => r.dataset.repliedUnit);
 const listShown = () => !q('#point-list').hidden;
 
-test('the list column shows the replied-to units while the pointer is on a box or a line, and the list comes back at once', () => {
+test('the list column shows the replied-to units of a clicked box or line until the selection ends; the pointer alone changes nothing', () => {
   click('[data-point-row="p2"]');
   expect(target.querySelector('#replied-units')).toBeNull();
   expect(listShown()).toBe(true);
-  // 線：只有那條線的單位；被回應的那一句標出來，前後各一句，沒有顯示的地方是「…」
+  // 滑鼠指著不算
+  fire(node('s5'), 'pointerenter');
   fire(line('s2>s1'), 'pointerenter');
+  expect(target.querySelector('#replied-units')).toBeNull();
+  expect(marked()).toEqual([]);
+  fire(node('s5'), 'pointerleave');
+  fire(line('s2>s1'), 'pointerleave');
+  // 線：只有那條線的單位；全文，被回應的那一句標出來
+  pick(line('s2>s1'));
   expect(q('#replied-units .ru-h').textContent).toBe('回應的是');
   expect(repliedIds()).toEqual(['s1']);
   expect(q('[data-replied-unit="s1"] .ru-who').textContent).toBe('林志明0:30');
@@ -323,31 +347,31 @@ test('the list column shows the replied-to units while the pointer is on a box o
   expect(listShown()).toBe(false);
   expect(target.querySelectorAll('#replied-units button, #replied-units a').length).toBe(0);
   expect(all('[data-point-row]').length).toBe(3); // 清單只是藏著，沒有拿掉
-  fire(line('s2>s1'), 'pointerleave');
+  esc();
   expect(target.querySelector('#replied-units')).toBeNull();
   expect(listShown()).toBe(true);
   // 方塊：它回應的每個單位，依時間
-  fire(node('s5'), 'pointerenter');
+  pick(node('s5'));
   expect(repliedIds()).toEqual(['s1', 's4']);
   expect(all('[data-replied-unit="s1"] mark').map((m) => m.textContent)).toEqual(['預算又是多少？']);
   // 沒有標句子的回應（回應整個單位）：全文，不標
   expect(q('[data-replied-unit="s4"] .ru-text').textContent).toBe(texts[4]);
   expect(all('[data-replied-unit="s4"] mark')).toEqual([]);
-  fire(node('s5'), 'pointerleave');
+  esc();
   expect(listShown()).toBe(true);
-  // 鍵盤聚焦在線上也一樣
-  fire(line('s5>s1'), 'focus');
+  // 鍵盤：聚焦在線上按空白鍵也一樣
+  enter(line('s5>s1'), ' ');
   expect(repliedIds()).toEqual(['s1']);
-  fire(line('s5>s1'), 'blur');
+  esc();
   expect(listShown()).toBe(true);
   // 沒有回應誰的方塊：清單不動
-  fire(node('s1'), 'pointerenter');
+  pick(node('s1'));
   expect(target.querySelector('#replied-units')).toBeNull();
   expect(listShown()).toBe(true);
-  fire(node('s1'), 'pointerleave');
+  esc();
 });
 
-test('a tap on a touch screen selects a box or a line: the marks and the list column stay after the finger lifts; a second tap, the background or Escape ends it; a button and a mouse click do not select', () => {
+test('a tap or a mouse click selects a box or a line: the marks and the list column stay after the finger or the pointer leaves; a second tap, empty space or Escape ends it; a button does not select', () => {
   click('[data-point-row="p2"]');
   // 手指：pointerenter（touch）、pointerleave（手指離開）、click
   const touchTap = (el: Element, at: Element = el) => {
@@ -387,11 +411,13 @@ test('a tap on a touch screen selects a box or a line: the marks and the list co
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
   flushSync();
   expect(target.querySelector('#replied-units')).toBeNull();
-  // 滑鼠：指著才有，點一下不會留著
-  fire(node('s5'), 'pointerenter');
-  expect(repliedIds()).toEqual(['s1', 's4']);
-  node('s5').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  // 滑鼠和觸控一樣：點一下選它，離開還留著；點頁面上別的地方（方塊、線和「回應的是」以外）取消
+  pick(node('s5'));
   fire(node('s5'), 'pointerleave');
+  expect(repliedIds()).toEqual(['s1', 's4']);
+  pick(q('#replied-units'));
+  expect(repliedIds()).toEqual(['s1', 's4']);
+  pick(q('#points-hint'));
   expect(target.querySelector('#replied-units')).toBeNull();
   expect(marked()).toEqual([]);
   expect(target.querySelector('#replied-strip, .tg-ctx')).toBeNull();

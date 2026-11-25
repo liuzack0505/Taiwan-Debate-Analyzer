@@ -8,12 +8,12 @@
 
   // 一條討論線畫成圖：一個方塊是一個單位（全文都看得到），一條線是一個回應（從被回應的單位到回應的單位），虛線是鋪陳。
   // 一個單位裡不同的問題被不同的單位回應：它下面有幾個方塊。一個單位回應兩個單位：它上面有兩條線。
-  // 滑鼠移到一條線（或回應的方塊）上：被回應的那幾句在上面的方塊裡標出來，其他的方塊變淡。
+  // 點一條線（或回應的方塊）：被回應的那幾句在上面的方塊裡標出來，其他的方塊變淡。
   // 方塊先只顯示開頭三行，按「全文」打開。
   // 一個單位回頭提別條線的話（或別條線後來回來講它）：方塊下面有一個按鈕，按了到那條線的那個方塊。
   // 圖沒有自己的上下捲動（整頁只有一個捲軸）；圖比畫面寬時才左右捲。
-  // 指著的方塊（或線）回應的單位告訴用的地方（onReplied）：討論點分頁把它們寫在左邊那一欄。
-  // 觸控：點一下方塊或線就選它，效果和滑鼠指著一樣，手指離開還留著
+  // 選了的方塊（或線）回應的單位告訴用的地方（onReplied）：討論點分頁和探索頁的面板把它們寫在那一欄。
+  // 滑鼠指著不算：點一下方塊或線才選它（滑鼠和觸控一樣），選了的標記、變淡和回應的單位留著；鍵盤聚焦一條線再按 Enter 或空白鍵也一樣
   // 探索頁把圖放在可以移動、縮放的畫布上（fixed）：方塊固定最寬、圖自己不捲也不捲進畫面（畫布來移），
   // 量好的方塊位置告訴探索頁（onLayout），每個方塊多一個「在逐字稿看」的圖示按鈕（onLocate），正在播的單位有記號（playing）
   // 只依傳進來的資料畫
@@ -35,7 +35,7 @@
     byId: ReadonlyMap<string, Sentence>;
     who: (id: string) => Who;
     onSeek?: (t: number) => void;
-    /** 滑鼠指著（或鍵盤聚焦）的方塊或線回應的單位（依時間）和被回應的那幾句；沒有指著是空的 */
+    /** 選了的方塊或線回應的單位（依時間）和被回應的那幾句；沒有選是空的 */
     onReplied?: (units: { id: string; spans: [number, number][] }[]) => void;
     /** 別條討論線的標題（給「回頭提」的按鈕） */
     refTitle?: (point: string) => string;
@@ -111,15 +111,13 @@
     }),
   );
 
-  // 標出來的回應：滑鼠在一條線上就是那條線代表的每個回應；在一個方塊上就是它往上的每個回應
-  let hoverEdge = $state<string | null>(null);
-  let hoverNode = $state<string | null>(null);
-  // 觸控（手指、筆）沒有「指著」：點一下方塊或線就選它（picked），手指離開還留著；再點一下、點空白、Esc 或換討論點才取消。
-  // 現在的那一個：滑鼠指著的線，不然指著的方塊，不然選了的那個；標記、變淡和 onReplied 都看它
+  // 標出來的回應：選了一條線就是那條線代表的每個回應；選了一個方塊就是它往上的每個回應
+  // 點一下方塊或線就選它（picked，滑鼠和觸控一樣），點別的換成它；再點一下、點空白、Esc 或換討論點才取消。
+  // 選了的那一個：標記、變淡和 onReplied 都看它
   type Pick = { edge: string } | { node: string };
   let picked = $state<Pick | null>(null);
   export const unpick = () => (picked = null);
-  let cur = $derived<Pick | null>(hoverEdge ? { edge: hoverEdge } : hoverNode ? { node: hoverNode } : picked);
+  let cur = $derived(picked);
   let activeLinks = $derived.by(() => {
     const c = cur;
     if (!c) return [];
@@ -144,23 +142,19 @@
     const c = byId.get(e.to)!;
     return e.kind === 'setup' ? `${nameOf(p.speaker)}為後面的話鋪陳` : `${nameOf(c.speaker)}回應${nameOf(p.speaker)}${e.spans ? `的 ${e.spans} 句話` : ''}`;
   };
-  // 被回應的單位告訴用的地方（滑鼠指著的，或觸控選了的）；離開、取消或換討論點就清掉
-  // touch：最後一個指標是手指或筆。這時候不設「指著」（手指一離開就沒了），由接下來的點擊選（tap）
-  let touch = $state(false);
-  const enter = (e: Event) => (touch = ['touch', 'pen'].includes((e as PointerEvent).pointerType));
+  // 被回應的單位告訴用的地方（選了的）；取消或換討論點就清掉
   const same = (a: Pick | null, b: Pick) => !!a && ('edge' in a ? 'edge' in b && a.edge === b.edge : 'node' in b && a.node === b.node);
   function tap(p: Pick, e: Event) {
-    if (!touch || (e.target as Element).closest('button, a')) return;
+    if ((e.target as Element).closest('button, a')) return;
     picked = same(picked, p) ? null : p;
   }
-  // 點圖上空白的地方：取消
-  function tapBackground(e: Event) {
-    if (!(e.target as Element).closest('[data-point-unit], .tg-hit')) picked = null;
-  }
+  // 點空白的地方（方塊、線和「回應的是」以外）：取消。探索頁的畫布自己會叫 unpick（拖曳之後的點擊不算），面板上的按鈕不取消
   $effect(() => {
     const key = (e: KeyboardEvent) => e.key === 'Escape' && (picked = null);
+    const click = (e: MouseEvent) => !fixed && !(e.target as Element).closest?.('[data-point-unit], .tg-hit, #replied-units') && (picked = null);
     window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
+    window.addEventListener('click', click);
+    return () => (window.removeEventListener('keydown', key), window.removeEventListener('click', click));
   });
   $effect(() => {
     const by = new Map<string, [number, number][]>();
@@ -197,8 +191,7 @@
 
 <div class="tg-wrap" class:fixed>
 <div class="tg-scroll" id="track-graph" data-track={chain.id} bind:this={scroller} use:sized>
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="tg" style="width:{layout.size.w}px; height:{layout.size.h}px" class:hovering={active.size > 0} onclick={tapBackground}>
+  <div class="tg" style="width:{layout.size.w}px; height:{layout.size.h}px" class:hovering={active.size > 0}>
     <svg class="tg-lines" width={layout.size.w} height={layout.size.h}>
       <defs>
         <marker id="tg-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L10 5 L0 10 z" /></marker>
@@ -214,11 +207,8 @@
             role="button"
             tabindex="0"
             aria-label={edgeLabel(e)}
-            onpointerenter={(ev) => (enter(ev), !touch && (hoverEdge = e.key))}
-            onpointerleave={() => (hoverEdge = null)}
             onclick={(ev) => tap({ edge: e.key }, ev)}
-            onfocus={() => ((touch = false), (hoverEdge = e.key))}
-            onblur={() => (hoverEdge = null)}
+            onkeydown={(ev) => (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), tap({ edge: e.key }, ev))}
           />
         {/if}
       {/each}
@@ -245,8 +235,6 @@
         style="left:{b?.x ?? 0}px; top:{b?.y ?? 0}px; width:{W}px; --c:{who(u.speaker).color}"
         use:measured={id}
         class:picked={!!picked && 'node' in picked && picked.node === id}
-        onpointerenter={(ev) => (enter(ev), !touch && (hoverNode = id))}
-        onpointerleave={() => (hoverNode = null)}
         onclick={(ev) => tap({ node: id }, ev)}
       >
         <header class="tg-head">

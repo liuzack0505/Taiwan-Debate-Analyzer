@@ -68,7 +68,7 @@
   let inGraph = $derived(section === 'graph' && !!chain);
   // 圖上標出來的方塊（從逐字稿或「回頭提」過來的）
   let graphFocus = $state<string | null>(null);
-  // 圖上指著的方塊（或線）回應的單位：面板把清單換成「回應的是」
+  // 圖上選了的方塊（或線）回應的單位：面板把清單換成「回應的是」
   let replied = $state<{ id: string; spans: [number, number][] }[]>([]);
   let graph = $state<ReturnType<typeof TrackGraph> | null>(null);
   function ideaOf(key: string) {
@@ -614,7 +614,7 @@
               </div>
             {/if}
           {:else if mode === 'chains'}
-            <ChainMode {rows} analyzed={app.points !== null} selectedId={chain?.id ?? null} {replied} {byId} who={app.who} onSelect={(id) => showPoint(id)} {open} {phone} />
+            <ChainMode {rows} analyzed={app.points !== null} selectedId={chain?.id ?? null} {replied} {byId} who={app.who} onSelect={(id) => showPoint(id)} {open} />
           {:else if mode === 'attacks'}
             <AttackMode sentences={app.sentences} labels={app.viewLabels} eff={app.eff} L={app.L} cands={app.cands} who={app.who} {cell} items={attackItems} index={attackIdx} {focusId} {open}
               onCell={selectCell} onIndex={showAttack} onBack={clear} onUnit={chainUnit} onPlay={play} />

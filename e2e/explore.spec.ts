@@ -131,16 +131,37 @@ test('explore an analyzed run: fit, the graph of a point and its place in the tr
   const g3 = (await page.locator('#ex-graph').boundingBox())!;
   expect(g3.x >= pb.x + pb.width && g3.y >= stage.y - 1 && g3.x + g3.width <= stage.x + stage.width + 1 && g3.y + g3.height <= stage.y + stage.height + 1).toBe(true);
 
-  // 滑鼠移到線上：面板的清單換成「回應的是」（面板的高度不變），被回應的方塊其他的變淡；離開就換回清單
+  // 和觸控一樣：滑鼠指著線或方塊不算，清單不換
   const panelH = (await page.locator('#explore-panel').boundingBox())!.height;
   const m = await midOf(page, 0, '#ex-graph path.tg-hit');
+  const replier = (await page.locator('#ex-graph path.tg-hit').first().getAttribute('data-edge'))!.split('>')[0];
+  const rb = await boxAt(replier);
   await page.mouse.move(m.x, m.y);
+  await page.mouse.move(rb.x + rb.width / 2, rb.y + rb.height / 2);
+  await page.waitForTimeout(200);
+  await expect(page.locator('#explore-panel #replied-units')).toHaveCount(0);
+  await expect(page.locator('#explore-panel #chain-list')).toBeVisible();
+  // 點一下線：面板的清單換成「回應的是」（面板的高度不變），沒有線的卡片；再點一下取消
+  await page.mouse.click(m.x, m.y);
   await expect(page.locator('#explore-panel #replied-units')).toBeVisible();
   await expect(page.locator('#explore-panel #replied-units .ru-h')).toHaveText('回應的是');
   await expect(page.locator('#explore-panel #chain-list')).toBeHidden();
   expect(Math.abs((await page.locator('#explore-panel').boundingBox())!.height - panelH)).toBeLessThan(1);
   await expect(page.locator('#edge-card')).toHaveCount(0);
+  await page.mouse.click(m.x, m.y);
+  await expect(page.locator('#explore-panel #replied-units')).toHaveCount(0);
+  await expect(page.locator('#explore-panel #chain-list')).toBeVisible();
+
+  // 點一下回應的方塊：鎖住，「回應的是」放全文，滑鼠離開、指著別的方塊都不換；點空白取消
+  await page.mouse.click(rb.x + rb.width / 2, rb.y + rb.height / 2);
+  await expect(page.locator(`#ex-graph [data-point-unit="${replier}"]`)).toHaveClass(/picked/);
+  const lockedIds = await page.locator('#explore-panel [data-replied-unit]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.repliedUnit));
+  expect(lockedIds.length).toBeGreaterThan(0);
   await page.mouse.move(stage.x + stage.width - 300, stage.y + 20);
+  const other = await boxAt(unitIds[0]);
+  await page.mouse.move(other.x + other.width / 2, other.y + other.height / 2);
+  expect(await page.locator('#explore-panel [data-replied-unit]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.repliedUnit))).toEqual(lockedIds);
+  await page.mouse.click(stage.x + stage.width - 300, stage.y + 20);
   await expect(page.locator('#explore-panel #replied-units')).toHaveCount(0);
   await expect(page.locator('#explore-panel #chain-list')).toBeVisible();
 
@@ -312,7 +333,7 @@ test('discussion points: a read-only graph in the 討論點 tab of step 4, the s
   await expect(page.locator('#point-tree, [data-depth]')).toHaveCount(0);
   // 圖沒有自己的上下捲動：整頁只有一個捲軸
   expect(await page.locator('#track-graph').evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
-  // 滑鼠指著回應的方塊：左邊那一欄換成「回應的是」和它回應的單位，清單藏起來，圖上的方塊不動；一離開清單就回來。沒有浮在圖上的條
+  // 滑鼠指著回應的方塊不算；點一下：左邊那一欄換成「回應的是」和它回應的單位，清單藏起來，圖上的方塊不動；滑鼠離開還留著，點空白的地方清單才回來。沒有浮在圖上的條
   {
     const reply = page.locator('#track-graph [data-point-unit]').nth(1);
     const parentId = (await page.locator('#track-graph [data-point-unit]').first().getAttribute('data-point-unit'))!;
@@ -323,6 +344,9 @@ test('discussion points: a read-only graph in the 討論點 tab of step 4, the s
     expect(listH).toBe(page.viewportSize()!.height - 84); // 這一欄的高度固定：視窗扣掉頁首
     await expect(page.locator('#replied-units')).toHaveCount(0);
     await reply.hover({ position: { x: 20, y: 10 } });
+    await page.waitForTimeout(200);
+    await expect(page.locator('#replied-units')).toHaveCount(0);
+    await reply.click({ position: { x: 20, y: 10 } });
     await expect(page.locator(`#replied-units [data-replied-unit="${parentId}"]`)).toBeVisible();
     await expect(page.locator('#replied-units .ru-h')).toHaveText('回應的是');
     await expect(page.locator('#point-list')).toBeHidden();
@@ -332,6 +356,8 @@ test('discussion points: a read-only graph in the 討論點 tab of step 4, the s
     const col = (await page.locator('.pt-list').boundingBox())!;
     expect(Math.round(col.width)).toBe(300);
     await page.mouse.move(0, 0);
+    await expect(page.locator(`#replied-units [data-replied-unit="${parentId}"]`)).toBeVisible();
+    await page.locator('#points-hint').click();
     await expect(page.locator('#replied-units')).toHaveCount(0);
     await expect(page.locator('#point-list')).toBeVisible();
   }
@@ -380,12 +406,14 @@ test('discussion points: a read-only graph in the 討論點 tab of step 4, the s
   }
   const [upper, lower] = await Promise.all([0, 1].map(async (k) => (await page.locator('#track-graph [data-point-unit]').nth(k).boundingBox())!));
   expect(lower.y).toBeGreaterThanOrEqual(upper.y + upper.height); // 下一層在上一層的方塊下面，不重疊
-  // 滑鼠移到線上：那條線標出來（模擬的連線沒有句子，所以沒有標出來的句子）
+  // 滑鼠移到線上不算；點一下：那條線標出來（模擬的連線沒有句子，所以沒有標出來的句子），再點一下取消
   await expect(page.locator('#track-graph path.tg-line.on')).toHaveCount(0);
   await page.locator('#track-graph path.tg-hit').first().dispatchEvent('pointerenter');
+  await expect(page.locator('#track-graph path.tg-line.on')).toHaveCount(0);
+  await page.locator('#track-graph path.tg-hit').first().dispatchEvent('click');
   await expect(page.locator('#track-graph path.tg-line.on')).toHaveCount(1);
   await expect(page.locator('#track-graph mark[data-answered-span]')).toHaveCount(0);
-  await page.locator('#track-graph path.tg-hit').first().dispatchEvent('pointerleave');
+  await page.locator('#track-graph path.tg-hit').first().dispatchEvent('click');
   await expect(page.locator('#track-graph path.tg-line.on')).toHaveCount(0);
   const title = (await page.locator('#point-title').textContent())!;
   expect(title.length).toBeGreaterThan(0);
@@ -931,7 +959,6 @@ test('on a touch screen: a tap on a box of the graph shows the replied-to units 
   await expect(sheet.locator('#chain-list')).toBeHidden();
   await page.waitForTimeout(500);
   await expect(sheet.locator('#replied-units')).toBeVisible();
-  await expect(sheet.locator('.ru-text.cut')).toHaveCount(0);
   await expect(page.locator('#ex-graph .tg-node.dim').first()).toBeAttached();
   // 再點一下同一個方塊：取消
   await tapBox();
