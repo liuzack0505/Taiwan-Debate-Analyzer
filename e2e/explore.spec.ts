@@ -664,16 +664,16 @@ test('the unit card: a 1-second rest on a candidate unit shows its category and 
   const card = page.locator('#unit-card');
   const u = await visibleUnit(page, true);
 
-  // 停不到 1 秒：沒有卡片
+  // 停不到半秒：沒有卡片
   await page.mouse.move(u.x, u.y);
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(200);
   await page.mouse.move(5, 300);
   await page.waitForTimeout(1000);
   await expect(card).toHaveCount(0);
 
-  // 停 1 秒：卡片在這一句旁邊，有講者和時間、類別和主題，各有信心；沒有回應鏈的結果
+  // 停半秒：卡片在這一句旁邊，有講者和時間、類別和主題，各有信心；沒有回應鏈的結果
   await page.mouse.move(u.x, u.y);
-  await page.waitForTimeout(600);
+  await page.waitForTimeout(250);
   await expect(card).toHaveCount(0);
   await expect(card).toBeVisible({ timeout: 1500 });
   await expect(card).toHaveAttribute('data-unit-card', u.id);

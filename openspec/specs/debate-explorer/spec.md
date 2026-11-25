@@ -248,33 +248,33 @@ When the canvas moves to a unit of the transcript because of the panel, because 
 - **THEN** the zoom is not below 65 % and the unit is above the sheet
 
 ### Requirement: A hover card shows the classification of a unit
-When the pointer rests on a unit of a candidate for 1 second, a floating card SHALL appear next to the unit. The card SHALL show the speaker and the time of the unit, the category (類別) and the topic (主題), each with the confidence of the model as a percentage. The card SHALL show only the results of the classification of the unit. It SHALL NOT show results of the reply, answer or follow-up calls. When the recheck model chose the category or the topic again (see `confidence-recheck`) and the value changed, the card SHALL show the line 「Haiku 重選，Jev：」 with the value and the confidence of Jev. When the run has a video that the page can play, the card SHALL end with the muted hint 「連點兩下從這句開始放影片」; without a video, or when the player cannot load, it SHALL NOT show the hint.
+When the pointer rests on a unit of a candidate for half a second, a floating card SHALL appear next to the unit. The card SHALL show the speaker and the time of the unit, the category (類別) and the topic (主題), each with the confidence of the model as a percentage. The card SHALL show only the results of the classification of the unit. It SHALL NOT show results of the reply, answer or follow-up calls. When the recheck model chose the category or the topic again (see `confidence-recheck`) and the value changed, the card SHALL show the line 「Haiku 重選，Jev：」 with the value and the confidence of Jev. When the run has a video that the page can play, the card SHALL end with the muted hint 「連點兩下從這句開始放影片」; without a video, or when the player cannot load, it SHALL NOT show the hint.
 
 #### Scenario: Rest on a unit
-- **WHEN** the pointer stays on a candidate's attack unit about policy for 1 second
+- **WHEN** the pointer stays on a candidate's attack unit about policy for half a second
 - **THEN** a card next to the unit shows the speaker, the time, 類別 攻擊 with its confidence and 主題 政策 with its confidence
 
 #### Scenario: Short hover
-- **WHEN** the pointer moves over a unit and leaves it before 1 second
+- **WHEN** the pointer moves over a unit and leaves it before half a second
 - **THEN** no card appears
 
 #### Scenario: A rechecked category
-- **WHEN** Jev chose 防禦 with 42 %, the recheck model chose 攻擊, and the pointer rests on the unit for 1 second
+- **WHEN** Jev chose 防禦 with 42 %, the recheck model chose 攻擊, and the pointer rests on the unit for half a second
 - **THEN** the card shows 類別 攻擊 and the line 「Haiku 重選，Jev：防禦 42%」
 
 #### Scenario: Play hint
-- **WHEN** the run has a video and the pointer rests on a unit for 1 second
+- **WHEN** the run has a video and the pointer rests on a unit for half a second
 - **THEN** the card ends with 「連點兩下從這句開始放影片」
 
 #### Scenario: No video
-- **WHEN** the run has no video and the pointer rests on a unit for 1 second
+- **WHEN** the run has no video and the pointer rests on a unit for half a second
 - **THEN** the card has no play hint
 
 ### Requirement: Only candidate units under the pointer get a hover card
 The card SHALL NOT appear for units of the moderator or of other speakers, and SHALL NOT appear when a unit gets keyboard focus. Units SHALL NOT have a browser tooltip.
 
 #### Scenario: Moderator
-- **WHEN** the pointer stays on a unit of the moderator for 1 second
+- **WHEN** the pointer stays on a unit of the moderator for half a second
 - **THEN** no card appears
 
 #### Scenario: Keyboard focus

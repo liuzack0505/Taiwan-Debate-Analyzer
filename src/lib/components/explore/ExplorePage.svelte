@@ -436,7 +436,7 @@
   });
 
   // ---- 單位的說明（滑鼠停 1 秒的浮動卡片）：類別、主題和模型的信心，只有候選人的單位有 ----
-  const CARD_DELAY = 1000;
+  const CARD_DELAY = 500;
   type UnitCard = { id: string; left: number; top?: number; bottom?: number; card: NonNullable<ReturnType<ExploreSource['card']>> };
   let unitTip = $state<UnitCard | null>(null);
   let tipTimer: ReturnType<typeof setTimeout> | null = null;
