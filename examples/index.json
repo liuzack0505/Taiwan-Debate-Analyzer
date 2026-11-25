@@ -1,0 +1,509 @@
+[
+ {
+  "id": "1802fb11-f147-4f39-a26e-38163da85bd5",
+  "title": "全國｜總統大選政見發表會",
+  "videoId": "GQx_h_H3Gtg",
+  "candidates": [
+   "柯文哲",
+   "賴清德",
+   "侯友宜"
+  ],
+  "duration": 5707,
+  "publishedAt": "2026-11-25T12:11:21.122Z",
+  "hash": "cbc55e229470442a7094ce2518d1a2bad26b4f1f"
+ },
+ {
+  "id": "6da5108d-184e-4b9d-adde-cea4052607f2",
+  "title": "苗栗｜政見發表會｜第2場",
+  "videoId": "gWJrFFrTGfY",
+  "candidates": [
+   "陳品安",
+   "鍾東錦"
+  ],
+  "duration": 3637,
+  "publishedAt": "2026-11-25T12:11:21.100Z",
+  "hash": "0ddcd3b7a738b7439fd160f394129009669e8d59"
+ },
+ {
+  "id": "8506c3a5-e828-47c6-9605-be7cdd741be1",
+  "title": "基隆｜政見發表會",
+  "videoId": "p964IzDpsSs",
+  "candidates": [
+   "謝國樑",
+   "童子瑋",
+   "魏造文"
+  ],
+  "duration": 5775,
+  "publishedAt": "2026-11-25T12:11:21.077Z",
+  "hash": "1d4ded9a22b71f665fd8b136cc69668335916ace"
+ },
+ {
+  "id": "7379e6f4-239a-44b2-b499-093bc70394ad",
+  "title": "屏東｜政見發表會｜第2場",
+  "videoId": "54Qw7mYLWDc",
+  "candidates": [
+   "蘇清泉",
+   "周春米"
+  ],
+  "duration": 3513,
+  "publishedAt": "2026-11-25T12:11:21.055Z",
+  "hash": "4100fbc6f6cc4e30b5cfa2ab758fcfd7d2edc06f"
+ },
+ {
+  "id": "aeada6f2-8909-47ee-b8f2-1ad55292b417",
+  "title": "宜蘭｜政見發表會｜第2場",
+  "videoId": "yyPts_aZ6NI",
+  "candidates": [
+   "林國漳",
+   "陳宏毅",
+   "吳宗憲",
+   "劉燦輝",
+   "楊鉯婷"
+  ],
+  "duration": 9098,
+  "publishedAt": "2026-11-25T12:11:21.032Z",
+  "hash": "51301522907cb2e33c2bf7200b4994798076850d"
+ },
+ {
+  "id": "f1ff125f-01e0-43fd-959b-7a4625e98dcf",
+  "title": "嘉義市｜政見發表會",
+  "videoId": "QgjJpPJ3uzQ",
+  "candidates": [
+   "王義成",
+   "陳愷璜",
+   "張啓楷",
+   "王美惠",
+   "黃宏成台灣阿成世界偉人財神總統"
+  ],
+  "duration": 8085,
+  "publishedAt": "2026-11-25T12:11:21.008Z",
+  "hash": "57e92e9cd7abb4af6b5c9224c7f0074d1bae5090"
+ },
+ {
+  "id": "d885e507-5235-4dda-9609-4d71af5c94cb",
+  "title": "臺北｜政見發表會｜第2場",
+  "videoId": "0aQYBIyBmJM",
+  "candidates": [
+   "郭璽",
+   "林志成",
+   "沈伯洋",
+   "蕭文乾",
+   "蔣萬安",
+   "唐新民"
+  ],
+  "duration": 12288,
+  "publishedAt": "2026-11-25T12:11:20.983Z",
+  "hash": "ba0a62f1098c37a91f5d4ec6806fff1b4cddd04a"
+ },
+ {
+  "id": "4efeab9b-18cf-4df9-b5ae-64b144efccf3",
+  "title": "嘉義縣｜政見發表會｜第2場",
+  "videoId": "s2MDbbdYjls",
+  "candidates": [
+   "吳品叡",
+   "蔡易餘"
+  ],
+  "duration": 2700,
+  "publishedAt": "2026-11-25T12:11:20.952Z",
+  "hash": "07cc08e39d04b1fab2b8e70bc8b601b6384468d8"
+ },
+ {
+  "id": "67cde8fc-d1b3-4e70-ad00-94b50d3c9320",
+  "title": "臺南｜政見發表會｜第2場",
+  "videoId": "CnvgOoFI-as",
+  "candidates": [
+   "蕭燐洪",
+   "謝龍介",
+   "陳亭妃",
+   "葉人文"
+  ],
+  "duration": 5025,
+  "publishedAt": "2026-11-25T12:11:20.930Z",
+  "hash": "17ba4e1e49a25366e48857105134fad04a7a7a4e"
+ },
+ {
+  "id": "16bb471f-0141-47dc-a271-4e79ecc00d38",
+  "title": "苗栗｜政見發表會｜第1場",
+  "videoId": "egUfbEYEcfc",
+  "candidates": [
+   "陳品安",
+   "鍾東錦"
+  ],
+  "duration": 3929,
+  "publishedAt": "2026-11-25T12:11:20.906Z",
+  "hash": "dafafd0e8d3e7317baabf0a90d49264cbeba0ccc"
+ },
+ {
+  "id": "6c501b84-ba95-40ee-803c-70c6eec19514",
+  "title": "新竹縣｜政見發表會",
+  "videoId": "O7M1KovZeqM",
+  "candidates": [
+   "鄭朝方",
+   "徐欣瑩",
+   "朱定瑀"
+  ],
+  "duration": 5138,
+  "publishedAt": "2026-11-25T12:11:20.884Z",
+  "hash": "568c1f6cc6dc14f240ab19cec3c817bc1b5aea28"
+ },
+ {
+  "id": "eccbafa0-04a8-4b5c-bda0-15b68ae40f93",
+  "title": "金門｜政見發表會",
+  "videoId": "QhUHILSvD8w",
+  "candidates": [
+   "張國威",
+   "李文良",
+   "洪和成",
+   "張火木",
+   "陳玉珍",
+   "梁文韜",
+   "黃世團"
+  ],
+  "duration": 13011,
+  "publishedAt": "2026-11-25T12:11:20.863Z",
+  "hash": "4e2c881a28783bebff145ee81765c9d37664e607"
+ },
+ {
+  "id": "3303288d-7561-4930-bf60-5339a3b44b34",
+  "title": "花蓮｜政見發表會",
+  "videoId": "QyhsF3jTAPM",
+  "candidates": [
+   "魏嘉賢",
+   "張峻",
+   "游淑貞",
+   "羅佩秦"
+  ],
+  "duration": 5078,
+  "publishedAt": "2026-11-25T12:11:20.835Z",
+  "hash": "276701ae0df063ffa723393f48b566c093a9af71"
+ },
+ {
+  "id": "3f6ec492-2d81-4298-afc0-5776c2e48378",
+  "title": "宜蘭｜政見發表會｜第1場",
+  "videoId": "CqHjkivM8ew",
+  "candidates": [
+   "林國漳",
+   "陳宏毅",
+   "吳宗憲",
+   "劉燦輝",
+   "楊鉯婷"
+  ],
+  "duration": 8950,
+  "publishedAt": "2026-11-25T12:11:20.814Z",
+  "hash": "478eed12427027381e0a935ca967dad87e3e6575"
+ },
+ {
+  "id": "f79059c8-f6ac-4ca8-a7ed-ea01815d215a",
+  "title": "屏東｜政見發表會｜第1場",
+  "videoId": "qyjY8jeuxe8",
+  "candidates": [
+   "蘇清泉",
+   "周春米"
+  ],
+  "duration": 3460,
+  "publishedAt": "2026-11-25T12:11:20.790Z",
+  "hash": "98316a664e6c94af3696a4ee69e4d7d454564235"
+ },
+ {
+  "id": "0586e035-2ab3-48a0-b81c-06f3dd9b786f",
+  "title": "嘉義縣｜政見發表會｜第1場",
+  "videoId": "eu_wPaTBBvM",
+  "candidates": [
+   "吳品叡",
+   "蔡易餘"
+  ],
+  "duration": 2643,
+  "publishedAt": "2026-11-25T12:11:20.772Z",
+  "hash": "cab898300e6a6fae1b3185a3ffd7ca6cbf9cda7a"
+ },
+ {
+  "id": "2211372f-02a1-4be3-8df7-419ea49a7960",
+  "title": "雲林｜政見發表會",
+  "videoId": "40Aq_HfygTM",
+  "candidates": [
+   "吳炳輝",
+   "張嘉郡",
+   "劉建國",
+   "林佳瑜"
+  ],
+  "duration": 4996,
+  "publishedAt": "2026-11-25T12:11:20.755Z",
+  "hash": "36aaa77e0b6a32bc6ac2e806b650a39b61d7807e"
+ },
+ {
+  "id": "02f3d592-cf77-44ed-b166-a3052cd8011f",
+  "title": "南投｜政見發表會",
+  "videoId": "qR_5CcJ4qzQ",
+  "candidates": [
+   "許淑華",
+   "温世政"
+  ],
+  "duration": 2539,
+  "publishedAt": "2026-11-25T12:11:20.736Z",
+  "hash": "918f0fa9514f227474c8b9b84e362d3237e81996"
+ },
+ {
+  "id": "ea73c0b6-c8ca-4778-af7b-d6b45e5acfe5",
+  "title": "新竹市｜政見發表會",
+  "videoId": "B4H-IpshZ6k",
+  "candidates": [
+   "高虹安",
+   "何志勇",
+   "莊競程"
+  ],
+  "duration": 6326,
+  "publishedAt": "2026-11-25T12:11:20.718Z",
+  "hash": "574420b09229647c998819ec647c61e328bf7004"
+ },
+ {
+  "id": "2cee14bd-019f-4c36-9137-ec2d6bd52ca3",
+  "title": "連江｜政見發表會",
+  "videoId": "p5EiXGrqQCk",
+  "candidates": [
+   "曹爾元",
+   "王忠銘"
+  ],
+  "duration": 3609,
+  "publishedAt": "2026-11-25T12:11:20.692Z",
+  "hash": "728132c45f7d3775207522c8b968515620674243"
+ },
+ {
+  "id": "4d7eed83-b806-4a2d-99d4-6f6840707e35",
+  "title": "澎湖｜辯論式政見發表會｜第1場",
+  "videoId": "-SqQwkVkqPg",
+  "candidates": [
+   "許智富",
+   "周倪安",
+   "吳淑瑾",
+   "葉竹林",
+   "陳振中",
+   "陳盡川"
+  ],
+  "duration": 9328,
+  "publishedAt": "2026-11-25T12:11:20.659Z",
+  "hash": "350330f45e6fbe43383e7d0e1640621bba209e6d"
+ },
+ {
+  "id": "61de659c-187b-4a98-9c95-dd1217f08524",
+  "title": "臺南｜政見發表會｜第1場",
+  "videoId": "4UH5YMEWQSs",
+  "candidates": [
+   "蕭燐洪",
+   "謝龍介",
+   "陳亭妃",
+   "葉人文"
+  ],
+  "duration": 4758,
+  "publishedAt": "2026-11-25T12:11:20.631Z",
+  "hash": "e9efc0c27022513182ea67d439739597e8eab6ed"
+ },
+ {
+  "id": "ff590f45-d064-4b3a-932c-622bc7e6e0ad",
+  "title": "臺北｜政見發表會｜第1場",
+  "videoId": "LSUZwnOhq68",
+  "candidates": [
+   "郭璽",
+   "林志成",
+   "沈伯洋",
+   "蕭文乾",
+   "蔣萬安",
+   "唐新民"
+  ],
+  "duration": 12570,
+  "publishedAt": "2026-11-25T12:11:20.611Z",
+  "hash": "d4e0fc16c3f828ef4795cccc969b095395000331"
+ },
+ {
+  "id": "7ed0ba36-0ac6-4737-9ec1-b4664b14f21f",
+  "title": "高雄｜政見發表會",
+  "videoId": "eMff_0PGOUU",
+  "candidates": [
+   "張靜",
+   "王肇民",
+   "柯志恩",
+   "洪方隆",
+   "賴瑞隆"
+  ],
+  "duration": 8188,
+  "publishedAt": "2026-11-25T12:11:20.587Z",
+  "hash": "6b31ff231375f7858e9a405750650b890c55f43e"
+ },
+ {
+  "id": "949c5ce8-5ed1-480e-b05a-788683a171ab",
+  "title": "桃園｜政見發表會",
+  "videoId": "fEEFbC13-U0",
+  "candidates": [
+   "黃世杰",
+   "張善政"
+  ],
+  "duration": 3748,
+  "publishedAt": "2026-11-25T12:11:20.564Z",
+  "hash": "346ab39f85bd9542d32f0cb2b9944cdf369b6921"
+ },
+ {
+  "id": "f2a27ac7-d5df-4be7-aa60-18dd0e7af48c",
+  "title": "高雄｜辯論會",
+  "videoId": "yLtZm5DjcLU",
+  "candidates": [
+   "柯志恩",
+   "賴瑞隆"
+  ],
+  "duration": 6968,
+  "publishedAt": "2026-11-25T12:11:20.546Z",
+  "hash": "f19def4cb1a0f04c8ee2fd70e723ac5abf5c6302"
+ },
+ {
+  "id": "3cfdf3b5-3d83-41a4-84cc-e6ea6d1f4321",
+  "title": "臺北｜辯論會",
+  "videoId": "2TyskeNTQgc",
+  "candidates": [
+   "蔣萬安",
+   "沈伯洋"
+  ],
+  "duration": 12539,
+  "publishedAt": "2026-11-25T12:11:20.521Z",
+  "hash": "27e93093f120277919247d9e8064ba50e97e8178"
+ },
+ {
+  "id": "f8aeb1c8-338a-4461-85a7-df4dc1bd6a84",
+  "title": "基隆｜網路辯論會",
+  "videoId": "Afs6qz8Oh0M",
+  "candidates": [
+   "謝國樑",
+   "童子瑋"
+  ],
+  "duration": 5129,
+  "publishedAt": "2026-11-25T12:11:20.488Z",
+  "hash": "b8e12d62b2e4cabc093a67479c34c18cbca7d9be"
+ },
+ {
+  "id": "0ea47f57-67d9-4150-a4b8-a07fbeb1df25",
+  "title": "新北｜政見發表會",
+  "videoId": "6yswWpo9Yio",
+  "candidates": [
+   "李四川",
+   "蘇巧慧",
+   "蘇輝湟"
+  ],
+  "duration": 7935,
+  "publishedAt": "2026-11-25T12:11:20.468Z",
+  "hash": "0939bd686f72fd6558fa136b403746d67ff443b1"
+ },
+ {
+  "id": "be98eba0-978e-427a-8dd8-40960911e54c",
+  "title": "臺中｜辯論式政見發表會",
+  "videoId": "4N0H4tDx3F0",
+  "candidates": [
+   "何欣純",
+   "江啟臣",
+   "洪麗華"
+  ],
+  "duration": 7478,
+  "publishedAt": "2026-11-25T12:11:20.446Z",
+  "hash": "58024a9d416f7f56b087c620ebc7c3612cef6c49"
+ },
+ {
+  "id": "202ad2b4-d424-4a37-88c5-71ca987fe06a",
+  "title": "彰化｜政見發表會",
+  "videoId": "5am7CtkbKt0",
+  "candidates": [
+   "陳素月",
+   "魏平政",
+   "邱建富",
+   "陳重嘉"
+  ],
+  "duration": 8727,
+  "publishedAt": "2026-11-25T12:11:20.420Z",
+  "hash": "62d853414407480542b97526a7ea6ee913d7d54f"
+ },
+ {
+  "id": "2b27dd42-169f-4568-9509-8ef3232778d2",
+  "title": "臺東｜政見發表會",
+  "videoId": "xiKDeAVZGEc",
+  "candidates": [
+   "陳瑩",
+   "吳秀華",
+   "王志偉",
+   "李吳穎智"
+  ],
+  "duration": 4052,
+  "publishedAt": "2026-11-25T12:11:20.399Z",
+  "hash": "ee10d3e8884e39503a56a7d110a465a60b761b5a"
+ },
+ {
+  "id": "9dc94f70-8c47-4f29-9aba-3e521dfeef99",
+  "title": "全國｜公投第22案意見發表會｜第1場",
+  "videoId": "-_5M7gAlFFM",
+  "candidates": [
+   "牛煦庭",
+   "陳培瑜"
+  ],
+  "duration": 3465,
+  "publishedAt": "2026-11-25T12:11:20.359Z",
+  "hash": "78d7cad4f0ab1d5028dd788ae8cfa7e62c389480"
+ },
+ {
+  "id": "98791b02-ec91-4f43-a84a-516f7210f263",
+  "title": "全國｜公投第22案意見發表會｜第2場",
+  "videoId": "guXroDxi-es",
+  "candidates": [
+   "陳中舜",
+   "賴建信"
+  ],
+  "duration": 3051,
+  "publishedAt": "2026-11-25T12:11:20.341Z",
+  "hash": "303169e57569d8cce328690a14132fb7417b4913"
+ },
+ {
+  "id": "514a4ffc-c1a4-450d-85e4-d13242cf5826",
+  "title": "全國｜公投第22案意見發表會｜第3場",
+  "videoId": "uz_lwCxcSiI",
+  "candidates": [
+   "黃士修",
+   "沈佩玲"
+  ],
+  "duration": 3666,
+  "publishedAt": "2026-11-25T12:11:20.324Z",
+  "hash": "261c16fd3a43801df3ba21b3a4e1f9251b2dd4a1"
+ },
+ {
+  "id": "7da31abe-0b30-42e5-bb8b-a5dd950faa12",
+  "title": "全國｜公投第22案意見發表會｜第4場",
+  "videoId": "oIdriL8OZ9U",
+  "candidates": [
+   "洪毓祥",
+   "王守誠"
+  ],
+  "duration": 3385,
+  "publishedAt": "2026-11-25T12:11:20.306Z",
+  "hash": "4b9a242e8dc2512857630b1f408c75175d8c2423"
+ },
+ {
+  "id": "f378a6c8-645b-4cf1-8d4e-a1698eed9de6",
+  "title": "澎湖｜辯論式政見發表會｜第2場",
+  "videoId": "IX3KWvoG23A",
+  "candidates": [
+   "許智富",
+   "周倪安",
+   "吳淑瑾",
+   "葉竹林",
+   "陳振中",
+   "陳盡川"
+  ],
+  "duration": 8614,
+  "publishedAt": "2026-11-25T08:57:48.740Z",
+  "hash": "82a5a2b16c3373f2488a3c9785d8295768d6c18f"
+ },
+ {
+  "id": "9d9bdf1b-f951-47d0-a525-58ceca7951b1",
+  "title": "全國｜公投第22案意見發表會｜第5場",
+  "videoId": "zxICLMc8k7E",
+  "candidates": [
+   "黃士修",
+   "鄧宇佑"
+  ],
+  "duration": 3656,
+  "publishedAt": "2026-11-25T08:55:30.567Z",
+  "hash": "ecb988584e4ecec78ae7a38d2e9489df687275b6"
+ }
+]
