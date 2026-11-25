@@ -162,13 +162,20 @@ test('the explore button opens the read-only explore page, and its back link ret
   expect(urls.some((u) => u.includes('/api/'))).toBe(false);
 });
 
-test('the hover card of the public explore page has no confidence', async ({ page }) => {
+test('the hover card of the public explore page shows the confidence and no model line', async ({ page }) => {
   await watch(page);
   await page.goto(`${base}/a/${FIXTURE_IDS[2]}/explore/`);
   await page.locator('[data-unit="s2"]').first().hover();
   await expect(page.locator('#unit-card')).toBeVisible({ timeout: 5000 });
   await expect(page.locator('#unit-card')).toContainText('攻擊');
-  await expect(page.locator('#unit-card')).not.toContainText(/信心|%|模型/);
+  await expect(page.locator('#unit-card [data-field="function"] .uc-conf')).toHaveText('信心 90%');
+  await expect(page.locator('#unit-card')).not.toContainText(/模型|Jev|重選/);
+  // 複查過的一句：類別沒換，信心和「Haiku已複查」；主題換了，只有「Haiku已複查」
+  await page.mouse.move(5, 5);
+  await page.locator('[data-unit="s1"]').first().hover();
+  await expect(page.locator('#unit-card')).toHaveAttribute('data-unit-card', 's1', { timeout: 5000 });
+  await expect(page.locator('#unit-card [data-field="function"] .uc-conf')).toHaveText('信心 90%・Haiku已複查');
+  await expect(page.locator('#unit-card [data-field="topic"] .uc-conf')).toHaveText('Haiku已複查');
 });
 
 test('an id that is not published: both pages say so and link home', async ({ page }) => {

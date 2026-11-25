@@ -66,7 +66,7 @@ test('publish writes the bundle and the index; the bundle has the public fields 
   assert.equal(r.status, 200);
   assert.equal(r.body.state, 'current');
   const b = bundleFile(id);
-  assert.equal(b.version, 5);
+  assert.equal(b.version, 6);
   assert.equal(b.title, '新港市長候選人');
   assert.equal(b.videoId, 'Uu0abOLw5bs');
   assert.equal(b.candidates.length, 3);

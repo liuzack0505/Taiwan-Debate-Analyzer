@@ -46,7 +46,7 @@ export function fixtureBundle(id: string, title: string): Bundle {
 // 交叉詰問裡的問題（s7）、回答（s8）和反應（s9）
 const exLines: [string, string, string, Partial<Label>?][] = [
   ['mod', '各位鄉親大家好，歡迎收看政見發表會。', 'other'],
-  ['c1', '過去四年我們把捷運綠線推到動工。', 'acclaim', {}],
+  ['c1', '過去四年我們把捷運綠線推到動工。', 'acclaim', { recheck: { function: 'acclaim', topic: 'character' } }], // 複查過：類別沒換、主題換了
   ['c2', '市府只會辦煙火活動，卻讓工程一再延宕。', 'attack', { target: 'c1' }],
   ['mod', '請問兩位候選人，怎麼改善大家的通勤？', 'other'],
   ['c1', '我會把捷運綠線延伸到港區。', 'acclaim', {}],

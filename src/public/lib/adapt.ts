@@ -1,10 +1,10 @@
 // 資料包（公開網站讀到的檔案）→ 共用元件要的資料：候選人、單位、類別（Map）、名稱，
-// 交鋒（段落、每個單位的連線），和探索頁要的那一份（explore，唯讀）。資料包都當成現在的格式讀（第 5 版）
+// 交鋒（段落、每個單位的連線），和探索頁要的那一份（explore，唯讀）。資料包都當成現在的格式讀（第 6 版）
 import type { ExploreSource } from '#lib/client/explore-source.ts';
 import { labeled, whoOf, type Who } from '#lib/client/util.ts';
 import { DEFENSE_LABELS, FUNCTION_LABELS, SECTION_LABELS, TOPIC_LABELS } from '#lib/shared/labels.ts';
 import { exchangeView, pointChains, type ExchangeView, type Section } from '#lib/shared/exchanges.ts';
-import type { Bundle } from '#lib/shared/publish.ts';
+import type { Bundle, BundleSure } from '#lib/shared/publish.ts';
 import type { Candidate, Label, Sentence, SummaryFile, UnitLink } from '#lib/shared/types.ts';
 
 const NAMES: Record<string, Record<string, string>> = { function: FUNCTION_LABELS, topic: TOPIC_LABELS, defense: DEFENSE_LABELS, section: SECTION_LABELS };
@@ -44,7 +44,8 @@ export function toView(b: Bundle): View {
   const summary: SummaryFile | null = b.summary ? { model: '', at: '', candidates: b.summary.candidates.map((c) => ({ id: c.id, inputIds: [], directions: c.directions })) } : null;
   const exchanges = exchangeView(sentences, new Map<string, UnitLink>(Object.entries(b.links ?? {})));
   const hasExchanges = Boolean(b.links);
-  const field = (value: string) => ({ value, model: value, changed: false });
+  // 卡片的一欄：資料包的 sure 給信心和有沒有複查過（使用者改過的欄位都沒有）
+  const field = (value: string, sure?: BundleSure) => ({ value, model: value, changed: false, ...(sure?.conf !== undefined ? { conf: sure.conf } : {}), ...(sure?.rechecked ? { rechecked: true } : {}) });
   return {
     candidates,
     cands,
@@ -72,7 +73,8 @@ export function toView(b: Bundle): View {
       videoId: b.videoId ?? '',
       card: (id) => {
         const l = labels.get(id);
-        return l ? { fn: field(l.function), topic: field(l.topic) } : null;
+        const s = b.labels[id]?.sure;
+        return l ? { fn: field(l.function, s?.function), topic: field(l.topic, s?.topic) } : null;
       },
     },
   };

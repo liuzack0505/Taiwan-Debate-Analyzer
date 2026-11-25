@@ -246,6 +246,8 @@ export interface CardField {
   changed: boolean;
   /** 複查模型重選後和 Jev 不一樣時，Jev 原本的答案（信心 conf 是 Jev 的）；公開網站的資料沒有 */
   jev?: string;
+  /** 公開網站：複查模型看過這一欄（卡片寫「Haiku已複查」，不寫重選前的答案） */
+  rechecked?: boolean;
 }
 /** 複查模型把這個欄位改成和 Jev 不一樣的答案：Jev 原本的答案 */
 const jevOf = (l: Label, f: 'function' | 'topic'): { jev?: string } => (l.recheck?.[f] !== undefined && l.recheck[f] !== l[f] ? { jev: l.recheck[f] } : {});

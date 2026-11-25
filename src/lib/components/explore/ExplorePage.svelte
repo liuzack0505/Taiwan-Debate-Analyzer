@@ -643,7 +643,7 @@
         <div class="uc-row" data-field={kind}>
           <span class="uc-k">{label}</span>
           <span class="uc-v" data-value={f.value}>{app.L(kind, f.value)}</span>
-          {#if f.conf !== undefined}<span class="uc-conf">信心 {pct(f.conf)}</span>{/if}
+          {#if f.conf !== undefined || f.rechecked}<span class="uc-conf">{[f.conf !== undefined ? `信心 ${pct(f.conf)}` : '', f.rechecked ? 'Haiku已複查' : ''].filter(Boolean).join('・')}</span>{/if}
         </div>
         {#if f.jev !== undefined}<p class="uc-model" data-jev={kind}>Haiku 重選，Jev：{app.L(kind, f.jev)}{f.conf !== undefined ? ` ${pct(f.conf)}` : ''}</p>{/if}
         {#if f.changed}<p class="uc-model" data-model={kind}>使用者改過，模型：{app.L(kind, f.model)}{f.conf !== undefined ? ` ${pct(f.conf)}` : ''}</p>{/if}

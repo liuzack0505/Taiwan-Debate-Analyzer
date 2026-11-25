@@ -20,14 +20,14 @@ const base = { id: 'abc', title: '政見會', videoId: 'Uu0abOLw5bs', candidates
 
 test('title, video, candidates, sentences with times and speakers, and the duration', () => {
   const b = buildBundle(base);
-  expect(b).toMatchObject({ version: 5, id: 'abc', title: '政見會', videoId: 'Uu0abOLw5bs', duration: 34 });
+  expect(b).toMatchObject({ version: 6, id: 'abc', title: '政見會', videoId: 'Uu0abOLw5bs', duration: 34 });
   expect(b.candidates).toEqual([{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: null, name: '乙' }]);
   expect(b.sentences.map((x) => [x.id, x.speaker, x.start, x.end])).toEqual([['s0', 'mod', 0, 4], ['s1', 'c1', 10, 14], ['s2', 'c2', 20, 24], ['s3', 'c1', 30, 34]]);
 });
 
 test('labels keep the plain fields; without the links of an analysis the bundle has none', () => {
   const b = buildBundle(base);
-  expect(b.labels.s1).toEqual({ function: 'acclaim', topic: 'policy', target: 'none', defenseType: 'not_defense' });
+  expect(b.labels.s1).toEqual({ function: 'acclaim', topic: 'policy', target: 'none', defenseType: 'not_defense', sure: { function: { conf: 0.93 }, topic: { conf: 0.88 } } });
   expect(b.labels.s2).toMatchObject({ function: 'attack', target: 'c1' });
   expect(b.labels.s3).toMatchObject({ function: 'defense', defenseType: 'denial' });
   expect('links' in b).toBe(false);
@@ -57,12 +57,13 @@ test('the summary keeps directions and ideas only; a candidate that failed is le
 test('nothing private or model-related is in the bundle: the exact list of keys', () => {
   const b = buildBundle({ ...base, summary });
   expect(Object.keys(b).sort()).toEqual(['candidates', 'duration', 'id', 'labels', 'sentences', 'summary', 'title', 'version', 'videoId']);
-  expect(Object.keys(b.labels.s1).sort()).toEqual(['defenseType', 'function', 'target', 'topic']);
+  expect(Object.keys(b.labels.s1).sort()).toEqual(['defenseType', 'function', 'sure', 'target', 'topic']);
+  expect(Object.keys(b.labels.s1.sure!).sort()).toEqual(['function', 'topic']);
   expect(Object.keys(b.sentences[1]).sort()).toEqual(['end', 'id', 'speaker', 'start', 'text']);
   const text = JSON.stringify(b);
   for (const secret of ['secret/model', 'functionProbs', 'Confidence', '2026-10-31T00:00:00Z', 'inputIds']) expect(text).not.toContain(secret);
   const _check: Bundle = b;
-  expect(_check.version).toBe(5);
+  expect(_check.version).toBe(6);
 });
 
 test('version 5 with links: the links of the units and the sections; no reaction kind and no judgment', () => {
@@ -72,8 +73,8 @@ test('version 5 with links: the links of the units and the sections; no reaction
     links: [['s0', {}], ['s1', { asks: true }], ['s2', { replies: [{ unit: 's1', spans: [[0, 2]] }, { unit: 's9', spans: [] }] }], ['s3', { replies: [{ unit: 's2', spans: [] }], setup: 's9' }], ['s9', { asks: true }]],
     sections,
   });
-  expect(b.version).toBe(5);
-  expect(b.labels.s1).toEqual({ function: 'acclaim', topic: 'policy', target: 'none', defenseType: 'not_defense' }); // 沒有言語行為、上層、追問
+  expect(b.version).toBe(6);
+  expect(b.labels.s1).toEqual({ function: 'acclaim', topic: 'policy', target: 'none', defenseType: 'not_defense', sure: { function: { conf: 0.93 }, topic: { conf: 0.88 } } }); // 沒有言語行為、上層、追問
   // 沒有連線的和不在資料包裡的單位不放；指到不在資料包裡的單位（回應、鋪陳）也拿掉；被回應的那幾句留著
   expect(b.links).toEqual({ s1: { asks: true }, s2: { replies: [{ unit: 's1', spans: [[0, 2]] }] }, s3: { replies: [{ unit: 's2', spans: [] }] } });
   expect(b.sections).toEqual(sections);
@@ -104,4 +105,23 @@ test('the bundle holds the discussion points as the analysis saved them; a point
   expect(buildBundle({ ...base, links, points: [{ id: 'p1', title: '有略過的', units: ['s1', 's99'] }, { id: 'p2', title: '都不在', units: ['s98'] }] }).points).toEqual([{ id: 'p1', title: '有略過的', units: ['s1'] }]);
   expect('points' in buildBundle({ ...base, links })).toBe(false); // 沒有整理過討論點
   expect(buildBundle({ ...base, links, points: [] }).points).toEqual([]);
+});
+
+test('the card data: the confidence only for the model value, a recheck mark, nothing for a field the user changed', () => {
+  const b = buildBundle({
+    ...base,
+    labels: [
+      lab('s1', 'acclaim', { functionConfidence: 0.876543 }), // 沒有複查：信心
+      lab('s2', 'attack', { functionConfidence: 0.42, recheck: { function: 'attack' } }), // 複查沒換答案：信心和複查
+      lab('s3', 'attack', { functionConfidence: 0.42, recheck: { function: 'defense', topic: 'policy' } }), // 複查換了類別：只有複查
+    ],
+    overrides: [['s1', 'acclaim']], // 改成一樣的值：不算改過
+    edits: { s2: { topic: 'character' } }, // 使用者改了主題：沒有
+  });
+  expect(b.labels.s1.sure).toEqual({ function: { conf: 0.877 }, topic: { conf: 0.88 } });
+  expect(b.labels.s2.sure).toEqual({ function: { conf: 0.42, rechecked: true } });
+  expect(b.labels.s3.sure).toEqual({ function: { rechecked: true }, topic: { conf: 0.88, rechecked: true } });
+  const changed = buildBundle({ ...base, labels: [lab('s3', 'attack', { recheck: { function: 'defense' } })], overrides: [['s3', 'other']] });
+  expect(changed.labels.s3.sure).toEqual({ topic: { conf: 0.88 } }); // 複查過、使用者又改了：類別沒有信心也沒有複查
+  expect(JSON.stringify(b)).not.toMatch(/"defense"|functionProbs|recheck"/); // 不放重選前的答案和機率
 });

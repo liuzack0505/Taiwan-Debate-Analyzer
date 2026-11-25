@@ -1,4 +1,4 @@
-// 公開網站的資料：資料包 → 共用元件和探索頁要的資料。連線的畫面和本機網站用同一支、從資料包的連線算；探索頁那一份唯讀、沒有信心
+// 公開網站的資料：資料包 → 共用元件和探索頁要的資料。連線的畫面和本機網站用同一支、從資料包的連線算；探索頁那一份唯讀，卡片的信心和複查來自資料包
 import { expect, test } from 'vitest';
 import { exchangeView } from '../src/lib/shared/exchanges.ts';
 import { toView } from '../src/public/lib/adapt.ts';
@@ -56,8 +56,15 @@ test('the tracks are the same as the app computes from the same links', () => {
   expect(view.exchanges.tracks()).toEqual(b.points!.map((p) => p.units)); // 資料包的討論線就是連線連在一起的單位
 });
 
-test('the hover card has the category and the topic with no confidence and no model line', () => {
-  expect(view.explore.card('s2')).toEqual({ fn: { value: 'attack', model: 'attack', changed: false }, topic: { value: 'policy', model: 'policy', changed: false } });
+test('the hover card has the category and the topic with the confidence of the bundle and no model line', () => {
+  expect(view.explore.card('s2')).toEqual({ fn: { value: 'attack', model: 'attack', changed: false, conf: 0.9 }, topic: { value: 'policy', model: 'policy', changed: false, conf: 0.9 } });
+  const re = structuredClone(b);
+  re.labels.s2.sure = { function: { rechecked: true }, topic: { conf: 0.4, rechecked: true } };
+  const other = Object.keys(re.labels).find((k) => k !== 's2')!;
+  delete re.labels[other].sure;
+  const v = toView(re).explore;
+  expect(v.card('s2')).toEqual({ fn: { value: 'attack', model: 'attack', changed: false, rechecked: true }, topic: { value: 'policy', model: 'policy', changed: false, conf: 0.4, rechecked: true } });
+  for (const f of Object.values(v.card(other)!)) expect(Object.keys(f).sort()).toEqual(['changed', 'model', 'value']); // 使用者改過：沒有信心也沒有複查
   expect(view.explore.card('s0')).toBeNull(); // 主持人沒有分類
 });
 

@@ -1,5 +1,5 @@
 // 公開的探索頁：和本機網站同一個探索頁元件，資料從資料包來；唯讀（沒有「這不是回應」、判斷不是選單）、
-// 卡片沒有信心、返回連結回統計頁、找不到這筆、不送任何請求
+// 返回連結回統計頁、找不到這筆、不送任何請求
 import { flushSync, mount, unmount } from 'svelte';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { fixtureBundleExchanges } from '../helpers/examples.ts';

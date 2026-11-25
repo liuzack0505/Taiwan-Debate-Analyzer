@@ -65,7 +65,7 @@ The examples folder SHALL be `examples/` in the folder where the app runs, unles
 - **THEN** the files are in that folder and `examples/` is not touched
 
 ### Requirement: The published bundle holds nothing private
-The bundle SHALL NOT hold the reference transcript, source address, video description, confidence numbers, model probabilities, model names or model costs, and SHALL NOT hold defense links, an evidence flag or a promise flag.
+The bundle SHALL NOT hold the reference transcript, source address, video description, model probabilities, model names or model costs, and SHALL NOT hold defense links, an evidence flag or a promise flag. Of the confidence numbers it SHALL hold only those of the category and the topic of a unit, and only when the published value is the answer of Jev (not changed by the recheck and not changed by the user). It SHALL mark a category or topic that the recheck model checked, when the user did not change it, and SHALL NOT hold the answer of Jev that the recheck replaced, the target or defense confidences, or the name of the recheck model.
 
 #### Scenario: Nothing private
 - **WHEN** a run has a reference transcript, a source address and a video description and is published
@@ -73,7 +73,15 @@ The bundle SHALL NOT hold the reference transcript, source address, video descri
 
 #### Scenario: No model data
 - **WHEN** an analysis is published
-- **THEN** the bundle has no confidence numbers, model names, model costs, defense links, evidence flags or promise flags
+- **THEN** the bundle has no model probabilities, model names, model costs, defense links, evidence flags or promise flags, and no confidence of a target or a defense type
+
+#### Scenario: Card data
+- **WHEN** a unit has 類別 攻擊 from Jev with 87 %, and 主題 that the recheck changed from 政策 to 人格
+- **THEN** the bundle holds 攻擊 with 0.87, and for the topic only 人格 with the recheck mark: no confidence and not 政策
+
+#### Scenario: A field the user changed
+- **WHEN** the user changed the category of a unit
+- **THEN** the bundle holds the user value for the category with no confidence and no recheck mark
 
 ### Requirement: The published bundle holds what the public pages show
 The bundle SHALL hold what the public pages show: title, video id, duration, candidates, the units with their times, speakers and text, and for each candidate unit the category, topic, target and defense type, with all manual corrections applied. It SHALL also hold the link of each unit that asks, replies or is a setup (the units that are replied to with the positions of the answered sentences), the discussion points, each with its title and units, the sections as ranges of positions in the bundle's units, and the policy summary when it exists. It SHALL NOT hold an answer judgment or a reaction kind. The public pages SHALL compute the tracks and the graphs from the links as the app does.
