@@ -17,6 +17,8 @@ beforeEach(() => {
   document.body.append(target);
   goto.mockClear();
   app.runs = [];
+  app.collections = [];
+  app.collection = 'unsorted';
   vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('no network'))));
 });
 afterEach(() => {
@@ -188,4 +190,179 @@ test('the confirmation says that a published run is unpublished and a running st
   (target.querySelector('[data-delete-run]') as HTMLElement).click();
   flushSync();
   expect(target.querySelector('[role="alertdialog"]')!.textContent).toContain('讀不了的紀錄 abcdef12');
+});
+
+// ---------- 分區 ----------
+const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+const three = () => {
+  app.runs = [
+    { id: 'a', source: { kind: 'youtube', title: '市長' }, stages: {} },
+    { id: 'b', source: { kind: 'youtube', title: '公投' }, stages: {} },
+    { id: 'c', source: { kind: 'youtube', title: '沒分' }, stages: {} },
+  ];
+  app.collections = [
+    { id: 's1', name: '2026地方選舉', runs: ['a'] },
+    { id: 's2', name: '2026公投', runs: ['b'] },
+  ];
+};
+const rows = () => [...target.querySelectorAll('#collections .coll')].map((li) => [li.getAttribute('data-collection'), li.querySelector('.coll-name')!.textContent, li.querySelector('.coll-n')!.textContent]);
+const tiles = () => [...target.querySelectorAll('.tile')].map((t) => t.getAttribute('data-run'));
+
+test('the collection list: the user order, 未歸類 last with a count, and only the tiles of the chosen collection', () => {
+  three();
+  comp = mount(RunTiles, { target });
+  flushSync();
+  expect(rows()).toEqual([['s1', '2026地方選舉', '1'], ['s2', '2026公投', '1'], ['unsorted', '未歸類', '1']]);
+  expect(target.querySelector('#runs-title')!.textContent).toBe('未歸類');
+  expect(tiles()).toEqual(['c']);
+  (target.querySelector('[data-collection="s2"] .coll-pick') as HTMLElement).click();
+  flushSync();
+  expect(app.collection).toBe('s2');
+  expect(goto).toHaveBeenCalledWith('/?collection=s2', { replace: true, shallow: true });
+  expect(target.querySelector('#runs-title')!.textContent).toBe('2026公投');
+  expect(tiles()).toEqual(['b']);
+  expect(target.querySelector('[data-collection="unsorted"] [data-delete-collection]')).toBeNull(); // 未歸類不能刪
+  expect(target.querySelector('[data-collection="unsorted"]')!.getAttribute('draggable')).toBeNull();
+});
+
+test('an empty collection says how to fill it; a collection that is gone falls back to 未歸類', () => {
+  three();
+  app.collections = [...app.collections, { id: 's3', name: '空的', runs: [] }];
+  app.collection = 's3';
+  comp = mount(RunTiles, { target });
+  flushSync();
+  expect(target.querySelector('#runs-empty')!.textContent).toContain('拖到左邊');
+  app.collection = 'gone';
+  flushSync();
+  expect(target.querySelector('#runs-title')!.textContent).toBe('未歸類');
+});
+
+test('add a collection with the text box: Enter saves it and opens it, Escape cancels', async () => {
+  three();
+  const fetch = vi.fn(async () => json({ collections: [...app.collections, { id: 's9', name: '2024總統大選', runs: [] }] }));
+  vi.stubGlobal('fetch', fetch);
+  comp = mount(RunTiles, { target });
+  flushSync();
+  (target.querySelector('#collection-add') as HTMLElement).click();
+  await new Promise((r) => setTimeout(r));
+  flushSync();
+  let input = target.querySelector('#collection-new') as HTMLInputElement;
+  input.value = 'x';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  flushSync();
+  expect(target.querySelector('#collection-new')).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+  (target.querySelector('#collection-add') as HTMLElement).click();
+  await new Promise((r) => setTimeout(r));
+  flushSync();
+  input = target.querySelector('#collection-new') as HTMLInputElement;
+  input.value = '2024總統大選';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  await vi.waitFor(() => expect(target.querySelector('#collection-new')).toBeNull());
+  expect(fetch).toHaveBeenCalledWith('/api/collections', expect.objectContaining({ method: 'POST', body: JSON.stringify({ name: '2024總統大選' }) }));
+  expect(app.collection).toBe('s9');
+  expect(rows().map((r) => r[1])).toEqual(['2026地方選舉', '2026公投', '2024總統大選', '未歸類']);
+});
+
+test('a refused name keeps the text box and shows the reason', async () => {
+  three();
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: '已經有「2026公投」這個分區' }), { status: 400 })));
+  comp = mount(RunTiles, { target });
+  flushSync();
+  (target.querySelector('#collection-add') as HTMLElement).click();
+  await new Promise((r) => setTimeout(r));
+  flushSync();
+  const input = target.querySelector('#collection-new') as HTMLInputElement;
+  input.value = '2026公投';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  await vi.waitFor(() => expect(target.querySelector('#collection-error')?.textContent).toContain('已經有'));
+  expect(target.querySelector('#collection-new')).not.toBeNull();
+});
+
+test('a double click renames a collection in place', async () => {
+  three();
+  const fetch = vi.fn(async () => json({ collections: [{ ...app.collections[0], name: '2026九合一' }, app.collections[1]] }));
+  vi.stubGlobal('fetch', fetch);
+  comp = mount(RunTiles, { target });
+  flushSync();
+  (target.querySelector('[data-collection="s1"] .coll-pick') as HTMLElement).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  await new Promise((r) => setTimeout(r));
+  flushSync();
+  const input = target.querySelector('[data-rename="s1"]') as HTMLInputElement;
+  expect(input.value).toBe('2026地方選舉');
+  input.value = '2026九合一';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  await vi.waitFor(() => expect(target.querySelector('[data-rename="s1"]')).toBeNull());
+  expect(fetch).toHaveBeenCalledWith('/api/collections/s1', expect.objectContaining({ method: 'PATCH' }));
+  expect(rows()[0][1]).toBe('2026九合一');
+});
+
+test('delete asks in the row and says how many runs go to 未歸類', async () => {
+  three();
+  const fetch = vi.fn(async () => json({ collections: [app.collections[1]] }));
+  vi.stubGlobal('fetch', fetch);
+  comp = mount(RunTiles, { target });
+  flushSync();
+  (target.querySelector('[data-delete-collection="s1"]') as HTMLElement).click();
+  flushSync();
+  expect(target.querySelector('[data-collection="s1"] .coll-ask')!.textContent).toContain('刪除「2026地方選舉」？1 筆分析會移到未歸類。');
+  expect(fetch).not.toHaveBeenCalled();
+  (target.querySelector('[data-delete-collection-ok]') as HTMLElement).click();
+  await vi.waitFor(() => expect(rows().map((r) => r[0])).toEqual(['s2', 'unsorted']));
+  expect(fetch).toHaveBeenCalledWith('/api/collections/s1', expect.objectContaining({ method: 'DELETE' }));
+  expect(rows()[1][2]).toBe('2'); // 那一筆回到未歸類
+});
+
+// jsdom 沒有拖放的資料：自己做一個
+const dragEvent = (type: string, data: Record<string, string>) => {
+  const e = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(e, 'dataTransfer', { value: { types: Object.keys(data), getData: (k: string) => data[k] ?? '', setData: (k: string, v: string) => (data[k] = v), dropEffect: '', effectAllowed: '' } });
+  Object.defineProperty(e, 'clientY', { value: 0 });
+  return e;
+};
+
+test('a tile dragged onto a collection name moves the run there; onto 未歸類 takes it out', async () => {
+  three();
+  const fetch = vi.fn(async (_url: string, init: { body: string }) => {
+    const to = JSON.parse(init.body).collection;
+    const run = _url.split('/')[3];
+    return json({ collections: app.collections.map((s) => ({ ...s, runs: s.id === to ? [...s.runs, run] : s.runs.filter((r) => r !== run) })) });
+  });
+  vi.stubGlobal('fetch', fetch);
+  comp = mount(RunTiles, { target });
+  flushSync();
+  const data: Record<string, string> = {};
+  target.querySelector('[data-tile="c"]')!.dispatchEvent(dragEvent('dragstart', data));
+  expect(data).toEqual({ 'application/x-debate-run': 'c' });
+  const row = target.querySelector('[data-collection="s2"]')!;
+  const over = dragEvent('dragover', data);
+  row.dispatchEvent(over);
+  expect(over.defaultPrevented).toBe(true);
+  flushSync();
+  expect(row.classList.contains('drop')).toBe(true);
+  row.dispatchEvent(dragEvent('drop', data));
+  await vi.waitFor(() => expect(tiles()).toEqual([])); // 未歸類空了
+  expect(fetch).toHaveBeenCalledWith('/api/runs/c/collection', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ collection: 's2' }) }));
+  expect(rows()[1][2]).toBe('2');
+  target.querySelector('[data-collection="unsorted"]')!.dispatchEvent(dragEvent('drop', { 'application/x-debate-run': 'a' }));
+  await vi.waitFor(() => expect(fetch).toHaveBeenLastCalledWith('/api/runs/a/collection', expect.objectContaining({ body: JSON.stringify({ collection: null }) })));
+});
+
+test('a collection name dragged onto another one changes the order', async () => {
+  three();
+  const fetch = vi.fn(async (_url: string, init: { body: string }) => json({ collections: JSON.parse(init.body).ids.map((id: string) => app.collections.find((s) => s.id === id)) }));
+  vi.stubGlobal('fetch', fetch);
+  comp = mount(RunTiles, { target });
+  flushSync();
+  const data: Record<string, string> = {};
+  target.querySelector('[data-collection="s2"]')!.dispatchEvent(dragEvent('dragstart', data));
+  const first = target.querySelector('[data-collection="s1"]')!;
+  first.dispatchEvent(dragEvent('dragover', data)); // 在上半部：放在它前面
+  first.dispatchEvent(dragEvent('drop', data));
+  await vi.waitFor(() => expect(rows().map((r) => r[0])).toEqual(['s2', 's1', 'unsorted']));
+  expect(fetch).toHaveBeenCalledWith('/api/collections/order', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ ids: ['s2', 's1'] }) }));
 });

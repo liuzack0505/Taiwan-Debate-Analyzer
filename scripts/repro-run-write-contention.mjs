@@ -39,7 +39,7 @@ const pause = arg('pause', 0);
 process.env.DATA_DIR = await mkdtemp(path.join(tmpdir(), 'debate-repro-'));
 const { createRun, completeStage } = await import('../src/lib/server/runs.ts');
 const run = await createRun({ source: { kind: 'sample' } });
-const file = path.join(process.env.DATA_DIR, run.id, 'analysis.json');
+const file = path.join(process.env.DATA_DIR, 'runs', run.id, 'analysis.json');
 const payload = (n) => ({ n, labels: Array.from({ length: 6000 }, (_, i) => ({ id: `s${i}`, text: '政見發表會逐句分析'.repeat(8) })) }); // 約 1 MB
 
 await completeStage(run.id, 'analysis', payload(-1));

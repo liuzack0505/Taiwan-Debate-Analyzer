@@ -57,7 +57,7 @@ const waitStage = async (id: string, stage: string, status: string) => {
   throw new Error(`${stage} 沒有變成 ${status}`);
 };
 const cues = sample.cues.map(({ text, start }) => ({ text, start }));
-const file = (id: string, name: string) => path.join(dataDir, id, name);
+const file = (id: string, name: string) => path.join(dataDir, 'runs', id, name);
 
 test('runs: create, list, read, validation and unknown ids', async () => {
   const bad = await api('POST', '/api/runs', { source: { kind: 'tv' } });

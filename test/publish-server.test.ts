@@ -136,10 +136,10 @@ test('a category correction makes the copy "changed"; publishing again replaces 
 test('the policy summary is in the bundle when it exists', async () => {
   const id = await newRun('有摘要');
   const summary = { model: 'x', at: 't', candidates: cs.map((c) => ({ id: c.id, inputIds: [], directions: [{ title: '交通', ideas: [{ text: '興建捷運', sentenceIds: [] }] }] })) };
-  writeFileSync(path.join(dataDir, id, 'summary.json'), JSON.stringify(summary));
-  const run = JSON.parse(readFileSync(path.join(dataDir, id, 'run.json'), 'utf8'));
+  writeFileSync(path.join(dataDir, 'runs', id, 'summary.json'), JSON.stringify(summary));
+  const run = JSON.parse(readFileSync(path.join(dataDir, 'runs', id, 'run.json'), 'utf8'));
   run.stages.summary = { status: 'done' };
-  writeFileSync(path.join(dataDir, id, 'run.json'), JSON.stringify(run));
+  writeFileSync(path.join(dataDir, 'runs', id, 'run.json'), JSON.stringify(run));
   await api('POST', `/api/runs/${id}/publish`);
   const b = bundleFile(id);
   assert.equal(b.summary.candidates.length, 3);
@@ -190,7 +190,7 @@ test('DELETE /api/runs/:id unpublishes a published run and removes it; bad id 40
   assert.equal(r.status, 200);
   assert.deepEqual(r.body, { deleted: true });
   assert.equal((await api('GET', `/api/runs/${id}`)).status, 404);
-  assert.equal(existsSync(path.join(dataDir, id)), false);
+  assert.equal(existsSync(path.join(dataDir, 'runs', id)), false);
   assert.equal(existsSync(path.join(examples, `${id}.json`)), false);
   assert.ok(!indexFile().some((e: { id: string }) => e.id === id));
   assert.ok(!(await api('GET', '/api/runs')).body.runs.some((x: { id: string }) => x.id === id));
@@ -205,7 +205,7 @@ test('deleting a run while its analysis runs stops the job quietly and the folde
   assert.equal((await api('POST', `/api/runs/${id}/analysis`, {})).status, 202);
   assert.equal((await api('DELETE', `/api/runs/${id}`)).status, 200);
   await new Promise((r) => setTimeout(r, 1500)); // 被停下的工作有時間結束、試著寫入
-  assert.equal(existsSync(path.join(dataDir, id)), false);
+  assert.equal(existsSync(path.join(dataDir, 'runs', id)), false);
   assert.equal((await api('GET', `/api/runs/${id}`)).status, 404);
   assert.doesNotMatch(app.log().slice(logBefore), /Error|已經刪除/);
 });

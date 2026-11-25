@@ -80,9 +80,10 @@ after(async () => {
 
 const URL_OK = 'https://www.youtube.com/watch?v=abcdefghijk';
 const post = (base: string, url: string, body: unknown) => fetch(`${base}${url}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-const runDirs = () => (existsSync(dataDir) ? readdirSync(dataDir) : []);
-const readRun = (id: string) => JSON.parse(readFileSync(path.join(dataDir, id, 'run.json'), 'utf8'));
-const readTranscript = (id: string) => JSON.parse(readFileSync(path.join(dataDir, id, 'transcript.json'), 'utf8'));
+const runsFolder = path.join(dataDir, 'runs');
+const runDirs = () => (existsSync(runsFolder) ? readdirSync(runsFolder) : []);
+const readRun = (id: string) => JSON.parse(readFileSync(path.join(dataDir, 'runs', id, 'run.json'), 'utf8'));
+const readTranscript = (id: string) => JSON.parse(readFileSync(path.join(dataDir, 'runs', id, 'transcript.json'), 'utf8'));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const reset = () => {
   audioRequests = [];
@@ -215,7 +216,7 @@ test('transcript: a reference with timestamps and punctuation needs no audio and
   assert.equal(readTranscript(runId).via, 'reference');
   assert.equal(readTranscript(runId).voices, undefined); // 沒有轉錄音訊：沒有說話者
   assert.deepEqual(readTranscript(runId).cues.map((c: { text: string }) => c.text), ['各位觀眾，', '大家好。', '今天談預算。']);
-  assert.equal(readFileSync(path.join(dataDir, runId, 'reference.txt'), 'utf8'), REF_FULL);
+  assert.equal(readFileSync(path.join(dataDir, 'runs', runId, 'reference.txt'), 'utf8'), REF_FULL);
   assert.deepEqual(readRun(runId).source.reference, { timestamps: true, punctuation: true });
 });
 
@@ -337,6 +338,6 @@ test('speakers: a client that gives up does not stop the search; the result is s
   await pending;
   for (let i = 0; i < 200 && readRun(runId).stages.speakers.status !== 'done'; i++) await sleep(25);
   assert.equal(readRun(runId).stages.speakers.status, 'done');
-  const saved = JSON.parse(readFileSync(path.join(dataDir, runId, 'speakers.json'), 'utf8'));
+  const saved = JSON.parse(readFileSync(path.join(dataDir, 'runs', runId, 'speakers.json'), 'utf8'));
   assert.deepEqual(saved.candidates.map((c: { name: string }) => c.name), ['林志明', '陳美玲', '張建國']);
 });

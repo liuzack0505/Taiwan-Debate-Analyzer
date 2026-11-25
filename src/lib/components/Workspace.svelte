@@ -7,14 +7,21 @@
   import SpeakersStep from './SpeakersStep.svelte';
   import UnitsStep from './UnitsStep.svelte';
   import StepBanner from './StepBanner.svelte';
+  import { collectionOf, UNSORTED, UNSORTED_NAME } from '../shared/collections.ts';
 
   let step = $derived(app.step);
   let isRun = $derived(app.view === 'run');
   let hasTranscript = $derived(app.showSteps);
   let hasResults = $derived(app.showResults && app.labels.size > 0);
+  let home = $derived(app.runId ? collectionOf(app.collections, app.runId) : null); // 這筆分析所在的分區
 </script>
 
 {#if app.view === 'new' || app.view === 'run'}
+  {#if isRun}
+    <a class="coll-back" id="collection-back" href="/?collection={encodeURIComponent(home?.id ?? UNSORTED)}">
+      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M9 3L5 7l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>{home?.name ?? UNSORTED_NAME}
+    </a>
+  {/if}
   <StepBanner steps={app.steps} onPick={isRun ? (id) => app.setStep(id) : undefined} />
 
   {#snippet gate(text: string, to: 'source' | 'speakers' | 'units' | 'analysis', label: string)}
@@ -37,3 +44,8 @@
     {@render gate('還沒有分析結果，先完成「逐句分類」。', 'analysis', '前往逐句分類')}
   {/if}
 {/if}
+
+<style>
+  .coll-back { display: inline-flex; align-items: center; gap: 6px; margin: 20px 0 -8px; color: var(--muted); font-size: var(--fs-s); text-decoration: none; }
+  .coll-back:hover { color: var(--ink); }
+</style>

@@ -116,3 +116,49 @@ test('a run is deleted from its tile after a confirmation in the tile; cancel ke
   await expect(page.locator('#open-error')).toContainText('找不到這筆分析');
   expect(errors.filter((e) => !/404/.test(e))).toEqual([]);
 });
+
+// 放在最後：它把分析移到分區，前面的測試都假設首頁看得到兩張卡片
+test('collections: add one, drag a tile onto it, reorder by dragging, and the run page links back to it', async ({ page }) => {
+  const errors = consoleErrors(page);
+  await page.goto(site.url + '/');
+  await expect(page.locator('#runs-title')).toHaveText('未歸類');
+  await expect(page.locator('.tile').first()).toBeVisible();
+  const n = await page.locator('.tile').count();
+  for (const name of ['2026地方選舉', '2026公投']) {
+    await page.click('#collection-add');
+    await page.fill('#collection-new', name);
+    await page.press('#collection-new', 'Enter');
+    await expect(page.locator('#runs-title')).toHaveText(name); // 新的分區打開了
+  }
+  await expect(page.locator('#collections .coll-name')).toHaveText(['2026地方選舉', '2026公投', '未歸類']);
+  await page.click('[data-collection="unsorted"] .coll-pick');
+  await expect(page).toHaveURL(`${site.url}/?collection=unsorted`);
+  const run = await page.locator('.tile-wrap').first().getAttribute('data-tile');
+  await page.locator(`[data-tile="${run}"]`).dragTo(page.locator('#collections .coll').nth(1)); // 「2026公投」
+  await expect(page.locator('.tile')).toHaveCount(n - 1);
+  await expect(page.locator('#collections .coll-n')).toHaveText(['0', '1', String(n - 1)]);
+  // 「2026公投」拖到「2026地方選舉」的上半部：排到前面
+  await page.locator('#collections .coll').nth(1).dragTo(page.locator('#collections .coll').first(), { targetPosition: { x: 20, y: 4 } });
+  await expect(page.locator('#collections .coll-name')).toHaveText(['2026公投', '2026地方選舉', '未歸類']);
+  await page.click('#collections .coll >> nth=0 >> .coll-pick');
+  await expect(page.locator('.tile')).toHaveCount(1);
+  await page.reload();
+  await expect(page.locator('#runs-title')).toHaveText('2026公投');
+  await page.click(`[data-run="${run}"]`);
+  await expect(page.locator('#collection-back')).toHaveText('2026公投');
+  await page.click('#collection-back');
+  await expect(page.locator('#runs-title')).toHaveText('2026公投');
+  // 雙擊改名；刪除分區時分析回到未歸類
+  await page.dblclick('#collections .coll >> nth=0 >> .coll-pick');
+  await page.fill('#collections input.coll-input', '2026全國性公投');
+  await page.press('#collections input.coll-input', 'Enter');
+  await expect(page.locator('#collections .coll-name').first()).toHaveText('2026全國性公投');
+  await page.hover('#collections .coll >> nth=0');
+  await page.click('#collections .coll >> nth=0 >> [data-delete-collection]');
+  await expect(page.locator('.coll-ask')).toContainText('1 筆分析會移到未歸類');
+  await page.click('[data-delete-collection-ok]');
+  await expect(page.locator('#collections .coll-name')).toHaveText(['2026地方選舉', '未歸類']);
+  await expect(page.locator('#runs-title')).toHaveText('未歸類');
+  await expect(page.locator('.tile')).toHaveCount(n);
+  expect(errors).toEqual([]);
+});

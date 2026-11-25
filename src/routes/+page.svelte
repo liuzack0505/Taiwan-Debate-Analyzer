@@ -1,17 +1,22 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { page } from '$app/state';
   import { app } from '#lib/client/app.svelte.ts';
   import HomeForm from '#lib/components/HomeForm.svelte';
   import HowSteps from '#lib/components/HowSteps.svelte';
   import RunTiles from '#lib/components/RunTiles.svelte';
 
-  // 首頁：網址表單、五個步驟、分析紀錄的卡片，不打開任何一筆
+  // 首頁：網址表單、五個步驟、分析紀錄的卡片（一次看一個分區），不打開任何一筆
   $effect(() =>
     untrack(() => {
       app.closeRun();
       void app.loadRuns();
     })
   );
+  $effect(() => {
+    const q = page.url.searchParams.get('collection');
+    untrack(() => app.openCollection(q));
+  });
 </script>
 
 <HomeForm />

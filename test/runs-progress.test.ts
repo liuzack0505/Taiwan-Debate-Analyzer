@@ -8,7 +8,7 @@ const dir = mkdtempSync(path.join(tmpdir(), 'debate-runs-progress-'));
 process.env.DATA_DIR = path.join(dir, 'data');
 const { createRun, getRun, listRuns, liveProgress, setProgress, setStage } = await import('../src/lib/server/runs.ts');
 
-const onDisk = (id: string) => JSON.parse(readFileSync(path.join(process.env.DATA_DIR!, id, 'run.json'), 'utf8'));
+const onDisk = (id: string) => JSON.parse(readFileSync(path.join(process.env.DATA_DIR!, 'runs', id, 'run.json'), 'utf8'));
 const P = (done: number) => ({ phase: 'classify', done, total: 10 });
 
 test('progress of a running step lives in memory only: getRun and the list show it, run.json never has it', async () => {
@@ -40,7 +40,7 @@ test('done, failed and cancelled steps clear the progress, and a late report aft
 test('reporting and reading progress never touch the run files', async () => {
   const { id } = await createRun({ source: { kind: 'sample' } });
   await setStage(id, 'analysis', { status: 'running' });
-  rmSync(path.join(process.env.DATA_DIR!, id), { recursive: true, force: true }); // 檔案都不在了，記憶體的進度照樣能報、能讀
+  rmSync(path.join(process.env.DATA_DIR!, 'runs', id), { recursive: true, force: true }); // 檔案都不在了，記憶體的進度照樣能報、能讀
   await setProgress(id, 'analysis', P(5));
   assert.deepEqual(liveProgress(id), { running: true, stage: 'analysis', progress: P(5) });
 });

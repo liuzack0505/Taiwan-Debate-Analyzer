@@ -6,7 +6,7 @@ import { test } from 'vitest';
 
 const base = mkdtempSync(path.join(tmpdir(), 'debate-runs-'));
 process.env.DATA_DIR = path.join(base, 'data');
-const { INTERRUPTED, completeStage, createRun, dataDir, getRun, isRunId, listRuns, recordStage, recoverInterrupted, setStage, updateStageFileWhileRunning } = await import('../src/lib/server/runs.ts');
+const { INTERRUPTED, completeStage, createRun, runsDir, getRun, isRunId, listRuns, recordStage, recoverInterrupted, setStage, updateStageFileWhileRunning } = await import('../src/lib/server/runs.ts');
 
 const youtube = { kind: 'youtube' as const, url: 'https://youtu.be/dQw4w9WgXcQ', videoId: 'dQw4w9WgXcQ', title: 'T' };
 const cues = [{ start: 0, end: 2, text: 'hi' }];
@@ -17,7 +17,7 @@ test('createRun makes data/<uuid>/run.json with five pending steps and validates
   assert.equal(run.version, 1);
   assert.deepEqual(Object.keys(run.stages), ['transcript', 'speakers', 'units', 'analysis', 'summary']);
   assert.ok(Object.values(run.stages).every((s) => s.status === 'pending'));
-  assert.ok(existsSync(path.join(dataDir(), run.id, 'run.json')));
+  assert.ok(existsSync(path.join(runsDir(), run.id, 'run.json')));
   assert.deepEqual(run.candidates, []);
   // @ts-expect-error 不合法的來源種類
   await assert.rejects(createRun({ source: { kind: 'tv' } }), /source\.kind/);
@@ -64,10 +64,10 @@ test('finishing an earlier step again discards the later steps (state and file)'
   await completeStage(id, 'transcript', { cues });
   await completeStage(id, 'speakers', { speakers: ['mod'] });
   await completeStage(id, 'analysis', { labels: [] });
-  assert.ok(existsSync(path.join(dataDir(), id, 'analysis.json')));
+  assert.ok(existsSync(path.join(runsDir(), id, 'analysis.json')));
   const run = await completeStage(id, 'speakers', { speakers: ['c1'] }); // 重新切分
   assert.equal(run.stages.analysis.status, 'pending');
-  assert.ok(!existsSync(path.join(dataDir(), id, 'analysis.json')));
+  assert.ok(!existsSync(path.join(runsDir(), id, 'analysis.json')));
   assert.equal(run.stages.transcript.status, 'done'); // 前面的不動
   assert.deepEqual((await getRun(id)).speakers.speakers, ['c1']);
 });
@@ -77,12 +77,12 @@ test('listRuns is newest first, ignores foreign folders and survives corrupt or 
   await new Promise((r) => setTimeout(r, 5));
   const b = await createRun({ source: { kind: 'sample' } });
   const bad = '11111111-1111-4111-8111-111111111111';
-  mkdirSync(path.join(dataDir(), bad), { recursive: true });
-  writeFileSync(path.join(dataDir(), bad, 'run.json'), '{ 這不是 json');
+  mkdirSync(path.join(runsDir(), bad), { recursive: true });
+  writeFileSync(path.join(runsDir(), bad, 'run.json'), '{ 這不是 json');
   const old = '22222222-2222-4222-8222-222222222222';
-  mkdirSync(path.join(dataDir(), old), { recursive: true });
-  writeFileSync(path.join(dataDir(), old, 'run.json'), JSON.stringify({ version: 99, id: old, stages: {} }));
-  mkdirSync(path.join(dataDir(), 'not-a-run'), { recursive: true });
+  mkdirSync(path.join(runsDir(), old), { recursive: true });
+  writeFileSync(path.join(runsDir(), old, 'run.json'), JSON.stringify({ version: 99, id: old, stages: {} }));
+  mkdirSync(path.join(runsDir(), 'not-a-run'), { recursive: true });
   const list = await listRuns();
   const ids = list.map((r) => r.id);
   assert.ok(ids.indexOf(b.id) < ids.indexOf(a.id));
@@ -133,7 +133,7 @@ test('concurrent writes to one run are serialised: run.json stays valid and no t
   // 逐字稿完成會讓後面的步驟回到 pending（佇列照順序執行：先 15 次切分狀態，再逐字稿完成，最後分析 running）
   assert.equal(run.stages.speakers.status, 'pending');
   assert.equal(run.stages.analysis.status, 'running');
-  assert.ok(readdirSync(path.join(dataDir(), id)).every((f) => !f.endsWith('.tmp')));
+  assert.ok(readdirSync(path.join(runsDir(), id)).every((f) => !f.endsWith('.tmp')));
 });
 
 test('recordStage marks running, then done with the saved result; on failure or abort it marks failed and rethrows', async () => {
@@ -174,16 +174,16 @@ test('redoing the speakers keeps units.json and sets the unit step pending; comp
   await completeStage(id, 'summary', { model: 'm', at: 't', candidates: [] });
   let run = await completeStage(id, 'speakers', { speakers: ['c1'] });
   assert.equal(run.stages.units.status, 'pending');
-  assert.ok(existsSync(path.join(dataDir(), id, 'units.json')), '單位留著，沒改到的輪次還用得上');
-  assert.ok(!existsSync(path.join(dataDir(), id, 'analysis.json')));
+  assert.ok(existsSync(path.join(runsDir(), id, 'units.json')), '單位留著，沒改到的輪次還用得上');
+  assert.ok(!existsSync(path.join(runsDir(), id, 'analysis.json')));
   await completeStage(id, 'analysis', { labels: [] });
   run = await completeStage(id, 'units', { model: 'm', turns: [] });
   assert.equal(run.stages.analysis.status, 'pending');
   assert.equal(run.stages.summary.status, 'pending');
-  assert.ok(!existsSync(path.join(dataDir(), id, 'analysis.json')));
+  assert.ok(!existsSync(path.join(runsDir(), id, 'analysis.json')));
   // 重做逐字稿：單位也丟掉
   run = await completeStage(id, 'transcript', { cues });
-  assert.ok(!existsSync(path.join(dataDir(), id, 'units.json')));
+  assert.ok(!existsSync(path.join(runsDir(), id, 'units.json')));
 });
 
 test('redoing the analysis, the speakers or the transcript removes the summary file and sets the step pending', async () => {
@@ -193,11 +193,11 @@ test('redoing the analysis, the speakers or the transcript removes the summary f
     await completeStage(id, 'speakers', { speakers: ['mod'] });
     await completeStage(id, 'analysis', { labels: [] });
     await completeStage(id, 'summary', { model: 'm', at: 't', candidates: [] });
-    assert.ok(existsSync(path.join(dataDir(), id, 'summary.json')));
+    assert.ok(existsSync(path.join(runsDir(), id, 'summary.json')));
     assert.equal((await getRun(id)).summary.model, 'm');
     const run = await completeStage(id, earlier, earlier === 'analysis' ? { labels: [] } : earlier === 'speakers' ? { speakers: ['c1'] } : { cues });
     assert.equal(run.stages.summary.status, 'pending', earlier);
-    assert.ok(!existsSync(path.join(dataDir(), id, 'summary.json')), earlier);
+    assert.ok(!existsSync(path.join(runsDir(), id, 'summary.json')), earlier);
   }
 });
 
@@ -236,11 +236,11 @@ test('updateStageFileWhileRunning writes only while the step is running', async 
   await completeStage(id, 'speakers', { speakers: ['mod'] });
   await completeStage(id, 'analysis', { labels: [] });
   assert.equal(await updateStageFileWhileRunning(id, 'summary', () => ({ n: 1 })), null); // 還沒開始：不寫
-  assert.ok(!existsSync(path.join(dataDir(), id, 'summary.json')));
+  assert.ok(!existsSync(path.join(runsDir(), id, 'summary.json')));
   await setStage(id, 'summary', { status: 'running' });
   assert.deepEqual(await updateStageFileWhileRunning(id, 'summary', (cur) => ({ n: (cur?.n ?? 0) + 1 })), { n: 1 });
   assert.deepEqual(await updateStageFileWhileRunning(id, 'summary', (cur) => ({ n: cur.n + 1 })), { n: 2 });
   await completeStage(id, 'speakers', { speakers: ['c1'] }); // 前面的步驟重新做完：摘要回到 pending
   assert.equal(await updateStageFileWhileRunning(id, 'summary', () => ({ n: 99 })), null);
-  assert.ok(!existsSync(path.join(dataDir(), id, 'summary.json')));
+  assert.ok(!existsSync(path.join(runsDir(), id, 'summary.json')));
 });

@@ -1,4 +1,4 @@
-// 每一次分析（run）存在 data/<uuid>/ 裡：run.json（來源、候選人、三個步驟的狀態）加上每個步驟完成時寫下的結果檔。
+// 每一次分析（run）存在 data/runs/<uuid>/ 裡（分區的清單在 data/collections.json，見 sections.ts）：run.json（來源、候選人、三個步驟的狀態）加上每個步驟完成時寫下的結果檔。
 // 只用檔案系統，沒有資料庫。所有寫入都是先寫暫存檔再 rename（中途當掉不會留下寫一半的檔案），
 // 同一個 run 的寫入排隊執行（狀態更新和結果不會互相覆蓋）。
 import { randomUUID } from 'node:crypto';
@@ -9,6 +9,8 @@ import { state } from './state.ts';
 
 // 預設放在啟動網站的資料夾（npm start / npm run dev 都在專案資料夾執行）裡的 data/；建置後的程式碼在 build/ 裡，不能用程式檔的位置算
 export const dataDir = () => path.resolve(process.env.DATA_DIR || path.join(process.cwd(), 'data'));
+// 每一筆分析的資料夾都在 data/runs/ 裡；資料夾不會因為分區改了而搬動
+export const runsDir = () => path.join(dataDir(), 'runs');
 
 export const STAGES: StageName[] = ['transcript', 'speakers', 'units', 'analysis', 'summary']; // 依序：抓逐字稿 → 講者 → 切分單位（使用者按了才做）→ Jev 分類 → 政見摘要（使用者要了才做）
 export const STATUSES: StageStatus[] = ['pending', 'running', 'done', 'failed'];
@@ -40,10 +42,10 @@ export function logJobError(e: unknown): void {
 
 export const isRunId = (id: unknown): id is string => typeof id === 'string' && UUID.test(id);
 
-// 只接受格式正確的 uuid，並確認算出來的路徑還在 data 目錄裡面
+// 只接受格式正確的 uuid，並確認算出來的路徑還在 data/runs 目錄裡面
 function runPath(id: unknown, ...rest: string[]): string {
   if (!isRunId(id)) throw new RunError('不合法的分析編號', 400);
-  const base = dataDir();
+  const base = runsDir();
   const p = path.resolve(base, id, ...rest);
   if (p !== path.join(base, id) && !p.startsWith(path.join(base, id) + path.sep)) throw new RunError('不合法的路徑', 400);
   return p;
@@ -143,7 +145,7 @@ export async function createRun({ source, candidates = [], moderator = null }: N
   };
   await mkdir(runPath(id), { recursive: true });
   await writeJson(runPath(id, 'run.json'), run);
-  return run;
+  return run; // 新的分析不在任何分區裡（未歸類）
 }
 
 // 使用者貼的對照逐字稿原文（放在這筆分析的資料夾，「從這一步繼續」重試時不用再貼一次）
@@ -199,6 +201,17 @@ export interface FullRun {
   reference: string | null; // 使用者給的對照逐字稿原文（沒有就是 null）
 }
 
+// 這個編號的分析存在（資料夾在）：移到分區之前檢查
+export async function runExists(id: unknown): Promise<boolean> {
+  try {
+    await stat(runPath(id));
+    return true;
+  } catch (e) {
+    if (e instanceof RunError) throw e;
+    return false;
+  }
+}
+
 export async function getRun(id: string): Promise<FullRun> {
   const run = withLive(id, await readRun(id));
   const out = { run } as FullRun;
@@ -239,7 +252,7 @@ const summary = (run: Run): RunSummary => ({
 export async function listRuns(): Promise<RunSummary[]> {
   let names: string[] = [];
   try {
-    names = await readdir(dataDir());
+    names = await readdir(runsDir());
   } catch {
     return [];
   }
@@ -410,7 +423,7 @@ export async function recordStage<R>(id: string, stage: StageName, work: () => P
 }
 
 // 刪除一次分析，依序：檢查編號和資料夾 → 記成已刪除（之後的寫入都拒絕）→ 停掉它所有進行中的工作 →
-// 取消發佈 → 在它的寫入佇列裡刪掉整個資料夾（已經開始的寫入先寫完）。讀不了的分析也可以刪
+// 取消發佈 → 從分區拿掉 → 在它的寫入佇列裡刪掉整個資料夾（已經開始的寫入先寫完）。讀不了的分析也可以刪
 export async function deleteRun(id: string): Promise<void> {
   const dir = runPath(id);
   try {
@@ -426,6 +439,8 @@ export async function deleteRun(id: string): Promise<void> {
   live.delete(id);
   const { unpublish } = await import('./publish.ts'); // publish.ts 也用到這個檔案：用的時候才載入，避免互相引用
   await unpublish(id);
+  const { dropRun } = await import('./collections.ts');
+  await dropRun(id);
   const prev = locks.get(id) || Promise.resolve();
   await prev.catch(() => {});
   await rm(dir, { recursive: true, force: true });

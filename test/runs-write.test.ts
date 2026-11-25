@@ -52,7 +52,7 @@ const payload = (n: number) => ({ n, labels: Array.from({ length: 2000 }, (_, i)
 
 test('saves succeed while the same file is read repeatedly, in this process and in another one', { timeout: 120000 }, async () => {
   const run = await createRun({ source: { kind: 'sample' } });
-  const file = path.join(process.env.DATA_DIR!, run.id, 'analysis.json');
+  const file = path.join(process.env.DATA_DIR!, 'runs', run.id, 'analysis.json');
   await updateStageFile(run.id, 'analysis', () => payload(-1));
   const reader = fork(new URL('../scripts/file-reader.mjs', import.meta.url), [file, '8'], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
   let stop = false;

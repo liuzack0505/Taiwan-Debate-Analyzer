@@ -22,7 +22,7 @@ const truth: string[] = JSON.parse(readFileSync(new URL('../scripts/sample-truth
 const candidates = sample.candidates.map((c, i): Candidate => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
 const transcript = { cues: sample.cues };
 const speakers = { candidates, speakers: truth, corrections: [], segments: [] };
-const file = (id: string, name: string) => path.join(runs.dataDir(), id, name);
+const file = (id: string, name: string) => path.join(runs.runsDir(), id, name);
 
 // 一筆切分完成、可以分析的分析
 async function readyRun() {

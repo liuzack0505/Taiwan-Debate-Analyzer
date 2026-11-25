@@ -1,6 +1,7 @@
 // 公開網站讀資料：瀏覽器用 fetch 讀 examples/ 裡的檔案；建置（預先產生頁面）時直接讀檔案。只讀，沒有任何寫入或 API
 import { href } from './paths.ts';
 import type { Bundle } from '#lib/shared/publish.ts';
+import { collectionOf, OTHER, OTHER_NAME, type Collection } from '#lib/shared/collections.ts';
 
 export interface IndexEntry {
   id: string;
@@ -32,6 +33,23 @@ export async function loadIndex(fetchFn: Fetch): Promise<IndexEntry[] | null> {
   } catch {
     return import.meta.env.SSR ? [] : null; // 建置時沒有發佈過就是空的清單
   }
+}
+
+// 分區（照本機排的順序，只有發佈了的分析）。沒有這個檔案就是沒有分區
+export async function loadCollections(fetchFn: Fetch): Promise<Collection[]> {
+  try {
+    const list = await readExample('collections.json', fetchFn);
+    return Array.isArray(list) ? (list as Collection[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+// 一筆分析的頁面回到哪一區：它的分區；不在任何一區時，有分區就是「其他」，沒有分區就是 null（回到所有分析）
+export function homeOf(collections: Collection[], id: string): { id: string; name: string } | null {
+  const c = collectionOf(collections, id);
+  if (c) return { id: c.id, name: c.name };
+  return collections.length ? { id: OTHER, name: OTHER_NAME } : null;
 }
 
 export async function loadBundle(id: string, fetchFn: Fetch): Promise<Bundle | null> {

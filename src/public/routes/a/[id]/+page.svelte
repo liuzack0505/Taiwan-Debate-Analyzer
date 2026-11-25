@@ -4,4 +4,4 @@
   let { data } = $props();
 </script>
 
-<PublicAnalysis bundle={data.bundle} publishedAt={data.publishedAt} />
+<PublicAnalysis bundle={data.bundle} publishedAt={data.publishedAt} home={data.home} />

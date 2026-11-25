@@ -3,8 +3,9 @@
   import { tick } from 'svelte';
   import { app, type RunSummary } from '../client/app.svelte.ts';
   import { KIND_LABEL, stepStates, tileStatus } from '../client/util.ts';
+  import { RUN_DRAG } from '../shared/collections.ts';
 
-  // 一次分析的卡片：點了打開；右上角的刪除按鈕先在卡片裡問一次（不用瀏覽器的對話框），確定了才刪
+  // 一次分析的卡片：點了打開；拖到左邊的分區名字上就移到那一區；右上角的刪除按鈕先在卡片裡問一次（不用瀏覽器的對話框），確定了才刪
   let { run }: { run: RunSummary } = $props();
 
   const when = (t?: string) => (t ? new Date(t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
@@ -38,7 +39,16 @@
   }
 </script>
 
-<div class="tile-wrap" data-tile={run.id}>
+<div
+  class="tile-wrap"
+  role="listitem"
+  data-tile={run.id}
+  draggable={asking ? undefined : 'true'}
+  ondragstart={(e) => {
+    e.dataTransfer?.setData(RUN_DRAG, run.id);
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+  }}
+>
   {#if run.unreadable}
     <div class="tile unreadable" data-run={run.id} title={run.error || ''}>
       <span class="tile-pic"></span>

@@ -13,7 +13,7 @@ const runs = await import('../src/lib/server/runs.ts');
 const { state } = await import('../src/lib/server/state.ts');
 
 const source = { kind: 'youtube' as const, url: 'https://youtu.be/dQw4w9WgXcQ', videoId: 'dQw4w9WgXcQ', title: 'T' };
-const folder = (id: string) => path.join(runs.dataDir(), id);
+const folder = (id: string) => path.join(runs.runsDir(), id);
 afterEach(() => vi.restoreAllMocks());
 
 test('deleting a run removes its folder and takes it off the run list', async () => {

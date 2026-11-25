@@ -1,7 +1,10 @@
 // 公開首頁：標題、卡片（最新的在前）、數量、空的清單、讀不到清單
 import { flushSync, mount, unmount } from 'svelte';
-import { afterEach, beforeEach, expect, test } from 'vitest';
-import PublicHome from '../../src/public/components/PublicHome.svelte';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+
+const goto = vi.fn(async () => {});
+vi.mock('$app/navigation', () => ({ goto }));
+const { default: PublicHome } = await import('../../src/public/components/PublicHome.svelte');
 import type { IndexEntry } from '../../src/public/lib/data.ts';
 
 let target: HTMLElement;
@@ -16,8 +19,8 @@ afterEach(() => {
   target.remove();
 });
 const entry = (id: string, title: string, over: Partial<IndexEntry> = {}): IndexEntry => ({ id, title, videoId: 'Uu0abOLw5bs', candidates: ['甲', '乙'], duration: 372, publishedAt: '2026-10-29T08:00:00.000Z', ...over });
-const show = (index: IndexEntry[] | null) => {
-  comp = mount(PublicHome, { target, props: { index } });
+const show = (index: IndexEntry[] | null, collections: { id: string; name: string; runs: string[] }[] = []) => {
+  comp = mount(PublicHome, { target, props: { index, collections } });
   flushSync();
 };
 
@@ -63,4 +66,28 @@ test('the list cannot be read: an error line and no count', () => {
   show(null);
   expect(target.querySelector('#index-error')!.textContent).toContain('讀不到分析清單');
   expect(target.querySelector('#runs-count')).toBeNull();
+});
+
+test('collections: the local order, 其他 last, and only the cards of the chosen one', () => {
+  show([entry('a', '市長'), entry('b', '公投'), entry('c', '沒分'), entry('d', '議員')], [
+    { id: 's1', name: '2026地方選舉', runs: ['a', 'd'] },
+    { id: 's2', name: '2026公投', runs: ['b'] },
+  ]);
+  const chips = [...target.querySelectorAll('#collections .pub-coll')];
+  expect(chips.map((b) => [b.getAttribute('data-collection'), b.textContent])).toEqual([['s1', '2026地方選舉2'], ['s2', '2026公投1'], ['other', '其他1']]);
+  expect(target.querySelector('#h-runs')!.textContent).toBe('2026地方選舉');
+  expect(target.querySelector('#runs-count')!.textContent).toBe('共 2 場');
+  expect([...target.querySelectorAll('a.tile')].map((a) => a.getAttribute('data-id'))).toEqual(['a', 'd']);
+  (chips[2] as HTMLElement).click();
+  flushSync();
+  expect(goto).toHaveBeenCalledWith('?collection=other', { replace: true, shallow: true });
+  expect(target.querySelector('#h-runs')!.textContent).toBe('其他');
+  expect([...target.querySelectorAll('a.tile')].map((a) => a.getAttribute('data-id'))).toEqual(['c']);
+});
+
+test('no collections: no collection list, all analyses under 所有分析', () => {
+  show([entry('a', '一'), entry('b', '二')]);
+  expect(target.querySelector('#collections')).toBeNull();
+  expect(target.querySelector('#h-runs')!.textContent).toBe('所有分析');
+  expect(target.querySelectorAll('a.tile').length).toBe(2);
 });

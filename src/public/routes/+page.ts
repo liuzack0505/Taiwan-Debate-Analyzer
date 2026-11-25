@@ -1,4 +1,7 @@
 import type { Load } from '@sveltejs/kit';
-import { loadIndex } from '../lib/data.ts';
+import { loadCollections, loadIndex } from '../lib/data.ts';
 
-export const load: Load = async ({ fetch }) => ({ index: await loadIndex(fetch) });
+export const load: Load = async ({ fetch }) => {
+  const [index, collections] = await Promise.all([loadIndex(fetch), loadCollections(fetch)]);
+  return { index, collections };
+};

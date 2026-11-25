@@ -24,10 +24,12 @@ import { capInputs, policyInputs, staleCandidates } from '../shared/policy.ts';
 import { classifyEstimate, formatEstimate, exchangeEstimate, summaryEstimate, turnModelEstimate } from '../shared/estimates.ts';
 import type { Candidate, Cue, Label, Mark, Point, Progress, Run, Segment, Sentence, SummaryFile, UnitLink } from '../shared/types.ts';
 import { unitCard } from '../shared/explore.ts';
+import { UNSORTED, type Collection } from '../shared/collections.ts';
 import type { ExploreSource } from './explore-source.ts';
 import { defaultStep, redoWarning, type ResultsTab, type StepId, stepStates, type StepState } from './util.ts';
 import { api, labeled, whoOf } from './util.ts';
 
+const COLLECTION_KEY = 'debate-analyzer.collection';
 type Split = { state: 'idle' | 'running' | 'ok' | 'error'; error: string };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type RunSummary = { id: string; createdAt?: string; source?: any; candidates?: string[]; stages?: any; published?: boolean; unreadable?: boolean; error?: string };
@@ -49,6 +51,8 @@ export class AppState {
   view = $state<'home' | 'new' | 'run' | 'settings' | 'explore'>('home'); // 現在在首頁、新分析頁（/new）、某一筆（/runs/<id>）、設定頁（/settings）還是某一筆的探索頁（/runs/<id>/explore）
   stepPick = $state<StepId | null>(null); // 網址（?step=）或使用者點的步驟；沒有就跟著「第一個還沒做完的步驟」走
   runs = $state<RunSummary[]>([]); // 伺服器上所有分析的摘要（分析紀錄清單）
+  collections = $state<Collection[]>([]); // 分區（照使用者排的順序）；不在任何一區的分析是未歸類
+  collection = $state<string>(UNSORTED); // 首頁正在看的分區（網址的 ?collection=）
   openError = $state(''); // 打不開這筆的原因（找不到、編號不對）
 
   // 來源表單
@@ -292,11 +296,49 @@ export class AppState {
   async deleteRun(id: string) {
     await api('DELETE', `/api/runs/${id}`);
     this.runs = this.runs.filter((r) => r.id !== id);
+    this.collections = this.collections.map((s) => ({ ...s, runs: s.runs.filter((r) => r !== id) })); // 伺服器也從分區拿掉了
   }
   async loadRuns() {
     try {
-      this.runs = (await api('GET', '/api/runs')).runs;
+      const [r, s] = await Promise.all([api('GET', '/api/runs'), api('GET', '/api/collections')]);
+      this.runs = r.runs;
+      this.collections = s.collections;
     } catch {}
+  }
+
+  // ---------- 分區（失敗丟出錯誤，讓側欄顯示） ----------
+  // 首頁選一個分區：記在網址和這個瀏覽器（下次沒有 ?collection= 時打開它）
+  pickCollection(id: string) {
+    this.collection = id;
+    try {
+      localStorage.setItem(COLLECTION_KEY, id);
+    } catch {}
+    void goto(`/?collection=${encodeURIComponent(id)}`, { replace: true, shallow: true });
+  }
+  // 打開首頁：網址的 ?collection=，沒有就是上次選的，再沒有就是未歸類
+  openCollection(fromUrl: string | null) {
+    let last: string | null = null;
+    try {
+      last = localStorage.getItem(COLLECTION_KEY);
+    } catch {}
+    this.collection = fromUrl || last || UNSORTED;
+  }
+  async createCollection(name: string) {
+    this.collections = (await api('POST', '/api/collections', { name })).collections;
+    return this.collections[this.collections.length - 1];
+  }
+  async renameCollection(id: string, name: string) {
+    this.collections = (await api('PATCH', `/api/collections/${id}`, { name })).collections;
+  }
+  async deleteCollection(id: string) {
+    this.collections = (await api('DELETE', `/api/collections/${id}`)).collections;
+  }
+  async orderCollections(ids: string[]) {
+    this.collections = (await api('PUT', '/api/collections/order', { ids })).collections;
+  }
+  // collection 是 null：移到未歸類
+  async moveRun(runId: string, collection: string | null) {
+    this.collections = (await api('PUT', `/api/runs/${runId}/collection`, { collection })).collections;
   }
   // 目前這筆的某一步剛剛開始／失敗：先在畫面上反映（之後 loadRuns 會用伺服器上的為準）
   localStage(stage: string, status: string, error?: string) {

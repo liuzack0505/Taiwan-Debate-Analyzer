@@ -69,7 +69,7 @@ Jev has a confidence for each answer. An answer below the confidence threshold (
 
 ## Data structure
 
-The service keeps each analysis in the `data/<id>/` folder:
+The service keeps each analysis in the `data/runs/<id>/` folder. The collections at the left of the home page (for example 2026地方選舉, 2026公投) are in `data/collections.json`: drag a tile onto a collection name to move the analysis, double-click a name to rename it, and drag a name to change the order. An analysis in no collection is in 「未歸類」. A change of the collections also changes `examples/collections.json` of the public site, with no new publish. The folder of each analysis has:
 
 | File | Content |
 |---|---|

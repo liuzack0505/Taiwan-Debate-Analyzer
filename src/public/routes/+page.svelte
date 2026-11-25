@@ -5,4 +5,4 @@
 </script>
 
 <svelte:head><title>政見發表會逐句分析</title></svelte:head>
-<PublicHome index={data.index} />
+<PublicHome index={data.index} collections={data.collections} />

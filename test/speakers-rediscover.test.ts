@@ -50,7 +50,7 @@ const api = async (base: string, method: string, url: string, body?: unknown): P
   const res = await fetch(`${base}${url}`, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
   return { status: res.status, body: await res.json() };
 };
-const file = (id: string, name: string) => path.join(dataDir, id, name);
+const file = (id: string, name: string) => path.join(dataDir, 'runs', id, name);
 const readJson = (id: string, name: string) => JSON.parse(readFileSync(file(id, name), 'utf8'));
 const waitStage = async (id: string, stage: string, status: string) => {
   for (let i = 0; i < 200; i++) {
