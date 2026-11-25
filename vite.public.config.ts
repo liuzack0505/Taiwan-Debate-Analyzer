@@ -21,7 +21,8 @@ const base = process.env.PUBLIC_BASE ?? '';
 const out = process.env.PUBLIC_OUT || 'build-public';
 
 export default defineConfig({
-  define: { __PUBLIC_BASE__: JSON.stringify(base) },
+  // SITE_URL：網站的完整網址（例如 https://example.pages.dev），給分享預覽圖（og:image）用，要完整網址才有效
+  define: { __PUBLIC_BASE__: JSON.stringify(base), __SITE_URL__: JSON.stringify((process.env.SITE_URL ?? '').replace(/\/$/, '')) },
   plugins: [
     sveltekit({
       // 404.html：沒有預先產生的網址由瀏覽器自己讀資料並畫出來（建置之後才發佈的分析、或是找不到）
