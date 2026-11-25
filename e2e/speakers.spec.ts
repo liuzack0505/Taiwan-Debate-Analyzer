@@ -139,7 +139,7 @@ test('step 1 of a saved run: rename, renumber, add, delete, drag and find again 
   await expect(page.locator('#saved-candidates')).toBeVisible();
   await expect(page.locator('#cand-rows .pre-row[data-cand]')).toHaveCount(3);
   await expect(page.locator('#cand-rows .pre-name').first()).toHaveValue('林志明');
-  await expect(page.locator('#cand-rows .pre-mod')).toContainText('王大明');
+  await expect(page.locator('#saved-candidates .pre-mod')).toHaveCount(0);
   await expect(page.locator('#rediscover')).toBeVisible();
   const list = async () => (await post('GET', `/api/runs/${id}`)).speakers.candidates.map((c: { name: string; number: number | null }) => `${c.name}:${c.number}`);
 

@@ -36,16 +36,14 @@ test('home form opens the new analysis page, which finds the candidates by itsel
   await expect(page.locator('#pre-cands')).toBeVisible(); // 沒有按任何按鈕，候選人自己找出來
   await expect(page.locator('#load-status')).toContainText('找到 3 位候選人和主持人');
   expect(await page.locator('#pre-rows .pre-name').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))).toEqual(['林志明', '陳美玲', '張建國']);
-  await expect(page.locator('#pre-moderator')).toHaveValue('王大明');
   expect(fakes.audio.length).toBe(0); // 只讀了標題和說明
   expect(fakes.chat.length).toBe(1);
 
-  // 改：刪掉陳美玲、改張建國的號次、加一位、改主持人
+  // 改：刪掉陳美玲、改張建國的號次、加一位
   await page.click('#pre-rows [data-del="1"]');
   await page.locator('#pre-rows .pre-num').nth(1).fill('9');
   await page.click('#pre-add');
   await page.locator('#pre-rows .pre-name').last().fill('手動加的人');
-  await page.fill('#pre-moderator', '李主持');
   await expect(page.locator('#load')).toHaveText('開始轉錄');
   await page.click('#load');
 
@@ -54,7 +52,7 @@ test('home form opens the new analysis page, which finds the candidates by itsel
   await expect(page.locator('#transcript .line')).toHaveText([/各位觀眾大家好，/, /今天談預算。/, /接下來請候選人發言。/]);
   await expect(page.locator('#cand-chips .chip:not(.add)')).toHaveCount(3);
   await expect(page.locator('#cand-chips')).toContainText('手動加的人');
-  expect(fakes.audio.at(-1).provider.options.azure.phraseList.phrases).toEqual(['林志明', '張建國', '手動加的人', '李主持']);
+  expect(fakes.audio.at(-1).provider.options.azure.phraseList.phrases).toEqual(['林志明', '張建國', '手動加的人', '王大明']);
   expect(fakes.chat.length).toBe(1); // 轉錄完找講者時沿用確認過的候選人，不再問模型
   await expect(page.locator('#step-banner [data-step="source"] .bc[data-state="done"]')).toHaveCount(1);
   expect(errors).toEqual([]);

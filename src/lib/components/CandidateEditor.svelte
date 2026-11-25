@@ -5,7 +5,7 @@
   import { RowDrag } from '../client/rowdrag.svelte.ts';
   import { moveCandidate, nextNumber } from '../shared/candidates.ts';
 
-  // 轉錄前確認候選人（還沒轉錄，不建立紀錄）：可以改名字、號次、刪掉或自己加；主持人在最下面
+  // 轉錄前確認候選人（還沒轉錄，不建立紀錄）：可以改名字、號次、刪掉或自己加
   // 號次自動補：新加的一列拿還沒有人用的最小號次；抓住號次圓圈拖到另一列，號次跟著順序走
   const drag = new RowDrag((from, to) => app.pre && (app.pre.rows = moveCandidate(app.pre.rows, from, to)));
   async function add() {
@@ -43,6 +43,5 @@
       {/each}
     </div>
     <button class="btn dashed" id="pre-add" type="button" style="align-self: flex-start" onclick={add}>加入候選人</button>
-    <label class="pre-mod">主持人：<input id="pre-moderator" type="text" maxlength="40" autocomplete="off" aria-label="主持人" bind:value={app.pre.moderator} /></label>
   </div>
 {/if}

@@ -4,7 +4,7 @@
   import { RowDrag } from '../client/rowdrag.svelte.ts';
   import { nextNumber, validNumber } from '../shared/candidates.ts';
 
-  // 一筆已經存好的分析，第 1 步的「候選人」卡片：和新分析頁一樣的列（號次圓圈、姓名、號次、刪除），加入候選人、再找一次、主持人。
+  // 一筆已經存好的分析，第 1 步的「候選人」卡片：和新分析頁一樣的列（號次圓圈、姓名、號次、刪除），加入候選人、再找一次。
   // 轉錄做完就能改（和講者與段落是同一份資料、同一種儲存，有分析時先確認）；轉錄進行中和範例資料只能看，欄位停用、沒有任何控制項
   let editable = $derived(app.canEditSpeakers);
   let draft = $state<{ name: string; number: string | number } | null>(null);
@@ -94,6 +94,5 @@
     {#if editable && !draft && app.candidates.length < 12}
       <button class="btn dashed" id="add-candidate" type="button" style="align-self: flex-start" onclick={add}>加入候選人</button>
     {/if}
-    <p class="pre-mod">主持人：<strong>{app.moderator || '—'}</strong></p>
   </div>
 </section>
