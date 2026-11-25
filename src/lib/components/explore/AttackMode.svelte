@@ -6,6 +6,7 @@
   import type { Who } from '../../client/util.ts';
   import AttackMatrix from '../AttackMatrix.svelte';
   import Switcher from './Switcher.svelte';
+  import { tapTwice } from '../../client/double-tap.ts';
 
   // 面板的「攻擊」模式：「攻擊誰」矩陣；點一格，面板換成這一格的攻擊（一次一句、上一句、下一句、回到表格），
   // 每一句附上回應它的單位（被攻擊的人連到這句攻擊的，任何類別，標出類別）。點攻擊句或回應，畫布就移到那裡
@@ -73,7 +74,7 @@
       <button type="button" class="ep-back" id="attack-back" onclick={onBack}>← 回到表格</button>
     {/if}
     {#if cell && item}
-      <button type="button" class="ep-card atk" class:focus={focusId === item.attack.id} id="attack-current" data-attack={item.attack.id} data-attack-unit={item.attack.id} onclick={() => onUnit(item.attack.id)} ondblclick={() => onPlay(item.attack.id)}>
+      <button type="button" class="ep-card atk" class:focus={focusId === item.attack.id} id="attack-current" data-attack={item.attack.id} data-attack-unit={item.attack.id} onclick={() => onUnit(item.attack.id)} ondblclick={() => onPlay(item.attack.id)} onpointerup={(e) => tapTwice(e, item.attack.id, () => onPlay(item.attack.id))}>
         <span class="ep-meta"><span class="dot" style="--c:{who(item.attack.speaker).color}"></span>{nameOf(item.attack.speaker)}・{fmtTime(item.attack.start)}</span>
         <span class="tx">{preview(item.attack.text, 80)}</span>
       </button>
@@ -82,7 +83,7 @@
         <ol class="ep-units" aria-label="回應">
           {#each item.replies as r (r.id)}
             <li>
-              <button type="button" class="ep-unit" class:focus={focusId === r.id} data-attack-unit={r.id} onclick={() => onUnit(r.id)} ondblclick={() => onPlay(r.id)}>
+              <button type="button" class="ep-unit" class:focus={focusId === r.id} data-attack-unit={r.id} onclick={() => onUnit(r.id)} ondblclick={() => onPlay(r.id)} onpointerup={(e) => tapTwice(e, r.id, () => onPlay(r.id))}>
                 <span class="dot" style="--c:{who(r.speaker).color}"></span><span class="t">{fmtTime(r.start)}</span><span class="tx">{nameOf(r.speaker)}：{preview(r.text, 16)}</span>{#if eff(r.id)}<span class="cat" data-category={eff(r.id)}>{L('function', eff(r.id)!)}</span>{/if}
               </button>
             </li>

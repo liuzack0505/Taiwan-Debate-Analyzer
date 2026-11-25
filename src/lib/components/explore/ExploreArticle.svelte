@@ -3,6 +3,7 @@
   import type { Paragraph } from '../../shared/explore.ts';
   import type { Who } from '../../client/util.ts';
   import { FN_VAR } from '../../client/util.ts';
+  import { tapTwice } from '../../client/double-tap.ts';
 
   // 探索頁的逐字稿：像一篇文章，一段是一位講者連續說的話；段落種類換的地方有標題。
   // 每個單位是段落裡自己一行的文字，底線是它的類別顏色（只有候選人的單位有類別），可以點；連點兩下從那裡播影片（不會選到文字）。
@@ -72,6 +73,7 @@
             tabindex="0"
             onclick={() => onUnit(u.id)}
             ondblclick={() => onPlay(u.id)}
+            onpointerup={(e) => tapTwice(e, u.id, () => onPlay(u.id))}
             onpointerenter={(e) => e.pointerType !== 'touch' && onHover(u.id, e.currentTarget)}
             onpointerleave={() => onLeave(u.id)}
             onmousedown={(e) => e.detail > 1 && e.preventDefault()}

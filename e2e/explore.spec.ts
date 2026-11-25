@@ -523,9 +523,14 @@ test('the video tab: a double click plays from a unit in any tab, the playing un
   await expect(page.locator('#video-time')).toHaveCount(0);
   await expect(playing(page)).toHaveCount(0);
 
-  // 點一下什麼都不做；連點兩下，影片從那裡播，那一句標成正在播
+  // 提示：影片分頁和指標停在一句上的卡片都說連點兩下可以播
+  await expect(page.locator('#video-hint')).toHaveText('連點兩下句子開始播放影片');
   const unit = page.locator('[data-unit]').nth(6);
   const uid = await unit.getAttribute('data-unit');
+  await unit.hover();
+  await expect(page.locator('#unit-card-hint')).toHaveText('連點兩下從這句開始放影片');
+
+  // 點一下什麼都不做；連點兩下，影片從那裡播，那一句標成正在播
   await unit.click();
   expect((await yt(page)).seeks).toHaveLength(0);
   await unit.dblclick();
@@ -613,6 +618,9 @@ test('the explore page without a video has no video area; when the player script
   await expect(page.locator('#explore-video, [data-mode="video"]')).toHaveCount(0);
   await page.locator('[data-unit]').nth(3).dblclick(); // 沒有影片，連點兩下也不會壞
   await expect(page.locator('#ex-article .u.playing')).toHaveCount(0);
+  await page.locator('[data-unit]').nth(5).hover(); // 卡片不說可以播
+  await expect(page.locator('#unit-card')).toBeVisible();
+  await expect(page.locator('#unit-card-hint')).toHaveCount(0);
 
   // 有影片但播放器的程式載不進來：一般嵌入加說明，沒有跟隨
   const id = await runWithVideo(page);
@@ -932,6 +940,32 @@ test('on a wide screen: the column clears the mini-map, the graph of a point sta
   expect(cb.x + cb.width).toBeLessThanOrEqual(1440);
   expect(cb.y + cb.height).toBeLessThan(m.y); // 在指標上面
   expect(errors).toEqual([]);
+});
+
+test('on a touch screen: a double tap on a unit plays the video from it once; one tap does not', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  const page = await ctx.newPage();
+  const errors = consoleErrors(page);
+  await stubYouTube(page);
+  const id = await runWithVideo(page);
+  await page.goto(`${site.url}/runs/${id}/explore`);
+  const unit = page.locator('#ex-article [data-unit]').first();
+  await expect(unit).toBeVisible();
+  await page.waitForFunction(() => Boolean((window as unknown as { __yt?: unknown }).__yt));
+  const b = (await unit.boundingBox())!;
+  const at = { x: b.x + Math.min(20, b.width / 2), y: b.y + b.height / 2 };
+  await page.touchscreen.tap(at.x, at.y);
+  await page.waitForTimeout(500); // 兩次點得太開：不算連點兩下
+  await page.touchscreen.tap(at.x, at.y);
+  expect((await yt(page)).seeks).toHaveLength(0);
+  await page.waitForTimeout(500);
+  await page.touchscreen.tap(at.x, at.y);
+  await page.touchscreen.tap(at.x, at.y);
+  await expect.poll(async () => (await yt(page)).seeks.length).toBe(1);
+  await page.waitForTimeout(700);
+  expect((await yt(page)).seeks).toHaveLength(1); // 瀏覽器自己的 dblclick 不會再播一次
+  expect(errors).toEqual([]);
+  await ctx.close();
 });
 
 test('on a touch screen: a tap on a box of the graph shows the replied-to units in the sheet until a tap on empty canvas; a folded sheet stays folded', async ({ browser }) => {

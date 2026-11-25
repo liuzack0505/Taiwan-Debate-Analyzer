@@ -102,11 +102,15 @@
     playTime = t;
     if (t > 0) started = true;
   }
-  // 從這個單位開始播，並且重新跟隨
+  // 從這個單位開始播，並且重新跟隨。觸控螢幕的連點兩下和瀏覽器的 dblclick 可能都送來：剛剛才從同一句開始播就不理
+  let lastPlay = { id: '', t: 0 };
   function play(id: string) {
     const u = byId.get(id);
     cancelClick();
+    const now = performance.now();
+    if (lastPlay.id === id && now - lastPlay.t < 600) return;
     if (!u || !videoId || noSync || !player?.seek(u.start)) return;
+    lastPlay = { id, t: now };
     playTime = u.start;
     started = true;
     follow = true;
@@ -530,6 +534,7 @@
     {:else}
       <div class="ex-vbar">
         <button type="button" class="btn small" id="follow" aria-pressed={follow} onclick={toggleFollow}>{follow ? '跟隨中' : '跟隨'}</button>
+        <span class="ex-vhint" id="video-hint">連點兩下句子開始播放影片</span>
       </div>
     {/if}
   </div>
@@ -643,6 +648,7 @@
         {#if f.jev !== undefined}<p class="uc-model" data-jev={kind}>Haiku 重選，Jev：{app.L(kind, f.jev)}{f.conf !== undefined ? ` ${pct(f.conf)}` : ''}</p>{/if}
         {#if f.changed}<p class="uc-model" data-model={kind}>使用者改過，模型：{app.L(kind, f.model)}{f.conf !== undefined ? ` ${pct(f.conf)}` : ''}</p>{/if}
       {/each}
+      {#if videoId && !noSync}<p class="uc-hint" id="unit-card-hint">連點兩下從這句開始放影片</p>{/if}
     </div>
   {/if}
 
@@ -695,6 +701,7 @@
   .ex-vbar { display: flex; align-items: center; gap: 10px; padding: 10px 2px 0; }
   .ex-vbar .btn[aria-pressed='true'] { background: var(--accent); color: #fff; }
   .ex-vnote { margin: 8px 2px 0; font-size: 13px; color: var(--muted); }
+  .ex-vhint { font-size: var(--fs-xs); color: var(--muted); }
   .ex-lines { position: absolute; top: 0; left: 0; pointer-events: none; overflow: visible; }
   .ex-lines marker path { fill: var(--accent); }
   .line { fill: none; stroke: var(--accent); stroke-width: 2.5; opacity: 0.75; }
@@ -707,6 +714,7 @@
   .uc-v { flex: 1 1 auto; font-weight: 600; }
   .uc-conf { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .uc-model { margin: 0 0 4px 42px; font-size: 12px; color: var(--muted); }
+  .uc-hint { margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--line); font-size: var(--fs-xs); color: var(--muted); }
   .edge-card { position: fixed; z-index: 30; width: min(360px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: hidden; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); pointer-events: none; font-size: 14px; }
   .ec-unit { padding: 8px 10px; border-radius: 12px; background: var(--paper); }
   .ec-who { margin: 0 0 2px; font-size: 12px; color: var(--muted); }

@@ -4,6 +4,7 @@
   import type { Sentence, SummaryFile } from '../../shared/types.ts';
   import type { Who } from '../../client/util.ts';
   import Switcher from './Switcher.svelte';
+  import { tapTwice } from '../../client/double-tap.ts';
 
   // 面板的「結論」模式：用 ‹ › 換候選人、換政見方向（都是一個圈），列出那個方向的主張；點一項主張，畫布標出它依據的單位，
   // 面板換成這項主張和依據的單位（上一句、下一句、取消）。取消回到主張清單（畫布移回去由外面做）
@@ -91,7 +92,7 @@
         <ol class="ep-units" aria-label="依據的發言">
           {#each units as u (u.id)}
             <li>
-              <button type="button" class="ep-unit" class:focus={focusId === u.id} data-idea-unit={u.id} onclick={() => onUnit(u.id)} ondblclick={() => onPlay(u.id)}>
+              <button type="button" class="ep-unit" class:focus={focusId === u.id} data-idea-unit={u.id} onclick={() => onUnit(u.id)} ondblclick={() => onPlay(u.id)} onpointerup={(e) => tapTwice(e, u.id, () => onPlay(u.id))}>
                 <span class="dot" style="--c:{who(u.speaker).color}"></span><span class="t">{fmtTime(u.start)}</span><span class="tx">{nameOf(u.speaker)}：{preview(u.text, 16)}</span>
               </button>
             </li>

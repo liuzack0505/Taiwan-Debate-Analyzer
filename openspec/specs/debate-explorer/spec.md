@@ -155,13 +155,13 @@ A back button in the panel body and Escape SHALL return the panel to the matrix 
 - **THEN** the panel shows the matrix again and no unit is highlighted
 
 ### Requirement: The panel has a video tab
-When the run has a YouTube video, the panel SHALL have a fifth tab 「影片」 after 結論, with the video and a 跟隨 button. The panel SHALL still open on 發言組成. When the user changes to another tab, the video SHALL be hidden and SHALL keep playing. When the run has no video, the panel SHALL have no 影片 tab.
+When the run has a YouTube video, the panel SHALL have a fifth tab 「影片」 after 結論, with the video, a 跟隨 button and, next to the button, the muted hint 「連點兩下句子開始播放影片」. The panel SHALL still open on 發言組成. When the user changes to another tab, the video SHALL be hidden and SHALL keep playing. When the run has no video, the panel SHALL have no 影片 tab.
 
-When the YouTube player cannot load, the 影片 tab SHALL show the plain embed of the video and a note that the video does not follow the text, and no 跟隨 button. The rest of the page SHALL work.
+When the YouTube player cannot load, the 影片 tab SHALL show the plain embed of the video and a note that the video does not follow the text, and no 跟隨 button and no hint. The rest of the page SHALL work.
 
 #### Scenario: Video tab
 - **WHEN** the user opens the explore page of a run with a video and chooses 影片
-- **THEN** the panel shows the video and the 跟隨 button
+- **THEN** the panel shows the video, the 跟隨 button and the hint 「連點兩下句子開始播放影片」
 
 #### Scenario: Another tab keeps playing
 - **WHEN** the video plays and the user changes to 回應鏈
@@ -176,7 +176,7 @@ When the YouTube player cannot load, the 影片 tab SHALL show the plain embed o
 - **THEN** the 影片 tab shows the plain embed and says that the video does not follow the text
 
 ### Requirement: A double click on a unit plays the video from it
-A double click on a unit on the canvas, in every tab, or on a unit in a list of the panel SHALL play the video from the start of that unit and SHALL NOT select text. A single click SHALL do only what it does now: in 回應鏈 it selects the chain of the unit, a click in a panel list moves the canvas to the unit, and in the other modes a click on the canvas does nothing to the video. The previous and next buttons, a change of tab, a matrix cell and an idea SHALL NOT move the video.
+A double click on a unit on the canvas, in every tab, or on a unit in a list of the panel SHALL play the video from the start of that unit and SHALL NOT select text. On a touch screen, two taps on the same unit within 350 ms SHALL count as a double click, also in a browser that does not send a double click for a double tap; the video SHALL start once, not twice. A single click SHALL do only what it does now: in 回應鏈 it selects the chain of the unit, a click in a panel list moves the canvas to the unit, and in the other modes a click on the canvas does nothing to the video. The previous and next buttons, a change of tab, a matrix cell and an idea SHALL NOT move the video.
 
 #### Scenario: Single click on the canvas
 - **WHEN** in the 發言組成 mode the user clicks a unit once
@@ -196,6 +196,14 @@ A double click on a unit on the canvas, in every tab, or on a unit in a list of 
 
 #### Scenario: Paging does not move the video
 - **WHEN** the user presses the next button of a chain, an attack or a source unit
+- **THEN** the video does not move
+
+#### Scenario: Double tap on a phone
+- **WHEN** on a touch screen the user taps a unit twice within 350 ms
+- **THEN** the video plays once from the start of the unit
+
+#### Scenario: Two slow taps
+- **WHEN** on a touch screen the user taps a unit, waits half a second and taps it again
 - **THEN** the video does not move
 
 ### Requirement: The playing unit is marked
@@ -240,7 +248,7 @@ When the canvas moves to a unit of the transcript because of the panel, because 
 - **THEN** the zoom is not below 65 % and the unit is above the sheet
 
 ### Requirement: A hover card shows the classification of a unit
-When the pointer rests on a unit of a candidate for 1 second, a floating card SHALL appear next to the unit. The card SHALL show the speaker and the time of the unit, the category (類別) and the topic (主題), each with the confidence of the model as a percentage. The card SHALL show only the results of the classification of the unit. It SHALL NOT show results of the reply, answer or follow-up calls. When the recheck model chose the category or the topic again (see `confidence-recheck`) and the value changed, the card SHALL show the line 「Haiku 重選，Jev：」 with the value and the confidence of Jev.
+When the pointer rests on a unit of a candidate for 1 second, a floating card SHALL appear next to the unit. The card SHALL show the speaker and the time of the unit, the category (類別) and the topic (主題), each with the confidence of the model as a percentage. The card SHALL show only the results of the classification of the unit. It SHALL NOT show results of the reply, answer or follow-up calls. When the recheck model chose the category or the topic again (see `confidence-recheck`) and the value changed, the card SHALL show the line 「Haiku 重選，Jev：」 with the value and the confidence of Jev. When the run has a video that the page can play, the card SHALL end with the muted hint 「連點兩下從這句開始放影片」; without a video, or when the player cannot load, it SHALL NOT show the hint.
 
 #### Scenario: Rest on a unit
 - **WHEN** the pointer stays on a candidate's attack unit about policy for 1 second
@@ -253,6 +261,14 @@ When the pointer rests on a unit of a candidate for 1 second, a floating card SH
 #### Scenario: A rechecked category
 - **WHEN** Jev chose 防禦 with 42 %, the recheck model chose 攻擊, and the pointer rests on the unit for 1 second
 - **THEN** the card shows 類別 攻擊 and the line 「Haiku 重選，Jev：防禦 42%」
+
+#### Scenario: Play hint
+- **WHEN** the run has a video and the pointer rests on a unit for 1 second
+- **THEN** the card ends with 「連點兩下從這句開始放影片」
+
+#### Scenario: No video
+- **WHEN** the run has no video and the pointer rests on a unit for 1 second
+- **THEN** the card has no play hint
 
 ### Requirement: Only candidate units under the pointer get a hover card
 The card SHALL NOT appear for units of the moderator or of other speakers, and SHALL NOT appear when a unit gets keyboard focus. Units SHALL NOT have a browser tooltip.
