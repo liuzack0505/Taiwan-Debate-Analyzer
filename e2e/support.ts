@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { startApp, type RunningApp } from '../test/helpers/app.ts';
+import { basicAnswer } from '../test/helpers/model-answers.ts';
+import { stepOf } from '../test/helpers/model.ts';
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -75,6 +77,11 @@ export class Fakes {
           const units = starts.map((from, k) => ({ from, to: (starts[k + 1] ?? Number(m![2]) + 1) - 1, replies: [], asks: false, setup: null }));
           return res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ units }) } }], usage: { cost: 0.001 } }));
         }
+        // 切分單位、講者模型、複查、討論點：最小但能用的答案（和沒有模型時的結果一樣）
+        const basic = basicAnswer(body.messages ?? []);
+        if (basic) return res.end(JSON.stringify({ choices: [{ message: { content: basic } }], usage: { cost: 0.001 } }));
+        // 不認得的請求：大聲失敗，不要拿候選人名單隨便回答
+        if (stepOf(body.messages ?? []) !== 'candidates') return res.writeHead(500).end(JSON.stringify({ error: { message: `假的 OpenRouter 不認得這個請求：${String(body.messages?.[0]?.content ?? '').slice(0, 40)}` } }));
         this.chat.push(body.messages?.at(-1)?.content ?? '');
         if (this.chatDelay) await sleep(this.chatDelay);
         res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ candidates: this.candidates, moderator: this.moderator }) } }] }));
@@ -107,7 +114,8 @@ export async function startSite(fakes: Fakes, { seconds = 8, env = {} }: { secon
   const dataDir = path.join(tmp, 'data');
   const app = await startApp({
     DATA_DIR: dataDir,
-    MOCK: '1',
+    TYPESAFE_API_KEY: '', // 逐句分類用關鍵字（不送 Jev）；語言模型和語音辨識都送到假的 OpenRouter
+    DEBATE_TEST_MOCK_REPLIES: '1', // 回應的連線、複查、討論點用模擬的（依輪次和類別）：探索頁的測試靠這份固定的資料
     CLOUD_ASR_RETRY_MS: '1',
     OPENROUTER_API_KEY: 'test',
     OPENROUTER_ENDPOINT: `${fakes.base}/chat`,

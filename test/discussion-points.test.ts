@@ -2,9 +2,10 @@
 // 討論線的標題（分析不再用，函式還在）：給模型的討論線、請求、檢查、重問一次、沒有標題時用開頭的字、沒有模型時的討論線
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { buildPointMessages, cutTitle, finishPoints, issueInput, issuePoints, ISSUE_REQUEST, ISSUE_SYSTEM, plainPoints, pointInput, POINT_REQUEST, POINT_SYSTEM, POINT_TITLE_MAX, titlePoints, validateIssues, validateTitles, withContext } from '../src/lib/server/discussion-points.ts';
-import type { ChatFn } from '../src/lib/server/exchanges.ts';
-import { SpeakerError } from '../src/lib/server/speakers.ts';
+import { cutTitle, finishPoints, issueInput, issuePoints, ISSUE_REQUEST, ISSUE_SYSTEM, plainPoints, POINT_TITLE_MAX, validateIssues, withContext } from '../src/lib/server/discussion-points.ts';
+import type { ChatAdapter as ChatFn } from '../src/lib/server/model-call.ts';
+import { usingModel } from './helpers/model.ts';
+import { ModelCallError } from '../src/lib/server/model-call.ts';
 import { exchangeView } from '../src/lib/shared/exchanges.ts';
 import type { Sentence, UnitLink } from '../src/lib/shared/types.ts';
 
@@ -36,29 +37,6 @@ test('the tracks of the fixture: two with replies and a question nobody answered
   assert.deepEqual(tracks, [['s0', 's1', 's2', 's3'], ['s4', 's5', 's6'], ['s7']]);
 });
 
-test('the input lists each track under its name with the speaker and the text of its units; a long unit is cut to its start and end', () => {
-  const text = pointInput(tracks.slice(0, 2), units, name);
-  assert.equal(text, '# 線 t1\n媒體提問人|請問營養午餐和松山機場？\n甲|午餐要改善。\n甲|機場要遷。\n乙|午餐有做，機場不能遷。\n\n# 線 t2\n甲|你的午餐政策失敗。\n乙|沒有失敗。\n甲|就是失敗。');
-  const long = [{ id: 'a', speaker: 'c1', text: `${'頭'.repeat(250)}\n${'尾'.repeat(250)}` }, { id: 'b', speaker: 'c2', text: '短\n的。' }];
-  assert.equal(pointInput([['a', 'b']], long, name), `# 線 t1\n甲|${'頭'.repeat(200)}……${'尾'.repeat(200)}\n乙|短 的。`);
-});
-
-test('the request: system prompt, the tracks, a limit on reasoning, no temperature', () => {
-  const m = buildPointMessages('# 線 t1');
-  assert.equal(m[0].content, POINT_SYSTEM);
-  assert.equal(m[1].content, '這場辯論的討論線：\n\n# 線 t1');
-  assert.deepEqual(POINT_REQUEST, { temperature: null, extra: { max_tokens: 12000, reasoning: { max_tokens: 4000 }, usage: { include: true } } });
-  assert.match(POINT_SYSTEM, /"titles"/);
-});
-
-test('each check rule: no titles object, a track with no title, a title that is not text; a title is trimmed and cut to the limit', () => {
-  for (const bad of [null, {}, { titles: 'x' }, { titles: ['午餐'] }]) assert.deepEqual(validateTitles(bad, 2), { titles: [null, null], errors: ['沒有 titles 物件'] });
-  const r = validateTitles({ titles: { t1: '  營養\n午餐  ', t2: '長'.repeat(30), t3: 5, t4: '  ', t9: '多的' } }, 5);
-  assert.deepEqual(r.titles, ['營養 午餐', '長'.repeat(POINT_TITLE_MAX), null, null, null]);
-  assert.deepEqual(r.errors, ['線 t3 沒有標題', '線 t4 沒有標題', '線 t5 沒有標題']);
-  assert.deepEqual(validateTitles(good, 2), { titles: ['營養午餐和松山機場', '午餐政策有沒有失敗'], errors: [] });
-});
-
 test('the saved points: one for each track in order, numbered from p1; a track with no title gets the first words of its first unit', () => {
   const made = finishPoints(tracks, (t) => (t[0] === 's0' ? '午餐和機場' : t[0] === 's4' ? '' : null), units);
   assert.deepEqual(made, [
@@ -71,81 +49,11 @@ test('the saved points: one for each track in order, numbered from p1; a track w
   assert.deepEqual(plainPoints([], units), []);
 });
 
-test('no track, or only tracks of one unit: no request; the title is the first words', async () => {
-  const { chatFn, calls } = answer(good);
-  assert.deepEqual(await titlePoints([], units, name, { chatFn, model: 'm' }), { points: [], errors: [], requests: 0, cost: 0 });
-  assert.deepEqual(await titlePoints([['s7']], units, name, { chatFn, model: 'm' }), { points: [{ id: 'p1', title: '都更的門檻你要怎麼辦，請你說清…', units: ['s7'] }], errors: [], requests: 0, cost: 0 });
-  assert.equal(calls.length, 0);
-});
-
-test('one request when the answer passes; the model and the request options are sent; a track of one unit is not sent', async () => {
-  const { chatFn, calls } = answer(good);
-  const r = await titlePoints(tracks, units, name, { chatFn, model: 'x/y' });
-  assert.deepEqual(r, {
-    points: [
-      { id: 'p1', title: '營養午餐和松山機場', units: ['s0', 's1', 's2', 's3'] },
-      { id: 'p2', title: '午餐政策有沒有失敗', units: ['s4', 's5', 's6'] },
-      { id: 'p3', title: '都更的門檻你要怎麼辦，請你說清…', units: ['s7'] },
-    ],
-    errors: [],
-    requests: 1,
-    cost: 0.01,
-  });
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0][1].model, 'x/y');
-  assert.equal(calls[0][1].temperature, null);
-  assert.deepEqual(calls[0][1].extra, POINT_REQUEST.extra);
-  assert.equal(calls[0][0][1].content, `這場辯論的討論線：\n\n${pointInput(tracks.slice(0, 2), units, name)}`);
-  assert.ok(!String(calls[0][0][1].content).includes('都更'));
-});
-
-test('the names in the request are t1, t2… in the order of the tracks that are sent, not of all tracks', async () => {
-  const { chatFn, calls } = answer({ titles: { t1: '午餐政策', t2: '不存在的線' } });
-  const r = await titlePoints([['s7'], ['s4', 's5', 's6']], units, name, { chatFn, model: 'm' });
-  assert.match(String(calls[0][0][1].content), /^這場辯論的討論線：\n\n# 線 t1\n甲\|你的午餐政策失敗。/);
-  assert.deepEqual(r.points.map((p) => [p.id, p.title]), [['p1', '都更的門檻你要怎麼辦，請你說清…'], ['p2', '午餐政策']]);
-  assert.deepEqual(r.errors, []);
-});
-
-test('a failed check is asked once more with the reasons; a track that still has no title gets the first words of its first unit', async () => {
-  const bad = { titles: { t1: '午餐和機場' } };
-  const { chatFn, calls } = answer(bad, bad);
-  const r = await titlePoints(tracks, units, name, { chatFn, model: 'm' });
-  assert.equal(r.requests, 2);
-  assert.equal(r.cost, 0.02);
-  assert.deepEqual(calls[1][0].at(-2), { role: 'assistant', content: JSON.stringify(bad) });
-  assert.match(String(calls[1][0].at(-1)!.content), /這個回答有問題[\s\S]*線 t2 沒有標題/);
-  assert.deepEqual(r.errors, ['線 t2 沒有標題']);
-  assert.deepEqual(r.points.map((p) => p.title), ['午餐和機場', '你的午餐政策失敗。', '都更的門檻你要怎麼辦，請你說清…']);
-  const fixed = await titlePoints(tracks, units, name, { chatFn: answer(bad, good).chatFn, model: 'm' });
-  assert.deepEqual([fixed.requests, fixed.errors, fixed.points[1].title], [2, [], '午餐政策有沒有失敗']);
-});
-
-test('an answer that is not JSON twice fails the pass; a worse second answer keeps the first; a cancel stops before the request', async () => {
-  await assert.rejects(titlePoints(tracks, units, name, { chatFn: answer('不是 JSON', '還是不是').chatFn, model: 'm' }), SpeakerError);
-  // 是 JSON、但兩次都沒有 titles 物件：不失敗，每條線都用開頭的字
-  const none = await titlePoints(tracks, units, name, { chatFn: answer({ nothing: true }, { titles: [] }).chatFn, model: 'm' });
-  assert.deepEqual([none.requests, none.errors, none.points.map((p) => p.title)], [2, ['沒有 titles 物件'], plainPoints(tracks, units).map((p) => p.title)]);
-  const partial = { titles: { t2: '午餐政策' } };
-  for (const second of [{ nothing: true }, '壞掉']) {
-    const r = await titlePoints(tracks, units, name, { chatFn: answer(partial, second).chatFn, model: 'm' });
-    assert.deepEqual(r.points.map((p) => p.title).slice(0, 2), ['請問營養午餐和松山機場？', '午餐政策'], JSON.stringify(second));
-    assert.equal(r.requests, 2);
-  }
-  const late = await titlePoints(tracks, units, name, { chatFn: answer('不是 JSON', good).chatFn, model: 'm' });
-  assert.deepEqual([late.errors, late.points[0].title], [[], '營養午餐和松山機場']);
-  const ac = new AbortController();
-  ac.abort();
-  const { chatFn, calls } = answer(good);
-  await assert.rejects(titlePoints(tracks, units, name, { chatFn, signal: ac.signal, model: 'm' }), SpeakerError);
-  assert.equal(calls.length, 0);
-});
-
 // ---- 依議題分討論點 ----
 
 const LAST = '都更的門檻你要怎麼辦，請你說清…';
 const issues = { points: [{ title: '營養午餐', units: ['s0', 's1', 's3'] }, { title: '松山機場', units: ['s0', 's2', 's3'] }, { title: '午餐政策有沒有失敗', units: ['s4', 's5', 's6'] }, { title: '都更的門檻', units: ['s7'] }] };
-const issue = (t: string[][], chatFn: ChatFn, more: { signal?: AbortSignal; retries?: number } = {}) => issuePoints(t, units, name, view.pointsAt, { chatFn, model: 'm', ...more });
+const issue = (t: string[][], chatFn: ChatFn, more: { signal?: AbortSignal; retries?: number } = {}) => usingModel(chatFn, () => issuePoints(t, units, name, view.pointsAt, { model: 'm', ...more }));
 
 test('the issue input: each track under a heading, each unit with its id, speaker, text and the units it replies to; a target in another track is marked; a long unit is cut', () => {
   assert.equal(
@@ -199,7 +107,7 @@ test('issue points, no track: no request; only tracks of one unit: one request w
 
 test('issue points, an answer that passes: one request with the model and the options; a unit can be in two points; a track of one unit is sent too and can be its own point; the points are in time order', async () => {
   const { chatFn, calls } = answer(issues);
-  const r = await issuePoints(tracks, units, name, view.pointsAt, { chatFn, model: 'x/y' });
+  const r = await usingModel(chatFn, () => issuePoints(tracks, units, name, view.pointsAt, { model: 'x/y' }));
   assert.deepEqual(r, {
     points: [
       { id: 'p1', title: '營養午餐', units: ['s0', 's1', 's3'] },
@@ -256,7 +164,7 @@ test('issue points, units the model left out twice: a unit goes to the point of 
   const lv = exchangeView(lu, new Map(loose.map(([, , l], i) => [`s${i}`, l])));
   assert.deepEqual(lv.tracks(), [['s0'], ['s1', 's2'], ['s3'], ['s4', 's5'], ['s6', 's7']]);
   const only = { points: [{ title: '第五題', units: ['s6', 's7'] }] };
-  const c = await issuePoints(lv.tracks(), lu, name, lv.pointsAt, { chatFn: answer(only, only).chatFn, model: 'm' });
+  const c = await usingModel(answer(only, only).chatFn, () => issuePoints(lv.tracks(), lu, name, lv.pointsAt, { model: 'm' }));
   assert.deepEqual(c.points.map((p) => [p.id, p.title, p.units]), [['p1', '第一題？', ['s0']], ['p2', '第二題？', ['s1', 's2']], ['p3', '第三題？', ['s3']], ['p4', '第四題？', ['s4', 's5']], ['p5', '第五題', ['s6', 's7']]]);
 });
 
@@ -286,13 +194,13 @@ test('issue points: the answer with fewer units left out is kept; an answer that
   assert.deepEqual(better.points.map((p) => p.title), ['營養午餐', '失敗', LAST]);
   const late = await issue(tracks, answer('不是 JSON', issues).chatFn);
   assert.deepEqual([late.requests, late.errors, late.points.length], [2, [], 4]);
-  await assert.rejects(issue(tracks, answer('不是 JSON', '還是不是').chatFn), (e: Error) => e instanceof SpeakerError && /整理討論點時，模型的輸出無法使用：不是 JSON/.test(e.message));
-  await assert.rejects(issue(tracks, answer({ nothing: true }, { points: [] }).chatFn), SpeakerError);
-  await assert.rejects(issue(tracks, answer({ points: [{ title: '都不認得', units: ['s99'] }] }, { points: [{ title: '都不認得', units: ['s98'] }] }).chatFn), SpeakerError);
+  await assert.rejects(issue(tracks, answer('不是 JSON', '還是不是').chatFn), (e: Error) => e instanceof ModelCallError && /整理討論點時，模型的輸出無法使用：不是 JSON/.test(e.message));
+  await assert.rejects(issue(tracks, answer({ nothing: true }, { points: [] }).chatFn), ModelCallError);
+  await assert.rejects(issue(tracks, answer({ points: [{ title: '都不認得', units: ['s99'] }] }, { points: [{ title: '都不認得', units: ['s98'] }] }).chatFn), ModelCallError);
   const ac = new AbortController();
   ac.abort();
   const { chatFn, calls } = answer(issues);
-  await assert.rejects(issue(tracks, chatFn, { signal: ac.signal }), (e: Error) => e instanceof SpeakerError && e.message === '已取消');
+  await assert.rejects(issue(tracks, chatFn, { signal: ac.signal }), (e: Error) => e instanceof ModelCallError && e.message === '已取消');
   assert.equal(calls.length, 0);
 });
 

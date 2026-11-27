@@ -4,7 +4,8 @@ import { test } from 'vitest';
 import type { Label } from '../src/lib/shared/types.ts';
 import { buildClassifyQuestions } from '../src/lib/server/questions.ts';
 import { applyLabelRecheck, buildRecheckMessages, lowFields, RECHECK_REQUEST, RECHECK_SYSTEM, recheckBatch, validateRecheck, type RecheckItem } from '../src/lib/server/recheck.ts';
-import { SpeakerError } from '../src/lib/server/speakers.ts';
+import { ModelCallError } from '../src/lib/server/model-call.ts';
+import { usingModel } from './helpers/model.ts';
 
 const label = (over: Partial<Label> = {}): Label => ({ id: 's1', function: 'attack', functionConfidence: 0.97, functionProbs: {}, topic: 'character', topicConfidence: 0.49, target: 'c1', targetConfidence: 0.85, defenseType: 'counter_attack', defenseConfidence: 0.93, ...over });
 const cands = [{ id: 'c1', label: '1號 甲' }, { id: 'c2', label: '2號 乙' }];
@@ -47,7 +48,7 @@ test('a bad answer is asked once more with the problems; passing fields of both 
     const content = n === 1 ? { items: [{ id: 's1', answers: { function: 'maybe', topic: 'policy' } }, { id: 's2', answers: { target: 'c2', defense_type: 'denial' } }] } : { items: [{ id: 's1', answers: { function: 'maybe', topic: 'policy' } }, { id: 's2', answers: { target: 'c2', defense_type: 'denial' } }] };
     return { content: JSON.stringify(content), usage: { cost: 0.01 } };
   };
-  const r = await recheckBatch(items(), 't', { chatFn: chatFn as never, model: 'm' });
+  const r = await usingModel(chatFn as never, () => recheckBatch(items(), 't', { model: 'm' }));
   assert.equal(r.requests, 2);
   assert.equal(r.cost, 0.02);
   assert.equal(sent.length, 2);
@@ -57,10 +58,10 @@ test('a bad answer is asked once more with the problems; passing fields of both 
 });
 
 test('a network error stops the batch and is not swallowed', async () => {
-  await assert.rejects(recheckBatch(items(), 't', { chatFn: (async () => { throw new SpeakerError('斷線'); }) as never, model: 'm' }), /斷線/);
+  await assert.rejects(usingModel(() => { throw new ModelCallError('斷線'); }, () => recheckBatch(items(), 't', { model: 'm' })), /斷線/);
   const ac = new AbortController();
   ac.abort();
-  await assert.rejects(recheckBatch(items(), 't', { signal: ac.signal, chatFn: (async () => ({ content: '{}' })) as never, model: 'm' }), /已取消/);
+  await assert.rejects(usingModel(() => '{}', () => recheckBatch(items(), 't', { signal: ac.signal, model: 'm' })), /已取消/);
 });
 
 test('the new answer replaces the field; the answer of Jev is kept; the confidence stays; the same value counts as asked', () => {

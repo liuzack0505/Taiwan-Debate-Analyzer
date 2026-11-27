@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { basicAnswer } from './helpers/model-answers.ts';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -48,6 +49,8 @@ const fake = createServer((req, res) => {
       ];
       return res.end(JSON.stringify({ text: TEXT, words, segments, usage: { seconds: 8, cost: 0.002 } }));
     }
+    const basic = basicAnswer(body.messages ?? []); // 講者模型、分析的步驟：最小的答案，不算在找候選人的請求裡
+    if (basic) return res.end(JSON.stringify({ choices: [{ message: { content: basic } }] }));
     chatRequests.push(body.messages.at(-1).content);
     if (chatMode === 'slow') await new Promise((r) => setTimeout(r, 1500));
     const content = chatMode === 'garbage' ? 'sorry, no json' : JSON.stringify({ candidates: [{ name: '林志明', number: 1 }, { name: '陳美玲', number: 2 }, { name: '張建國', number: 3 }], moderator: '王大明' });
@@ -57,13 +60,14 @@ const fake = createServer((req, res) => {
 
 const apps: RunningApp[] = [];
 const start = async (env: Record<string, string>) => {
-  const a = await startApp({ DATA_DIR: dataDir, MOCK: '1', CLOUD_ASR_RETRY_MS: '1', ...env });
+  const a = await startApp({ DATA_DIR: dataDir, TYPESAFE_API_KEY: '' /* 逐句分類用關鍵字（不送 Jev）；語言模型送到假的 OpenRouter */, CLOUD_ASR_RETRY_MS: '1', ...env });
   apps.push(a);
   return a.url;
 };
 let named: string; // 標題和說明裡有候選人名字的伺服器
 let blank: string; // 標題和說明沒有名字的伺服器
 let long: string; // 影片比較長（7 段），測取消用
+let mock: string; // 模擬模式（MOCK=1）：不送任何要付費的請求
 before(async () => {
   await new Promise<void>((r) => fake.listen(0, r));
   const base = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
@@ -72,6 +76,7 @@ before(async () => {
   named = await start({ ...common, DEBATE_TEST_META: namedMeta });
   blank = await start({ ...common, DEBATE_TEST_META: JSON.stringify({ title: '一場沒有寫名字的影片', description: '歡迎收看' }) });
   long = await start({ ...common, DEBATE_TEST_META: namedMeta, DEBATE_TEST_AUDIO: wavFile(850, 'long.wav') });
+  mock = await start({ ...common, DEBATE_TEST_META: namedMeta, MOCK: '1' });
 });
 after(async () => {
   for (const a of apps) await a.stop();
@@ -340,4 +345,26 @@ test('speakers: a client that gives up does not stop the search; the result is s
   assert.equal(readRun(runId).stages.speakers.status, 'done');
   const saved = JSON.parse(readFileSync(path.join(dataDir, 'runs', runId, 'speakers.json'), 'utf8'));
   assert.deepEqual(saved.candidates.map((c: { name: string }) => c.name), ['林志明', '陳美玲', '張建國']);
+});
+
+test('transcript in mock mode: audio is refused with the reason; a reference with times and punctuation still works', async () => {
+  reset();
+  const refused = await transcribe(mock, { url: URL_OK, candidates: CANDS });
+  assert.equal(refused.stage.status, 'failed');
+  assert.match(refused.stage.error, /模擬模式/);
+  assert.equal(audioStarted, 0, 'no audio is sent');
+  const ok = await transcribe(mock, { url: URL_OK, reference: REF_FULL, candidates: CANDS });
+  assert.equal(ok.stage.status, 'done');
+  assert.equal(readTranscript(ok.runId).via, 'reference');
+  // 找候選人也不送請求：說明為什麼
+  const res = await post(mock, '/api/candidates', { url: URL_OK });
+  const body = await res.json();
+  assert.deepEqual(body.candidates, []);
+  assert.match(body.warning, /模擬模式/);
+  assert.equal(chatRequests.length, 0);
+  // 設定：模擬模式下沒有語言模型（金鑰有設也一樣），逐句分類是模擬的
+  const config = await (await fetch(`${mock}/api/config`)).json();
+  assert.deepEqual([config.mode, config.speakers.available, config.units.model, config.exchanges.model], ['mock', false, null, null]);
+  const live = await (await fetch(`${named}/api/config`)).json();
+  assert.deepEqual([live.mode, live.speakers.available], ['mock', true]); // 沒有 Jev 金鑰：分類模擬，語言模型照樣有
 });

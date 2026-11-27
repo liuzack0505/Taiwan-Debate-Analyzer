@@ -37,6 +37,8 @@ export interface SpeakersData {
   meta: { title: string; description: string } | null;
   /** 使用者確認過的段落（申論、提問、交叉詰問）；沒有就是整份一段申論 */
   sections?: Section[];
+  /** 找候選人、講者模型（含之後的重新建議）的語言模型請求花費合計（美元） */
+  modelCost?: number;
 }
 
 // 算出要存的講者結果。saved：這筆原本存的（保留舊的 corrections、meta 等）。sections：使用者這次送來的段落（沒送就保留原本存的）。
@@ -71,6 +73,7 @@ export function assignment({ candidates, marks, cues, saved = {}, sections, kind
     usedMeta: saved.usedMeta ?? false,
     meta: saved.meta ?? null,
     ...(cleanSections?.length ? { sections: cleanSections } : {}),
+    ...(saved.modelCost ? { modelCost: saved.modelCost } : {}),
   };
 }
 

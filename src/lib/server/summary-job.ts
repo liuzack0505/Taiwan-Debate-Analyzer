@@ -6,14 +6,12 @@ import { withEdits } from '../shared/label-edits.ts';
 import { policyInputs } from '../shared/policy.ts';
 import type { Label, SummaryCandidate, SummaryFile } from '../shared/types.ts';
 import { buildItems, savedBuild, candidateLabels } from './analysis.ts';
-import { summarizeCandidate, type SummaryChatFn } from './policy-summary.ts';
+import { summarizeCandidate } from './policy-summary.ts';
 import * as runs from './runs.ts';
 import { settingNum } from './settings.ts';
-import { chat, modelName, SpeakerError } from './speakers.ts';
+import { mockMode, modelName, ModelCallError, modelsOn } from './model-call.ts';
 import { startJob } from './stage-jobs.ts';
 
-// 測試可以換掉真的模型呼叫
-export const deps: { chatFn: SummaryChatFn } = { chatFn: chat };
 
 const progressOf = (done: number, total: number) => ({ phase: 'summary', done, total });
 
@@ -24,6 +22,8 @@ export async function startSummary(runId: string, { mode = 'restart' }: { mode?:
   const got = await runs.getRun(runId);
   const a = got.analysis;
   if (got.run.stages.analysis?.status !== 'done' || !a || a.complete === false || !got.transcript || !got.speakers) throw new runs.RunError('請先完成分析', 409);
+  // 沒有語言模型可以問：不開始（一位一位失敗沒有意義）
+  if (!modelsOn()) throw new runs.RunError(mockMode() ? '模擬模式（MOCK=1）不送政見摘要的請求' : '沒有設定 OPENROUTER_API_KEY：請在設定頁或 .env 設定後再按一次', 409);
 
   // 和網頁看到的一樣：從存好的檔案重建句子，再依標記、類別和使用者改過的類別選出每位候選人的政見句子
   const built = buildItems({ transcript: got.transcript, speakers: got.speakers, groups: a.groups, ...savedBuild(a) });
@@ -38,15 +38,16 @@ export async function startSummary(runId: string, { mode = 'restart' }: { mode?:
 
   const keep: SummaryCandidate[] = mode === 'continue' ? ((got.summary as SummaryFile | null)?.candidates ?? []).filter((c) => !c.error && perCandidate.some((p) => p.id === c.id)) : [];
   const total = perCandidate.length;
+  const keptCost = mode === 'continue' ? ((got.summary as SummaryFile | null)?.modelCost ?? 0) : 0;
 
   // 這一步開始時讀設定（設定頁存的值）：模型和同時做幾位候選人；做到一半改了設定也不換
   const model = modelName(); // 和找候選人、講者模型同一個
   const concurrency = settingNum('SUMMARY_CONCURRENCY');
   const order = perCandidate.map((p) => p.id);
   // 一位候選人的結果（換掉同一位候選人舊的）
-  const withEntry = (entry: SummaryCandidate) => (cur: SummaryFile | null): SummaryFile => {
+  const withEntry = (entry: SummaryCandidate, cost: number) => (cur: SummaryFile | null): SummaryFile => {
     const others = (cur?.candidates ?? keep).filter((c) => c.id !== entry.id);
-    return { model, at: new Date().toISOString(), candidates: [...others, entry].sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id)) };
+    return { model, at: new Date().toISOString(), candidates: [...others, entry].sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id)), modelCost: (cur?.modelCost ?? keptCost) + cost };
   };
 
   return startJob(runId, 'summary', {
@@ -56,7 +57,7 @@ export async function startSummary(runId: string, { mode = 'restart' }: { mode?:
     },
     work: async (job) => {
       // 接續時先把留下來的結果寫回檔案（restart 時檔案已刪掉）
-      if (mode === 'continue' && keep.length && !(await job.save((cur: SummaryFile | null) => cur ?? { model, at: new Date().toISOString(), candidates: keep }))) return;
+      if (mode === 'continue' && keep.length && !(await job.save((cur: SummaryFile | null) => cur ?? { model, at: new Date().toISOString(), candidates: keep, modelCost: keptCost }))) return;
       const results = new Map(keep.map((c) => [c.id, c]));
       let done = keep.length;
       let reset = false; // 這一步被重設了：其他候選人也不再寫任何東西
@@ -64,19 +65,22 @@ export async function startSummary(runId: string, { mode = 'restart' }: { mode?:
       const one = async (p: (typeof perCandidate)[number]) => {
         job.signal.throwIfAborted();
         let entry: SummaryCandidate;
+        let cost = 0;
         if (!p.inputs.length) entry = { id: p.id, inputIds: [], directions: [] }; // 沒有政見句子：不送請求
         else {
           try {
-            const r = await summarizeCandidate({ label: labelOf.get(p.id) || p.id, inputs: p.inputs, signal: job.signal, chatFn: deps.chatFn, model });
+            const r = await summarizeCandidate({ label: labelOf.get(p.id) || p.id, inputs: p.inputs, signal: job.signal, model });
+            cost = r.cost;
             entry = { id: p.id, inputIds: r.inputIds, ...(r.truncated ? { truncated: true as const } : {}), directions: r.directions };
           } catch (e) {
             job.signal.throwIfAborted();
-            if (!(e instanceof SpeakerError)) console.error(e);
+            cost = (e as { cost?: number }).cost ?? 0;
+            if (!(e instanceof ModelCallError)) console.error(e);
             entry = { id: p.id, inputIds: [], directions: [], error: (e as Error).message.slice(0, 300) };
           }
         }
         job.signal.throwIfAborted();
-        if (reset || !(await job.save(withEntry(entry)))) return void (reset = true);
+        if (reset || !(await job.save(withEntry(entry, cost)))) return void (reset = true);
         results.set(p.id, entry);
         await job.progress(progressOf(++done, total));
       };

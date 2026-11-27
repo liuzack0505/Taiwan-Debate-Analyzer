@@ -2,7 +2,7 @@ import type { RequestHandler } from './$types';
 import { json } from '@sveltejs/kit';
 import { isMock, jevModel } from '#lib/server/jev.ts';
 import { DEFENSE_LABELS, FUNCTION_LABELS, SECTION_LABELS, TOPIC_LABELS } from '#lib/server/questions.ts';
-import { hasKey, modelName } from '#lib/server/speakers.ts';
+import { modelName, modelsOn } from '#lib/server/model-call.ts';
 import { settingNum } from '#lib/server/settings.ts';
 import { canSplit, splitModel } from '#lib/server/unit-split.ts';
 import { canExchange, exchangeModel } from '#lib/server/exchanges.ts';
@@ -10,7 +10,7 @@ import { canExchange, exchangeModel } from '#lib/server/exchanges.ts';
 export const GET: RequestHandler = () =>
   json({
     mode: isMock() ? 'mock' : 'jev',
-    speakers: { available: hasKey(), model: hasKey() ? modelName() : null },
+    speakers: { available: modelsOn(), model: modelsOn() ? modelName() : null },
     units: { model: canSplit() ? splitModel() : null },
     exchanges: { model: canExchange() ? exchangeModel() : null },
     model: isMock() ? null : jevModel(),

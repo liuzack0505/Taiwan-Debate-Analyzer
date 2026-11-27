@@ -1,68 +1,20 @@
-// 這個檔案的後半（issuePoints）是分析用的討論點階段。前半是舊的「每條線一個標題」（titlePoints），分析已經不呼叫，只有測試用。
-// 討論線的標題：討論線是用連線連在一起的單位（shared/exchanges.ts 的 tracks），這裡不決定誰在哪一條線。
-// 兩個單位以上的線送一次請求給語言模型（和找連線同一個模型），每條線要一個標題。只有一個單位的線（沒有人回答的問題）不問：標題是它開頭的字。
-// 回答要通過檢查（每條線都有標題），不通過就把原因告訴模型重問一次，還是沒有標題的線用它第一個單位開頭的字。回答不是 JSON：分析失敗，接續時再做。
+// 討論點：讀全部的討論線（shared/exchanges.ts 的 tracks），請模型說出這場辯論爭了哪些事，每件事一個討論點（issuePoints）。
+// 沒有模型（模擬模式或沒有金鑰）時，每條線一個討論點，標題是它第一個單位開頭的字（plainPoints）。
 import { preview } from '../shared/explore.ts';
 import type { Point, Sentence } from '../shared/types.ts';
-import { exchangeModel, type ChatFn } from './exchanges.ts';
-import { chatFull, parseJsonLoose, SpeakerError } from './speakers.ts';
+import { exchangeModel } from './exchanges.ts';
+import { askChecked, ModelCallError, type ChatInput } from './model-call.ts';
 
-// 測試可以換掉真的模型呼叫
-export const deps: { chatFn: ChatFn } = { chatFn: chatFull };
-/** 不送 temperature；輸出最多 12000 token，其中推理最多 4000（不限制的話輸出會全部是推理、回答被截斷）；要 OpenRouter 回報花費 */
-export const POINT_REQUEST = { temperature: null, extra: { max_tokens: 12000, reasoning: { max_tokens: 4000 }, usage: { include: true } } } as const;
 /** 標題最多幾個字（模型給的超過就截掉） */
 export const POINT_TITLE_MAX = 20;
 /** 一條線給模型看的字數上限：太長的單位只給開頭和結尾 */
 const UNIT_CHARS = 400;
-
-export const POINT_SYSTEM = `你是辯論分析師。使用者會給一場辯論裡的幾條「討論線」。
-一條討論線是一串互相回應的話：有人提出問題或指控，對方回應，雙方再往下談。
-每條線開頭一行「# 線 t3」，接著每個單位一行「說話者|文字」，依時間。
-
-請給每條線一個標題，讓沒有看辯論的人一眼知道這條線在爭什麼。
-- 說出爭論的事，不寫誰對誰錯。
-- 一條線談了好幾件事時，標題說最主要的一兩件。
-- 兩條線談同一個議題時，標題要看得出它們的差別。
-- 臺灣的繁體中文，十五個字以內。
-
-只輸出一個 JSON 物件，不要其他文字：
-{"titles":{"t3":"…","t7":"…"}}`;
 
 type TextUnit = Pick<Sentence, 'id' | 'speaker' | 'text'>;
 const cut = (t: string) => {
   const c = [...t.replace(/\n/g, ' ')];
   return c.length > UNIT_CHARS ? `${c.slice(0, UNIT_CHARS / 2).join('')}……${c.slice(-UNIT_CHARS / 2).join('')}` : c.join('');
 };
-/** 線在請求裡的編號：t 加上第幾條（從 1 算） */
-const trackName = (k: number) => `t${k + 1}`;
-
-/** 給模型的討論線清單（tracks：要標題的線，每條是單位的編號） */
-export function pointInput(tracks: string[][], units: TextUnit[], nameOf: (speaker: string) => string): string {
-  const byId = new Map(units.map((u) => [u.id, u]));
-  return tracks.map((t, k) => [`# 線 ${trackName(k)}`, ...t.map((id) => `${nameOf(byId.get(id)!.speaker)}|${cut(byId.get(id)!.text)}`)].join('\n')).join('\n\n');
-}
-
-export function buildPointMessages(input: string) {
-  return [
-    { role: 'system' as const, content: POINT_SYSTEM },
-    { role: 'user' as const, content: `這場辯論的討論線：\n\n${input}` },
-  ];
-}
-
-// 檢查模型的回答：每條線的標題（去掉多的空白、截到上限），和所有的問題
-export function validateTitles(raw: unknown, count: number): { titles: (string | null)[]; errors: string[] } {
-  const got = (raw as { titles?: unknown })?.titles;
-  if (!got || typeof got !== 'object' || Array.isArray(got)) return { titles: Array.from({ length: count }, () => null), errors: ['沒有 titles 物件'] };
-  const errors: string[] = [];
-  const titles = Array.from({ length: count }, (_, k) => {
-    const v = (got as Record<string, unknown>)[trackName(k)];
-    const title = typeof v === 'string' ? [...v.replace(/\s+/g, ' ').trim()].slice(0, POINT_TITLE_MAX).join('') : '';
-    if (!title) errors.push(`線 ${trackName(k)} 沒有標題`);
-    return title || null;
-  });
-  return { titles, errors };
-}
 
 // 做成要存的討論線：依第一個單位的時間，編號 p1、p2…；沒有標題的用第一個單位開頭的字
 export function finishPoints(tracks: string[][], titleOf: (track: string[]) => string | null | undefined, units: TextUnit[]): Point[] {
@@ -80,37 +32,6 @@ export interface PointsResult {
   requests: number;
   /** OpenRouter 回報的花費（美元） */
   cost: number;
-}
-
-// 最多兩個請求。第二個請求帶上模型的回答和問題；還是沒有標題的線用開頭的字。沒有兩個單位以上的線就不送請求。
-// 網路、金鑰、取消、回答被截斷（SpeakerError）直接丟出去：分析失敗，接續時再做這個階段
-export async function titlePoints(tracks: string[][], units: TextUnit[], nameOf: (speaker: string) => string, { signal, chatFn = deps.chatFn, model = exchangeModel(), retries = 1 }: { signal?: AbortSignal; chatFn?: ChatFn; model?: string; retries?: number } = {}): Promise<PointsResult> {
-  const asked = tracks.filter((t) => t.length > 1);
-  if (!asked.length) return { points: plainPoints(tracks, units), errors: [], requests: 0, cost: 0 };
-  const base = buildPointMessages(pointInput(asked, units, nameOf));
-  let messages: Parameters<ChatFn>[0] = base;
-  let titles: (string | null)[] | null = null;
-  let errors: string[] = [];
-  let cost = 0;
-  let requests = 0;
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    if (signal?.aborted) throw new SpeakerError('已取消');
-    const { content, usage } = await chatFn(messages, { signal, model, ...POINT_REQUEST });
-    requests++;
-    cost += usage?.cost ?? 0;
-    try {
-      const now = validateTitles(parseJsonLoose(content), asked.length);
-      // 重問的回答更差（沒有物件）就留前一份
-      if (!(now.errors[0] === '沒有 titles 物件' && titles)) (titles = now.titles), (errors = now.errors);
-    } catch (e) {
-      errors = [`不是 JSON：${(e as Error).message}`];
-    }
-    if (!errors.length) break;
-    messages = [...base, { role: 'assistant', content }, { role: 'user', content: `這個回答有問題，請修正後重新輸出完整的 JSON：\n${errors.slice(0, 40).join('\n')}` }];
-  }
-  if (!titles) throw new SpeakerError(`給討論線標題時，模型的輸出無法使用：${errors[0] ?? ''}`);
-  const got = new Map(asked.map((t, k) => [t, titles![k]]));
-  return { points: finishPoints(tracks, (t) => got.get(t), units), errors, requests, cost };
 }
 
 // ---- 依議題分討論點（分析用的就是這個） ----
@@ -187,7 +108,7 @@ export function validateIssues(raw: unknown, sent: ReadonlySet<string>): { point
 // 一個請求（不通過重問一次）。還是沒有放進討論點的單位：放進它回應的單位（或回應它的單位）所在的討論點；都沒有的，同一條線剩下的單位自己是一個討論點。
 // 只有一個單位的線（沒有人回答的問題）也一起問：它談的事別的討論點也在談，就放進那個討論點。
 // 單位全部都在另一個討論點裡的討論點不留（它沒有多說什麼）
-export async function issuePoints(tracks: string[][], units: TextUnit[], nameOf: (speaker: string) => string, parentsOf: (id: string) => string[], { signal, chatFn = deps.chatFn, model = exchangeModel(), retries = 1 }: { signal?: AbortSignal; chatFn?: ChatFn; model?: string; retries?: number } = {}): Promise<PointsResult> {
+export async function issuePoints(tracks: string[][], units: TextUnit[], nameOf: (speaker: string) => string, parentsOf: (id: string) => string[], { signal, model = exchangeModel(), retries = 1 }: { signal?: AbortSignal; model?: string; retries?: number } = {}): Promise<PointsResult> {
   const order = new Map(units.map((u, i) => [u.id, i]));
   const text = new Map(units.map((u) => [u.id, u.text]));
   const asked = tracks;
@@ -197,28 +118,28 @@ export async function issuePoints(tracks: string[][], units: TextUnit[], nameOf:
   let requests = 0;
   if (asked.length) {
     const sent = new Set(asked.flat());
-    const base: Parameters<ChatFn>[0] = [
+    const messages: ChatInput[] = [
       { role: 'system', content: ISSUE_SYSTEM },
       { role: 'user', content: `這場辯論的線：\n\n${issueInput(asked, units, nameOf, parentsOf)}` },
     ];
-    let messages = base;
-    let best: ReturnType<typeof validateIssues> | null = null;
-    for (let attempt = 0; attempt <= retries; attempt++) {
-      if (signal?.aborted) throw new SpeakerError('已取消');
-      const { content, usage } = await chatFn(messages, { signal, model, ...ISSUE_REQUEST });
-      requests++;
-      cost += usage?.cost ?? 0;
-      try {
-        const now = validateIssues(parseJsonLoose(content), sent);
+    let best: ReturnType<typeof validateIssues> | null = null; // 漏掉的單位最少的一份
+    const r = await askChecked({
+      messages,
+      check: (json) => {
+        const now = validateIssues(json, sent);
         if (!best || now.missing.length <= best.missing.length) best = now;
-        errors = now.errors;
-      } catch (e) {
-        errors = [`不是 JSON：${(e as Error).message}`];
-      }
-      if (!errors.length) break;
-      messages = [...base, { role: 'assistant', content }, { role: 'user', content: `這個回答有問題，請修正後重新輸出完整的 JSON：\n${errors.slice(0, 40).join('\n')}` }];
-    }
-    if (!best || !best.points.length) throw new SpeakerError(`整理討論點時，模型的輸出無法使用：${errors[0] ?? ''}`);
+        return { value: best, errors: now.errors };
+      },
+      retries,
+      signal,
+      model,
+      request: ISSUE_REQUEST,
+    });
+    requests = r.requests;
+    cost = r.cost;
+    errors = r.errors;
+    best = r.value;
+    if (!best || !best.points.length) throw new ModelCallError(`整理討論點時，模型的輸出無法使用：${errors[0] ?? ''}`);
     got = best.points.map((p) => ({ title: p.title, units: [...p.units] }));
     errors = best.errors;
     // 沒放進去的單位

@@ -34,6 +34,11 @@ process.env.ANALYSIS_BATCH_DELAY_MS = '40';
 after(() => fake.close());
 
 const runs = await import('../src/lib/server/runs.ts');
+const { fakeModel, routeModel, textOf } = await import('./helpers/model.ts');
+type Routes = Parameters<typeof routeModel>[0];
+// 所有語言模型的請求都到這個假模型，依步驟交給 routes 裡的假模型（沒有給的步驟：像沒有金鑰一樣失敗）
+const routes: Routes = {};
+fakeModel(routeModel(routes));
 type FullRun = import('../src/lib/server/runs.ts').FullRun;
 type Cue = import('../src/lib/shared/types.ts').Cue;
 type Candidate = import('../src/lib/shared/types.ts').Candidate;
@@ -118,15 +123,15 @@ test('a transcript without sentence punctuation cannot start a new analysis', as
 test('with a language model, turns are split once; a continued analysis reuses the saved grouping and asks no more', async () => {
   const split = await import('../src/lib/server/unit-split.ts');
   const links = await import('../src/lib/server/exchanges.ts');
-  const real = split.deps.chatFn;
-  const realLinks = links.deps.chatFn;
+  const real = routes.split;
+  const realLinks = routes.links;
   const fakeLinks = fakeExchangeChat();
-  links.deps.chatFn = fakeLinks.fn; // 有金鑰、不是模擬模式：找交鋒也會問模型（都回答沒有連線：沒有討論線，就不會問標題）
+  routes.links = fakeLinks.fn; // 有金鑰、不是模擬模式：找交鋒也會問模型（都回答沒有連線：沒有討論線，就不會問標題）
   let calls = 0;
   // 假的模型：每兩段一個單位（和句子切法不一樣，才看得出來用的是模型的分組）
-  split.deps.chatFn = async (messages) => {
+  routes.split = async (messages) => {
     calls++;
-    const ids = [...messages[1].content.matchAll(/^(\d+)\|/gm)].map((m) => Number(m[1]));
+    const ids = [...textOf(messages[1]).matchAll(/^(\d+)\|/gm)].map((m) => Number(m[1]));
     const units: number[][] = [];
     for (let k = 0; k < ids.length; k += 2) units.push([ids[k], ids[Math.min(k + 1, ids.length - 1)]]);
     return JSON.stringify({ units });
@@ -151,8 +156,8 @@ test('with a language model, turns are split once; a continued analysis reuses t
     assert.equal(fakeLinks.calls.length, links.exchangeIndex(units.sents, units.cues.length).turns.length); // 每一輪發言（每一位說話者）問一次
     assert.deepEqual(g.analysis.points, []); // 沒有連線：沒有討論線，也不送請求
   } finally {
-    split.deps.chatFn = real;
-    links.deps.chatFn = realLinks;
+    routes.split = real;
+    routes.links = realLinks;
     delete process.env.OPENROUTER_API_KEY;
   }
 });
@@ -193,16 +198,16 @@ test('the merge length is kept with the units: a changed setting does not change
 test('the exchange pass: the first turn goes alone, then the others; the cost is saved; a failed turn stops the job and continue sends only the turns without links', async () => {
   const links = await import('../src/lib/server/exchanges.ts');
   const { exchangeView } = await import('../src/lib/shared/exchanges.ts');
-  const { SpeakerError } = await import('../src/lib/server/speakers.ts');
-  const realLinks = links.deps.chatFn;
+  const { ModelCallError } = await import('../src/lib/server/model-call.ts');
+  const realLinks = routes.links;
   // 整理討論點：整場一個請求，送全部的線（只有一個單位的線也送）；第一次失敗（分析失敗），接續時只再送這一個請求
   const pointsMod = await import('../src/lib/server/discussion-points.ts');
-  const realPoints = pointsMod.deps.chatFn;
+  const realPoints = routes.points;
   const pointCalls: { input: string; tracks: string[][]; messages: number; last: string; extra: unknown }[] = [];
   let pointAnswer: (() => string) | null = null;
-  pointsMod.deps.chatFn = async (messages, opts) => {
-    pointCalls.push({ input: String(messages[1].content), tracks: pointsAsk(messages as never), messages: messages.length, last: String(messages.at(-1)!.content), extra: opts.extra });
-    if (!pointAnswer) throw new SpeakerError('模型沒有回傳內容：finish_reason=length');
+  routes.points = async (messages, opts) => {
+    pointCalls.push({ input: String(textOf(messages[1])), tracks: pointsAsk(messages as never), messages: messages.length, last: String(messages.at(-1)!.content), extra: opts.extra });
+    if (!pointAnswer) throw new ModelCallError('模型沒有回傳內容：finish_reason=length');
     return { content: pointAnswer(), usage: { cost: 0.01 } } as never;
   };
   const id = await readyRun(); // 單位：沒有金鑰，一句一個單位
@@ -216,14 +221,14 @@ test('the exchange pass: the first turn goes alone, then the others; the cost is
     let firstAlone = true;
     let n = 0;
     const good = fakeExchangeChat(firstAsks, 0.002);
-    links.deps.chatFn = async (messages, opts) => {
+    routes.links = async (messages, opts) => {
       const k = n++;
       if (k === 0 && active) firstAlone = false;
       if (k > 0 && active && n === 2) firstAlone = false;
       active++;
       try {
         await new Promise((r) => setTimeout(r, k === 0 ? 40 : 5));
-        if (k === 4) throw new SpeakerError('OpenRouter 回傳 500（流量限制或暫時故障）');
+        if (k === 4) throw new ModelCallError('OpenRouter 回傳 500（流量限制或暫時故障）');
         return await good.fn(messages, opts);
       } finally {
         active--;
@@ -243,7 +248,7 @@ test('the exchange pass: the first turn goes alone, then the others; the cost is
     assert.ok(doneTurns.length >= 1 && doneTurns.length < turns.length, `${doneTurns.length} of ${turns.length} turns saved`);
 
     const again = fakeExchangeChat(firstAsks, 0.002);
-    links.deps.chatFn = again.fn;
+    routes.links = again.fn;
     await startAnalysis(id, { mode: 'continue' });
     // 連線都做完了，整理討論點的請求失敗：分析失敗，連線留著，沒有討論線
     const noPoints = await waitFor(id, status('failed'), 'point failure');
@@ -280,8 +285,8 @@ test('the exchange pass: the first turn goes alone, then the others; the cost is
     assert.ok(Math.abs(g.analysis.meta.modelCost - 0.002 * (good.calls.length + again.calls.length) - 0.02) < 1e-9, `cost ${g.analysis.meta.modelCost}`); // 找交鋒的請求加上整理討論點的兩個請求（失敗的那一個沒有花費）
     for (const gone of ['roles', 'replies', 'hostActs']) assert.equal(gone in g.analysis, false);
   } finally {
-    links.deps.chatFn = realLinks;
-    pointsMod.deps.chatFn = realPoints;
+    routes.links = realLinks;
+    routes.points = realPoints;
     delete process.env.OPENROUTER_API_KEY;
     delete process.env.EXCHANGE_CONCURRENCY;
   }

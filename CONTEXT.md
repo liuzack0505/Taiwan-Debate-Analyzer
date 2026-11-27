@@ -22,3 +22,14 @@ _Avoid_: task, worker
 **Unit**:
 A piece of one speaker's turn that carries one meaning; what the analysis classifies.
 _Avoid_: sentence (a unit can hold several sentences), segment
+
+**Mock mode**:
+The app with `MOCK=1`: it sends no paid request to any service (Jev, the language model, speech recognition), and every step uses its fallback.
+_Avoid_: test mode; and do not call a run without a Jev key "mock mode"
+
+**Keyword classifier**:
+The crude classifier used instead of Jev when there is no Jev key or in mock mode. It does not turn off the language-model steps.
+_Avoid_: mock (alone), fake Jev
+
+**Model cost**:
+What the language-model requests of a step cost, as OpenRouter reports it, saved with that step's result.

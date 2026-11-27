@@ -41,15 +41,15 @@ const cancelAnalysis = (id: string) => cancelJob(id, 'analysis');
 const isAnalyzing = (id: string) => runningJob(id) === 'analysis';
 const cancelUnits = (id: string) => cancelJob(id, 'units');
 const isSplittingUnits = (id: string) => runningJob(id) === 'units';
-const split = await import('../src/lib/server/unit-split.ts');
+const { fakeModel } = await import('./helpers/model.ts');
+let restoreModel = () => {};
 
 const cands = [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: 2, name: '乙' }];
 const cues = Array.from({ length: 16 }, (_, i) => ({ start: i * 5, end: i * 5 + 5, text: i % 2 ? `這是第${i}段比較長的發言內容。` : `這是第${i}段比較長的發言，` }));
 const marks: Mark[] = [{ cue: 4, speaker: 'c1' }, { cue: 8, speaker: 'c2' }, { cue: 12, speaker: 'c1' }];
 
-const realSplit = split.deps.chatFn;
 afterEach(() => {
-  split.deps.chatFn = realSplit;
+  restoreModel();
   delete process.env.OPENROUTER_API_KEY;
 });
 
@@ -72,7 +72,7 @@ const refused = (stepName: RegExp) => (e: Error & { status?: number }) => e.stat
 // 切分單位慢下來（每一輪等到被取消）：要有 OpenRouter 金鑰才會送切分的請求
 function slowSplit() {
   process.env.OPENROUTER_API_KEY = 'test';
-  split.deps.chatFn = (_m, { signal } = {}) => new Promise((_r, j) => signal?.addEventListener('abort', () => j(new Error('aborted'))));
+  restoreModel = fakeModel((_m, { signal }) => new Promise((_r, j) => signal?.addEventListener('abort', () => j(new Error('aborted'))))).restore;
 }
 
 test('a speaker save is refused while the analysis runs, and the analysis finishes with its labels', async () => {

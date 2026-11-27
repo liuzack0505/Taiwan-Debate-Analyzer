@@ -3,7 +3,8 @@ import { assignment, type SpeakersData } from '#lib/server/assignment.ts';
 import { badBody, readBody, respond } from '#lib/server/http.ts';
 import * as runs from '#lib/server/runs.ts';
 import { refreshUnitsStage } from '#lib/server/units.ts';
-import { hasKey, identifyCandidates, SpeakerError, type Found } from '#lib/server/speakers.ts';
+import { mockMode, ModelCallError, modelsOn } from '#lib/server/model-call.ts';
+import { identifyCandidates, type Found } from '#lib/server/speakers.ts';
 import { runInRequest } from '#lib/server/stage-jobs.ts';
 import { suggestTurns } from '#lib/server/turn-names.ts';
 import { getVideoMeta, type VideoMeta } from '#lib/server/videometa.ts';
@@ -13,6 +14,8 @@ const MAX_SPEAKER_CUES = 6000;
 
 interface Out {
   found: Found & { tier: number | null };
+  /** 找候選人的花費（美元） */
+  cost: number;
   meta: VideoMeta | null;
   warning: string | null;
 }
@@ -31,22 +34,25 @@ export const POST: RequestHandler = ({ request }) =>
       const find = async (reuse?: { candidates: Candidate[]; moderator?: string | null; confirmed: boolean }): Promise<Out> => {
         const videoId = typeof b.videoId === 'string' && /^[\w-]{11}$/.test(b.videoId) ? b.videoId : null;
         const meta = videoId ? await getVideoMeta(videoId) : null; // 說明也給講者模型參考
-        if (reuse?.candidates?.length) return { found: { candidates: reuse.candidates, moderator: reuse.moderator ?? null, tier: null }, meta, warning: null };
+        if (reuse?.candidates?.length) return { found: { candidates: reuse.candidates, moderator: reuse.moderator ?? null, tier: null }, cost: 0, meta, warning: null };
         let found: Out['found'] = { candidates: [], moderator: null, tier: null };
         let warning: string | null = null;
-        if (!hasKey()) warning = '沒有設定 OPENROUTER_API_KEY，所以沒有自動找候選人；請自己加入候選人';
+        let cost = 0;
+        if (!modelsOn()) warning = (mockMode() ? '模擬模式（MOCK=1）不送語言模型的請求，所以沒有自動找候選人；請自己加入候選人' : '沒有設定 OPENROUTER_API_KEY，所以沒有自動找候選人；請自己加入候選人');
         else {
           try {
-            found = await identifyCandidates({ meta: reuse?.confirmed ? null : meta, cues: b.cues });
+            const r = await identifyCandidates({ meta: reuse?.confirmed ? null : meta, cues: b.cues });
+            found = r;
+            cost = r.cost;
           } catch (e) {
-            if (!(e instanceof SpeakerError)) throw e;
+            if (!(e instanceof ModelCallError)) throw e;
             warning = e.message; // 找不到人、模型輸出不能用、連不上 OpenRouter：都不擋住使用者
           }
         }
-        return { found, meta, warning };
+        return { found, cost, meta, warning };
       };
       const build = async (out: Out, cues: Cue[], voices?: VoiceSegment[], saved?: Partial<SpeakersData>, signal?: AbortSignal): Promise<SpeakersData> => {
-        const { marks, kinds } = await suggestTurns({ voices, cues, candidates: out.found.candidates, moderator: out.found.moderator, description: out.meta?.description, signal });
+        const { marks, kinds, cost } = await suggestTurns({ voices, cues, candidates: out.found.candidates, moderator: out.found.moderator, description: out.meta?.description, signal });
         if (signal?.aborted) throw new runs.RunError('已取消', 409); // 使用者按了「取消」：不存這次的建議
         return assignment({
           candidates: out.found.candidates,
@@ -59,6 +65,7 @@ export const POST: RequestHandler = ({ request }) =>
             usedMeta: Boolean(out.meta),
             meta: out.meta ? { title: out.meta.title, description: String(out.meta.description || '').slice(0, 10000) } : null,
             ...saved,
+            modelCost: (saved?.modelCost ?? 0) + out.cost + cost,
           },
         });
       };

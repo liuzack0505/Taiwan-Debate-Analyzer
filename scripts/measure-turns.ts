@@ -3,7 +3,7 @@
 // 會呼叫 OpenRouter（要 OPENROUTER_API_KEY 和 TYPESAFE_API_KEY，不能是模擬模式）。
 // 用法：node --experimental-strip-types scripts/measure-turns.ts [模型]
 import { debate, tvbs } from '../test/helpers/debate.ts';
-import { modelName } from '../src/lib/server/speakers.ts';
+import { modelName } from '../src/lib/server/model-call.ts';
 import { canName, nameTurns } from '../src/lib/server/turn-names.ts';
 import { marksFromTurns, voiceTurns } from '../src/lib/server/voices.ts';
 

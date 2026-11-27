@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { basicAnswer } from './helpers/model-answers.ts';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -19,8 +20,14 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // 假的語音辨識：每段 1.2 秒才回
 const fake = createServer((req, res) => {
-  req.on('data', () => {});
+  let body = '';
+  req.on('data', (d) => (body += d));
   req.on('end', async () => {
+    if (req.url === '/chat') {
+      // 語言模型的請求（講者模型、分析的步驟）：最小的答案
+      res.setHeader('content-type', 'application/json');
+      return res.end(JSON.stringify({ choices: [{ message: { content: basicAnswer(JSON.parse(body).messages) ?? '{}' } }] }));
+    }
     await sleep(1200);
     res.setHeader('content-type', 'application/json');
     res.end(JSON.stringify({ text: '大家好。', words: [...'大家好'].map((word, i) => ({ word, start: i * 0.2, end: i * 0.2 + 0.18 })), usage: { cost: 0 } }));
@@ -48,7 +55,8 @@ beforeAll(async () => {
   const env: Record<string, string | undefined> = {
     ...process.env,
     DATA_DIR: dataDir,
-    MOCK: '1',
+    TYPESAFE_API_KEY: '', // 逐句分類用關鍵字（不送 Jev）
+    OPENROUTER_ENDPOINT: audio.replace(/\/audio$/, '/chat'),
     ANALYSIS_BATCH: '5',
     ANALYSIS_BATCH_DELAY_MS: '700',
     OPENROUTER_API_KEY: 'test',

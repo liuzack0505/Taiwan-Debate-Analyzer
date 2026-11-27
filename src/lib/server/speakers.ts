@@ -1,8 +1,8 @@
 // 講者由換人點（marks）決定；這裡是 marks 的驗證與換算、把建議併進已存的標記，
-// 以及用 LLM 找候選人（OpenRouter）。純函式與 OpenRouter 呼叫分開，方便測試。
+// 以及用語言模型找候選人（呼叫模型的部分在 model-call.ts）。
 
 import './env.ts'; // 這個模組載入時就讀設定，要先讀 .env
-import { settingText } from './settings.ts';
+import { askChecked, ModelCallError, type ChatMessage } from './model-call.ts';
 import { MOD, OTHER, SKIP, marksFromSpeakers, trimmedFlags } from '../shared/segment.ts';
 import type { Candidate, Cue, Mark, Progress, Segment, SpeakerId } from '../shared/types.ts';
 
@@ -10,13 +10,6 @@ import type { Candidate, Cue, Mark, Progress, Segment, SpeakerId } from '../shar
 export { MOD, OTHER, SKIP, SKIP_REASON, candidateName, marksFromSpeakers, segmentsFromMarks, speakersFromMarks, trimmedFlags, trimmedSeconds } from '../shared/segment.ts';
 const META_MAX_CHARS = 3000;
 
-export class SpeakerError extends Error {
-  status: number;
-  constructor(message: string, status = 502) {
-    super(message);
-    this.status = status;
-  }
-}
 
 // ---- 講者標記（marks）----
 
@@ -188,152 +181,38 @@ export function buildDiscoveryUserPrompt({ meta, opening }: { meta?: MetaLike | 
 }
 
 // 第一層：只看標題和說明（幾秒鐘）。第二層（第一層找不到人，或沒有說明，例如貼上的逐字稿）：加上逐字稿開頭。
-// 回傳 { candidates, moderator, tier }；兩層都找不到就丟 502
-/** 一段文字；cache_control 讓供應商快取到這一段為止的前段（找交鋒把整場逐字稿放在快取的前段） */
-export type ContentPart = { type: 'text'; text: string; cache_control?: { type: 'ephemeral' } };
-export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string };
-/** chatFull 收的訊息：內容可以分成好幾段（標快取用） */
-export type ChatInput = { role: 'system' | 'user' | 'assistant'; content: string | ContentPart[] };
-/** OpenRouter 回報的用量；cost 是這個請求的花費（美元） */
-export interface ChatUsage {
-  prompt_tokens?: number;
-  completion_tokens?: number;
-  cost?: number;
-  prompt_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number };
-  completion_tokens_details?: { reasoning_tokens?: number };
-}
-export interface ChatResult {
-  content: string;
-  usage: ChatUsage;
-}
-export interface ChatOptions {
-  signal?: AbortSignal;
-  model?: string;
-  /** null：不送 temperature（用模型的預設值）；沒給是 0 */
-  temperature?: number | null;
-  /** 併進請求的其他欄位（例如 max_tokens） */
-  extra?: Record<string, unknown>;
-  fetchImpl?: FetchLike;
-  sleepImpl?: (ms: number, signal?: AbortSignal) => Promise<unknown>;
-}
-
-export async function identifyCandidates({ meta, cues = [], onProgress = () => {}, signal, chatFn = chat, retries = 2 }: { meta?: MetaLike | null; cues?: Pick<Cue, 'start' | 'text'>[]; onProgress?: (p: Progress) => void; signal?: AbortSignal; chatFn?: (messages: ChatMessage[], opts: { signal?: AbortSignal }) => Promise<string>; retries?: number }): Promise<Found & { tier: number }> {
+// 回傳 { candidates, moderator, tier, cost }（cost：這次的請求花費，美元）；兩層都找不到就丟 502
+export async function identifyCandidates({ meta, cues = [], onProgress = () => {}, signal, retries = 2 }: { meta?: MetaLike | null; cues?: Pick<Cue, 'start' | 'text'>[]; onProgress?: (p: Progress) => void; signal?: AbortSignal; retries?: number }): Promise<Found & { tier: number; cost: number }> {
   const metaText = [meta?.title, meta?.description].filter(Boolean).join('\n');
+  let cost = 0;
   const ask = async (opening: Pick<Cue, 'start' | 'text'>[] | null): Promise<Found> => {
     const messages: ChatMessage[] = [
       { role: 'system', content: buildDiscoverySystemPrompt() },
       { role: 'user', content: buildDiscoveryUserPrompt({ meta, opening }) },
     ];
     const text = [metaText, ...(opening || []).map((c) => c.text)].join('\n');
-    let err: Error | undefined;
-    for (let attempt = 0; attempt <= retries; attempt++) {
-      if (signal?.aborted) throw new SpeakerError('已取消');
-      try {
-        const parsed = parseJsonLoose(await chatFn(messages, { signal }));
+    const r = await askChecked({
+      messages,
+      retries,
+      signal,
+      check: (parsed) => {
         if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.candidates)) throw new Error('缺少 candidates 陣列');
-        return validateCandidates(parsed, { text });
-      } catch (e) {
-        if (e instanceof SpeakerError) throw e;
-        err = e as Error;
-        messages.push({ role: 'user', content: `上一個回應無法使用：${err.message}。請依格式重新輸出完整 JSON。` });
-      }
-    }
-    throw new SpeakerError(`找出候選人時，模型的輸出無法使用：${err!.message}`);
+        return { value: validateCandidates(parsed, { text }), errors: [] };
+      },
+    });
+    cost += r.cost;
+    if (!r.value || r.errors.length) throw new ModelCallError(`找出候選人時，模型的輸出無法使用：${r.errors[0]}`);
+    return r.value;
   };
   onProgress({ stage: 'candidates' });
   if (metaText) {
     const r = await ask(null);
-    if (r.candidates.length) return { ...r, tier: 1 };
+    if (r.candidates.length) return { ...r, tier: 1, cost };
   }
   const opening = openingCues(cues);
   if (opening.length) {
     const r = await ask(opening);
-    if (r.candidates.length) return { ...r, tier: 2 };
+    if (r.candidates.length) return { ...r, tier: 2, cost };
   }
-  throw new SpeakerError('找不到候選人：影片的標題、說明和逐字稿開頭都沒有出現候選人的名字', 502);
-}
-
-// ---- OpenRouter ----
-
-const ENDPOINT = process.env.OPENROUTER_ENDPOINT || 'https://openrouter.ai/api/v1/chat/completions';
-const sleep = (ms: number, signal?: AbortSignal): Promise<void> =>
-  new Promise((resolve, reject) => {
-    const t = setTimeout(resolve, ms);
-    signal?.addEventListener('abort', () => (clearTimeout(t), reject(new SpeakerError('已取消'))), { once: true });
-  });
-
-export function hasKey(): boolean {
-  return Boolean(process.env.OPENROUTER_API_KEY);
-}
-// 文字模型：找候選人、講者模型（turn-names.ts）和政見摘要都用這一個（OPENROUTER_MODEL，沒設就用 Claude Haiku 5.5）。
-// 切分單位另外用 SPLIT_MODEL
-export const DEFAULT_MODEL = 'anthropic/claude-haiku-5.5';
-export const modelName = (): string => settingText('OPENROUTER_MODEL'); // 設定頁存的值，每次呼叫都重新讀
-
-// 模型有時會包 ```json 或前後加文字，取第一個完整的 JSON 物件
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function parseJsonLoose(raw: unknown): any {
-  const s = String(raw || '').trim();
-  try {
-    return JSON.parse(s);
-  } catch {}
-  const a = s.indexOf('{');
-  const b = s.lastIndexOf('}');
-  if (a >= 0 && b > a) return JSON.parse(s.slice(a, b + 1));
-  throw new Error('回應不是 JSON');
-}
-
-/** chat 用到的 fetch：只看 ok、status、json()、text() */
-export type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal }) => Promise<{ ok: boolean; status?: number; json?: () => Promise<any>; text?: () => Promise<string> }>; // eslint-disable-line @typescript-eslint/no-explicit-any
-
-// 只要文字：找候選人、講者模型、切單位、政見摘要
-export async function chat(messages: ChatMessage[], opts: ChatOptions = {}): Promise<string> {
-  return (await chatFull(messages, opts)).content;
-}
-
-// 文字和用量（找交鋒要記下花費）
-export async function chatFull(messages: ChatInput[], { signal, model: modelOption, temperature = 0, extra, fetchImpl = fetch as unknown as FetchLike, sleepImpl = sleep }: ChatOptions = {}): Promise<ChatResult> {
-  const key = process.env.OPENROUTER_API_KEY;
-  const model = modelOption || modelName();
-  if (!key) throw new SpeakerError('缺少 OPENROUTER_API_KEY：請在 .env 設定後重啟伺服器', 503);
-  // 只有明確開啟才送 response_format：有些模型不支援，提示詞已要求只輸出 JSON，回應也會寬鬆解析
-  const body = JSON.stringify({
-    model,
-    messages,
-    ...(temperature === null ? {} : { temperature }),
-    ...extra,
-    ...(process.env.OPENROUTER_JSON_MODE === '1' ? { response_format: { type: 'json_object' } } : {}),
-    // 進階：OPENROUTER_EXTRA_BODY='{"reasoning":{"enabled":false}}' 之類，直接併進請求（換模型實驗用）
-    ...(process.env.OPENROUTER_EXTRA_BODY ? JSON.parse(process.env.OPENROUTER_EXTRA_BODY) : {}),
-  });
-  let lastErr: SpeakerError | undefined;
-  for (let attempt = 0; attempt < 5; attempt++) {
-    let res: Awaited<ReturnType<FetchLike>>;
-    try {
-      res = await fetchImpl(ENDPOINT, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body, signal });
-    } catch (e) {
-      if (signal?.aborted) throw new SpeakerError('已取消');
-      lastErr = new SpeakerError(`無法連到 OpenRouter：${(e as Error).message}`);
-      await sleepImpl(1000 * 2 ** attempt, signal);
-      continue;
-    }
-    if (res.ok) {
-      const j = await res.json!();
-      const content = j.choices?.[0]?.message?.content;
-      if (typeof content !== 'string') {
-        const ch = j.choices?.[0];
-        const why = j.error ? JSON.stringify(j.error).slice(0, 200) : `finish_reason=${ch?.finish_reason}，輸出 ${j.usage?.completion_tokens ?? '?'} token（其中推理 ${j.usage?.completion_tokens_details?.reasoning_tokens ?? '?'}）`;
-        throw new SpeakerError(`模型沒有回傳內容：${why}`);
-      }
-      return { content, usage: j.usage ?? {} };
-    }
-    if (res.status === 429 || res.status! >= 500) {
-      lastErr = new SpeakerError(`OpenRouter 回傳 ${res.status}（流量限制或暫時故障）`);
-      await sleepImpl(1000 * 2 ** attempt + Math.random() * 300, signal);
-      continue;
-    }
-    const detail = await res.text!().catch(() => '');
-    throw new SpeakerError(`OpenRouter 回傳 ${res.status}：${detail.slice(0, 300)}`);
-  }
-  throw lastErr || new SpeakerError('OpenRouter 沒有回應');
+  throw new ModelCallError('找不到候選人：影片的標題、說明和逐字稿開頭都沒有出現候選人的名字', 502);
 }

@@ -3,6 +3,7 @@
 //   時間：對照逐字稿有時間就用它（cue 裡面依字數內插），否則用雲端每個字的時間（兩份文字逐字對齊）；
 //   標點：對照逐字稿有句子標點就用它，否則用雲端辨識的標點。
 // 雲端那邊是 { chars: [{ ch, start, end, mark }], breaks }（簡體）；對照逐字稿是 parseReference 的結果（再加上 hasPunctuation）。
+import { mockMode } from './model-call.ts';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -210,6 +211,8 @@ export async function buildTranscript({ url, reference = '', candidates = [], mo
   let voices: VoiceSegment[] = [];
   let cost = 0;
   if (!(ref && ref.hasTimestamps && punctuated)) {
+    // 模擬模式（MOCK=1）不送要付費的請求：要語音辨識就不能做（對照逐字稿有時間和標點時用不到聲音，照樣可以）
+    if (mockMode()) throw new CloudAsrError('模擬模式（MOCK=1）不送語音辨識：請貼上有時間和標點的對照逐字稿，或關掉模擬模式');
     const dir = await mkdtemp(path.join(tmpdir(), 'debate-audio-'));
     try {
       const wavFile = await download(videoId, dir, { onProgress, signal });

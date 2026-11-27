@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'vitest';
 import { summarizeCandidate } from '../src/lib/server/policy-summary.ts';
-import { chat, identifyCandidates, type ChatMessage, type FetchLike } from '../src/lib/server/speakers.ts';
+import { chatFull, setModelAdapter, type FetchLike } from '../src/lib/server/model-call.ts';
+import { identifyCandidates } from '../src/lib/server/speakers.ts';
 import { nameTurns } from '../src/lib/server/turn-names.ts';
 
 const keys = ['MOCK', 'TYPESAFE_API_KEY', 'OPENROUTER_API_KEY', 'OPENROUTER_MODEL'] as const;
@@ -11,7 +12,6 @@ beforeEach(() => {
   saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   delete process.env.MOCK;
   delete process.env.OPENROUTER_MODEL;
-  process.env.TYPESAFE_API_KEY = 'x';
   process.env.OPENROUTER_API_KEY = 'x';
 });
 afterEach(() => {
@@ -19,20 +19,24 @@ afterEach(() => {
   else process.env[k] = saved[k];
 });
 
-// 真的 chat()，只換掉網路：記下每個請求送出的模型，依步驟回一個能用的答案
+// 真的 OpenRouter 請求（chatFull），只換掉網路：記下每個請求送出的模型，依步驟回一個能用的答案
 async function modelsSent(): Promise<Record<string, string>> {
   const sent: Record<string, string> = {};
-  const via = (step: string, answer: string) => (messages: ChatMessage[], opts: { signal?: AbortSignal; model?: string }) =>
-    chat(messages, {
-      ...opts,
-      fetchImpl: (async (_url, init) => {
-        sent[step] = JSON.parse(init.body).model;
-        return { ok: true, json: async () => ({ choices: [{ message: { content: answer } }] }) };
-      }) as FetchLike,
-    });
-  await identifyCandidates({ meta: { title: '沈伯洋 蔣萬安 辯論會' }, chatFn: via('candidates', JSON.stringify({ candidates: [{ name: '沈伯洋' }] })) });
-  await nameTurns({ turns: [{ piece: 0, voice: 0, start: 0, end: 9, text: '我是沈伯洋。' }], candidates: [{ id: 'c1', name: '沈伯洋' }], moderator: null, chatFn: via('turns', JSON.stringify({ turns: [{ n: 0, speaker: 'c1', kind: 'statement' }] })) });
-  await summarizeCandidate({ label: '沈伯洋', inputs: [{ id: 's0', time: 0, text: '蓋社會住宅' }], chatFn: via('summary', JSON.stringify({ directions: [{ title: '住宅', ideas: [{ text: '蓋社會住宅', sentenceIds: ['s0'] }] }] })) });
+  const via = async <T>(step: string, answer: string, run: () => Promise<T>) => {
+    const fetchImpl = (async (_url, init) => {
+      sent[step] = JSON.parse(init.body).model;
+      return { ok: true, json: async () => ({ choices: [{ message: { content: answer } }] }) };
+    }) as FetchLike;
+    const restore = setModelAdapter((messages, opts) => chatFull(messages, { ...opts, fetchImpl }));
+    try {
+      return await run();
+    } finally {
+      restore();
+    }
+  };
+  await via('candidates', JSON.stringify({ candidates: [{ name: '沈伯洋' }] }), () => identifyCandidates({ meta: { title: '沈伯洋 蔣萬安 辯論會' } }));
+  await via('turns', JSON.stringify({ turns: [{ n: 0, speaker: 'c1', kind: 'statement' }] }), () => nameTurns({ turns: [{ piece: 0, voice: 0, start: 0, end: 9, text: '我是沈伯洋。' }], candidates: [{ id: 'c1', name: '沈伯洋' }], moderator: null }));
+  await via('summary', JSON.stringify({ directions: [{ title: '住宅', ideas: [{ text: '蓋社會住宅', sentenceIds: ['s0'] }] }] }), () => summarizeCandidate({ label: '沈伯洋', inputs: [{ id: 's0', time: 0, text: '蓋社會住宅' }] }));
   return sent;
 }
 

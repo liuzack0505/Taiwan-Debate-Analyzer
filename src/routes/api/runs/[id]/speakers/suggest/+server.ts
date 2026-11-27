@@ -26,6 +26,6 @@ export const POST: RequestHandler = ({ params }) =>
     if (signal.aborted) throw new runs.RunError('已取消', 409);
     const { marks: suggestions, kinds } = out;
     const marks = mergeSuggestedMarks({ saved, suggestions, cues });
-    const data = assignment({ candidates: saved.candidates, marks, kinds, cues, saved });
+    const data = assignment({ candidates: saved.candidates, marks, kinds, cues, saved: { ...saved, modelCost: (saved.modelCost ?? 0) + out.cost } });
     return { run: await save(params.id, got, data, saved.candidates), speakers: data, suggested: marks.filter((m) => m.suggested).length };
   });

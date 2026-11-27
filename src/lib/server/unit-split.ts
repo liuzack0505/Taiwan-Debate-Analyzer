@@ -2,11 +2,9 @@
 // 一個問題（含它的幾個面向）、一個主張或一個回答。單位只能在 cue 的邊界開始，文字一個字都不改。
 // 結果要剛好依序蓋住這一輪的每個 cue，不對就把原因告訴模型重問一次，還是不對（或沒有金鑰、模型失敗）就退回「一句一個單位」。
 import './env.ts';
-import type { Cue, SpeakerId } from '../shared/types.ts';
-import { splitTurns, type SplitTurn } from '../shared/units.ts';
-import { isMock, mapPool } from './jev.ts';
-import type { SummaryChatFn } from './policy-summary.ts';
-import { chat, parseJsonLoose, SpeakerError, type ChatMessage } from './speakers.ts';
+import type { Cue } from '../shared/types.ts';
+import type { SplitTurn } from '../shared/units.ts';
+import { askChecked, ModelCallError, modelsOn, type ChatMessage } from './model-call.ts';
 import { DEFAULT_TEXT_MODEL, settingNum, settingText } from './settings.ts';
 
 // 切單位的模型：SPLIT_MODEL，沒設就用 Claude Haiku 5.5（整場辯論量測 F1 約 0.73，每場約 US$0.03、每輪約 8 秒；見 add-questioning-and-cross-exam-analysis 的 design.md）。
@@ -16,9 +14,6 @@ export const splitModel = (): string => settingText('SPLIT_MODEL');
 /** 同時切幾輪（設定頁的「同時切分的輪數」）；每一步開始時讀一次 */
 export const splitConcurrency = (): number => settingNum('UNIT_SPLIT_CONCURRENCY');
 export { splitTurns, type SplitTurn } from '../shared/units.ts';
-
-// 測試可以換掉真的模型呼叫
-export const deps: { chatFn: SummaryChatFn } = { chatFn: chat };
 
 export function buildSplitMessages(turn: SplitTurn, cues: Cue[], speakerLabel: string): ChatMessage[] {
   const system = `你要把一位講者的一輪發言，切成「單位」。一個單位只做一件事：
@@ -59,26 +54,25 @@ export function validateSplit(raw: unknown, turn: SplitTurn): number[] {
   return starts;
 }
 
-/** 一輪發言的單位開頭；fallback 表示用了「一句一個單位」 */
+/** 一輪發言的單位開頭；fallback 表示用了「一句一個單位」；cost 是這一輪的請求花費（美元） */
 export interface TurnSplit {
   starts: number[];
   fallback: boolean;
+  cost: number;
 }
 
-export async function splitTurn(turn: SplitTurn, cues: Cue[], speakerLabel: string, { signal, chatFn = deps.chatFn, retries = 1, model = splitModel() }: { signal?: AbortSignal; chatFn?: SummaryChatFn; retries?: number; model?: string } = {}): Promise<TurnSplit> {
-  if (turn.cues.length < 2) return { starts: [...turn.cues.slice(0, 1)], fallback: false }; // 只有一段：不用問
-  const messages = buildSplitMessages(turn, cues, speakerLabel);
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    if (signal?.aborted) throw new SpeakerError('已取消');
-    try {
-      return { starts: validateSplit(parseJsonLoose(await chatFn(messages, { signal, model })), turn), fallback: false };
-    } catch (e) {
-      if (signal?.aborted) throw new SpeakerError('已取消');
-      if (e instanceof SpeakerError) break; // 網路、金鑰這類問題：不重問，直接退回
-      messages.push({ role: 'user', content: `上一個回應無法使用：${(e as Error).message}。請依格式重新輸出完整 JSON。` });
-    }
+// 答案不對就把它和原因送回去重問（retries 次），還是不對、或請求失敗（網路、金鑰）就退回「一句一個單位」
+export async function splitTurn(turn: SplitTurn, cues: Cue[], speakerLabel: string, { signal, retries = 1, model = splitModel() }: { signal?: AbortSignal; retries?: number; model?: string } = {}): Promise<TurnSplit> {
+  if (turn.cues.length < 2) return { starts: [...turn.cues.slice(0, 1)], fallback: false, cost: 0 }; // 只有一段：不用問
+  const fallback = (cost: number): TurnSplit => ({ starts: turn.sentenceStarts, fallback: true, cost });
+  try {
+    const r = await askChecked({ messages: buildSplitMessages(turn, cues, speakerLabel), check: (json) => ({ value: validateSplit(json, turn), errors: [] }), retries, signal, model });
+    return r.value && !r.errors.length ? { starts: r.value, fallback: false, cost: r.cost } : fallback(r.cost);
+  } catch (e) {
+    if (signal?.aborted) throw new ModelCallError('已取消');
+    if (e instanceof ModelCallError) return fallback(0);
+    throw e;
   }
-  return { starts: turn.sentenceStarts, fallback: true };
 }
 
 /** 整份逐字稿的分組（存進分析的 groups） */
@@ -90,29 +84,4 @@ export interface SplitResult {
 }
 
 // 模擬模式或沒有 OpenRouter 金鑰：每一輪都用「一句一個單位」
-export const canSplit = () => !isMock() && Boolean(process.env.OPENROUTER_API_KEY);
-
-export async function splitAll(cues: Cue[], who: SpeakerId[], labelOf: (id: SpeakerId) => string, { signal, onProgress }: { signal?: AbortSignal; onProgress?: (done: number, total: number) => void | Promise<void> } = {}): Promise<SplitResult> {
-  const turns = splitTurns(cues, who);
-  const asked = turns.filter((t) => t.cues.length > 1);
-  if (!canSplit()) return { groups: turns.flatMap((t) => t.sentenceStarts), turns: asked.length, fallback: asked.length, model: null };
-  let done = 0;
-  await onProgress?.(0, turns.length);
-  const results = await mapPool(
-    turns,
-    splitConcurrency(),
-    async (t) => {
-      const r = await splitTurn(t, cues, labelOf(t.speaker), { signal });
-      await onProgress?.(++done, turns.length);
-      return r;
-    },
-    signal
-  );
-  if (signal?.aborted) throw Object.assign(new Error('已取消'), { cancelled: true });
-  return {
-    groups: results.flatMap((r, k) => r?.starts ?? turns[k].sentenceStarts),
-    turns: asked.length,
-    fallback: results.filter((r, k) => turns[k].cues.length > 1 && (!r || r.fallback)).length,
-    model: splitModel(),
-  };
-}
+export const canSplit = modelsOn;

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { applyCorrections } from '../src/lib/shared/segment.ts';
-import type { ChatMessage } from '../src/lib/server/speakers.ts';
-import {
-  chat, identifyCandidates, marksFromSpeakers, openingCues, segmentsFromMarks, speakersFromMarks, stripHonorific, trimmedFlags, trimmedSeconds, validateCandidates, validateMarks,
-} from '../src/lib/server/speakers.ts';
+import type { ChatMessage } from '../src/lib/server/model-call.ts';
+import { chatFull, type ChatInput } from '../src/lib/server/model-call.ts';
+import { textOf, usingModel } from './helpers/model.ts';
+import { identifyCandidates, marksFromSpeakers, openingCues, segmentsFromMarks, speakersFromMarks, stripHonorific, trimmedFlags, trimmedSeconds, validateCandidates, validateMarks } from '../src/lib/server/speakers.ts';
 
 // 目標影片說明裡的時間表（原樣）
 const DESC = `主持人：李進勇 主任委員
@@ -96,16 +96,16 @@ const cuesWithIntro = [
 ];
 
 test('identifyCandidates reads the title and description first and stops there when they name the candidates', async () => {
-  const calls: ChatMessage[][] = [];
-  const chatFn = async (messages: ChatMessage[]) => {
+  const calls: ChatInput[][] = [];
+  const chatFn = async (messages: ChatInput[]) => {
     calls.push(messages);
     return JSON.stringify({ candidates: [{ name: '侯友宜先生' }, { name: '賴清德' }, { name: '柯文哲' }, { name: '蔡英文' }], moderator: '李進勇' });
   };
   const stages: unknown[] = [];
-  const r = await identifyCandidates({ meta: META, cues: cuesWithIntro, chatFn, onProgress: (p) => stages.push(p.stage) });
+  const r = await usingModel(chatFn, () => identifyCandidates({ meta: META, cues: cuesWithIntro, onProgress: (p) => stages.push(p.stage) }));
   assert.equal(calls.length, 1);
-  assert.doesNotMatch(calls[0][1].content, /逐字稿開頭/); // 第一層沒有逐字稿
-  assert.match(calls[0][1].content, /2:35 侯友宜先生/);
+  assert.doesNotMatch(textOf(calls[0][1]), /逐字稿開頭/); // 第一層沒有逐字稿
+  assert.match(textOf(calls[0][1]), /2:35 侯友宜先生/);
   assert.equal(r.tier, 1);
   assert.deepEqual(r.candidates.map((c) => c.name), ['侯友宜', '賴清德', '柯文哲']); // 蔡英文沒有出現在文字裡
   assert.equal(r.moderator, '李進勇');
@@ -114,35 +114,36 @@ test('identifyCandidates reads the title and description first and stops there w
 
 test('identifyCandidates falls back to the transcript opening when the metadata names nobody or there is none', async () => {
   const intro = JSON.stringify({ candidates: [{ name: '侯友宜' }, { name: '賴清德' }, { name: '柯文哲' }] });
-  let calls: ChatMessage[][] = [];
-  const viaMeta = async (messages: ChatMessage[]) => {
+  let calls: ChatInput[][] = [];
+  const viaMeta = async (messages: ChatInput[]) => {
     calls.push(messages);
-    return /逐字稿開頭/.test(messages[1].content) ? intro : JSON.stringify({ candidates: [] });
+    return /逐字稿開頭/.test(textOf(messages[1])) ? intro : JSON.stringify({ candidates: [] });
   };
-  let r = await identifyCandidates({ meta: { title: '政見發表會', description: '' }, cues: cuesWithIntro, chatFn: viaMeta });
+  let r = await usingModel(viaMeta, () => identifyCandidates({ meta: { title: '政見發表會', description: '' }, cues: cuesWithIntro }));
   assert.equal(calls.length, 2);
   assert.equal(r.tier, 2);
-  assert.match(calls[1][1].content, /0:06\|第一位候選人是侯友宜先生/);
+  assert.match(textOf(calls[1][1]), /0:06\|第一位候選人是侯友宜先生/);
   assert.equal(r.candidates.length, 3);
 
   calls = [];
-  r = await identifyCandidates({ meta: null, cues: cuesWithIntro, chatFn: async (m) => (calls.push(m), intro) }); // 貼上的逐字稿：沒有 meta，直接第二層
+  r = await usingModel((m) => (calls.push(m), intro), () => identifyCandidates({ meta: null, cues: cuesWithIntro })); // 貼上的逐字稿：沒有 meta，直接第二層
   assert.equal(calls.length, 1);
   assert.equal(r.tier, 2);
 });
 
 test('identifyCandidates fails with a clear 502 when nothing names a candidate, and retries unusable replies', async () => {
   const none = async () => JSON.stringify({ candidates: [{ name: '不存在的人' }] });
-  await assert.rejects(identifyCandidates({ meta: META, cues: cuesWithIntro, chatFn: none }), (e: Error & { status?: number }) => e.status === 502 && /找不到候選人/.test(e.message));
-  await assert.rejects(identifyCandidates({ meta: null, cues: [], chatFn: none }), /找不到候選人/);
+  await assert.rejects(usingModel(none, () => identifyCandidates({ meta: META, cues: cuesWithIntro })), (e: Error & { status?: number }) => e.status === 502 && /找不到候選人/.test(e.message));
+  await assert.rejects(usingModel(none, () => identifyCandidates({ meta: null, cues: [] })), /找不到候選人/);
 
   let n = 0;
-  const flaky = async () => (++n < 3 ? '不是 JSON' : JSON.stringify({ candidates: [{ name: '侯友宜' }] }));
-  const r = await identifyCandidates({ meta: META, cues: [], chatFn: flaky });
+  const flaky = async () => ({ content: ++n < 3 ? '不是 JSON' : JSON.stringify({ candidates: [{ name: '侯友宜' }] }), usage: { cost: 0.001 } });
+  const r = await usingModel(flaky, () => identifyCandidates({ meta: META, cues: [] }));
+  assert.ok(Math.abs(r.cost - 0.003) < 1e-9);
   assert.equal(n, 3);
   assert.equal(r.candidates.length, 1);
   n = 0;
-  await assert.rejects(identifyCandidates({ meta: META, cues: [], chatFn: async () => (n++, '壞掉') }), (e: Error & { status?: number }) => e.status === 502 && /無法使用/.test(e.message));
+  await assert.rejects(usingModel(() => (n++, '壞掉'), () => identifyCandidates({ meta: META, cues: [] })), (e: Error & { status?: number }) => e.status === 502 && /無法使用/.test(e.message));
   assert.equal(n, 3);
 });
 
@@ -151,34 +152,34 @@ test('identifyCandidates fails with a clear 502 when nothing names a candidate, 
 const cands = [{ id: 'c1', number: 1, name: '侯友宜' }, { id: 'c2', number: 2, name: '賴清德' }];
 const mkCues = (n: number) => Array.from({ length: n }, (_, i) => ({ start: i * 2, end: i * 2 + 2, text: i === 3 ? '同友宜說話' : `第${i}段` }));
 
-test('chat: a missing key is a clear 503 error; 429 and 5xx are retried with backoff', async () => {
+test('chatFull: a missing key is a clear 503 error; 429 and 5xx are retried with backoff', async () => {
   const keep = { k: process.env.OPENROUTER_API_KEY, m: process.env.OPENROUTER_MODEL };
   try {
     delete process.env.OPENROUTER_API_KEY;
-    await assert.rejects(chat([]), (e: Error & { status?: number }) => e.status === 503 && /OPENROUTER_API_KEY/.test(e.message));
+    await assert.rejects(chatFull([]), (e: Error & { status?: number }) => e.status === 503 && /OPENROUTER_API_KEY/.test(e.message));
     process.env.OPENROUTER_API_KEY = 'test-key';
     process.env.OPENROUTER_MODEL = 'some/model';
 
     const replies = [{ ok: false, status: 429 }, { ok: false, status: 502 }, { ok: true, json: async () => ({ choices: [{ message: { content: '{"turns":[]}' } }] }) }];
     let calls = 0;
     const waits: number[] = [];
-    const out = await chat([{ role: 'user', content: 'x' }], {
-      fetchImpl: async (url, opt) => {
+    const out = await chatFull([{ role: 'user', content: 'x' }], {
+      fetchImpl: async (_url: string, opt: { headers: Record<string, string>; body: string }) => {
         assert.equal(opt.headers.Authorization, 'Bearer test-key');
         assert.equal(JSON.parse(opt.body).response_format, undefined);
         assert.equal(JSON.parse(opt.body).model, 'some/model');
         return replies[calls++];
       },
-      sleepImpl: async (ms) => waits.push(ms),
+      sleepImpl: async (ms: number) => waits.push(ms),
     });
-    assert.equal(out, '{"turns":[]}');
+    assert.equal(out.content, '{"turns":[]}');
     assert.equal(calls, 3);
     assert.equal(waits.length, 2);
 
     const always429 = async () => ({ ok: false, status: 429 });
-    await assert.rejects(chat([], { fetchImpl: always429, sleepImpl: async () => {} }), (e: Error & { status?: number }) => /429/.test(e.message));
+    await assert.rejects(chatFull([], { fetchImpl: always429, sleepImpl: async () => {} }), (e: Error & { status?: number }) => /429/.test(e.message));
     const unauthorized = async () => ({ ok: false, status: 401, text: async () => 'no' });
-    await assert.rejects(chat([], { fetchImpl: unauthorized, sleepImpl: async () => {} }), /401/);
+    await assert.rejects(chatFull([], { fetchImpl: unauthorized, sleepImpl: async () => {} }), /401/);
   } finally {
     for (const [k, v] of [['OPENROUTER_API_KEY', keep.k], ['OPENROUTER_MODEL', keep.m]] as [string, string | undefined][]) v === undefined ? delete process.env[k] : (process.env[k] = v);
   }

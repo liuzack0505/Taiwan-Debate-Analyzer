@@ -1,10 +1,12 @@
 // 回應的連線（src/lib/server/exchanges.ts）：輪次和 cue 的範圍、逐字稿、請求、檢查（cue 換成單位和句子的位置）、重問一次、模擬的連線、給複查的逐字稿
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { buildExchangeMessages, exchangeIndex, exchangeTranscript, exchangeTurn, EXCHANGE_REQUEST, EXCHANGE_SYSTEM, roleName, unitTranscript, validateTurn, type ChatFn, type ExchangeUnit } from '../src/lib/server/exchanges.ts';
+import { buildExchangeMessages, exchangeIndex, exchangeTranscript, exchangeTurn, EXCHANGE_REQUEST, EXCHANGE_SYSTEM, roleName, unitTranscript, validateTurn, type ExchangeUnit } from '../src/lib/server/exchanges.ts';
+import type { ChatAdapter as ChatFn } from '../src/lib/server/model-call.ts';
+import { usingModel } from './helpers/model.ts';
 import { mockLinks } from '../src/lib/server/mock.ts';
 import { exchangeView } from '../src/lib/shared/exchanges.ts';
-import { SpeakerError } from '../src/lib/server/speakers.ts';
+import { ModelCallError } from '../src/lib/server/model-call.ts';
 
 // cue：0-1 主持人 s0；2-3 甲 s1、4 甲 s2；5 略過 s3；6 甲 s4；7-8 乙 s5、9 乙 s6
 const units: ExchangeUnit[] = [
@@ -117,7 +119,7 @@ test('a field that breaks a rule is not used and gives a reason; the other field
 
 test('one request when the answer passes', async () => {
   const { chatFn, calls } = answer({ units: [row(7, 8, [4]), row(9, 9)] });
-  const r = await exchangeTurn(t3, 'T', index, '乙', { chatFn, model: 'x/y' });
+  const r = await usingModel(chatFn, () => exchangeTurn(t3, 'T', index, '乙', { model: 'x/y' }));
   assert.deepEqual(r, { links: [['s5', to('s2')], ['s6', {}]], errors: [], bad: [], requests: 1, cost: 0.002 });
   assert.equal(calls[0][1].model, 'x/y');
   assert.equal(calls[0][1].temperature, null);
@@ -126,7 +128,7 @@ test('one request when the answer passes', async () => {
 test('a failed check is asked once more with the reasons; a field that still fails is not used', async () => {
   const bad = { units: [row(7, 8, [8]), row(9, 9, [], true)] };
   const { chatFn, calls } = answer(bad, bad);
-  const r = await exchangeTurn(t3, 'T', index, '乙', { chatFn, model: 'm' });
+  const r = await usingModel(chatFn, () => exchangeTurn(t3, 'T', index, '乙', { model: 'm' }));
   assert.equal(r.requests, 2);
   assert.equal(r.cost, 0.004);
   assert.deepEqual(calls[1][0].at(-2), { role: 'assistant', content: JSON.stringify(bad) });
@@ -134,22 +136,22 @@ test('a failed check is asked once more with the reasons; a field that still fai
   assert.deepEqual(r.links, [['s5', {}], ['s6', { asks: true }]]);
   assert.equal(r.errors.length, 1);
   assert.deepEqual(r.bad, []);
-  const fixed = await exchangeTurn(t3, 'T', index, '乙', { chatFn: answer(bad, { units: [row(7, 8, [4]), row(9, 9)] }).chatFn, model: 'm' });
+  const fixed = await usingModel(answer(bad, { units: [row(7, 8, [4]), row(9, 9)] }).chatFn, () => exchangeTurn(t3, 'T', index, '乙', { model: 'm' }));
   assert.deepEqual([fixed.errors, fixed.links[0][1]], [[], to('s2')]);
   // 欄位的形狀兩次都不對：那個單位記在 bad
   const shape = { units: [{ from: 7, to: 8, replies: [4] }, row(9, 9)] };
-  const s = await exchangeTurn(t3, 'T', index, '乙', { chatFn: answer(shape, shape).chatFn, model: 'm' });
+  const s = await usingModel(answer(shape, shape).chatFn, () => exchangeTurn(t3, 'T', index, '乙', { model: 'm' }));
   assert.deepEqual([s.bad, s.links[0]], [['s5'], ['s5', to('s2')]]);
 });
 
 test('two answers with a wrong structure: no unit of the turn has a link and all are bad; a structurally valid first answer is kept when the second is worse', async () => {
-  const r = await exchangeTurn(t3, 'T', index, '乙', { chatFn: answer('不是 JSON', { units: [] }).chatFn, model: 'm' });
+  const r = await usingModel(answer('不是 JSON', { units: [] }).chatFn, () => exchangeTurn(t3, 'T', index, '乙', { model: 'm' }));
   assert.deepEqual(r.links, [['s5', {}], ['s6', {}]]);
   assert.deepEqual(r.bad, ['s5', 's6']);
   assert.equal(r.requests, 2);
   assert.ok(r.errors.length);
   const first = { units: [row(7, 8, [4, 8]), row(9, 9)] };
-  const kept = await exchangeTurn(t3, 'T', index, '乙', { chatFn: answer(first, '壞掉').chatFn, model: 'm' });
+  const kept = await usingModel(answer(first, '壞掉').chatFn, () => exchangeTurn(t3, 'T', index, '乙', { model: 'm' }));
   assert.deepEqual(kept.links[0], ['s5', to('s2')]);
   assert.deepEqual(kept.bad, []);
   assert.match(kept.errors[0], /不是 JSON/);
@@ -158,8 +160,8 @@ test('two answers with a wrong structure: no unit of the turn has a link and all
 test('a cancel stops before the request; a network error is thrown', async () => {
   const ac = new AbortController();
   ac.abort();
-  await assert.rejects(exchangeTurn(t3, 'T', index, '乙', { chatFn: answer({}).chatFn, signal: ac.signal, model: 'm' }), SpeakerError);
-  await assert.rejects(exchangeTurn(t3, 'T', index, '乙', { chatFn: async () => { throw new SpeakerError('斷線'); }, model: 'm' }), /斷線/);
+  await assert.rejects(usingModel(answer({}).chatFn, () => exchangeTurn(t3, 'T', index, '乙', { signal: ac.signal, model: 'm' })), ModelCallError);
+  await assert.rejects(usingModel(async () => { throw new ModelCallError('斷線'); }, () => exchangeTurn(t3, 'T', index, '乙', { model: 'm' })), /斷線/);
 });
 
 test('mock links from the turn order and the categories: a question mark asks and the next candidate replies; a later defense replies to the nearest attack on the candidate, which makes that unit an attack', () => {

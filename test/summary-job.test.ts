@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { test } from 'vitest';
+import { afterEach, test } from 'vitest';
 
 process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-summary-')), 'data');
 process.env.OPENROUTER_API_KEY = 'test';
@@ -10,7 +10,9 @@ process.env.OPENROUTER_API_KEY = 'test';
 const runs = await import('../src/lib/server/runs.ts');
 const { buildItems } = await import('../src/lib/server/analysis.ts');
 const { startAnalysis } = await import('../src/lib/server/analysis.ts');
-const { startSummary, deps } = await import('../src/lib/server/summary-job.ts');
+const { startSummary } = await import('../src/lib/server/summary-job.ts');
+const { fakeModel, textOf } = await import('./helpers/model.ts');
+type ChatInput = import('../src/lib/server/model-call.ts').ChatInput;
 const { cancelJob, runningJob } = await import('../src/lib/server/stage-jobs.ts');
 const cancelSummary = (id: string) => cancelJob(id, 'summary');
 const isSummarizing = (id: string) => runningJob(id) === 'summary';
@@ -53,17 +55,23 @@ const status = (s: string) => (g: Awaited<ReturnType<typeof runs.getRun>>) => g.
 
 // 假的模型：引用請求裡的第一個句子編號；對名字符合 failFor 的候選人回壞掉的輸出
 const calls: string[] = [];
-const fakeChat = (failFor: string[] = [], hold?: () => Promise<void>) => async (messages: { content: string }[], opts: { signal?: AbortSignal }) => {
-  const user = messages[1].content;
+// 每個請求花費 US$0.01
+const fakeChat = (failFor: string[] = [], hold?: () => Promise<void>) => async (messages: ChatInput[], opts: { signal?: AbortSignal }) => {
+  const user = textOf(messages[1]);
   const who = /候選人：(.+)/.exec(user)![1];
   calls.push(who);
   if (hold) await hold();
   if (opts.signal?.aborted) throw Object.assign(new Error('已取消'), { name: 'AbortError' });
-  if (failFor.some((n) => who.includes(n))) return 'sorry, no json';
+  if (failFor.some((n) => who.includes(n))) return { content: 'sorry, no json', usage: { cost: 0.01 } };
   const first = /^(s\d+)\|/m.exec(user)![1];
-  return JSON.stringify({ directions: [{ title: `${who}的方向`, ideas: [{ text: '一項主張', sentenceIds: [first] }] }] });
+  return { content: JSON.stringify({ directions: [{ title: `${who}的方向`, ideas: [{ text: '一項主張', sentenceIds: [first] }] }] }), usage: { cost: 0.01 } };
 };
-const useChat = (fn: typeof deps.chatFn) => (deps.chatFn = fn);
+let restoreModel = () => {};
+afterEach(() => restoreModel());
+const useChat = (fn: ReturnType<typeof fakeChat>) => {
+  restoreModel();
+  restoreModel = fakeModel(fn).restore;
+};
 // 一道門：關著的時候，每個請求都停在 hold() 等；open() 之後全部放行
 function gate(passFirst = 0) {
   let isOpen = false;
@@ -93,6 +101,7 @@ test('a summary is made for each candidate with policy sentences, saved per cand
   // c2 的政見句子全是攻擊：沒有送出的句子，也沒有請求
   assert.deepEqual(g.summary.candidates[1], { id: 'c2', inputIds: [], directions: [] });
   assert.equal(calls.length, 2);
+  assert.ok(Math.abs(g.summary.modelCost - 0.02) < 1e-9, 'the cost of the 2 requests is saved');
   assert.equal(readFileSync(file(id, 'analysis.json'), 'utf8'), before); // 分析一個位元組都沒動
   assert.equal(g.run.stages.analysis.status, 'done');
   assert.equal(g.run.stages.summary.progress, undefined);
@@ -129,6 +138,8 @@ test('continue summarizes only the candidates without a result and keeps the fin
   assert.equal(g.summary.candidates[0].error, undefined);
   assert.equal(g.summary.candidates[0].directions.length, 1);
   assert.deepEqual(g.summary.candidates[2], c3Before);
+  // 花費：第一次 c1 問了 3 次（都不能用）、c3 問了 1 次；接續 c1 又問了 1 次
+  assert.ok(Math.abs(g.summary.modelCost - 0.05) < 1e-9, String(g.summary.modelCost));
   // restart makes everyone again
   calls.length = 0;
   await startSummary(id, { mode: 'restart' });
@@ -199,4 +210,23 @@ test('a manual category fix is respected: the sentences sent follow the effectiv
   const g = await waitFor(id, status('done'), 'done');
   assert.deepEqual(g.summary.candidates[1].inputIds, [c2First]);
   assert.equal(calls.length, 3);
+});
+
+test('the summary is refused, with nothing changed, when no model can be asked', async () => {
+  const id = await readyRun();
+  useChat(fakeChat());
+  calls.length = 0;
+  const before = (await runs.getRun(id)).run.stages.summary;
+  delete process.env.OPENROUTER_API_KEY;
+  try {
+    await assert.rejects(startSummary(id), (e: Error & { status?: number }) => e.status === 409 && /OPENROUTER_API_KEY/.test(e.message));
+    process.env.OPENROUTER_API_KEY = 'test';
+    process.env.MOCK = '1';
+    await assert.rejects(startSummary(id), (e: Error & { status?: number }) => e.status === 409 && /模擬模式/.test(e.message));
+  } finally {
+    process.env.OPENROUTER_API_KEY = 'test';
+    delete process.env.MOCK;
+  }
+  assert.deepEqual((await runs.getRun(id)).run.stages.summary, before);
+  assert.equal(calls.length, 0);
 });

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import type { PolicyInput } from '../src/lib/shared/policy.ts';
-import { SpeakerError } from '../src/lib/server/speakers.ts';
+import { ModelCallError, type ChatInput } from '../src/lib/server/model-call.ts';
+import { textOf, usingModel } from './helpers/model.ts';
 import { MAX_CHARS, MAX_SENTENCES, buildMessages, capInputs, summarizeCandidate, validateSummary } from '../src/lib/server/policy-summary.ts';
 
 const inp = (n: number, extra: Partial<PolicyInput> = {}): PolicyInput => ({ id: `s${n}`, time: n * 65, text: `第${n}句政見`, ...extra });
@@ -60,27 +61,28 @@ const good = JSON.stringify({ directions: [{ title: '交通', ideas: [{ text: '�
 
 test('summarizeCandidate retries unusable output with the reason, then succeeds', async () => {
   const seen: number[] = [];
-  const chatFn = async (messages: { content: string }[]) => {
+  const chatFn = async (messages: ChatInput[]) => {
     seen.push(messages.length);
-    return seen.length < 3 ? (seen.length === 1 ? 'sorry, no json' : '{"directions":[]}') : good;
+    return { content: seen.length < 3 ? (seen.length === 1 ? 'sorry, no json' : '{"directions":[]}') : good, usage: { cost: 0.01 } };
   };
-  const r = await summarizeCandidate({ label: 'A', inputs, chatFn });
+  const r = await usingModel(chatFn, () => summarizeCandidate({ label: 'A', inputs }));
   assert.deepEqual(r.directions[0].ideas[0].sentenceIds, ['s1']);
   assert.deepEqual(r.inputIds, ['s1', 's2', 's3']);
   assert.equal(r.truncated, false);
-  assert.deepEqual(seen, [2, 3, 4]); // 每次重問多一則說明原因的訊息
+  assert.deepEqual(seen, [2, 4, 4]); // 重問：原本的兩則 + 上一個錯答案 + 原因（不會越疊越長）
+  assert.ok(Math.abs(r.cost - 0.03) < 1e-9);
 });
 
 test('summarizeCandidate fails after the retries, does not retry transport errors, and stops when aborted', async () => {
   let calls = 0;
-  await assert.rejects(summarizeCandidate({ label: 'A', inputs, chatFn: async () => (calls++, 'nope') }), /輸出無法使用/);
+  await assert.rejects(usingModel(() => (calls++, 'nope'), () => summarizeCandidate({ label: 'A', inputs })), /輸出無法使用/);
   assert.equal(calls, 3);
   calls = 0;
-  await assert.rejects(summarizeCandidate({ label: 'A', inputs, chatFn: async () => (calls++, Promise.reject(new SpeakerError('OpenRouter 回傳 500'))) }), /500/);
+  await assert.rejects(usingModel(() => (calls++, Promise.reject(new ModelCallError('OpenRouter 回傳 500'))), () => summarizeCandidate({ label: 'A', inputs })), /500/);
   assert.equal(calls, 1);
   const ac = new AbortController();
   ac.abort();
-  await assert.rejects(summarizeCandidate({ label: 'A', inputs, signal: ac.signal, chatFn: async () => good }), /已取消/);
+  await assert.rejects(usingModel(() => good, () => summarizeCandidate({ label: 'A', inputs, signal: ac.signal })), /已取消/);
 });
 
 test('capInputs keeps only the first sentences when there are too many or too long', () => {
@@ -102,15 +104,14 @@ test('summarizeCandidate sends the capped sentences and reports them, and uses O
   const kept = process.env.OPENROUTER_MODEL;
   process.env.OPENROUTER_MODEL = 'test/summary-model';
   try {
-    const r = await summarizeCandidate({
-      label: 'A',
-      inputs: many,
-      chatFn: async (m, o) => {
+    const r = await usingModel(
+      (m, o) => {
         model = o.model;
-        sentLines = m[1].content.split('\n').filter((l) => /^s\d+\|/.test(l)).length;
+        sentLines = textOf(m[1]).split('\n').filter((l) => /^s\d+\|/.test(l)).length;
         return JSON.stringify({ directions: [{ title: 't', ideas: [{ text: 'i', sentenceIds: ['s0'] }] }] });
       },
-    });
+      () => summarizeCandidate({ label: 'A', inputs: many })
+    );
     assert.equal(model, 'test/summary-model');
     assert.equal(sentLines, MAX_SENTENCES);
     assert.equal(r.truncated, true);
@@ -121,16 +122,16 @@ test('summarizeCandidate sends the capped sentences and reports them, and uses O
   }
 });
 
-test('chat sends the model given in its options instead of the default', async () => {
-  const { chat } = await import('../src/lib/server/speakers.ts');
+test('chatFull sends the model given in its options instead of the default', async () => {
+  const { chatFull } = await import('../src/lib/server/model-call.ts');
   process.env.OPENROUTER_API_KEY = 'k';
   let body: { model?: string } = {};
   const fetchImpl = async (_url: string, init: { body: string }) => {
     body = JSON.parse(init.body);
     return { ok: true, json: async () => ({ choices: [{ message: { content: 'ok' } }] }) };
   };
-  assert.equal(await chat([{ role: 'user', content: 'hi' }], { model: 'x/y', fetchImpl: fetchImpl as never }), 'ok');
+  assert.equal((await chatFull([{ role: 'user', content: 'hi' }], { model: 'x/y', fetchImpl: fetchImpl as never })).content, 'ok');
   assert.equal(body.model, 'x/y');
-  await chat([{ role: 'user', content: 'hi' }], { fetchImpl: fetchImpl as never });
+  await chatFull([{ role: 'user', content: 'hi' }], { fetchImpl: fetchImpl as never });
   assert.notEqual(body.model, 'x/y');
 });

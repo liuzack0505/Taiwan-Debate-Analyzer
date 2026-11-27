@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { basicAnswer } from './helpers/model-answers.ts';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -21,6 +22,8 @@ const fake = createServer((req, res) => {
   req.on('data', (d) => (body += d));
   req.on('end', async () => {
     const reply = (obj: unknown) => res.end(JSON.stringify({ choices: [{ message: { content: typeof obj === 'string' ? obj : JSON.stringify(obj) } }] }));
+    const basic = basicAnswer(JSON.parse(body || '{}').messages ?? []); // 分析的步驟：最小的答案
+    if (basic) return reply(basic);
     if (mode === 'slow') await new Promise((r) => setTimeout(r, 15000));
     if (mode === 'garbage') return reply('sorry, no json');
     reply({ candidates: sample.candidates.map((c) => ({ name: c.name })), moderator: null }); // 只有找候選人會呼叫模型
@@ -31,7 +34,7 @@ let app: RunningApp;
 let base: string;
 const start = (env: Record<string, string>) => startApp({ DATA_DIR: dataDir, ...env });
 let fakeUrl: string;
-const goodEnv = () => ({ MOCK: '1', OPENROUTER_API_KEY: 'test', OPENROUTER_ENDPOINT: fakeUrl, OPENROUTER_MODEL: 'fake/model' });
+const goodEnv = () => ({ TYPESAFE_API_KEY: '' /* 逐句分類用關鍵字（不送 Jev）；語言模型送到假的 OpenRouter */, OPENROUTER_API_KEY: 'test', OPENROUTER_ENDPOINT: fakeUrl, OPENROUTER_MODEL: 'fake/model' });
 before(async () => {
   await new Promise<void>((r) => fake.listen(0, r));
   fakeUrl = `http://127.0.0.1:${(fake.address() as AddressInfo).port}/v1/chat/completions`;
@@ -230,7 +233,7 @@ test('sample runs may store their ready-made speakers; other sources may not', a
 });
 
 test('analysis over HTTP: start returns 202 and runs without the client; a second start is 409; cancel keeps partial labels; continue finishes', async () => {
-  const app2 = await start({ MOCK: '1', ANALYSIS_BATCH: '5', ANALYSIS_BATCH_DELAY_MS: '250' });
+  const app2 = await start({ MOCK: '1' /* 不送任何要付費的請求（不用專案 .env 裡的金鑰） */, ANALYSIS_BATCH: '5', ANALYSIS_BATCH_DELAY_MS: '250' });
   const b2 = app2.url;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const call = async (method: string, url: string, body?: unknown): Promise<{ status: number; body: any }> => {

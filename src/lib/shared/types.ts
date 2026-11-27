@@ -170,4 +170,6 @@ export interface SummaryFile {
   model: string;
   at: string;
   candidates: SummaryCandidate[];
+  /** 這份摘要的語言模型請求花費合計（美元；接續時加上留下的） */
+  modelCost?: number;
 }

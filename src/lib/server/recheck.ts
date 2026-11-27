@@ -6,8 +6,8 @@ import './env.ts';
 import type { Label, RecheckField } from '../shared/types.ts';
 import { mapPool } from './jev.ts';
 import type { Question } from './questions.ts';
-import { canExchange, type ChatFn } from './exchanges.ts';
-import { chatFull, parseJsonLoose, SpeakerError, type ChatInput } from './speakers.ts';
+import { canExchange } from './exchanges.ts';
+import { askChecked, type ChatInput } from './model-call.ts';
 import { DEFAULT_TEXT_MODEL, settingText } from './settings.ts';
 
 export const DEFAULT_RECHECK_MODEL = DEFAULT_TEXT_MODEL;
@@ -16,8 +16,6 @@ export const recheckModel = (): string => settingText('RECHECK_MODEL');
 /** 模擬模式或沒有 OpenRouter 金鑰：不複查 */
 export const canRecheck = canExchange;
 
-// 測試可以換掉真的模型呼叫
-export const deps: { chatFn: ChatFn } = { chatFn: chatFull };
 /** 不送 temperature；輸出最多 16000 token，其中推理最多 6000；要 OpenRouter 回報花費 */
 export const RECHECK_REQUEST = { temperature: null, extra: { max_tokens: 16000, reasoning: { max_tokens: 6000 }, usage: { include: true } } } as const;
 
@@ -96,29 +94,21 @@ export interface RecheckBatch {
 }
 
 // 一批：最多兩個請求。第二個請求帶上模型的回答和問題；兩次通過檢查的欄位都留下，其他欄位沒有答案（留著 Jev 的）
-export async function recheckBatch(items: RecheckItem[], transcript: string, { signal, chatFn = deps.chatFn, model = recheckModel(), retries = 1 }: { signal?: AbortSignal; chatFn?: ChatFn; model?: string; retries?: number } = {}): Promise<RecheckBatch> {
-  const base = buildRecheckMessages(transcript, items);
-  let messages = base;
-  const answers: RecheckAnswers = new Map();
-  let errors: string[] = ['沒有回答'];
-  let cost = 0;
-  let requests = 0;
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    if (signal?.aborted) throw new SpeakerError('已取消');
-    const { content, usage } = await chatFn(messages, { signal, model, ...RECHECK_REQUEST });
-    requests++;
-    cost += usage?.cost ?? 0;
-    try {
-      const r = validateRecheck(parseJsonLoose(content), items);
-      for (const [id, got] of r.answers) answers.set(id, { ...answers.get(id), ...got });
-      errors = r.errors;
-    } catch (e) {
-      errors = [`不是 JSON：${(e as Error).message}`];
-    }
-    if (!errors.length) break;
-    messages = [...base, { role: 'assistant', content }, { role: 'user', content: `這個回答有問題，請修正後重新輸出完整的 JSON：\n${errors.slice(0, 40).join('\n')}` }];
-  }
-  return { answers, errors, requests, cost };
+export async function recheckBatch(items: RecheckItem[], transcript: string, { signal, model = recheckModel(), retries = 1 }: { signal?: AbortSignal; model?: string; retries?: number } = {}): Promise<RecheckBatch> {
+  const answers: RecheckAnswers = new Map(); // 每次通過檢查的欄位都留下
+  const r = await askChecked({
+    messages: buildRecheckMessages(transcript, items),
+    check: (json) => {
+      const v = validateRecheck(json, items);
+      for (const [id, got] of v.answers) answers.set(id, { ...answers.get(id), ...got });
+      return { value: answers, errors: v.errors };
+    },
+    retries,
+    signal,
+    model,
+    request: RECHECK_REQUEST,
+  });
+  return { answers, errors: r.errors, requests: r.requests, cost: r.cost };
 }
 
 /** 全部項目分批送：第一批先單獨送（讓逐字稿進快取），其他的同時送；每批做完呼叫 onBatch。一批失敗就停掉其他批 */

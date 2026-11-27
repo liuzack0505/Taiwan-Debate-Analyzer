@@ -34,6 +34,11 @@ process.env.ANALYSIS_BATCH = '10';
 after(() => fake.close());
 
 const runs = await import('../src/lib/server/runs.ts');
+const { fakeModel, routeModel, textOf } = await import('./helpers/model.ts');
+type Routes = Parameters<typeof routeModel>[0];
+// 所有語言模型的請求都到這個假模型，依步驟交給 routes 裡的假模型（沒有給的步驟：像沒有金鑰一樣失敗）
+const routes: Routes = {};
+fakeModel(routeModel(routes));
 type FullRun = import('../src/lib/server/runs.ts').FullRun;
 type Cue = import('../src/lib/shared/types.ts').Cue;
 type Candidate = import('../src/lib/shared/types.ts').Candidate;
@@ -81,26 +86,26 @@ function fakeRecheck(order: string[]) {
 }
 
 async function withModels<T>(order: string[], run: (rc: ReturnType<typeof fakeRecheck>) => Promise<T>): Promise<T> {
-  const realLinks = links.deps.chatFn;
-  const realPoints = pointsMod.deps.chatFn;
-  const realSplit = split.deps.chatFn;
-  const realRecheck = recheck.deps.chatFn;
+  const realLinks = routes.links;
+  const realPoints = routes.points;
+  const realSplit = routes.split;
+  const realRecheck = routes.recheck;
   // 假的找交鋒模型：每一輪的第一個單位是問題，第二個單位回應整場的第一個單位（別人說的才通過檢查），所以有連線。
   // 第一輪的第二個單位沒有 asks（欄位的形狀不對），而且回應的是自己說的話
   const fl = fakeExchangeChat((_u, k, turn) => (k === 0 ? { asks: true } : k === 1 ? { replies: [0], asks: turn.units[0].from === 0 ? undefined : false } : {}));
-  links.deps.chatFn = async (m, o) => (order.push('links'), fl.fn(m, o as never)) as never;
+  routes.links = async (m, o) => (order.push('links'), fl.fn(m, o as never)) as never;
   const fp = fakePointsChat();
-  pointsMod.deps.chatFn = async (m, o) => (order.push('points'), fp.fn(m, o as never)) as never;
+  routes.points = async (m, o) => (order.push('points'), fp.fn(m, o as never)) as never;
   const rc = fakeRecheck(order);
-  recheck.deps.chatFn = rc.fn as never;
+  routes.recheck = rc.fn as never;
   process.env.OPENROUTER_API_KEY = 'test';
   try {
     return await run(rc);
   } finally {
-    links.deps.chatFn = realLinks;
-    pointsMod.deps.chatFn = realPoints;
-    split.deps.chatFn = realSplit;
-    recheck.deps.chatFn = realRecheck;
+    routes.links = realLinks;
+    routes.points = realPoints;
+    routes.split = realSplit;
+    routes.recheck = realRecheck;
     delete process.env.OPENROUTER_API_KEY;
   }
 }
@@ -174,9 +179,9 @@ test('a continue after a failed recheck asks only what was not asked yet', async
   const order: string[] = [];
   await withModels(order, async (rc) => {
     // 第二批之後的請求都失敗：分析失敗，第一批的答案已經存了
-    const real = recheck.deps.chatFn;
+    const real = routes.recheck;
     let n = 0;
-    recheck.deps.chatFn = (async (m: never, o: never) => {
+    routes.recheck = (async (m: never, o: never) => {
       if (++n > 1) throw new Error('boom');
       return (real as never as (m: unknown, o: unknown) => unknown)(m, o);
     }) as never;
@@ -184,7 +189,7 @@ test('a continue after a failed recheck asks only what was not asked yet', async
     const failed = await waitFor(id, (g) => g.run.stages.analysis.status === 'failed', 'failed');
     const savedAsked = (failed.analysis.labels as [string, { recheck?: unknown }][]).filter(([, l]) => l.recheck).length;
     assert.ok(savedAsked > 0 && savedAsked < failed.analysis.labels.length);
-    recheck.deps.chatFn = real;
+    routes.recheck = real;
     const before = rc.calls.length;
     await startAnalysis(id, { mode: 'continue' });
     const g = await waitFor(id, done, 'done after continue');

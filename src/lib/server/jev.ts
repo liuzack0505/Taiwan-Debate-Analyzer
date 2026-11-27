@@ -1,3 +1,4 @@
+import { mockMode } from './model-call.ts';
 import './env.ts';
 import { settingNum, settingText } from './settings.ts';
 import type { Candidate, Label } from '../shared/types.ts';
@@ -14,8 +15,9 @@ export interface JevOpts {
 export const jevModel = (): string => settingText('JEV_MODEL');
 const opts = (o: JevOpts) => ({ signal: o.signal, model: o.model ?? jevModel(), concurrency: o.concurrency ?? settingNum('JEV_CONCURRENCY') });
 
+/** 逐句分類用關鍵字的假分類（不送 Jev）：模擬模式，或沒有 Jev 的金鑰。只管分類；用 OpenRouter 的步驟看 modelsOn() */
 export function isMock(): boolean {
-  return process.env.MOCK === '1' || !process.env.TYPESAFE_API_KEY;
+  return mockMode() || !process.env.TYPESAFE_API_KEY;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

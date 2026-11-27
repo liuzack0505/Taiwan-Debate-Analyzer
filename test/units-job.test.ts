@@ -13,7 +13,8 @@ const { startUnits } = await import('../src/lib/server/units.ts');
 const { cancelJob, runningJob } = await import('../src/lib/server/stage-jobs.ts');
 const cancelUnits = (id: string) => cancelJob(id, 'units');
 const isSplittingUnits = (id: string) => runningJob(id) === 'units';
-const { deps } = await import('../src/lib/server/unit-split.ts');
+const { fakeModel, textOf } = await import('./helpers/model.ts');
+let restoreModel = () => {};
 
 const cands = [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: 2, name: '乙' }];
 // 每一輪兩句、每句兩段：主持人 0–3、甲 4–7、乙 8–11、甲 12–15
@@ -23,25 +24,24 @@ const marks = [{ cue: 4, speaker: 'c1' }, { cue: 8, speaker: 'c2' }, { cue: 12, 
 let calls = 0;
 let wait = 0;
 let slowAfterFirst = false; // 第一個請求馬上回，其他的要等（取消用）
-const keep = { chatFn: deps.chatFn, env: { ...process.env } };
+const keep = { env: { ...process.env } };
 beforeEach(() => {
   calls = 0;
   wait = 0;
   slowAfterFirst = false;
   process.env.OPENROUTER_API_KEY = 'test';
-  process.env.TYPESAFE_API_KEY = 'test';
   delete process.env.MOCK;
-  // 假的模型：整輪一個單位；wait 毫秒後才回（可以被取消）
-  deps.chatFn = async (messages, { signal } = {}) => {
+  // 假的模型：整輪一個單位；wait 毫秒後才回（可以被取消）；每個請求花費 US$0.001
+  restoreModel = fakeModel(async (messages, { signal }) => {
     calls++;
     const ms = slowAfterFirst ? (calls === 1 ? 0 : 500) : wait;
     if (ms) await new Promise((r, j) => { const t = setTimeout(r, ms); signal?.addEventListener('abort', () => (clearTimeout(t), j(new Error('aborted')))); });
-    const ids = [...String(messages.at(-1)!.content).matchAll(/^(\d+)\|/gm)].map((m) => Number(m[1]));
-    return JSON.stringify({ units: [[ids[0], ids.at(-1)]] });
-  };
+    const ids = [...textOf(messages.at(-1)!).matchAll(/^(\d+)\|/gm)].map((m) => Number(m[1]));
+    return { content: JSON.stringify({ units: [[ids[0], ids.at(-1)]] }), usage: { cost: 0.001 } };
+  }).restore;
 });
 afterEach(() => {
-  deps.chatFn = keep.chatFn;
+  restoreModel();
   for (const k of ['OPENROUTER_API_KEY', 'TYPESAFE_API_KEY', 'MOCK']) if (keep.env[k] === undefined) delete process.env[k]; else process.env[k] = keep.env[k];
 });
 
@@ -69,6 +69,7 @@ test('the unit step splits every turn, saves the units and is done; a second sta
     ['c1', 12, 15, [12]],
   ]);
   assert.equal(g.units.model, 'anthropic/claude-haiku-5.5');
+  assert.ok(Math.abs(g.units.modelCost - 0.004) < 1e-9, 'the cost of the 4 requests is saved');
   await startUnits(id);
   assert.equal(calls, 4, 'no request when every turn has units');
   assert.equal((await settle(id)).run.stages.units.status, 'done');
@@ -87,6 +88,7 @@ test('mode all discards the saved units and cuts every turn again; mode changed 
   assert.equal(g.run.stages.units.status, 'done');
   assert.equal(calls, 4, 'every turn is sent again');
   assert.equal(g.units.turns.length, 4);
+  assert.ok(Math.abs(g.units.modelCost - 0.004) < 1e-9, 'mode all counts from 0');
   await assert.rejects(startUnits(id, { mode: 'x' as never }), /mode/);
 });
 
@@ -109,6 +111,7 @@ test('a cancel keeps the finished turns, and the next start splits only the othe
   assert.equal(g.run.stages.units.status, 'done');
   assert.equal(calls, 4 - done);
   assert.equal(g.units.turns.length, 4);
+  assert.ok(Math.abs(g.units.modelCost - 0.004) < 1e-9, 'the next start adds to the cost of the kept turns');
 });
 
 test('the unit step reports its progress while it runs', async () => {

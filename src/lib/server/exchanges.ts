@@ -9,8 +9,7 @@
 import './env.ts';
 import { sectionAt, type Section, type SectionKind } from '../shared/exchanges.ts';
 import type { ReplyLink, Sentence, UnitLink } from '../shared/types.ts';
-import { isMock } from './jev.ts';
-import { chatFull, hasKey, parseJsonLoose, SpeakerError, type ChatInput, type ChatResult } from './speakers.ts';
+import { askChecked, modelsOn, type ChatInput } from './model-call.ts';
 import { settingNum, settingText } from './settings.ts';
 
 /** 找回應連線的模型（設定頁的「找交鋒」）；分析開始時讀一次。討論線的標題也用這個模型 */
@@ -18,11 +17,10 @@ export const exchangeModel = (): string => settingText('EXCHANGE_MODEL');
 /** 同時送幾輪（設定頁的「同時找交鋒的輪數」） */
 export const exchangeConcurrency = (): number => settingNum('EXCHANGE_CONCURRENCY');
 /** 模擬模式或沒有 OpenRouter 金鑰：用 mockLinks（只看輪次的順序），不送請求 */
-export const canExchange = (): boolean => !isMock() && hasKey();
+// 找交鋒（和複查、討論點）要不要問模型：有 OpenRouter 金鑰、不是模擬模式。
+// DEBATE_TEST_MOCK_REPLIES=1 只給網頁測試用：其他步驟照樣問假的模型，回應的連線用模擬的（依輪次和類別），測試的資料才固定
+export const canExchange = (): boolean => modelsOn() && process.env.DEBATE_TEST_MOCK_REPLIES !== '1';
 
-export type ChatFn = (messages: ChatInput[], opts: { signal?: AbortSignal; model?: string; temperature?: number | null; extra?: Record<string, unknown> }) => Promise<ChatResult>;
-// 測試可以換掉真的模型呼叫
-export const deps: { chatFn: ChatFn } = { chatFn: chatFull };
 /** 和量測一樣：不送 temperature，輸出最多 12000 token，要 OpenRouter 回報花費 */
 export const EXCHANGE_REQUEST = { temperature: null, extra: { max_tokens: 12000, usage: { include: true } } } as const;
 
@@ -230,34 +228,20 @@ export interface TurnLinks {
 }
 
 // 一輪：最多兩個請求。第二個請求帶上模型的回答和問題；還是不通過就用最後一份結構對的回答（不通過的欄位不用），
-// 兩份的結構都不對就整輪都沒有連線。網路、金鑰、取消（SpeakerError）直接丟出去：分析失敗，接續時再做這一輪
-export async function exchangeTurn(turn: ExchangeTurn, transcript: string, index: ExchangeIndex, name: string, { signal, chatFn = deps.chatFn, model = exchangeModel(), retries = 1 }: { signal?: AbortSignal; chatFn?: ChatFn; model?: string; retries?: number } = {}): Promise<TurnLinks> {
-  const base = buildExchangeMessages(transcript, turn, name);
-  let messages = base;
-  let best: [string, UnitLink][] | null = null;
-  let bad = turn.units.map((u) => u.id);
-  let errors: string[] = ['沒有回答'];
-  let cost = 0;
-  let requests = 0;
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    if (signal?.aborted) throw new SpeakerError('已取消');
-    const { content, usage } = await chatFn(messages, { signal, model, ...EXCHANGE_REQUEST });
-    requests++;
-    cost += usage?.cost ?? 0;
-    try {
-      const check = validateTurn(parseJsonLoose(content), turn, index);
-      errors = check.errors;
-      if (check.links) {
-        best = check.links;
-        bad = [...check.bad];
-      }
-    } catch (e) {
-      errors = [`不是 JSON：${(e as Error).message}`];
-    }
-    if (!errors.length) break;
-    messages = [...base, { role: 'assistant', content }, { role: 'user', content: `這個回答有問題，請修正後重新輸出完整的 JSON：\n${errors.slice(0, 30).join('\n')}` }];
-  }
-  return { links: best ?? turn.units.map((u) => [u.id, {}]), errors, bad, requests, cost };
+// 兩份的結構都不對就整輪都沒有連線。網路、金鑰、取消（ModelCallError）直接丟出去：分析失敗，接續時再做這一輪
+export async function exchangeTurn(turn: ExchangeTurn, transcript: string, index: ExchangeIndex, name: string, { signal, model = exchangeModel(), retries = 1 }: { signal?: AbortSignal; model?: string; retries?: number } = {}): Promise<TurnLinks> {
+  const r = await askChecked<{ links: [string, UnitLink][]; bad: string[] }>({
+    messages: buildExchangeMessages(transcript, turn, name),
+    check: (json) => {
+      const c = validateTurn(json, turn, index);
+      return { value: c.links ? { links: c.links, bad: [...c.bad] } : null, errors: c.errors };
+    },
+    retries,
+    signal,
+    model,
+    request: EXCHANGE_REQUEST,
+  });
+  return { links: r.value?.links ?? turn.units.map((u) => [u.id, {}]), errors: r.errors, bad: r.value?.bad ?? turn.units.map((u) => u.id), requests: r.requests, cost: r.cost };
 }
 
 // 給複查模型的整場逐字稿：換段落種類的地方一行「## 段落：…」，每一輪前面空一行，每個單位一行「編號|說話者|文字」

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { basicAnswer } from './helpers/model-answers.ts';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -19,9 +20,12 @@ const fake = createServer((req, res) => {
   let body = '';
   req.on('data', (d) => (body += d));
   req.on('end', async () => {
+    const messages = JSON.parse(body).messages;
+    const basic = basicAnswer(messages); // 分析的步驟：最小的答案，不算在政見摘要的請求裡
+    if (basic) return res.end(JSON.stringify({ choices: [{ message: { content: basic } }] }));
     requests++;
     if (delay) await new Promise((r) => setTimeout(r, delay));
-    const user: string = JSON.parse(body).messages[1].content;
+    const user: string = messages[1].content;
     const first = /^(s\d+)\|/m.exec(user)?.[1];
     res.setHeader('content-type', 'application/json');
     res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ directions: [{ title: '方向', ideas: [{ text: '一項主張', sentenceIds: first ? [first] : [] }] }] }) } }] }));
@@ -32,7 +36,7 @@ let app: RunningApp;
 before(async () => {
   await new Promise<void>((r) => fake.listen(0, r));
   const url = `http://127.0.0.1:${(fake.address() as AddressInfo).port}/v1/chat/completions`;
-  app = await startApp({ DATA_DIR: dataDir, MOCK: '1', ANALYSIS_BATCH: '50', OPENROUTER_API_KEY: 'test', OPENROUTER_ENDPOINT: url, OPENROUTER_MODEL: 'fake/model' });
+  app = await startApp({ DATA_DIR: dataDir, TYPESAFE_API_KEY: '' /* 逐句分類用關鍵字（不送 Jev）；語言模型送到假的 OpenRouter */, ANALYSIS_BATCH: '50', OPENROUTER_API_KEY: 'test', OPENROUTER_ENDPOINT: url, OPENROUTER_MODEL: 'fake/model' });
 });
 after(async () => {
   await app.stop();

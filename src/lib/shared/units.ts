@@ -44,6 +44,8 @@ export interface UnitsFile {
   turns: UnitTurn[];
   /** 切的時候用的「短句併入鄰句的字數」：之後重建這一筆的單位都用這個值（沒有就是預設 10） */
   minUnitChars?: number;
+  /** 切分單位的語言模型請求花費合計（美元；只切改到的輪次時加上留下的） */
+  modelCost?: number;
 }
 
 export const turnKey = (t: { speaker: SpeakerId; cues?: number[]; from?: number; to?: number }) => (t.cues ? `${t.speaker}:${t.cues[0]}:${t.cues.at(-1)}` : `${t.speaker}:${t.from}:${t.to}`);

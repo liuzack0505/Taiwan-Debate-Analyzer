@@ -6,7 +6,7 @@ import { capInputs, type PolicyInput } from '../shared/policy.ts';
 export { capInputs, MAX_CHARS, MAX_SENTENCES } from '../shared/policy.ts';
 import { fmtTime } from '../shared/segment.ts';
 import type { SummaryDirection } from '../shared/types.ts';
-import { chat, modelName, parseJsonLoose, SpeakerError, type ChatMessage } from './speakers.ts';
+import { askChecked, modelName, ModelCallError, type ChatMessage } from './model-call.ts';
 
 export const MAX_DIRECTIONS = 3;
 export const MAX_IDEAS = 5;
@@ -65,38 +65,26 @@ export function validateSummary(raw: any, inputs: PolicyInput[]): SummaryDirecti
   return out;
 }
 
-export type SummaryChatFn = (messages: ChatMessage[], opts: { signal?: AbortSignal; model?: string }) => Promise<string>;
 
-// 一位候選人：送一次請求。輸出不能用就把原因告訴模型重問（最多 retries 次）；網路、金鑰這類問題（SpeakerError）不重問，直接丟出去
+// 一位候選人：送一次請求。輸出不能用就把原因告訴模型重問（最多 retries 次）；網路、金鑰這類問題（ModelCallError）不重問，直接丟出去
 export async function summarizeCandidate({
   label,
   inputs,
   signal,
-  chatFn = chat,
   retries = 2,
   model = modelName(),
 }: {
   label: string;
   inputs: PolicyInput[];
   signal?: AbortSignal;
-  chatFn?: SummaryChatFn;
   retries?: number;
   /** 摘要這一步開始時讀的模型（一次摘要的每位候選人都用同一個） */
   model?: string;
-}): Promise<{ directions: SummaryDirection[]; truncated: boolean; inputIds: string[] }> {
+}): Promise<{ directions: SummaryDirection[]; truncated: boolean; inputIds: string[]; cost: number }> {
   const { inputs: sent, truncated } = capInputs(inputs);
   const messages = buildMessages({ label, inputs: sent });
-  let err: Error | undefined;
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    if (signal?.aborted) throw new SpeakerError('已取消');
-    try {
-      const directions = validateSummary(parseJsonLoose(await chatFn(messages, { signal, model })), sent);
-      return { directions, truncated, inputIds: sent.map((i) => i.id) };
-    } catch (e) {
-      if (e instanceof SpeakerError) throw e;
-      err = e as Error;
-      messages.push({ role: 'user', content: `上一個回應無法使用：${err.message}。請依格式重新輸出完整 JSON。` });
-    }
-  }
-  throw new SpeakerError(`整理「${label}」的政見時，模型的輸出無法使用：${err!.message}`);
+  const r = await askChecked({ messages, check: (json) => ({ value: validateSummary(json, sent), errors: [] }), retries, signal, model });
+  // 不能用也花了錢：花費跟著錯誤帶出去，摘要照樣記下
+  if (!r.value || r.errors.length) throw Object.assign(new ModelCallError(`整理「${label}」的政見時，模型的輸出無法使用：${r.errors[0]}`), { cost: r.cost });
+  return { directions: r.value, truncated, inputIds: sent.map((i) => i.id), cost: r.cost };
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { basicAnswer } from './helpers/model-answers.ts';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
@@ -18,11 +19,14 @@ const cs = sample.candidates.map((c, i) => ({ id: `c${i + 1}`, number: c.number 
 // 假的 OpenRouter：找候選人時回範例的三位；mode 'garbage' 時回不能用的內容
 let mode = 'good';
 const fake = createServer((req, res) => {
-  req.on('data', () => {});
+  let body = '';
+  req.on('data', (d) => (body += d));
   req.on('end', () => {
     res.setHeader('content-type', 'application/json');
+    const basic = basicAnswer(JSON.parse(body || '{}').messages ?? []); // 講者模型、分析的步驟：最小的答案
+    if (basic) return res.end(JSON.stringify({ choices: [{ message: { content: basic } }] }));
     const content = mode === 'garbage' ? 'sorry, no json' : JSON.stringify({ candidates: sample.candidates.map((c) => ({ name: c.name, number: c.number })), moderator: null });
-    res.end(JSON.stringify({ choices: [{ message: { content } }] }));
+    res.end(JSON.stringify({ choices: [{ message: { content } }], usage: { cost: 0.001 } })); // 找候選人一次 US$0.001
   });
 });
 
@@ -30,7 +34,7 @@ const apps: RunningApp[] = [];
 let withKey: string;
 let noKey: string;
 const start = async (env: Record<string, string>) => {
-  const a = await startApp({ DATA_DIR: dataDir, MOCK: '1', ...env });
+  const a = await startApp({ DATA_DIR: dataDir, TYPESAFE_API_KEY: '' /* 逐句分類用關鍵字（不送 Jev）；語言模型送到假的 OpenRouter */, ...env });
   apps.push(a);
   return a.url;
 };
@@ -80,6 +84,11 @@ test('a run loaded without a key gets its candidates after a rerun with the key'
   assert.deepEqual(r.body.speakers.candidates.map((c: { name: string }) => c.name), cs.map((c) => c.name));
   assert.equal(r.body.addedCandidates, 3);
   assert.deepEqual(readJson(id, 'speakers.json').candidates.map((c: { id: string }) => c.id), ['c1', 'c2', 'c3']);
+  // 花費：原本存的加上這次找候選人的（講者模型的假答案不算錢）
+  const before = readJson(id, 'speakers.json').modelCost;
+  assert.ok(Math.abs(before - 0.001) < 1e-9, String(before));
+  await rediscover(withKey, id);
+  assert.ok(Math.abs(readJson(id, 'speakers.json').modelCost - 0.002) < 1e-9, 'a second rerun adds to the saved cost');
 });
 
 test('the rerun keeps the user candidates and marks and adds only new names', async () => {

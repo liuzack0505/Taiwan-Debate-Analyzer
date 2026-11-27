@@ -5,9 +5,8 @@ import './env.ts';
 import { SECTION_KINDS, type SectionKind } from '../shared/exchanges.ts';
 import { fmtTime, MOD, OTHER } from '../shared/segment.ts';
 import type { Candidate, Cue, Mark, VoiceSegment } from '../shared/types.ts';
-import { isMock, mapPool } from './jev.ts';
-import type { SummaryChatFn } from './policy-summary.ts';
-import { chat, modelName, parseJsonLoose, SpeakerError, type ChatMessage } from './speakers.ts';
+import { mapPool } from './jev.ts';
+import { askChecked, modelName, ModelCallError, modelsOn, type ChatMessage } from './model-call.ts';
 import { splitConcurrency } from './unit-split.ts';
 import { marksFromTurns, voiceTurns, type TurnName, type VoiceTurn } from './voices.ts';
 
@@ -18,9 +17,7 @@ export const TURN_CONTEXT = 5;
 /** 每個說話段最多送多少字（頭尾都留：交棒常在結尾、自我介紹在開頭） */
 export const TURN_TEXT_MAX = 300;
 
-// 測試可以換掉真的模型呼叫
-export const deps: { chatFn: SummaryChatFn } = { chatFn: chat };
-export const canName = () => !isMock() && Boolean(process.env.OPENROUTER_API_KEY);
+export const canName = modelsOn;
 
 type Named = Pick<Candidate, 'id' | 'name'>;
 
@@ -72,10 +69,12 @@ export interface NamedTurns {
   model: string | null;
   /** 沒有答案的批次數 */
   failed: number;
+  /** 請求的花費合計（美元） */
+  cost: number;
 }
 
-export async function nameTurns({ turns, candidates, moderator, description, signal, onProgress, chatFn = deps.chatFn, retries = 1 }: { turns: VoiceTurn[]; candidates: Named[]; moderator: string | null; description?: string | null; signal?: AbortSignal; onProgress?: (done: number, total: number) => void | Promise<void>; chatFn?: SummaryChatFn; retries?: number }): Promise<NamedTurns> {
-  if (!turns.length || !canName()) return { names: nothing(turns.length), model: null, failed: 0 };
+export async function nameTurns({ turns, candidates, moderator, description, signal, onProgress, retries = 1 }: { turns: VoiceTurn[]; candidates: Named[]; moderator: string | null; description?: string | null; signal?: AbortSignal; onProgress?: (done: number, total: number) => void | Promise<void>; retries?: number }): Promise<NamedTurns> {
+  if (!turns.length || !canName()) return { names: nothing(turns.length), model: null, failed: 0, cost: 0 };
   // 開始時讀設定：每一批都用同一個模型和同一個同時請求數
   const model = modelName();
   const concurrency = splitConcurrency();
@@ -83,6 +82,7 @@ export async function nameTurns({ turns, candidates, moderator, description, sig
   const ids = candidates.map((c) => c.id);
   let done = 0;
   let failed = 0;
+  let cost = 0;
   await onProgress?.(0, starts.length);
   const results = await mapPool(
     starts,
@@ -92,14 +92,13 @@ export async function nameTurns({ turns, candidates, moderator, description, sig
       const numbers = batch.map((_, k) => from + k);
       const messages = buildTurnMessages({ batch, from, context: turns.slice(Math.max(0, from - TURN_CONTEXT), from), candidates, moderator, description });
       let out: TurnName[] | null = null;
-      for (let attempt = 0; attempt <= retries && !out; attempt++) {
-        if (signal?.aborted) break;
-        try {
-          out = validateNames(parseJsonLoose(await chatFn(messages, { signal, model })), numbers, ids);
-        } catch (e) {
-          if (signal?.aborted || e instanceof SpeakerError) break; // 網路、金鑰這類問題：不重問
-          messages.push({ role: 'user', content: `上一個回應無法使用：${(e as Error).message}。請依格式重新輸出完整 JSON。` });
-        }
+      try {
+        // 答案不能用就把它和原因送回去重問；還是不能用：這一批都不知道是誰
+        const r = await askChecked({ messages, check: (json) => ({ value: validateNames(json, numbers, ids), errors: [] }), retries, signal, model });
+        cost += r.cost;
+        if (!r.errors.length) out = r.value;
+      } catch (e) {
+        if (!(e instanceof ModelCallError)) throw e; // 網路、金鑰、取消：這一批不知道是誰
       }
       if (!out) failed++;
       await onProgress?.(++done, starts.length);
@@ -107,19 +106,21 @@ export async function nameTurns({ turns, candidates, moderator, description, sig
     },
     signal
   );
-  return { names: results.flatMap((r, b) => r ?? nothing(turns.slice(starts[b], starts[b] + TURN_BATCH).length)), model, failed };
+  return { names: results.flatMap((r, b) => r ?? nothing(turns.slice(starts[b], starts[b] + TURN_BATCH).length)), model, failed, cost };
 }
 
 /** 建議的換人點，和每一輪開頭的段落種類（cue → 種類） */
 export interface TurnSuggestions {
   marks: Mark[];
   kinds: Map<number, SectionKind>;
+  /** 講者模型的花費（美元） */
+  cost: number;
 }
 
 // 說話者辨識 → 說話段 → 講者模型給名字和種類 → 換人點。沒有說話段就沒有建議
 export async function suggestTurns({ voices, cues, candidates = [], moderator = null, description = null, signal, onProgress }: { voices?: VoiceSegment[] | null; cues: Pick<Cue, 'start'>[]; candidates?: Named[]; moderator?: string | null; description?: string | null; signal?: AbortSignal; onProgress?: (done: number, total: number) => void | Promise<void> }): Promise<TurnSuggestions> {
   const turns = voiceTurns(voices);
-  if (!turns.length || !cues.length) return { marks: [], kinds: new Map() };
-  const { names } = await nameTurns({ turns, candidates, moderator, description, signal, onProgress });
-  return marksFromTurns({ turns, names, cues });
+  if (!turns.length || !cues.length) return { marks: [], kinds: new Map(), cost: 0 };
+  const { names, cost } = await nameTurns({ turns, candidates, moderator, description, signal, onProgress });
+  return { ...marksFromTurns({ turns, names, cues }), cost };
 }

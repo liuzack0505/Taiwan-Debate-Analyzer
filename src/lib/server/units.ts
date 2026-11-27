@@ -65,15 +65,17 @@ export async function startUnits(runId: string, { mode = 'changed' }: { mode?: U
   const concurrency = splitConcurrency();
   // 只留對得上目前輪次的單位，新切好的一輪一輪加進去
   const kept: UnitTurn[] = turns.flatMap((t, k) => (have[k] ? [have[k]!] : []));
+  // 花費：只切改到的輪次時接著加，全部重切從 0 算
+  const keptCost = mode === 'all' ? 0 : (got.units?.modelCost ?? 0);
   const order = new Map(turns.map((t, k) => [keyOf(t), k]));
-  const withTurn = (entry: UnitTurn) => (cur: UnitsFile | null) => {
+  const withTurn = (entry: UnitTurn, cost: number) => (cur: UnitsFile | null) => {
     const list = [...(cur?.turns ?? kept).filter((u) => keyOf(u) !== keyOf(entry)), entry];
-    return { model: model ?? cur?.model ?? null, minUnitChars: minChars, turns: list.filter((u) => order.has(keyOf(u))).sort((a, b) => order.get(keyOf(a))! - order.get(keyOf(b))!) } satisfies UnitsFile;
+    return { model: model ?? cur?.model ?? null, minUnitChars: minChars, turns: list.filter((u) => order.has(keyOf(u))).sort((a, b) => order.get(keyOf(a))! - order.get(keyOf(b))!), modelCost: (cur?.modelCost ?? keptCost) + cost } satisfies UnitsFile;
   };
 
   return startJob(runId, 'units', {
     work: async (job) => {
-      if (!(await job.save(() => ({ model, minUnitChars: minChars, turns: kept }) satisfies UnitsFile))) return;
+      if (!(await job.save(() => ({ model, minUnitChars: minChars, turns: kept, modelCost: keptCost }) satisfies UnitsFile))) return;
       let done = turns.length - todo.length;
       await job.progress(progressOf(done, turns.length));
       let reset = false; // 這一步被重設了：其他輪也不再寫任何東西
@@ -83,9 +85,9 @@ export async function startUnits(runId: string, { mode = 'changed' }: { mode?: U
         async (t) => {
           if (reset) return;
           // 模擬模式或沒有金鑰：一句一個單位
-          const r = canSplit() ? await splitTurn(t, cues, name(t.speaker), { signal: job.signal, model: model ?? undefined }) : { starts: t.sentenceStarts, fallback: t.cues.length > 1 };
+          const r = canSplit() ? await splitTurn(t, cues, name(t.speaker), { signal: job.signal, model: model ?? undefined }) : { starts: t.sentenceStarts, fallback: t.cues.length > 1, cost: 0 };
           job.signal.throwIfAborted();
-          if (!(await job.save(withTurn({ speaker: t.speaker, from: t.cues[0], to: t.cues.at(-1)!, starts: r.starts, fallback: r.fallback })))) return void (reset = true);
+          if (!(await job.save(withTurn({ speaker: t.speaker, from: t.cues[0], to: t.cues.at(-1)!, starts: r.starts, fallback: r.fallback }, r.cost)))) return void (reset = true);
           await job.progress(progressOf(++done, turns.length));
         },
         job.signal

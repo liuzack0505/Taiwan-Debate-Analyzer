@@ -1,8 +1,9 @@
 // 把一輪發言切成單位：送給模型的內容、檢查結果、重問一次、退回「一句一個單位」
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { buildSplitMessages, DEFAULT_SPLIT_MODEL, splitAll, splitModel, splitTurn, splitTurns, validateSplit, type SplitTurn } from '../src/lib/server/unit-split.ts';
-import { SpeakerError } from '../src/lib/server/speakers.ts';
+import { buildSplitMessages, canSplit, DEFAULT_SPLIT_MODEL, splitModel, splitTurn, splitTurns, validateSplit, type SplitTurn } from '../src/lib/server/unit-split.ts';
+import { textOf, usingModel } from './helpers/model.ts';
+import { ModelCallError } from '../src/lib/server/model-call.ts';
 import { buildSentences } from '../src/lib/shared/segment.ts';
 import type { Cue } from '../src/lib/shared/types.ts';
 
@@ -78,68 +79,78 @@ test('an invalid split is asked again with the reason; a valid second answer is 
   const cues = toCues('第一個重點講得很清楚。第二個重點也講得很清楚。');
   const sent: string[] = [];
   let n = 0;
-  const chatFn = async (messages: { content: string }[]) => {
-    sent.push(messages.at(-1)!.content);
-    return ++n === 1 ? '{"units":[[0,0]]}' : '{"units":[[0,0],[1,1]]}';
-  };
-  const r = await splitTurn(one(cues), cues, '1號 甲', { chatFn });
-  assert.deepEqual(r, { starts: [0, 1], fallback: false });
-  assert.match(sent[1], /上一個回應無法使用：最後一個單位要在第 1 段結束/);
+  const assistant: string[] = [];
+  const r = await usingModel(
+    (messages) => {
+      sent.push(textOf(messages.at(-1)!));
+      if (messages.at(-2)?.role === 'assistant') assistant.push(textOf(messages.at(-2)!));
+      return { content: ++n === 1 ? '{"units":[[0,0]]}' : '{"units":[[0,0],[1,1]]}', usage: { cost: 0.002 } };
+    },
+    () => splitTurn(one(cues), cues, '1號 甲')
+  );
+  assert.deepEqual(r, { starts: [0, 1], fallback: false, cost: 0.004 });
+  // 重問時把模型的錯答案和原因一起送回去
+  assert.deepEqual(assistant, ['{"units":[[0,0]]}']);
+  assert.match(sent[1], /這個回答有問題.*\n最後一個單位要在第 1 段結束/s);
 });
 
 test('still invalid after the retry, or a failing model, falls back to one unit per sentence', async () => {
   const cues = toCues('第一個重點講得很清楚，而且有細節。第二個重點也講得很清楚。');
   const t: SplitTurn = { speaker: 'c1', cues: [0, 1, 2], sentenceStarts: [0, 2] };
-  assert.deepEqual(await splitTurn(t, cues, '甲', { chatFn: async () => 'sorry' }), { starts: [0, 2], fallback: true });
+  assert.deepEqual(await usingModel(() => 'sorry', () => splitTurn(t, cues, '甲')), { starts: [0, 2], fallback: true, cost: 0 });
   let calls = 0;
   const down = async () => {
     calls++;
-    throw new SpeakerError('無法連到 OpenRouter');
+    throw new ModelCallError('無法連到 OpenRouter');
   };
-  assert.deepEqual(await splitTurn(t, cues, '甲', { chatFn: down }), { starts: [0, 2], fallback: true });
+  assert.deepEqual(await usingModel(down, () => splitTurn(t, cues, '甲')), { starts: [0, 2], fallback: true, cost: 0 });
   assert.equal(calls, 1); // 連線問題不重問
 });
 
 test('a one-piece turn is not sent', async () => {
   const cues = toCues('只有一段。');
   let calls = 0;
-  const r = await splitTurn(one(cues), cues, '甲', {
-    chatFn: async () => {
+  const r = await usingModel(
+    () => {
       calls++;
       return '';
     },
-  });
-  assert.deepEqual(r, { starts: [0], fallback: false });
+    () => splitTurn(one(cues), cues, '甲')
+  );
+  assert.deepEqual(r, { starts: [0], fallback: false, cost: 0 });
   assert.equal(calls, 0);
 });
 
-test('mock mode or no key: every turn uses the fallback, and the count says so', async () => {
-  const before = { MOCK: process.env.MOCK };
-  process.env.MOCK = '1';
+test('mock mode or no OpenRouter key: the unit step does not split with the model, whatever the Jev key', () => {
+  const before = { MOCK: process.env.MOCK, OR: process.env.OPENROUTER_API_KEY, JEV: process.env.TYPESAFE_API_KEY };
   try {
-    const cues = toCues('第一個重點講得很清楚。第二個重點也講得很清楚。這是另一位講者的話。');
-    const r = await splitAll(cues, ['c1', 'c1', 'c2'], () => '甲');
-    assert.deepEqual(r.groups, [0, 1, 2]);
-    assert.deepEqual([r.turns, r.fallback, r.model], [1, 1, null]);
+    delete process.env.TYPESAFE_API_KEY;
+    process.env.OPENROUTER_API_KEY = 'k';
+    delete process.env.MOCK;
+    assert.equal(canSplit(), true, 'the Jev key is not needed');
+    process.env.MOCK = '1';
+    assert.equal(canSplit(), false);
+    delete process.env.MOCK;
+    delete process.env.OPENROUTER_API_KEY;
+    assert.equal(canSplit(), false);
   } finally {
-    if (before.MOCK === undefined) delete process.env.MOCK;
-    else process.env.MOCK = before.MOCK;
+    for (const [k, v] of [['MOCK', before.MOCK], ['OPENROUTER_API_KEY', before.OR], ['TYPESAFE_API_KEY', before.JEV]] as const) if (v === undefined) delete process.env[k]; else process.env[k] = v;
   }
 });
 
 test('the splitter asks Claude Haiku 5.5 unless SPLIT_MODEL says otherwise; the text model (OPENROUTER_MODEL) does not change it', async () => {
   const cues = toCues('第一個重點講得很清楚。第二個重點也講得很清楚。');
   const used: (string | undefined)[] = [];
-  const chatFn = async (_: unknown, o: { model?: string }) => (used.push(o.model), '{"units":[[0,1]]}');
+  const fake = (_: unknown, o: { model?: string }) => (used.push(o.model), '{"units":[[0,1]]}');
   const saved = { split: process.env.SPLIT_MODEL, text: process.env.OPENROUTER_MODEL };
   try {
     delete process.env.SPLIT_MODEL;
     process.env.OPENROUTER_MODEL = 'test/text-model';
     assert.equal(DEFAULT_SPLIT_MODEL, 'anthropic/claude-haiku-5.5');
     assert.equal(splitModel(), 'anthropic/claude-haiku-5.5');
-    await splitTurn(one(cues), cues, '甲', { chatFn });
+    await usingModel(fake, () => splitTurn(one(cues), cues, '甲'));
     process.env.SPLIT_MODEL = 'test/split-model';
-    await splitTurn(one(cues), cues, '甲', { chatFn });
+    await usingModel(fake, () => splitTurn(one(cues), cues, '甲'));
     assert.deepEqual(used, ['anthropic/claude-haiku-5.5', 'test/split-model']);
   } finally {
     for (const [k, v] of [['SPLIT_MODEL', saved.split], ['OPENROUTER_MODEL', saved.text]] as const) if (v === undefined) delete process.env[k]; else process.env[k] = v;
