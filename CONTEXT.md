@@ -1,0 +1,24 @@
+# Debate analyzer
+
+Analyzes a Taiwanese election platform presentation (政見發表會) from its video, step by step, and publishes the result.
+
+## Language
+
+**Run**:
+One analysis of one video, from the source to the policy summary.
+_Avoid_: job, analysis (when you mean the whole run)
+
+**Stage**:
+One step of a run: transcript, speakers, units, analysis, summary, in this order. The UI calls it a step (步驟); the code calls it a stage.
+_Avoid_: phase (a phase is a part of the analysis stage)
+
+**Running stage**:
+The stage of a run that has work in progress. A run has at most one running stage at a time. While it runs, no other stage of that run can start, finish, or be saved.
+
+**Stage job**:
+The work in progress of a running stage. A user can cancel it; when the server restarts, it fails.
+_Avoid_: task, worker
+
+**Unit**:
+A piece of one speaker's turn that carries one meaning; what the analysis classifies.
+_Avoid_: sentence (a unit can hold several sentences), segment

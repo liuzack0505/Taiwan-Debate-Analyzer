@@ -60,7 +60,7 @@ test('a running job is stopped; its late writes are refused quietly and do not b
   await runs.setStage(id, 'units', { status: 'done' });
   await runs.setStage(id, 'analysis', { status: 'running' });
   const ac = new AbortController();
-  state.analysisJobs.set(id, { abort: ac });
+  state.stageJobs.set(id, { stage: 'analysis', abort: ac });
   const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
   // 像分析工作的結尾：被停下就寫「已取消」，寫不了的錯誤交給 logJobError
   const job = new Promise<void>((resolve) => ac.signal.addEventListener('abort', () => resolve()))
@@ -70,7 +70,7 @@ test('a running job is stopped; its late writes are refused quietly and do not b
   await runs.deleteRun(id);
   await job;
   assert.ok(ac.signal.aborted);
-  assert.equal(state.analysisJobs.has(id), false);
+  assert.equal(state.stageJobs.has(id), false);
   assert.equal(runs.liveProgress(id).running, false);
   assert.equal(existsSync(folder(id)), false);
   await assert.rejects(runs.setStage(id, 'analysis', { status: 'done' }), runs.RunDeleted);

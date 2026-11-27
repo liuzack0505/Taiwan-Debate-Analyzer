@@ -108,7 +108,7 @@ test('while a summary runs: progress is reported, other changes are refused, and
   assert.equal((await api('POST', `/api/runs/${id}/analysis`, {})).status, 409); // 分析不能重跑
   const put = await api('PUT', `/api/runs/${id}/speakers`, { candidates: cs, marks: [] });
   assert.equal(put.status, 409);
-  assert.match(put.body.error, /政見摘要進行中/);
+  assert.match(put.body.error, /「政見摘要」進行中/);
   assert.equal((await api('POST', `/api/runs/${id}/speakers/rediscover`)).status, 403); // 範例資料不能重新找（先擋掉）
   assert.equal((await api('POST', `/api/runs/${id}/summary/cancel`)).status, 202);
   const st = await waitStage(id, 'summary', 'failed');

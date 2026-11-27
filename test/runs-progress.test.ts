@@ -29,7 +29,7 @@ test('done, failed and cancelled steps clear the progress, and a late report aft
     const { id } = await createRun({ source: { kind: 'sample' } });
     await setStage(id, 'analysis', { status: 'running' });
     await setProgress(id, 'analysis', P(1));
-    await setStage(id, 'analysis', patch);
+    await setStage(id, 'analysis', patch, { owner: 'analysis' }); // 只有這一步自己的工作能結束它
     assert.deepEqual(liveProgress(id), { running: false });
     assert.equal((await getRun(id)).run.stages.analysis.progress, undefined);
     await setProgress(id, 'analysis', P(9)); // 取消後排隊中的回報

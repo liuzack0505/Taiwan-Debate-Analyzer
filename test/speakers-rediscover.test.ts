@@ -123,7 +123,7 @@ test('refused while an analysis is running, for the built-in sample, and for an 
   writeFileSync(file(id, 'run.json'), JSON.stringify(run));
   const r = await rediscover(withKey, id);
   assert.equal(r.status, 409);
-  assert.match(r.body.error, /分析進行中/);
+  assert.match(r.body.error, /「逐句分類」進行中/);
 
   const sid = (await api(withKey, 'POST', '/api/runs', { source: { kind: 'sample' } })).body.run.id;
   await api(withKey, 'PUT', `/api/runs/${sid}/transcript`, { cues });

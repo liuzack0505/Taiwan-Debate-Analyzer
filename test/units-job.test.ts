@@ -9,7 +9,10 @@ import type { Mark } from '../src/lib/shared/types.ts';
 process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-units-')), 'data');
 const runs = await import('../src/lib/server/runs.ts');
 const { assignment } = await import('../src/lib/server/assignment.ts');
-const { startUnits, cancelUnits, isSplittingUnits } = await import('../src/lib/server/units.ts');
+const { startUnits } = await import('../src/lib/server/units.ts');
+const { cancelJob, runningJob } = await import('../src/lib/server/stage-jobs.ts');
+const cancelUnits = (id: string) => cancelJob(id, 'units');
+const isSplittingUnits = (id: string) => runningJob(id) === 'units';
 const { deps } = await import('../src/lib/server/unit-split.ts');
 
 const cands = [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: 2, name: '乙' }];
@@ -132,15 +135,8 @@ test('without keys or in mock mode every turn uses one unit per sentence and the
   assert.ok(g.units.turns.every((u: { fallback: boolean }) => u.fallback));
 });
 
-test('the unit step refuses to start while a turn point needs a speaker, or while the analysis or the summary runs', async () => {
+test('the unit step refuses to start while a turn point needs a speaker', async () => {
   const id = await newRun([...marks, { cue: 14, speaker: 'other', suggested: true, unknown: true }]);
   await assert.rejects(startUnits(id), (e: Error & { status?: number }) => e.status === 409 && /1 個換人點不知道是誰/.test(e.message));
-  const id2 = await newRun();
-  await runs.setStage(id2, 'units', { status: 'done' });
-  await runs.setStage(id2, 'analysis', { status: 'running' });
-  await assert.rejects(startUnits(id2), (e: Error & { status?: number }) => e.status === 409 && /分析進行中/.test(e.message));
-  const id3 = await newRun();
-  await runs.setStage(id3, 'summary', { status: 'running' });
-  await assert.rejects(startUnits(id3), (e: Error & { status?: number }) => e.status === 409 && /政見摘要進行中/.test(e.message));
   assert.equal(calls, 0);
 });

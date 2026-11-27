@@ -15,7 +15,10 @@ const runs = await import('../src/lib/server/runs.ts');
 type FullRun = import('../src/lib/server/runs.ts').FullRun;
 type Cue = import('../src/lib/shared/types.ts').Cue;
 type Candidate = import('../src/lib/shared/types.ts').Candidate;
-const { buildItems, startAnalysis, cancelAnalysis, isAnalyzing } = await import('../src/lib/server/analysis.ts');
+const { buildItems, startAnalysis } = await import('../src/lib/server/analysis.ts');
+const { cancelJob, runningJob } = await import('../src/lib/server/stage-jobs.ts');
+const cancelAnalysis = (id: string) => cancelJob(id, 'analysis');
+const isAnalyzing = (id: string) => runningJob(id) === 'analysis';
 
 const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.meta.url), 'utf8')) as { cues: Cue[]; candidates: { name: string; number?: number | null }[]; speakers: string[] };
 const truth: string[] = JSON.parse(readFileSync(new URL('../scripts/sample-truth.json', import.meta.url), 'utf8'));
@@ -127,9 +130,7 @@ test('a second start while running is refused and the first keeps going', async 
   assert.equal((await waitFor(id, done, 'done')).analysis.labels.length, total);
 });
 
-test('cancel with no running analysis is a 404; analysis needs transcript and speakers first', async () => {
-  const id = await readyRun();
-  assert.throws(() => cancelAnalysis(id), { status: 404 });
+test('analysis needs transcript and speakers first', async () => {
   const { id: bare } = await runs.createRun({ source: { kind: 'paste' } });
   await assert.rejects(startAnalysis(bare), { status: 409, message: /先完成/ });
 });

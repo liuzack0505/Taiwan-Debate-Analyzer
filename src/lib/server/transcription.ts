@@ -5,12 +5,9 @@ import type { Candidate } from '../shared/types.ts';
 import { badBody } from './http.ts';
 import * as runs from './runs.ts';
 import { buildTranscript } from './source.ts';
-import { state } from './state.ts';
+import { startJob } from './stage-jobs.ts';
 import { getVideoMeta } from './videometa.ts';
 import { parseVideoId } from './youtube.ts';
-
-const jobs = state.transcriptionJobs; // runId -> { abort }
-export const isTranscribing = (runId: string) => jobs.has(runId);
 
 const MAX_SAVED_CANDIDATES = 12;
 
@@ -48,47 +45,28 @@ export async function startTranscription(b: TranscriptRequest): Promise<{ runId:
   const reference = b.reference !== undefined ? String(b.reference ?? '') : got ? ((await runs.getReference(got.run.id)) ?? '') : '';
   const candidates = b.candidates !== undefined ? confirmedCandidates(b.candidates) : (got?.run.candidates ?? []);
   const moderator = b.moderator !== undefined ? cleanModerator(b.moderator) : (got?.run.moderator ?? null);
-  if (got && jobs.has(got.run.id)) throw new runs.RunError('這筆的轉錄正在進行中', 409);
   // 新的分析一開始就記下影片代號和標題（標題通常已經在找候選人時讀過，這裡用快取），轉錄進行中頁面才有縮圖和標題
   const videoId = parseVideoId(url)!;
   const meta = got ? null : await getVideoMeta(videoId);
   const runId = got ? got.run.id : (await runs.createRun({ source: { kind: 'youtube', url: String(url), videoId, ...(meta?.title ? { title: meta.title } : {}) }, candidates, moderator })).id;
-  if (reference.trim()) await runs.setReference(runId, reference);
-  else if (b.reference !== undefined && got) await runs.clearReference(runId); // 重做時把欄位清掉：不再用舊的對照逐字稿
-  await runs.setStage(runId, 'transcript', { status: 'running' }); // 已在進行中會丟 409，不會開第二份工作
-
-  const ac = new AbortController();
-  jobs.set(runId, { abort: ac });
-  const work = async () => {
-    const r = await buildTranscript({
-      url,
-      reference,
-      candidates,
-      moderator,
-      onProgress: (p) => void runs.setProgress(runId, 'transcript', p),
-      signal: ac.signal,
-    });
-    if (r.cost) console.log(`語音辨識花費約 US$${r.cost.toFixed(3)}（${r.via}）`);
-    const data = { videoId: r.videoId, title: r.title, lang: 'zh', auto: r.via === 'cloud', via: r.via, cues: r.cues, ...(r.voices.length ? { voices: r.voices } : {}) };
-    await runs.completeStage(runId, 'transcript', data, {
-      // 和原本一樣：沒有標題時存 null
-      source: { videoId: r.videoId, title: r.title as string, confirmed: true, reference: r.reference ?? undefined },
-      candidates,
-      ...(moderator ? { moderator } : {}),
-    });
-  };
-  work()
-    .catch((e: Error) => {
-      if (!ac.signal.aborted) runs.logJobError(e);
-      return runs.setStage(runId, 'transcript', { status: 'failed', error: ac.signal.aborted ? '已取消' : e.message });
-    })
-    .catch(runs.logJobError)
-    .finally(() => jobs.delete(runId));
-  return { runId, run: (await runs.getRun(runId)).run };
+  const run = await startJob(runId, 'transcript', {
+    // 標成進行中之後才改對照逐字稿：別的步驟在跑（409）時什麼都不改
+    prepare: async () => {
+      if (reference.trim()) await runs.setReference(runId, reference);
+      else if (b.reference !== undefined && got) await runs.clearReference(runId); // 重做時把欄位清掉：不再用舊的對照逐字稿
+    },
+    work: async (job) => {
+      const r = await buildTranscript({ url, reference, candidates, moderator, onProgress: (p) => void job.progress(p), signal: job.signal });
+      if (r.cost) console.log(`語音辨識花費約 US$${r.cost.toFixed(3)}（${r.via}）`);
+      const data = { videoId: r.videoId, title: r.title, lang: 'zh', auto: r.via === 'cloud', via: r.via, cues: r.cues, ...(r.voices.length ? { voices: r.voices } : {}) };
+      await job.finish(data, {
+        // 和原本一樣：沒有標題時存 null
+        source: { videoId: r.videoId, title: r.title as string, confirmed: true, reference: r.reference ?? undefined },
+        candidates,
+        ...(moderator ? { moderator } : {}),
+      });
+    },
+  });
+  return { runId, run };
 }
 
-export function cancelTranscription(runId: string): void {
-  const job = jobs.get(runId);
-  if (!job) throw new runs.RunError('這筆沒有正在進行的轉錄', 404);
-  job.abort.abort();
-}

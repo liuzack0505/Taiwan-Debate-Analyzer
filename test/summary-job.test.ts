@@ -10,7 +10,10 @@ process.env.OPENROUTER_API_KEY = 'test';
 const runs = await import('../src/lib/server/runs.ts');
 const { buildItems } = await import('../src/lib/server/analysis.ts');
 const { startAnalysis } = await import('../src/lib/server/analysis.ts');
-const { startSummary, cancelSummary, isSummarizing, deps } = await import('../src/lib/server/summary-job.ts');
+const { startSummary, deps } = await import('../src/lib/server/summary-job.ts');
+const { cancelJob, runningJob } = await import('../src/lib/server/stage-jobs.ts');
+const cancelSummary = (id: string) => cancelJob(id, 'summary');
+const isSummarizing = (id: string) => runningJob(id) === 'summary';
 type Cue = import('../src/lib/shared/types.ts').Cue;
 type Candidate = import('../src/lib/shared/types.ts').Candidate;
 type Label = import('../src/lib/shared/types.ts').Label;
@@ -162,37 +165,14 @@ test('cancel stops further requests and keeps the candidates already saved', asy
   assert.throws(() => cancelSummary(id), /沒有正在進行/);
 });
 
-test('redoing an earlier step while the summary runs makes the job write nothing', async () => {
-  const id = await readyRun();
-  const g1 = gate();
-  useChat(fakeChat([], g1.hold));
-  await startSummary(id);
-  await waitFor(id, () => g1.waiting() >= 1, 'first request sent');
-  await runs.completeStage(id, 'speakers', speakers, { candidates }); // 前面的步驟重新做完：分析和摘要都被重設
-  g1.open();
-  await new Promise((r) => setTimeout(r, 200));
-  const g = await runs.getRun(id);
-  assert.equal(g.run.stages.summary.status, 'pending');
-  assert.ok(!existsSync(file(id, 'summary.json')));
-  assert.equal(g.summary, null);
-});
-
-test('requests are refused when the analysis is not complete, while a summary runs, and for a bad mode; the analysis cannot restart during a summary', async () => {
+// 進行中再開始、別的步驟在跑時被擋下：stage-jobs.test.ts 和 one-running-stage.test.ts 測過
+test('requests are refused when the analysis is not complete, and for a bad mode', async () => {
   const none = (await runs.createRun({ source: { kind: 'sample' } })).id;
   await assert.rejects(startSummary(none), (e: { status?: number }) => e.status === 409);
   const partial = await readyRun({ complete: false });
   await assert.rejects(startSummary(partial), (e: { status?: number }) => e.status === 409);
   const id = await readyRun();
   await assert.rejects(startSummary(id, { mode: 'nope' }), (e: { status?: number }) => e.status === 400);
-  const g1 = gate();
-  useChat(fakeChat([], g1.hold));
-  await startSummary(id);
-  await waitFor(id, () => g1.waiting() >= 1, 'running');
-  await assert.rejects(startSummary(id), (e: { status?: number; message: string }) => e.status === 409 && /正在進行中/.test(e.message));
-  await assert.rejects(startAnalysis(id), (e: { status?: number }) => e.status === 409); // 分析不能在摘要進行中重跑
-  assert.equal((await runs.getRun(id)).run.stages.analysis.status, 'done');
-  g1.open();
-  await waitFor(id, status('done'), 'done');
 });
 
 test('a manual topic fix is respected: a character sentence corrected to policy is sent', async () => {

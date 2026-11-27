@@ -15,8 +15,7 @@ export const POST: RequestHandler = ({ params }) =>
     const saved = got.speakers;
     if (!cues?.length || !saved) throw new runs.RunError('請先完成抓字幕和找候選人', 409);
     if (got.run.source.kind === 'sample') throw new runs.RunError('範例資料自帶候選人和講者，不能重新找', 403);
-    if (got.run.stages.analysis?.status === 'running') throw new runs.RunError('分析進行中，請先取消分析再改講者', 409);
-    if (got.run.stages.summary?.status === 'running') throw new runs.RunError('政見摘要進行中，請先取消摘要再改講者', 409);
+    runs.refuseWhileRunning(got.run); // 別的步驟在跑：存不了，先不要送付費的請求（存的時候還會再檢查一次）
     if (!hasKey()) throw new runs.RunError('沒有設定 OPENROUTER_API_KEY：請在 .env 設定後重新啟動伺服器，再按一次', 409);
     const videoId = got.run.source.videoId;
     const fresh = videoId ? await getVideoMeta(videoId) : null; // 抓不到就用原本存的

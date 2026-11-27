@@ -6,7 +6,7 @@ import { test } from 'vitest';
 
 const base = mkdtempSync(path.join(tmpdir(), 'debate-runs-'));
 process.env.DATA_DIR = path.join(base, 'data');
-const { INTERRUPTED, completeStage, createRun, runsDir, getRun, isRunId, listRuns, recordStage, recoverInterrupted, setStage, updateStageFileWhileRunning } = await import('../src/lib/server/runs.ts');
+const { INTERRUPTED, completeStage, createRun, runsDir, getRun, isRunId, listRuns, recoverInterrupted, setStage, updateStageFile } = await import('../src/lib/server/runs.ts');
 
 const youtube = { kind: 'youtube' as const, url: 'https://youtu.be/dQw4w9WgXcQ', videoId: 'dQw4w9WgXcQ', title: 'T' };
 const cues = [{ start: 0, end: 2, text: 'hi' }];
@@ -31,7 +31,7 @@ test('setStage records running, done and failed with times and the error text', 
   let run = await setStage(id, 'transcript', { status: 'running' });
   assert.equal(run.stages.transcript.status, 'running');
   assert.ok(run.stages.transcript.startedAt);
-  run = await setStage(id, 'transcript', { status: 'failed', error: '網路斷了' });
+  run = (await setStage(id, 'transcript', { status: 'failed', error: '網路斷了' }, { owner: 'transcript' }))!; // 只有這一步自己的工作能結束它
   assert.equal(run.stages.transcript.status, 'failed');
   assert.equal(run.stages.transcript.error, '網路斷了');
   assert.ok(run.stages.transcript.finishedAt && run.stages.transcript.startedAt);
@@ -123,7 +123,7 @@ test('recoverInterrupted turns steps left running into failed so they can be sta
 test('concurrent writes to one run are serialised: run.json stays valid and no temp files are left', async () => {
   const { id } = await createRun({ source: youtube });
   await Promise.all([
-    ...Array.from({ length: 15 }, (_, i) => setStage(id, 'speakers', { status: i % 2 ? 'running' : 'failed', error: `e${i}` })),
+    ...Array.from({ length: 15 }, (_, i) => setStage(id, 'speakers', { status: i % 2 ? 'pending' : 'failed', error: `e${i}` })),
     completeStage(id, 'transcript', { cues }),
     setStage(id, 'analysis', { status: 'running' }),
   ]);
@@ -134,33 +134,6 @@ test('concurrent writes to one run are serialised: run.json stays valid and no t
   assert.equal(run.stages.speakers.status, 'pending');
   assert.equal(run.stages.analysis.status, 'running');
   assert.ok(readdirSync(path.join(runsDir(), id)).every((f) => !f.endsWith('.tmp')));
-});
-
-test('recordStage marks running, then done with the saved result; on failure or abort it marks failed and rethrows', async () => {
-  const { id } = await createRun({ source: youtube });
-  let sawRunning = false;
-  const out = await recordStage(id, 'transcript', async () => {
-    sawRunning = (await getRun(id)).run.stages.transcript.status === 'running';
-    return { result: { ok: 1 }, data: { cues }, extra: { source: { title: '標題' } } };
-  });
-  assert.deepEqual(out, { ok: 1 });
-  assert.ok(sawRunning);
-  let got = await getRun(id);
-  assert.equal(got.run.stages.transcript.status, 'done');
-  assert.deepEqual(got.transcript.cues, cues);
-  assert.equal(got.run.source.title, '標題');
-
-  await assert.rejects(recordStage(id, 'speakers', async () => { throw new Error('模型壞了'); }), /模型壞了/);
-  got = await getRun(id);
-  assert.equal(got.run.stages.speakers.status, 'failed');
-  assert.equal(got.run.stages.speakers.error, '模型壞了');
-  assert.equal(got.speakers, null); // 沒有存結果
-
-  const ac = new AbortController();
-  await assert.rejects(recordStage(id, 'speakers', async () => { ac.abort(); throw new Error('aborted'); }, { signal: ac.signal }));
-  assert.equal((await getRun(id)).run.stages.speakers.error, '已取消');
-  // @ts-expect-error 這個步驟根本不會開始，所以沒有回傳結果
-  await assert.rejects(recordStage('../x', 'speakers', async () => ({})), (e: { status?: number }) => e.status === 400);
 });
 
 // ---- 切分單位和政見摘要 ----
@@ -230,17 +203,21 @@ test('completing the summary resets nothing else; a summary left running is mark
   assert.equal((await getRun(id)).run.stages.analysis.status, 'done');
 });
 
-test('updateStageFileWhileRunning writes only while the step is running', async () => {
+test('a write with an owner happens only while that step runs', async () => {
   const { id } = await createRun({ source: youtube });
   await completeStage(id, 'transcript', { cues });
   await completeStage(id, 'speakers', { speakers: ['mod'] });
   await completeStage(id, 'analysis', { labels: [] });
-  assert.equal(await updateStageFileWhileRunning(id, 'summary', () => ({ n: 1 })), null); // 還沒開始：不寫
+  const owner = { owner: 'summary' as const };
+  assert.equal(await updateStageFile(id, 'summary', () => ({ n: 1 }), owner), null); // 還沒開始：不寫
   assert.ok(!existsSync(path.join(runsDir(), id, 'summary.json')));
   await setStage(id, 'summary', { status: 'running' });
-  assert.deepEqual(await updateStageFileWhileRunning(id, 'summary', (cur) => ({ n: (cur?.n ?? 0) + 1 })), { n: 1 });
-  assert.deepEqual(await updateStageFileWhileRunning(id, 'summary', (cur) => ({ n: cur.n + 1 })), { n: 2 });
-  await completeStage(id, 'speakers', { speakers: ['c1'] }); // 前面的步驟重新做完：摘要回到 pending
-  assert.equal(await updateStageFileWhileRunning(id, 'summary', () => ({ n: 99 })), null);
-  assert.ok(!existsSync(path.join(runsDir(), id, 'summary.json')));
+  assert.deepEqual(await updateStageFile(id, 'summary', (cur) => ({ n: (cur?.n ?? 0) + 1 }), owner), { n: 1 });
+  assert.deepEqual(await updateStageFile(id, 'summary', (cur) => ({ n: cur.n + 1 }), owner), { n: 2 });
+  assert.equal((await setStage(id, 'summary', { status: 'pending' }, owner))?.stages.summary.status, 'pending'); // 這一步被重設
+  assert.equal(await updateStageFile(id, 'summary', () => ({ n: 99 }), owner), null);
+  assert.equal(await completeStage(id, 'summary', { n: 99 }, owner), null);
+  assert.equal(await setStage(id, 'summary', { status: 'done' }, owner), null);
+  assert.equal((await getRun(id)).run.stages.summary.status, 'pending');
+  assert.deepEqual((await getRun(id)).summary, { n: 2 });
 });

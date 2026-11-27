@@ -1,9 +1,10 @@
 // 測試用：跑完「切分單位」這一步（分析要先有單位）。模擬模式或沒有金鑰時是一句一個單位，馬上做完
 export async function splitUnits(id: string): Promise<void> {
-  const { startUnits, isSplittingUnits } = await import('../../src/lib/server/units.ts');
+  const { startUnits } = await import('../../src/lib/server/units.ts');
+  const { runningJob } = await import('../../src/lib/server/stage-jobs.ts');
   const runs = await import('../../src/lib/server/runs.ts');
   await startUnits(id);
-  for (let i = 0; i < 400 && isSplittingUnits(id); i++) await new Promise((r) => setTimeout(r, 10));
+  for (let i = 0; i < 400 && runningJob(id) === 'units'; i++) await new Promise((r) => setTimeout(r, 10));
   const st = (await runs.getRun(id)).run.stages.units;
   if (st.status !== 'done') throw new Error(`切分單位沒有做完：${st.status} ${st.error ?? ''}`);
 }

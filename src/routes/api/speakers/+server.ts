@@ -4,7 +4,7 @@ import { badBody, readBody, respond } from '#lib/server/http.ts';
 import * as runs from '#lib/server/runs.ts';
 import { refreshUnitsStage } from '#lib/server/units.ts';
 import { hasKey, identifyCandidates, SpeakerError, type Found } from '#lib/server/speakers.ts';
-import { endSpeakerJob, startSpeakerJob } from '#lib/server/speaker-jobs.ts';
+import { runInRequest } from '#lib/server/stage-jobs.ts';
 import { suggestTurns } from '#lib/server/turn-names.ts';
 import { getVideoMeta, type VideoMeta } from '#lib/server/videometa.ts';
 import type { Candidate, Cue, VoiceSegment } from '#lib/shared/types.ts';
@@ -71,15 +71,12 @@ export const POST: RequestHandler = ({ request }) =>
       const reuse = { candidates: got.run.candidates, moderator: got.run.moderator, confirmed: Boolean(got.run.source.confirmed) };
       let warning: string | null = null;
       // 網頁關掉不停（結果照樣存）；只有「取消」（POST /api/runs/:id/speakers/cancel）會停
-      const ac = startSpeakerJob(b.runId);
-      const result = await runs
-        .recordStage(b.runId, 'speakers', async () => {
-          const out = await find(reuse);
-          warning = out.warning;
-          const data = await build(out, cues, got.transcript?.cues ? got.transcript.voices : undefined, undefined, ac.signal); // 說話者辨識的時間對應存著的逐字稿
-          return { result: data, data, extra: { candidates: data.candidates } };
-        })
-        .finally(() => endSpeakerJob(b.runId, ac));
+      const result = await runInRequest(b.runId, 'speakers', async (signal) => {
+        const out = await find(reuse);
+        warning = out.warning;
+        const data = await build(out, cues, got.transcript?.cues ? got.transcript.voices : undefined, undefined, signal); // 說話者辨識的時間對應存著的逐字稿
+        return { result: data, data, extra: { candidates: data.candidates } };
+      });
       await refreshUnitsStage(b.runId);
       return { ...result, runId: b.runId, warning };
     },

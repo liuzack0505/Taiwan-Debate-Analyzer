@@ -19,6 +19,8 @@ const FILES: Record<StageName, string> = { transcript: 'transcript.json', speake
 const VERSION = 1;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const INTERRUPTED = '伺服器重新啟動，這一步被中斷';
+// 錯誤訊息裡的步驟名稱，和網頁上的步驟名稱一樣
+export const STAGE_LABEL: Record<StageName, string> = { transcript: '影片來源', speakers: '講者與段落', units: '切分單位', analysis: '逐句分類', summary: '政見摘要' };
 
 export class RunError extends Error {
   status: number;
@@ -310,14 +312,32 @@ async function applyStage(id: string, run: Run, stage: StageName, patch: StagePa
   return run;
 }
 
-// 同一步已經在跑、或後面的步驟正在跑時，不能再開始這一步（否則兩份工作會互相覆蓋）
-export function setStage(id: string, stage: StageName, patch: StagePatch): Promise<Run> {
+// 一筆分析同時只有一個步驟在跑。跑的時候，別的地方不能開始、做完、重設或刪掉任何一個步驟（否則兩份工作會互相覆蓋）：
+// 一律回 409，說出在跑的是哪一步。只有在跑的那一步自己的工作（stage-jobs.ts，帶 owner）可以寫。
+// 使用者改類別、只改段落種類這種不是步驟的變動走 updateStageFile（不帶 owner），不受影響
+export const runningStage = (run: Run): StageName | undefined => STAGES.find((s) => run.stages[s]?.status === 'running');
+export function refuseWhileRunning(run: Run): void {
+  const busy = runningStage(run);
+  if (busy) throw new RunError(`「${STAGE_LABEL[busy]}」進行中，請先取消`, 409);
+}
+
+/** 帶 owner：呼叫的是 owner 這一步的工作，只在 owner 還在跑的時候寫，不然什麼都不做（前面的步驟重做、把它重設了） */
+export interface Owner {
+  owner?: StageName;
+}
+// 回傳 false：這是 owner 的工作，但 owner 已經不在跑了，呼叫的函式什麼都不寫
+function allowed(run: Run, owner: StageName | undefined): boolean {
+  if (owner) return run.stages[owner]?.status === 'running';
+  refuseWhileRunning(run);
+  return true;
+}
+
+export function setStage(id: string, stage: StageName, patch: StagePatch): Promise<Run>;
+export function setStage(id: string, stage: StageName, patch: StagePatch, opts: Owner): Promise<Run | null>;
+export function setStage(id: string, stage: StageName, patch: StagePatch, { owner }: Owner = {}): Promise<Run | null> {
   return withLock(id, async () => {
     const run = await readRun(id);
-    if (patch?.status === 'running') {
-      const busy = STAGES.slice(STAGES.indexOf(stage)).find((s) => run.stages[s]?.status === 'running');
-      if (busy) throw new RunError(busy === stage ? `「${stage}」這一步正在進行中` : `後面的「${busy}」還在進行中，請等它結束或先取消`, 409);
-    }
+    if (!allowed(run, owner)) return null;
     return applyStage(id, run, stage, patch);
   });
 }
@@ -337,12 +357,14 @@ export async function setProgress(id: string, stage: StageName, progress: Progre
 }
 
 // 在鎖裡讀出某步驟的結果檔（沒有就是 null），交給 fn 算出新內容再寫回；不改步驟狀態。
-// 分析中途存部分結果、使用者改類別都走這裡，所以兩邊不會互相蓋掉
+// 分析中途存部分結果、使用者改類別都走這裡，所以兩邊不會互相蓋掉。
+// 不帶 owner（使用者的修正）不受「有步驟在跑」限制；帶 owner 只在 owner 還在跑時寫，不然回傳 null
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function updateStageFile(id: string, stage: StageName, fn: (cur: any) => unknown): Promise<unknown> {
+export function updateStageFile(id: string, stage: StageName, fn: (cur: any) => unknown, { owner }: Owner = {}): Promise<unknown> {
   checkStage(stage);
   return withLock(id, async () => {
-    await readRun(id);
+    const run = await readRun(id);
+    if (owner && run.stages[owner]?.status !== 'running') return null;
     const next = await fn(await readStageFile(id, stage));
     if (next === undefined) return null;
     await writeJson(runPath(id, FILES[stage]), next);
@@ -350,36 +372,11 @@ export function updateStageFile(id: string, stage: StageName, fn: (cur: any) => 
   });
 }
 
-// 和 updateStageFile 一樣，但只在這個步驟還是 running 的時候才寫：前面的步驟重新做完會把後面的步驟重設成 pending、刪掉結果檔，
-// 那時背景工作不能再把結果寫回去。步驟不在跑就什麼都不寫，回傳 null
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function updateStageFileWhileRunning(id: string, stage: StageName, fn: (cur: any) => unknown): Promise<unknown> {
+export function discardStageFile(id: string, stage: StageName, { owner }: Owner = {}): Promise<void> {
   checkStage(stage);
   return withLock(id, async () => {
     const run = await readRun(id);
-    if (run.stages[stage]?.status !== 'running') return null;
-    const next = await fn(await readStageFile(id, stage));
-    if (next === undefined) return null;
-    await writeJson(runPath(id, FILES[stage]), next);
-    return next;
-  });
-}
-
-// 只在這個步驟還是 running 的時候改它的狀態（done / failed）：背景工作結束時用，
-// 前面的步驟重新做完、這個步驟已經被重設成 pending 時什麼都不改，回傳 false
-export function setStageWhileRunning(id: string, stage: StageName, patch: StagePatch): Promise<boolean> {
-  return withLock(id, async () => {
-    const run = await readRun(id);
-    if (run.stages[stage]?.status !== 'running') return false;
-    await applyStage(id, run, stage, patch);
-    return true;
-  });
-}
-
-export function discardStageFile(id: string, stage: StageName): Promise<void> {
-  checkStage(stage);
-  return withLock(id, async () => {
-    await readRun(id);
+    if (!allowed(run, owner)) return;
     await rm(runPath(id, FILES[stage]), { force: true });
   });
 }
@@ -392,12 +389,17 @@ export interface StageExtra {
   source?: Partial<RunSource>;
   /** 後面的步驟不作廢（分析只重做回應、沒有重新分類時：政見摘要只用類別，還是對的） */
   keepLater?: boolean;
+  owner?: StageName;
 }
 
-export function completeStage(id: string, stage: StageName, data: unknown, extra: StageExtra = {}): Promise<Run> {
+// 沒帶 owner 時，有步驟在跑就回 409；帶 owner 而 owner 已經不在跑時什麼都不寫，回傳 null
+export function completeStage(id: string, stage: StageName, data: unknown, extra?: Omit<StageExtra, 'owner'>): Promise<Run>;
+export function completeStage(id: string, stage: StageName, data: unknown, extra: StageExtra): Promise<Run | null>;
+export function completeStage(id: string, stage: StageName, data: unknown, extra: StageExtra = {}): Promise<Run | null> {
   checkStage(stage);
   return withLock(id, async () => {
     const run = await readRun(id);
+    if (!allowed(run, extra.owner)) return null;
     if (typeof data === 'function') data = await data(await readStageFile(id, stage)); // 在鎖裡才決定內容（例如保留使用者剛改的類別）
     await writeJson(runPath(id, FILES[stage]), data);
     if (Array.isArray(extra.candidates)) run.candidates = extra.candidates;
@@ -405,21 +407,6 @@ export function completeStage(id: string, stage: StageName, data: unknown, extra
     if (extra.source && typeof extra.source === 'object') run.source = { ...run.source, ...extra.source };
     return applyStage(id, run, stage, { status: 'done' }, { keepLater: extra.keepLater });
   });
-}
-
-// 在一個步驟外面包一層紀錄：開始時標 running；work() 成功就存結果並標 done；
-// 失敗（包含用戶端中斷、被取消）就標 failed 並記下原因，再把錯誤原樣丟出去。
-// work() 回傳 { result, data, extra }：result 是呼叫端要的回傳值，data 是存進結果檔的內容，extra 同 completeStage。
-export async function recordStage<R>(id: string, stage: StageName, work: () => Promise<{ result: R; data: unknown; extra?: StageExtra }>, { signal }: { signal?: AbortSignal } = {}): Promise<R> {
-  await setStage(id, stage, { status: 'running' });
-  try {
-    const { result, data, extra } = await work();
-    await completeStage(id, stage, data, extra);
-    return result;
-  } catch (e) {
-    await setStage(id, stage, { status: 'failed', error: signal?.aborted ? '已取消' : (e as Error).message }).catch(() => {});
-    throw e;
-  }
 }
 
 // 刪除一次分析，依序：檢查編號和資料夾 → 記成已刪除（之後的寫入都拒絕）→ 停掉它所有進行中的工作 →
@@ -432,10 +419,8 @@ export async function deleteRun(id: string): Promise<void> {
     throw new RunError('找不到這次分析', 404);
   }
   state.deleted.add(id);
-  for (const jobs of [state.transcriptionJobs, state.speakerJobs, state.unitJobs, state.analysisJobs, state.summaryJobs]) {
-    jobs.get(id)?.abort.abort();
-    jobs.delete(id);
-  }
+  const { cancelAll } = await import('./stage-jobs.ts'); // stage-jobs.ts 也用到這個檔案：用的時候才載入，避免互相引用
+  cancelAll(id);
   live.delete(id);
   const { unpublish } = await import('./publish.ts'); // publish.ts 也用到這個檔案：用的時候才載入，避免互相引用
   await unpublish(id);

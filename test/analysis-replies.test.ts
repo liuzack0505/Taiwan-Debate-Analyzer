@@ -45,7 +45,10 @@ process.env.ANALYSIS_BATCH_DELAY_MS = '30';
 
 const runs = await import('../src/lib/server/runs.ts');
 type FullRun = import('../src/lib/server/runs.ts').FullRun;
-const { startAnalysis, cancelAnalysis, isAnalyzing } = await import('../src/lib/server/analysis.ts');
+const { startAnalysis } = await import('../src/lib/server/analysis.ts');
+const { cancelJob, runningJob } = await import('../src/lib/server/stage-jobs.ts');
+const cancelAnalysis = (id: string) => cancelJob(id, 'analysis');
+const isAnalyzing = (id: string) => runningJob(id) === 'analysis';
 const { sectionsFromTurns } = await import('../src/lib/shared/exchanges.ts');
 const { PUT } = await import('../src/routes/api/runs/[id]/speakers/+server.ts');
 

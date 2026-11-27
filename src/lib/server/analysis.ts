@@ -15,15 +15,12 @@ import { buildClassifyQuestions, CONTEXT_AFTER, CONTEXT_BEFORE } from './questio
 import { applyLabelRecheck, canRecheck, lowFields, recheckAll, recheckModel, type RecheckItem } from './recheck.ts';
 import { canExchange, exchangeConcurrency, exchangeIndex, exchangeModel, exchangeTranscript, exchangeTurn, roleName, unitTranscript, type ExchangeTurn } from './exchanges.ts';
 import * as runs from './runs.ts';
-import { state } from './state.ts';
+import { JobStopped, startJob, type Job } from './stage-jobs.ts';
 import type { SplitResult } from './unit-split.ts';
 import { currentTurns, groupsFrom, unitsOf } from './units.ts';
 
 const BATCH_DELAY_MS = Number(process.env.ANALYSIS_BATCH_DELAY_MS || 0); // 只給測試用：讓批次慢下來才能在中途取消
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-
-const jobs = state.analysisJobs; // runId -> { abort }
-export const isAnalyzing = (runId: string) => jobs.has(runId);
 
 // 候選人標籤：「3號 柯文哲」；沒有號次就只有名字（和網頁一致）
 export function candidateLabels(candidates: Pick<Candidate, 'id' | 'name' | 'number'>[]): (Candidate & { label: string })[] {
@@ -111,7 +108,7 @@ export interface AnalysisSettings {
 export const savedBuild = (a: { settings?: AnalysisSettings } | null | undefined) => ({ minChars: a?.settings?.minUnitChars, contextBefore: a?.settings?.contextBefore, contextAfter: a?.settings?.contextAfter });
 
 interface JobInput {
-  signal: AbortSignal;
+  job: Job;
   cfg: AnalysisSettings;
   labels: Map<string, Label>;
   tokens: number;
@@ -125,7 +122,8 @@ interface JobInput {
   savedMeta?: { mode?: string; model?: string };
 }
 
-async function runJob(runId: string, { signal, cfg, labels, tokens, mode, groups, split, source, done, savedMeta }: JobInput): Promise<void> {
+async function runJob({ job, cfg, labels, tokens, mode, groups, split, source, done, savedMeta }: JobInput): Promise<void> {
+  const { signal } = job;
   // 單位在「切分單位」那一步就切好了（startAnalysis 從 units.json 拿分組）；分析只依單位分類
   const { cands, sents, items, fingerprint, cues } = buildItems({ ...source, groups, minChars: cfg.minUnitChars, contextBefore: cfg.contextBefore, contextAfter: cfg.contextAfter });
   const BATCH = cfg.batch;
@@ -151,29 +149,31 @@ async function runJob(runId: string, { signal, cfg, labels, tokens, mode, groups
     links: [...links.entries()],
     ...(points ? { points } : {}),
   });
-  const cancelled = () => Object.assign(new Error('已取消'), { cancelled: true });
+  // 這一步被重設了（前面的步驟重做）：不再寫任何東西，工作結束
+  const save = async () => {
+    if (!(await job.save(body(false)))) throw new JobStopped();
+  };
 
   // 單位的分組先存起來：接續時用同一份
-  if (!labels.size) await runs.updateStageFile(runId, 'analysis', body(false));
-  await runs.setProgress(runId, 'analysis', progressOf('classify', labels.size, items.length));
+  if (!labels.size) await save();
+  await job.progress(progressOf('classify', labels.size, items.length));
   const todo = items.filter((it) => !labels.has(it.id));
   // 這次一句都沒有分類（只重做回應，或接續時只剩回應的階段）：類別沒變，做完時政見摘要留著
   const keepLater = todo.length === 0;
   for (let i = 0; i < todo.length; i += BATCH) {
-    if (signal.aborted) throw cancelled();
+    signal.throwIfAborted();
     if (BATCH_DELAY_MS) await sleep(BATCH_DELAY_MS);
     const r = await classify(todo.slice(i, i + BATCH), candPayload, jev);
     for (const x of r.results) if (x) labels.set(x.id, x);
     meta.tokens += r.inputTokens || 0;
     meta.mode = r.mode;
     meta.model = r.model;
-    await runs.updateStageFile(runId, 'analysis', body(false));
-    await runs.setProgress(runId, 'analysis', progressOf('classify', labels.size, items.length));
-    if (signal.aborted) throw cancelled();
+    await save();
+    await job.progress(progressOf('classify', labels.size, items.length));
+    signal.throwIfAborted();
   }
   if (labels.size < items.length || items.some((it) => !labels.has(it.id))) throw new Error('分析結果不完整');
 
-  const save = () => runs.updateStageFile(runId, 'analysis', body(false));
   const kept = sents.filter((s) => s.speaker !== 'trimmed');
   const role = roleName(cands);
 
@@ -181,8 +181,8 @@ async function runJob(runId: string, { signal, cfg, labels, tokens, mode, groups
   const low = cfg.lowConfidence;
   const recheckPass = async (phase: string, list: RecheckItem[], apply: (id: string, answers: Record<string, string>) => void) => {
     if (!cfg.recheckModel || !list.length) return;
-    if (signal.aborted) throw cancelled();
-    await runs.setProgress(runId, 'analysis', progressOf(phase, 0, Math.ceil(list.length / BATCH)));
+    signal.throwIfAborted();
+    await job.progress(progressOf(phase, 0, Math.ceil(list.length / BATCH)));
     await recheckAll(list, unitTranscript(sents, source.speakers.sections, role), {
       signal,
       model: cfg.recheckModel,
@@ -192,7 +192,7 @@ async function runJob(runId: string, { signal, cfg, labels, tokens, mode, groups
         meta.modelCost += b.cost;
         for (const [id, got] of b.answers) apply(id, got);
         await save();
-        await runs.setProgress(runId, 'analysis', progressOf(phase, doneBatches, total));
+        await job.progress(progressOf(phase, doneBatches, total));
       },
     });
   };
@@ -217,7 +217,7 @@ async function runJob(runId: string, { signal, cfg, labels, tokens, mode, groups
   } else if (todoTurns.length) {
     const transcript = exchangeTranscript(index, (c) => cues[c].text, role);
     let doneTurns = 0;
-    await runs.setProgress(runId, 'analysis', progressOf('exchange', 0, todoTurns.length));
+    await job.progress(progressOf('exchange', 0, todoTurns.length));
     // 一輪失敗（OpenRouter 自己重試之後還是不行）就停掉其他輪，分析失敗；做完的輪次已經存了，接續時只做剩下的
     const stop = new AbortController();
     const onAbort = () => stop.abort();
@@ -233,7 +233,7 @@ async function runJob(runId: string, { signal, cfg, labels, tokens, mode, groups
         // 別的輪失敗時已經回來的結果也存（花了錢）；工作要等每一輪都停了才結束，所以不會在失敗之後才寫
         for (const [id, x] of r.links) links.set(id, x);
         await save();
-        await runs.setProgress(runId, 'analysis', progressOf('exchange', ++doneTurns, todoTurns.length));
+        await job.progress(progressOf('exchange', ++doneTurns, todoTurns.length));
       } catch (e) {
         failure ??= e;
         stop.abort();
@@ -242,29 +242,29 @@ async function runJob(runId: string, { signal, cfg, labels, tokens, mode, groups
     await one(todoTurns[0]);
     if (!failure) await mapPool(todoTurns.slice(1), cfg.exchangeConcurrency, one, stop.signal);
     signal.removeEventListener('abort', onAbort);
-    if (signal.aborted) throw cancelled();
+    signal.throwIfAborted();
     if (failure) throw failure;
   }
   const view = exchangeView(sents, links);
 
   // 討論點：一個請求，模型把連線接成的線裡的單位依議題分成討論點（issuePoints）。模擬模式或沒有金鑰：每條線一個討論點，標題是開頭的字
   if (!points) {
-    if (signal.aborted) throw cancelled();
-    await runs.setProgress(runId, 'analysis', progressOf('points', 0, 1));
+    signal.throwIfAborted();
+    await job.progress(progressOf('points', 0, 1));
     if (!cfg.exchangeModel) points = plainPoints(view.tracks(), kept);
     else {
       const r = await issuePoints(view.tracks(), kept, role, view.pointsAt, { signal, model: cfg.exchangeModel }).catch((e) => {
-        if (signal.aborted) throw cancelled();
+        signal.throwIfAborted();
         throw e;
       });
       meta.modelCost += r.cost;
       points = r.points;
     }
     await save();
-    if (signal.aborted) throw cancelled();
+    signal.throwIfAborted();
   }
 
-  await runs.completeStage(runId, 'analysis', body(true), { keepLater });
+  await job.finish(body(true), { keepLater });
 }
 
 // mode: 'restart' 從第 1 批重跑（丟掉舊結果）；'continue' 只做還沒做的（分類、回應的階段）；
@@ -273,7 +273,6 @@ async function runJob(runId: string, { signal, cfg, labels, tokens, mode, groups
 export const ANALYSIS_MODES = ['restart', 'continue', 'exchanges'];
 export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?: string } = {}): Promise<Run> {
   if (!ANALYSIS_MODES.includes(mode)) throw new runs.RunError("mode 必須是 'restart'、'continue' 或 'exchanges'", 400);
-  if (jobs.has(runId)) throw new runs.RunError('這筆分析正在進行中', 409);
   const got = await runs.getRun(runId);
   const st = got.run.stages;
   if (st.transcript?.status !== 'done' || st.speakers?.status !== 'done' || !got.transcript || !got.speakers) throw new runs.RunError('請先完成抓字幕和切分講者', 409);
@@ -331,42 +330,22 @@ export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?
     tokens = a.meta?.tokens ?? 0;
   }
 
-  await runs.setStage(runId, 'analysis', { status: 'running' }); // 已在進行中會丟 409，不會開第二份工作
-  const ac = new AbortController();
-  jobs.set(runId, { abort: ac });
-  try {
-    if (mode === 'restart') {
-      await runs.discardStageFile(runId, 'analysis');
-      // 重跑會重新分類，舊的政見摘要不再對：一開始就作廢（不等分析做完），和網頁一致
-      if (st.summary?.status !== 'pending') await runs.setStage(runId, 'summary', { status: 'pending' });
-      await runs.discardStageFile(runId, 'summary');
-    }
-    // 只重做回應：舊的回應結果先拿掉（分類、使用者的修正留著），取消之後就是一份可以接續的部分結果
-    if (mode === 'exchanges') await runs.updateStageFile(runId, 'analysis', (cur) => ({ ...cur, complete: false, links: [], points: undefined, meta: { ...cur?.meta, modelCost: 0, exchangeFailed: [] } }));
-    await runs.setProgress(runId, 'analysis', progressOf('classify', labels.size, built.items.length));
-  } catch (e) {
-    jobs.delete(runId);
-    await runs.setStage(runId, 'analysis', { status: 'failed', error: (e as Error).message }).catch(() => {});
-    throw e;
-  }
-
   // 接續：存好的回應結果留著，只做還沒做的（段落的種類不影響回應的結果）
   const done = mode === 'continue' && a ? { links: a.links, points: a.points, modelCost: a.meta?.modelCost, exchangeFailed: a.meta?.exchangeFailed } : undefined;
   const savedMeta = keep && a?.meta ? { mode: a.meta.mode, model: a.meta.model } : undefined;
-  const job = () => runJob(runId, { signal: ac.signal, cfg, labels, tokens, mode, groups: groups!, split, source, done, savedMeta });
-  job()
-    .catch((e: Error & { cancelled?: boolean }) => {
-      const counts = `已標記 ${labels.size} / 預期 ${built.items.length} 句`;
-      if (!e.cancelled) runs.logJobError(e);
-      return runs.setStage(runId, 'analysis', { status: 'failed', error: e.cancelled ? `已取消（${counts}）` : `${e.message}（${counts}）` });
-    })
-    .catch(runs.logJobError)
-    .finally(() => jobs.delete(runId));
-  return (await runs.getRun(runId)).run;
+  return startJob(runId, 'analysis', {
+    prepare: async (job) => {
+      if (mode === 'restart') {
+        await job.discard();
+        // 重跑會重新分類，舊的政見摘要不再對：一開始就作廢（不等分析做完），和網頁一致
+        await job.reset('summary');
+      }
+      // 只重做回應：舊的回應結果先拿掉（分類、使用者的修正留著），取消之後就是一份可以接續的部分結果
+      if (mode === 'exchanges') await job.save((cur) => ({ ...cur, complete: false, links: [], points: undefined, meta: { ...cur?.meta, modelCost: 0, exchangeFailed: [] } }));
+      await job.progress(progressOf('classify', labels.size, built.items.length));
+    },
+    work: (job) => runJob({ job, cfg, labels, tokens, mode, groups: groups!, split, source, done, savedMeta }),
+    failText: (m) => `${m}（已標記 ${labels.size} / 預期 ${built.items.length} 句）`,
+  });
 }
 
-export function cancelAnalysis(runId: string): void {
-  const job = jobs.get(runId);
-  if (!job) throw new runs.RunError('這筆分析沒有正在進行的工作', 404);
-  job.abort.abort();
-}
