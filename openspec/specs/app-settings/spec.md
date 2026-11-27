@@ -38,7 +38,7 @@ The 「API 金鑰」 section SHALL have one card each for OpenRouter (finding ca
 
 #### Scenario: No key
 - **WHEN** no TypeSafe key is set
-- **THEN** the card shows 「尚未設定」, and the note says the app runs in mock mode until a key is saved
+- **THEN** the card shows 「尚未設定」, and the note says the classification uses the keyword classifier until a key is saved
 
 ### Requirement: The OpenRouter key can be tested
 The OpenRouter card SHALL have 「測試連線」. It SHALL check the typed key, or the saved key when nothing is typed, with OpenRouter's key-info request, which costs nothing, and SHALL show 「已連線」, 「金鑰無效」 or 「連不上 OpenRouter」 with the time of the test. The TypeSafe card SHALL have no test button.
@@ -86,7 +86,7 @@ The 「流程參數」 section SHALL say that only work started after saving use
 
 #### Scenario: Save a key
 - **WHEN** the user types a TypeSafe key and saves
-- **THEN** `.env` has the new `TYPESAFE_API_KEY`, the app leaves mock mode for the next analysis, and the card shows 「已設定」
+- **THEN** `.env` has the new `TYPESAFE_API_KEY`, the next analysis classifies with Jev instead of the keyword classifier, and the card shows 「已設定」
 
 #### Scenario: Running step
 - **WHEN** an analysis is running and the user saves a new context size
