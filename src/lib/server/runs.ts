@@ -66,7 +66,7 @@ function withLock<T>(id: string, fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
-// Windows 不允許 rename 蓋掉正被別人開著讀的檔案（EPERM/EBUSY/EACCES）：瀏覽器每 1.5 秒輪詢 GET /api/runs/:id 時，
+// Windows 不允許 rename 蓋掉正被別人開著讀的檔案（EPERM/EBUSY/EACCES）：瀏覽器輪詢 GET /api/runs/:id 時，
 // 分析存檔就會撞上。讀取通常只持續幾毫秒，所以短暫退讓後重試；超過就丟出最後的錯誤，並刪掉暫存檔。
 // macOS/Linux 第一次就成功，沒有額外成本。rename / wait 是測試用的注入點
 export const RENAME_RETRIES = 65; // 等待 5, 10, … 50 ms 之後固定 50 ms，合計約 3 秒
@@ -174,7 +174,7 @@ export async function getReference(id: string): Promise<string | null> {
 }
 
 // 進行中步驟的進度只放在記憶體（id → { stage, progress }），不寫進 run.json：
-// 網頁每 1.5 秒輪詢進度，如果每次都要讀檔、每個批次都要改寫 run.json，Windows 上讀檔會擋住存檔的 rename。
+// 網頁每秒輪詢進度，如果每次都要讀檔、每個批次都要改寫 run.json，Windows 上讀檔會擋住存檔的 rename。
 // 步驟開始時由 applyStage 建立、結束（done/failed）時刪除；伺服器重啟就沒了，那時 running 的步驟本來就會被標成中斷
 const live = state.live;
 

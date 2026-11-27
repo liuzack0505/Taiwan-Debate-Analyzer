@@ -1,6 +1,7 @@
 <script lang="ts">
   import { app } from "../client/app.svelte.ts";
-  import { progressText, VIA_LABEL } from "../client/util.ts";
+  const job = app.jobs.transcript;
+  import { VIA_LABEL } from "../client/util.ts";
   import { parseVideoId } from "../shared/youtube.ts";
   import CandidateEditor from "./CandidateEditor.svelte";
   import EditConfirm from "./EditConfirm.svelte";
@@ -21,13 +22,13 @@
       : (run?.source?.videoId ?? app.source?.videoId),
   );
   let status = $derived(
-    app.transcribing ? progressText(app.transcribing.progress) : app.loadStatus,
+    job.running ? job.progressText : app.loadStatus,
   );
-  let busy = $derived(app.finding || app.loading || Boolean(app.transcribing));
+  let busy = $derived(app.finding || app.loading || job.running);
   let via = $derived(app.source?.via ? VIA_LABEL[app.source.via] : "");
   // 轉錄進行中（或剛要開始）：候選人和對照逐字稿都不能改
   let locked = $derived(
-    st?.status === "running" || Boolean(app.transcribing) || app.loading,
+    job.running || app.loading,
   );
   // 轉錄好的長度（最後一段的結束時間）和雲端語音辨識的花費（只有用雲端辨識時才算）
   let length = $derived(app.cues.at(-1)?.end ?? 0);
@@ -40,12 +41,12 @@
     {#snippet info()}
       {#if isNew}
         {#if status}
-          <p class="pill-note" class:error={app.loadError && !app.transcribing} class:busy id="load-status" role="status">{status}</p>
+          <p class="pill-note" class:error={app.loadError && !job.running} class:busy id="load-status" role="status">{status}</p>
         {:else}
           <p id="source-status">確認候選人後開始轉錄。開始轉錄約 {formatUsd(TRANSCRIBE_USD_PER_HOUR)}／音訊小時。</p>
         {/if}
-      {:else if st?.status === "running" || app.transcribing}
-        <p id="source-status">{progressText(app.transcribing?.progress)}</p>
+      {:else if job.running}
+        <p id="source-status">{job.progressText}</p>
       {:else if st?.status === "failed"}
         <p class="status error" id="source-status">轉錄失敗：{st.error || ""}</p>
       {:else if st?.status === "done"}
@@ -56,16 +57,16 @@
     {/snippet}
     {#snippet actions()}
       {#if isNew}
-        {#if app.transcribing}
-          <button class="btn" id="cancel-transcribe" type="button" onclick={() => app.cancelTranscription()}>取消</button>
+        {#if job.running}
+          <button class="btn" id="cancel-transcribe" type="button" onclick={() => job.cancel()}>取消</button>
         {:else}
           <button class="btn primary" id="load" type="button" hidden={!app.pre || app.finding} disabled={app.loading} onclick={() => app.load()}>開始轉錄</button>
         {/if}
-      {:else if st?.status === "running" || app.transcribing}
-        <button class="btn" id="cancel-transcribe" type="button" onclick={() => app.cancelTranscription()}>取消</button>
+      {:else if job.running}
+        <button class="btn" id="cancel-transcribe" type="button" onclick={() => job.cancel()}>取消</button>
       {:else if st?.status === "done"}
         <button class="btn primary next" id="next-speakers" type="button" onclick={() => app.setStep("speakers")}>下一步</button>
-        {#if run?.source?.kind === "youtube"}<button class="btn" id="redo-source" type="button" disabled={app.analyzing || app.summaryRunning || app.unitsRunning} onclick={() => app.askRedo("source")}>重新轉錄</button>{/if}
+        {#if run?.source?.kind === "youtube"}<button class="btn" id="redo-source" type="button" disabled={Boolean(app.busy)} onclick={() => app.askRedo("source")}>重新轉錄</button>{/if}
       {:else if run?.source?.kind === "youtube"}
         <button class="btn primary" id="resume" type="button" onclick={() => app.resume()}>開始轉錄</button>
       {/if}

@@ -23,7 +23,7 @@ let c: ReturnType<typeof mount> | null = null;
 beforeEach(() => {
   target = document.createElement('div');
   document.body.append(target);
-  app.analyzing = app.summaryRunning = app.unitsRunning = app.suggesting = false;
+  app.jobs.analysis.running = app.jobs.summary.running = app.jobs.units.running = app.suggesting = false;
   app.labels.clear();
   app.partial = false;
   app.summary = null;
@@ -47,6 +47,8 @@ function openRun(stages: Record<string, string>) {
   app.turnMarks = [{ cue: 4, speaker: 'c1' }, { cue: 8, speaker: 'c2' }];
   app.showSteps = true;
   app.split = { state: 'ok', error: '' };
+  // 打開一筆時，正在跑的步驟有人看著（app.openRun 會 watch）：這裡直接標成進行中
+  for (const [stage, job] of Object.entries(app.jobs)) job.running = stages[stage] === 'running';
   flushSync();
 }
 const all = (st: string) => ({ transcript: 'done', speakers: 'done', units: 'done', analysis: 'done', summary: 'done', ...JSON.parse(st) });
@@ -114,7 +116,7 @@ test('step 3: 開始切分 before any unit; 切分變動的 N 輪 and 全部重�
   flushSync();
   expect(target.querySelector('#units-count')!.textContent).toContain('共 3 輪發言：已切 3 個單位');
   expect(buttons()).toEqual(['下一步', '全部重新切分']);
-  app.unitsRunning = true;
+  app.jobs.units.running = true;
   flushSync();
   expect(buttons()).toEqual(['取消']);
 });
@@ -131,10 +133,10 @@ test('step 4: 開始分析 before; 取消 while it runs; 開始分析 and 重新
   flushSync();
   expect(target.querySelector('#analyze-info')!.textContent).toMatch(/。找交鋒粗估約 [\d.]+ 萬 token，約 US\$[\d.]+/);
   app.config = { ...app.config, exchanges: { model: null } };
-  app.analyzing = true;
+  app.jobs.analysis.running = true;
   flushSync();
   expect(buttons()).toEqual(['取消']);
-  app.analyzing = false;
+  app.jobs.analysis.running = false;
   openRun(all('{"analysis":"failed","summary":"pending"}'));
   app.unitsFile = units([0, 1, 2]) as never;
   app.partial = true;
@@ -172,11 +174,11 @@ test('step 4: 只重做交鋒分析 with its estimate when every unit has a labe
   app.meta = { exchangeFailed: [{ turn: 39, speaker: app.sentences.find((x) => x.speaker.startsWith('c'))!.speaker, units: ['s5', 's6'] }] };
   flushSync();
   expect(target.querySelector('#exchange-failed')!.textContent).toMatch(/^有 1 輪的交鋒沒有找完整（第 39 輪，.+，2 個單位）：.*這些單位不在任何交鋒裡。可以按「只重做交鋒分析」再試一次。$/);
-  app.analyzing = true;
+  app.jobs.analysis.running = true;
   flushSync();
   expect(buttons()).toEqual(['取消']);
   expect(target.querySelector('#exchange-failed')).toBeNull();
-  app.analyzing = false;
+  app.jobs.analysis.running = false;
   app.meta = null;
   // 回應的階段被取消（分類都做完了）：說回應分析中斷
   openRun(all('{"analysis":"failed","summary":"done"}'));
@@ -195,10 +197,10 @@ test('step 5: 產生結論 before; 取消 while it runs; 重新產生 when done;
   expect(target.querySelector('#summary-note')).toBeNull();
   expect(buttons()).toEqual(['產生結論']);
   expect(target.querySelector('#summary-info')!.textContent).toContain('產生結論粗估約');
-  app.summaryRunning = true;
+  app.jobs.summary.running = true;
   flushSync();
   expect(buttons()).toEqual(['取消']);
-  app.summaryRunning = false;
+  app.jobs.summary.running = false;
   app.summary = { model: 'm', at: '', candidates: [{ id: 'c1', inputIds: [], directions: [] }] } as never;
   openRun(all('{}'));
   expect(buttons()).toEqual(['重新產生']);

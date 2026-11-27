@@ -165,7 +165,7 @@
             id="suggest"
             type="button"
             title="只請講者模型重新建議每一輪的講者和段落種類；你標的換人點和選的種類都留著"
-            disabled={app.analyzing || app.summaryRunning || app.unitsRunning}
+            disabled={Boolean(app.busyExcept('speakers'))}
             onclick={() => app.askRedo("speakers")}>重新建議</button
           >
         {/if}

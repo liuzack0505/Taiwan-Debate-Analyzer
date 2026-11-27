@@ -38,7 +38,7 @@
   {#if !app.points}
     <div class="notice" id="points-none">
       <p>這份分析還沒有整理討論點。按「只重做交鋒分析」就會整理（分類和你的修正都會留著）。</p>
-      <button class="btn small" type="button" id="points-redo" disabled={app.analyzing} onclick={() => app.startAnalysis('exchanges')}>只重做交鋒分析</button>
+      <button class="btn small" type="button" id="points-redo" disabled={app.jobs.analysis.running} onclick={() => app.jobs.analysis.start({ mode: 'exchanges' })}>只重做交鋒分析</button>
     </div>
   {:else}
     <p class="pt-hint" id="points-hint">每個討論點是一件被爭論的事：誰提出來、對方怎麼回、後來怎麼追問。一個方塊是一段話，一條線是一個回應；點一條線或一個方塊，被回應的那幾句會標出來。</p>

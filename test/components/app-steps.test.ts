@@ -55,8 +55,8 @@ function redoApp(st: Record<string, string>) {
   // 只替換真正會呼叫伺服器的動作
   app.transcribe = async () => void calls.push('transcribe');
   app.runSplit = async () => void calls.push('split');
-  app.startAnalysis = async (m: string) => void calls.push(`analysis:${m}`);
-  app.startSummary = async (m: string) => void calls.push(`summary:${m}`);
+  app.jobs.analysis.start = async (b) => void calls.push(`analysis:${b?.mode}`);
+  app.jobs.summary.start = async (b) => void calls.push(`summary:${b?.mode}`);
   return { app, calls };
 }
 const all = done('transcript', 'speakers', 'units', 'analysis', 'summary');
