@@ -19,8 +19,8 @@ import { fillNumbers, moveCandidate, nextNumber } from '../shared/candidates.ts'
 import { trimEdit, withEdits, type LabelEdit } from '../shared/label-edits.ts';
 import { exchangeView, pointChains, pointsOf, type Section } from '../shared/exchanges.ts';
 import { splitTurns, unitsOf, type UnitsFile } from '../shared/units.ts';
-import { capInputs, policyInputs, staleCandidates } from '../shared/policy.ts';
-import { classifyEstimate, formatEstimate, exchangeEstimate, summaryEstimate, turnModelEstimate } from '../shared/estimates.ts';
+import { policyInputs, staleCandidates } from '../shared/policy.ts';
+import { analyzeInfo, redoExchangesInfo, speakersInfo, splitStatus, summaryInfo, type SplitState } from './step-info.ts';
 import type { Candidate, Cue, Label, Mark, Point, Progress, Segment, Sentence, SummaryFile, UnitLink } from '../shared/types.ts';
 import { UNSORTED, type Collection } from '../shared/collections.ts';
 import { liveView, type AnalysisView } from './analysis-view.ts';
@@ -31,7 +31,7 @@ import { unitsAsAnalysed, type SavedRun } from '../shared/saved-run.ts';
 import { api, labeled, whoOf } from './util.ts';
 
 const COLLECTION_KEY = 'debate-analyzer.collection';
-type Split = { state: 'idle' | 'running' | 'ok' | 'error'; error: string };
+type Split = SplitState;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type RunSummary = { id: string; createdAt?: string; source?: any; candidates?: string[]; stages?: any; published?: boolean; unreadable?: boolean; error?: string };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -696,14 +696,7 @@ export class AppState {
   }
   analysisStatus = () => this.runs.find((x) => x.id === this.runId)?.stages?.analysis?.status;
 
-  splitStatus = $derived.by(() => {
-    const sp = this.split;
-    if (sp.state === 'error') return sp.error;
-    if (sp.state === 'running') return this.splitText;
-    if (sp.state === 'ok')
-      return this.fixedSpeakers ? '範例資料自帶候選人和講者標記。' : this.warning || (this.candidates.length ? `找到 ${this.candidates.length} 位候選人。` : '沒有找到候選人，請自己加入。');
-    return '';
-  });
+  splitStatus = $derived(splitStatus({ split: this.split, splitText: this.splitText, fixed: Boolean(this.fixedSpeakers), warning: this.warning, candidates: this.candidates.length }));
 
   // keepCandidates：轉錄剛做完接著找講者時，使用者確認過的候選人留著（重做「講者與段落」才會丟掉）
   async runSplit({ keepCandidates = false }: { keepCandidates?: boolean } = {}) {
@@ -940,59 +933,20 @@ export class AppState {
     return this.currentSentences().filter((s) => ids.has(s.speaker)).length;
   }
 
-  // 說明的花費前面都放它對應的按鈕名稱（開始分析／重新分析…），由畫面加
-  analyzeInfo = $derived.by(() => {
-    if (this.split.state !== 'ok') {
-      const text = this.split.state === 'running' ? '講者切分完成後才能分析。' : '需要先成功切分講者才能分析。';
-      return { text, counts: text, estimate: '', items: 0 };
-    }
-    const sents = buildSentences(this.cues, this.analysisSpeakers(), this.unitOpts());
-    const ids = new Set(this.cands.map((c) => c.id));
-    const items = sents.filter((s) => ids.has(s.speaker));
-    const k = this.config?.contextBefore ?? 4;
-    const ctx = (s: Sentence) => sents.slice(Math.max(0, s.idx - k), s.idx).map((p) => `${this.who(p.speaker).label}：${p.text}`);
-    const chars = items.reduce((n, s) => n + s.text.length + ctx(s).join('').length, 0);
-    const skipped = sents.filter((s) => s.speaker === 'trimmed').length;
-    const counts = `候選人發言共 ${items.length} 句，主持人等其他 ${sents.length - items.length - skipped} 句不分析${skipped ? `，略過的內容 ${skipped} 句也不分析` : ''}。`;
-    const estimate = formatEstimate(classifyEstimate(chars, items.length)) + this.#exchangeText(sents);
-    return { text: counts + estimate, counts, estimate, items: items.length };
-  });
-  // 另外要找交鋒（OpenRouter）：整場逐字稿的字數、全部說話者的輪數；沒有用模型（模擬）就沒有這一段
-  #exchangeEstimate(sents: Sentence[]): string {
-    const model = this.config?.exchanges?.model;
-    if (!model) return '';
-    const kept = sents.filter((s) => s.speaker !== 'trimmed');
-    const turns = kept.filter((s, k) => kept[k - 1]?.speaker !== s.speaker).length;
-    const chars = kept.reduce((n, s) => n + s.text.length, 0);
-    return formatEstimate(exchangeEstimate(chars, turns, model));
-  }
-  #exchangeText(sents: Sentence[]): string {
-    const est = this.#exchangeEstimate(sents);
-    return est ? `找交鋒${est}` : '';
-  }
-  // 「只重做交鋒分析」的粗估：找交鋒（沒有交鋒模型就沒有）
-  redoExchangesInfo = $derived.by(() => {
-    if (!this.sentences.length) return '';
-    const est = this.#exchangeEstimate(this.sentences);
-    return est ? `只重做交鋒分析${est}` : '';
-  });
-
-  // 第 2 步的說明：換人點和輪次，加上講者模型的粗估（送整份逐字稿的文字）
-  speakersInfo = $derived.by(() => {
-    const chars = this.cues.reduce((n, c) => n + c.text.length, 0);
-    const est = formatEstimate(turnModelEstimate(chars, this.config?.speakers?.model));
-    const turns = this.unitTurns.length;
-    return `${this.turnMarks.length} 個換人點、${turns} 輪發言。重新建議${est}`; // 這一行只在建議做完之後出現，所以是「重新建議」
-  });
-
-  // 第 5 步的說明：每位候選人送出去的政見句子（和伺服器一樣截掉太多的），加上粗估
-  summaryInfo = $derived.by(() => {
-    const per = policyInputs({ sentences: this.sentences, labels: this.viewLabels, overrides: this.overrides, candidates: this.candidates }).filter((p) => p.inputs.length);
-    const sent = per.map((p) => capInputs(p.inputs).inputs);
-    const n = sent.reduce((k, x) => k + x.length, 0);
-    const chars = sent.reduce((k, x) => k + x.reduce((m, i) => m + i.text.length, 0), 0);
-    return { counts: `${per.length} 位候選人共 ${n} 句政見句子。`, estimate: formatEstimate(summaryEstimate(chars, per.length, this.config?.speakers?.model)) };
-  });
+  // 每一步卡片上的說明（client/step-info.ts）。花費前面都放它對應的按鈕名稱（開始分析／重新分析…），由畫面加
+  analyzeInfo = $derived(
+    analyzeInfo({
+      split: this.split.state,
+      sents: this.split.state === 'ok' ? buildSentences(this.cues, this.analysisSpeakers(), this.unitOpts()) : [],
+      candIds: new Set(this.cands.map((c) => c.id)),
+      contextBefore: this.config?.contextBefore ?? 4,
+      exchangeModel: this.config?.exchanges?.model,
+      who: this.who,
+    }),
+  );
+  redoExchangesInfo = $derived(redoExchangesInfo(this.sentences, this.config?.exchanges?.model));
+  speakersInfo = $derived.by(() => speakersInfo({ cues: this.cues, marks: this.turnMarks.length, turns: this.unitTurns.length, model: this.config?.speakers?.model }));
+  summaryInfo = $derived(summaryInfo({ sentences: this.sentences, labels: this.viewLabels, overrides: this.overrides, candidates: this.candidates, model: this.config?.speakers?.model }));
 
   resetAnalysis() {
     this.#correctionsSave.cancel(); // 分析作廢了：排隊中的修正不再送

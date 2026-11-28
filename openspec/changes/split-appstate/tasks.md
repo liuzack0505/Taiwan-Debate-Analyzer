@@ -6,8 +6,8 @@
 
 ## 2. Info texts
 
-- [ ] 2.1 Move the bodies of `analyzeInfo`, `speakersInfo`, `summaryInfo`, `redoExchangesInfo` and `splitStatus` to pure functions in `client/step-info.ts`, with `test/step-info.test.ts`. AppState keeps `$derived` values that call them.
-- [ ] 2.2 All tests green; commit.
+- [x] 2.1 Move the bodies of `analyzeInfo`, `speakersInfo`, `summaryInfo`, `redoExchangesInfo` and `splitStatus` to pure functions in `client/step-info.ts`, with `test/step-info.test.ts`. AppState keeps `$derived` values that call them.
+- [x] 2.2 All tests green; commit.
 
 ## 3. Catalog
 
