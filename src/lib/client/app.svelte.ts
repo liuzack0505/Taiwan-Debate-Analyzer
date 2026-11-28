@@ -26,6 +26,7 @@ import { UNSORTED, type Collection } from '../shared/collections.ts';
 import { liveView, type AnalysisView } from './analysis-view.ts';
 import { defaultStep, progressText, redoWarning, STEP_LABEL, type ResultsTab, type StepId, stepStates, type StepState } from './util.ts';
 import { StepJob, type LoadedRun } from './step-job.svelte.ts';
+import { DebouncedSave } from './debounced-save.svelte.ts';
 import { unitsAsAnalysed, type SavedRun } from '../shared/saved-run.ts';
 import { api, labeled, whoOf } from './util.ts';
 
@@ -237,12 +238,24 @@ export class AppState {
 
   #loadToken = 0; // 每次打開／載入別筆就加一：舊的回應不再改畫面
   #splitTimer: ReturnType<typeof setInterval> | null = null;
-  #assignTimer: ReturnType<typeof setTimeout> | null = null;
-  #saveSeq = 0;
-  #pendingSave: { runId: string; body: unknown } | null = null;
   #pendingEdit: (() => void) | null = null;
-  #overrideTimer: ReturnType<typeof setTimeout> | null = null;
-  #pendingOverrides: { runId: string; body: unknown } | null = null;
+  // 講者的存檔：改完 0.6 秒沒有再改才送；「已儲存」只在最後一次送好時顯示
+  #speakersSave = new DebouncedSave<unknown>({
+    delay: 600,
+    send: (runId, body) => api('PUT', `/api/runs/${runId}/speakers`, body),
+    onSent: (latest, flushed) => {
+      if (flushed) return;
+      if (latest) this.setSaveStatus('已儲存');
+      this.loadRuns();
+    },
+    onError: (e) => this.setSaveStatus(`儲存失敗：${e.message}`, true),
+  });
+  // 手動改的類別和細節：0.5 秒後才存；失敗不顯示（下次改會再送全部）
+  #correctionsSave = new DebouncedSave<unknown>({
+    delay: 500,
+    send: (runId, body) => api('PUT', `/api/runs/${runId}/overrides`, body).catch(() => {}),
+    onSent: () => void this.overridesSaved++,
+  });
 
   // ---------- 共用 ----------
 
@@ -696,7 +709,7 @@ export class AppState {
   async runSplit({ keepCandidates = false }: { keepCandidates?: boolean } = {}) {
     const token = this.#loadToken;
     if (this.#splitTimer) clearInterval(this.#splitTimer);
-    if (this.#assignTimer) clearTimeout(this.#assignTimer);
+    this.#speakersSave.cancel(); // 換人點全部重來：排隊中的舊換人點不能之後再送出去
     // 沒有金鑰也照常呼叫：伺服器會完成這一步，只是候選人是空的，使用者自己加
     this.split = { state: 'running', error: '' };
     this.localStage('speakers', 'running');
@@ -775,30 +788,13 @@ export class AppState {
   }
 
   scheduleSave() {
-    if (this.#assignTimer) clearTimeout(this.#assignTimer);
-    const runId = this.runId!;
     const body = { candidates: this.candidates.map(({ id, number, name }) => ({ id, number, name })), marks: $state.snapshot(this.turnMarks), ...(this.sections ? { sections: $state.snapshot(this.sections) } : {}) };
     this.setSaveStatus('儲存中…');
-    const seq = ++this.#saveSeq;
-    this.#pendingSave = { runId, body };
-    this.#assignTimer = setTimeout(async () => {
-      this.#pendingSave = null;
-      try {
-        await api('PUT', `/api/runs/${runId}/speakers`, body);
-        if (seq === this.#saveSeq) this.setSaveStatus('已儲存');
-        this.loadRuns();
-      } catch (e) {
-        this.setSaveStatus(`儲存失敗：${(e as Error).message}`, true);
-      }
-    }, 600);
+    this.#speakersSave.schedule(this.runId!, body);
   }
   // 還有排隊中的存檔就先送出去（伺服器要用最新存的結果做事）
-  async flushSave() {
-    if (!this.#pendingSave) return;
-    if (this.#assignTimer) clearTimeout(this.#assignTimer);
-    const { runId, body } = this.#pendingSave;
-    this.#pendingSave = null;
-    await api('PUT', `/api/runs/${runId}/speakers`, body);
+  flushSave(): Promise<void> {
+    return this.#speakersSave.flush();
   }
 
   // 段落清單：選一輪發言的種類。只改種類不會讓分析作廢（單位、分類和交鋒都不看段落），也不用先確認
@@ -837,7 +833,6 @@ export class AppState {
     const token = this.#loadToken;
     const runId = this.runId;
     const hasAnalysis = this.labels.size > 0 || this.partial || this.analysisStatus() === 'done';
-    if (this.#assignTimer) clearTimeout(this.#assignTimer);
     await this.flushSave();
     const ac = new AbortController();
     this.#suggestAbort = ac;
@@ -1000,6 +995,7 @@ export class AppState {
   });
 
   resetAnalysis() {
+    this.#correctionsSave.cancel(); // 分析作廢了：排隊中的修正不再送
     this.jobs.analysis.reset();
     this.jobs.summary.reset();
     this.summary = null;
@@ -1088,21 +1084,12 @@ export class AppState {
     if (this.view === 'run') await goto(`?step=analysis${tab === 'stats' ? '' : `&tab=${tab}`}`, { replace: true, reset: false });
   }
   #queueCorrections() {
-    if (this.#overrideTimer) clearTimeout(this.#overrideTimer);
     const runId = this.runId;
-    if (runId && this.labels.size) this.#pendingOverrides = { runId, body: { overrides: [...this.overrides.entries()], edits: Object.fromEntries(this.edits) } };
-    this.#overrideTimer = setTimeout(() => void this.flushOverrides(), 500);
+    if (runId && this.labels.size) this.#correctionsSave.schedule(runId, { overrides: [...this.overrides.entries()], edits: Object.fromEntries(this.edits) });
   }
   // 手動改的類別 0.5 秒後才存；要依它做事（例如政見摘要）之前先立刻存好
-  async flushOverrides() {
-    if (this.#overrideTimer) clearTimeout(this.#overrideTimer);
-    this.#overrideTimer = null;
-    const p = this.#pendingOverrides;
-    this.#pendingOverrides = null;
-    if (p) {
-      await api('PUT', `/api/runs/${p.runId}/overrides`, p.body).catch(() => {});
-      this.overridesSaved++;
-    }
+  flushOverrides(): Promise<void> {
+    return this.#correctionsSave.flush();
   }
 }
 
