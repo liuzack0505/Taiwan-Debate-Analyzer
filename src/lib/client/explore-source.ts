@@ -18,8 +18,6 @@ export interface ExploreSource {
   viewLabels: Map<string, Label>;
   /** 交鋒：從每個單位的連線算的（誰回應誰、攻擊的回應） */
   exchanges: ExchangeView;
-  /** 有沒有分析過交鋒 */
-  hasExchanges: boolean;
   /** 討論點（依時間；每個當成一條鏈，有標題）；這份分析沒有整理過是 null */
   points: PointChain[] | null;
   summary: SummaryFile | null;

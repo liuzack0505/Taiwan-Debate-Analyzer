@@ -173,6 +173,23 @@ test('without a recheck model (no OpenRouter key) no recheck is sent and no rech
   for (const [, l] of g.analysis.labels as [string, { recheck?: unknown }][]) assert.equal(l.recheck, undefined);
 });
 
+test("mode 'exchanges' with a recheck model the first analysis did not have: the rechecked labels change, so the summary is reset", async () => {
+  jevConf = 0.2;
+  const id = await readyRun();
+  await startAnalysis(id); // 沒有 OpenRouter 金鑰：沒有複查
+  await waitFor(id, done, 'done');
+  await runs.completeStage(id, 'summary', { model: 'fake', at: 'x', candidates: [] });
+  const order: string[] = [];
+  await withModels(order, async (rc) => {
+    await startAnalysis(id, { mode: 'exchanges' });
+    const g = await waitFor(id, (x) => done(x) && x.analysis.complete, 'done after exchanges');
+    assert.ok(rc.calls.length > 0, 'the low labels are rechecked');
+    assert.ok((g.analysis.labels as [string, { recheck?: unknown }][]).some(([, l]) => l.recheck));
+    assert.equal(g.run.stages.summary.status, 'pending');
+    assert.equal(g.summary, null);
+  });
+});
+
 test('a continue after a failed recheck asks only what was not asked yet', async () => {
   jevConf = 0.2;
   const id = await readyRun();

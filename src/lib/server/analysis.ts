@@ -158,8 +158,8 @@ async function runJob({ job, cfg, labels, tokens, mode, groups, split, source, d
   if (!labels.size) await save();
   await job.progress(progressOf('classify', labels.size, items.length));
   const todo = items.filter((it) => !labels.has(it.id));
-  // 這次一句都沒有分類（只重做回應，或接續時只剩回應的階段）：類別沒變，做完時政見摘要留著
-  const keepLater = todo.length === 0;
+  // 這次一句都沒有分類、複查也沒有改任何答案（只重做回應，或接續時只剩回應的階段）：類別沒變，做完時政見摘要留著
+  let labelsChanged = todo.length > 0;
   for (let i = 0; i < todo.length; i += BATCH) {
     signal.throwIfAborted();
     if (BATCH_DELAY_MS) await sleep(BATCH_DELAY_MS);
@@ -205,7 +205,10 @@ async function runJob({ job, cfg, labels, tokens, mode, groups, split, source, d
     const all = buildClassifyQuestions(u.speaker, cands);
     labelItems.push({ id, state: { candidates: cands.map((c) => c.label), speaker: cands.find((c) => c.id === u.speaker)?.label ?? u.speaker, sentence: u.text }, questions: Object.fromEntries(fields.map((f) => [f.qid, all[f.qid]])) });
   }
-  await recheckPass('recheck-labels', labelItems, (id, got) => labels.set(id, applyLabelRecheck(labels.get(id)!, got)));
+  await recheckPass('recheck-labels', labelItems, (id, got) => {
+    labels.set(id, applyLabelRecheck(labels.get(id)!, got));
+    labelsChanged = true;
+  });
 
   // 交鋒：每一輪發言（每一位說話者），模型讀整場逐字稿說每個單位回應誰；做完一輪存一次。
   // 第一輪先單獨送（寫進快取），其他的同時送；模擬模式或沒有金鑰：只看輪次的順序和分類
@@ -264,7 +267,7 @@ async function runJob({ job, cfg, labels, tokens, mode, groups, split, source, d
     signal.throwIfAborted();
   }
 
-  await job.finish(body(true), { keepLater });
+  await job.finish(body(true), { keepLater: !labelsChanged });
 }
 
 // mode: 'restart' 從第 1 批重跑（丟掉舊結果）；'continue' 只做還沒做的（分類、回應的階段）；

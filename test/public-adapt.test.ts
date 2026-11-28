@@ -34,7 +34,6 @@ test('the explore source has the units, the sections, the names, the video and t
   expect(ex.sentences.map((s) => s.id)).toEqual(b.sentences.map((s) => s.id));
   expect(ex.sections).toEqual(b.sections);
   expect(ex.videoId).toBe('Uu0abOLw5bs');
-  expect(ex.hasExchanges).toBe(true);
   expect(ex.who('c1').name).toBe('林志明');
   expect(ex.L('function', 'attack')).toBe('攻擊');
   expect(ex.L('reaction', 'challenges')).toBe('challenges'); // 沒有反應的名稱
@@ -73,5 +72,4 @@ test('the summary has the shape of the shared component; a bundle without a summ
   expect(s.candidates.map((c) => c.id)).toEqual(['c1', 'c2', 'c3']);
   expect(s.candidates[0].directions[0]).toEqual({ title: '交通', ideas: [{ text: '捷運綠線在任內動工', sentenceIds: ['s1'] }] });
   expect(view.summary).toBeNull();
-  expect(toView(fixtureBundle('y', '政見會')).explore.hasExchanges).toBe(false);
 });

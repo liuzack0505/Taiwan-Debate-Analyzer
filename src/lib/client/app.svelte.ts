@@ -64,10 +64,8 @@ export class AppState {
   runs = $state<RunSummary[]>([]); // 伺服器上所有分析的摘要（分析紀錄清單）
   collections = $state<Collection[]>([]); // 分區（照使用者排的順序）；不在任何一區的分析是未歸類
   collection = $state<string>(UNSORTED); // 首頁正在看的分區（網址的 ?collection=）
-  openError = $state(''); // 打不開這筆的原因（找不到、編號不對）
 
   // 來源表單
-  tab = $state<'src' | 'sample'>('src');
   url = $state('');
   reference = $state('');
   newTitle = $state<string | null>(null); // 新分析頁讀到的影片標題（開始轉錄後到分析頁載入前也要留著）
@@ -108,8 +106,6 @@ export class AppState {
   viewLabels = $derived(withEdits(this.labels, this.edits));
   // 交鋒：分析只存每個單位的連線（對著哪些話說、有沒有要對方回答、為哪個單位鋪陳）；討論線的圖從連線算。連線和討論點是唯讀的
   links = new SvelteMap<string, UnitLink>();
-  /** 有沒有分析過交鋒 */
-  hasExchanges = $derived(this.links.size > 0);
   exchanges = $derived(exchangeView(this.sentences, this.links));
   // 討論點：分析整理的（null 是這份分析沒有整理過），單位依時間
   points = $state<Point[] | null>(null);
@@ -119,9 +115,11 @@ export class AppState {
   unitPoints = $derived(pointsOf(this.points ?? []));
   /** 第 4 步結果的分頁（網址的 ?tab=） */
   resultsTab = $state<ResultsTab>('stats');
+  /** 探索頁的單位：略過的內容不放（和公開網站一樣；編號照舊是分析裡的位置） */
+  exploreUnits = $derived(this.sentences.filter((s) => s.speaker !== 'trimmed'));
   // 探索頁要的資料和修正（探索頁只讀這個物件，公開網站給它另一份唯讀的）。每一項都是讀的時候才取值，跟著狀態變
   exploreSource: ExploreSource = ((a: AppState): ExploreSource => ({
-    get sentences() { return a.sentences; },
+    get sentences() { return a.exploreUnits; },
     get sections() { return a.sections; },
     get cands() { return a.cands; },
     who: (id) => a.who(id),
@@ -129,7 +127,6 @@ export class AppState {
     eff: (id) => a.eff(id),
     get viewLabels() { return a.viewLabels; },
     get exchanges() { return a.exchanges; },
-    get hasExchanges() { return a.hasExchanges; },
     get points() { return a.points ? a.pointChains : null; },
     get summary() { return a.summary; },
     get videoId() { return a.source?.videoId ?? ''; },
@@ -137,10 +134,8 @@ export class AppState {
   }))(this);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   meta = $state<any>(null);
-  stale = $state(false);
   partial = $state(false); // 只有部分結果（取消、失敗或被中斷）
   showResults = $state(false);
-  activeCand = $state<string | null>(null);
   filter = $state({ cand: 'all', fn: 'all', low: false });
 
   // 政見摘要（第五個步驟）：使用者按了才做，由伺服器背景工作；網頁只下指令、讀進度和結果
@@ -210,11 +205,11 @@ export class AppState {
           this.links.clear();
           this.points = null;
         }
-        this.stale = false;
       },
       onLoaded: this.#patchRun,
       onDone: (g) => {
         if (g.analysis) this.applyAnalysis(g.analysis);
+        this.summary = g.summary ?? null; // 分類改了，伺服器會作廢政見摘要
         if (this.labels.size) this.showResults = true;
         void this.loadRuns();
       },
@@ -365,7 +360,6 @@ export class AppState {
   startNew(url: string) {
     this.closeRun();
     this.view = 'new';
-    this.tab = 'src';
     if (this.#newUrl === url && (this.finding || this.pre)) return; // 開發時 effect 會跑兩次：同一個網址不重複找
     this.#newUrl = url;
     this.newTitle = null;
@@ -461,7 +455,6 @@ export class AppState {
     const r = this.currentRun;
     const stage = this.nextStage(r);
     if (stage === 'transcript' && r) {
-      this.tab = 'src';
       await this.transcribe({ runId: r.id, reference: this.reference }); // 網址和候選人用紀錄裡存的；對照逐字稿用欄位現在的內容
     } else if (stage === 'speakers') this.runSplit();
     else if (stage === 'units') void this.jobs.units.start({ mode: 'changed' });
@@ -471,11 +464,6 @@ export class AppState {
 
   // ---------- 步驟 1：來源 ----------
 
-  setTab(tab: 'src' | 'sample') {
-    this.tab = tab;
-    this.loadStatus = '';
-    this.loadError = false;
-  }
   setUrl(url: string) {
     this.url = url;
     // 換了網址：之前找到的候選人不算數，要重新找
@@ -518,7 +506,6 @@ export class AppState {
   }
 
   async load() {
-    if (this.tab === 'sample') return this.loadSample();
     const url = this.url.trim();
     if (!url) return this.#status('請先貼上 YouTube 影片網址', true);
     if (!this.pre) return this.#status('請先按「找候選人」，確認候選人之後再開始轉錄', true);
@@ -589,7 +576,6 @@ export class AppState {
     this.publishError = '';
     this.#stopPolls();
     this.runId = null;
-    this.openError = '';
     this.showSteps = false;
     this.showResults = false;
     this.jobs.transcript.reset();
@@ -599,6 +585,9 @@ export class AppState {
   #stopPolls() {
     if (this.#splitTimer) clearInterval(this.#splitTimer);
     for (const j of this.#allJobs()) j.stop();
+    // 講者模型的請求在伺服器做完、存進原本那筆；這個頁面不再等它
+    this.#suggestAbort = null;
+    this.suggesting = false;
   }
 
   // 重新打開一筆存好的分析：從磁碟還原畫面，完全不呼叫模型、不連網
@@ -609,7 +598,6 @@ export class AppState {
     const { run, transcript, speakers, analysis } = g;
     this.view = view;
     this.runId = id;
-    this.openError = '';
     this.reference = g.reference ?? '';
     this.resetAnalysis();
     this.jobs.units.reset();
@@ -661,7 +649,6 @@ export class AppState {
       void this.jobs.analysis.watch(id); // 伺服器還在跑：顯示即時進度
     } else if (analysis && speakers) {
       this.applyAnalysis(analysis);
-      this.activeCand = this.cands[0]?.id ?? null;
       this.showResults = this.labels.size > 0;
       this.jobs.analysis.error = run.stages.analysis?.status === 'failed' ? `分析中斷：${run.stages.analysis.error || ''}` : '';
     } else this.showResults = false;
@@ -733,7 +720,6 @@ export class AppState {
     if (!keepCandidates) this.candidates = [];
     this.warning = null;
     this.applyTurnMarks();
-    this.markStale();
     this.#forgetAfter('speakers');
     const t0 = Date.now();
     const tickText = () => (this.splitText = `正在從影片資訊找出候選人（已等待 ${Math.round((Date.now() - t0) / 1000)} 秒）`);
@@ -848,7 +834,7 @@ export class AppState {
   moveMark(from: number, to: number) {
     this.editAssignment(() => (this.turnMarks = moveTurnPoint(this.turnMarks, this.rawCues.length, from, to)));
   }
-  // 需要先確認（分析會作廢）的伺服器動作：產生建議、重新找候選人
+  // 需要先確認（分析會作廢）的伺服器動作：重新找候選人
   #withConfirm(go: () => Promise<void>) {
     if (!this.canEditSpeakers) return;
     const busy = this.busyExcept('speakers');
@@ -864,10 +850,9 @@ export class AppState {
   // 換人點的位置來自第 1 步的說話者辨識，這裡不會自己分段
   suggesting = $state(false);
   #suggestAbort: AbortController | null = null;
-  suggest() {
-    this.#withConfirm(() => this.#suggestNow());
-  }
   async #suggestNow() {
+    const token = this.#loadToken;
+    const runId = this.runId;
     const hasAnalysis = this.labels.size > 0 || this.partial || this.analysisStatus() === 'done';
     if (this.#assignTimer) clearTimeout(this.#assignTimer);
     await this.flushSave();
@@ -876,7 +861,8 @@ export class AppState {
     this.suggesting = true;
     this.setSaveStatus('講者模型建議中…');
     try {
-      const r = await api('POST', `/api/runs/${this.runId}/speakers/suggest`, undefined, ac.signal);
+      const r = await api('POST', `/api/runs/${runId}/speakers/suggest`, undefined, ac.signal);
+      if (token !== this.#loadToken) return; // 已經看別筆：伺服器把建議存進原本那筆，這裡不動畫面
       this.turnMarks = r.speakers.marks;
       this.sections = r.speakers.sections ?? null;
       this.applyTurnMarks();
@@ -888,11 +874,12 @@ export class AppState {
       this.loadRuns();
       this.setSaveStatus(r.suggested ? `已加入 ${r.suggested} 個建議` : '這份逐字稿沒有說話者辨識的結果，所以沒有建議');
     } catch (err) {
+      if (token !== this.#loadToken) return;
       if (ac.signal.aborted) this.setSaveStatus('已取消，換人點沒有改');
       else this.setSaveStatus(`產生建議失敗：${(err as Error).message}`, true);
     } finally {
       if (this.#suggestAbort === ac) this.#suggestAbort = null;
-      this.suggesting = false;
+      if (token === this.#loadToken) this.suggesting = false;
     }
   }
   // 「取消」：請伺服器停掉講者模型（第一次的建議或重新建議）、不存結果，頁面也不再等；換人點不變
@@ -1043,10 +1030,6 @@ export class AppState {
     this.links.clear();
     this.points = null;
     this.meta = null;
-    this.stale = false;
-  }
-  markStale() {
-    if (this.labels.size) this.stale = true;
   }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   applyAnalysis(a: any) {
@@ -1064,7 +1047,6 @@ export class AppState {
     this.groups = a.groups;
     this.analysisMinChars = a.settings?.minUnitChars ?? null;
     this.sentences = this.currentSentences();
-    if (!this.cands.some((c) => c.id === this.activeCand)) this.activeCand = this.cands[0]?.id ?? null;
   }
 
   // 結果裡的時間按鈕：跳到影片該處（由有播放器的講者步驟設定）
@@ -1098,7 +1080,7 @@ export class AppState {
   // ---------- 政見摘要 ----------
 
   // 分析完成（不是部分結果、沒有在跑）才能做摘要
-  canSummarize = $derived(this.labels.size > 0 && !this.partial && !this.jobs.analysis.running && !this.jobs.summary.running && !this.stale && this.analysisStatus() === 'done');
+  canSummarize = $derived(this.labels.size > 0 && !this.partial && !this.jobs.analysis.running && !this.jobs.summary.running && this.analysisStatus() === 'done');
 
   // ---------- 步驟 4：結果 ----------
 

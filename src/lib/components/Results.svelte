@@ -32,9 +32,6 @@
 </script>
 
 <div class="results" id="step-results">
-  {#if app.stale}
-    <div class="notice stale"><p>講者與段落在分析後有更動，下面是舊的結果。</p><button class="btn small" type="button" data-rerun onclick={() => app.jobs.analysis.start({ mode: 'restart' })}>重新分析</button></div>
-  {/if}
   {#if app.partial}
     <div class="notice stale">
       <p>{#if app.labelsComplete}回應分析還沒完成：分類都做完了，下面是目前的部分結果。{:else}分析還沒完成：已分析 {app.labels.size} / {app.analysisExpected()} 句，下面是目前的部分結果。{/if}</p>
