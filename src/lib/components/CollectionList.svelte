@@ -1,7 +1,9 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { app, type RunSummary } from '../client/app.svelte.ts';
+  import type { RunSummary } from '../client/catalog.svelte.ts';
+  import { getApp } from '../client/context.ts';
   import { RUN_DRAG, COLLECTION_NAME_MAX, UNSORTED, type Group } from '../shared/collections.ts';
+  const app = getApp();
 
   // 首頁左邊的分區清單：點一下看那一區；把分析卡片拖到分區名字上就移過去；拖分區名字改順序；
   // 雙擊名字改名、✕ 刪除（先在這一列問一次，分析回到未歸類）、「＋ 新增分區」。未歸類一定在最後，不能改名、不能刪、不能拖

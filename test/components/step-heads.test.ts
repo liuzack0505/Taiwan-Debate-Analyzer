@@ -5,7 +5,10 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('no network'))));
 
-const { app } = await import('../../src/lib/client/app.svelte.ts');
+const { AppState } = await import('../../src/lib/client/app.svelte.ts');
+const { appContext } = await import('../../src/lib/client/context.ts');
+// 這個檔案自己的 AppState（不改全域的那一個），用 context 給元件
+const app = new AppState();
 const { default: SourceStep } = await import('../../src/lib/components/SourceStep.svelte');
 const { default: SpeakersStep } = await import('../../src/lib/components/SpeakersStep.svelte');
 const { default: UnitsStep } = await import('../../src/lib/components/UnitsStep.svelte');
@@ -55,7 +58,7 @@ const all = (st: string) => ({ transcript: 'done', speakers: 'done', units: 'don
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function show(Comp: any) {
   if (c) unmount(c);
-  c = mount(Comp, { target });
+  c = mount(Comp, { target, context: appContext(app) });
   flushSync();
 }
 // 卡片裡的按鈕（依畫面順序）；卡片外面不能有這一步的動作按鈕

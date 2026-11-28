@@ -53,7 +53,7 @@ function redoApp(st: Record<string, string>) {
   const app = open(st);
   const calls: string[] = [];
   // 只替換真正會呼叫伺服器的動作
-  app.transcribe = async () => void calls.push('transcribe');
+  app.newRun.transcribe = async () => void calls.push('transcribe');
   app.assignment.runSplit = async () => void calls.push('split');
   app.jobs.analysis.start = async (b) => void calls.push(`analysis:${b?.mode}`);
   app.jobs.summary.start = async (b) => void calls.push(`summary:${b?.mode}`);

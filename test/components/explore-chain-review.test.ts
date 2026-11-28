@@ -7,7 +7,10 @@ import type { Label, Sentence, UnitLink } from '../../src/lib/shared/types.ts';
 import { SECTION_LABELS } from '../../src/lib/shared/labels.ts';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
-const { app } = await import('../../src/lib/client/app.svelte.ts');
+const { AppState } = await import('../../src/lib/client/app.svelte.ts');
+const { appContext } = await import('../../src/lib/client/context.ts');
+// 這個檔案自己的 AppState（不改全域的那一個），用 context 給元件
+const app = new AppState();
 const { default: ExplorePage } = await import('../../src/lib/components/explore/ExplorePage.svelte');
 
 // 林志明問（s0），陳美玲答兩句（s1、s2），林志明質疑第一句（s3），陳美玲再答（s4：回應 s3，也回應 s0，有兩個上層）。
@@ -48,7 +51,7 @@ beforeEach(() => {
   app.results.points = [{ id: 'p1', title: '捷運的經費', units: ['s0', 's1', 's2', 's3', 's4'] }, { id: 'p2', title: '誰說錯了', units: ['s5', 's6'] }, { id: 'p3', title: '要不要道歉', units: ['s7'] }];
   target = document.createElement('div');
   document.body.append(target);
-  c = mount(ExplorePage, { target, props: { analysis: app.analysis, title: '測試', backHref: '/runs/r1?step=summary', backLabel: '回到政見摘要' } });
+  c = mount(ExplorePage, { target, context: appContext(app), props: { analysis: app.analysis, title: '測試', backHref: '/runs/r1?step=summary', backLabel: '回到政見摘要' } });
   flushSync();
   q('[data-mode="chains"]').click();
   flushSync();

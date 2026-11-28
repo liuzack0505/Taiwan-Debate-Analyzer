@@ -1,8 +1,9 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { app } from '../client/app.svelte.ts';
+  import { getApp } from '../client/context.ts';
   import { RowDrag } from '../client/rowdrag.svelte.ts';
   import { nextNumber, validNumber } from '../shared/candidates.ts';
+  const app = getApp();
 
   // 一筆已經存好的分析，第 1 步的「候選人」卡片：和新分析頁一樣的列（號次圓圈、姓名、號次、刪除），加入候選人、再找一次。
   // 轉錄做完就能改（和講者與段落是同一份資料、同一種儲存，有分析時先確認）；轉錄進行中和範例資料只能看，欄位停用、沒有任何控制項

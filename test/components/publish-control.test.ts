@@ -3,7 +3,10 @@ import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
-const { app } = await import('../../src/lib/client/app.svelte.ts');
+const { AppState } = await import('../../src/lib/client/app.svelte.ts');
+const { appContext } = await import('../../src/lib/client/context.ts');
+// 這個檔案自己的 AppState（不改全域的那一個），用 context 給元件
+const app = new AppState();
 const { default: PublishControl } = await import('../../src/lib/components/PublishControl.svelte');
 
 let target: HTMLElement;
@@ -39,7 +42,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 const show = async () => {
-  comp = mount(PublishControl, { target });
+  comp = mount(PublishControl, { target, context: appContext(app) });
   flushSync();
   await vi.waitFor(() => expect(app.publish).not.toBeNull());
   flushSync();
@@ -48,7 +51,7 @@ const q = (s: string) => target.querySelector<HTMLElement>(s);
 
 test('no control while the analysis is not done', async () => {
   app.catalog.runs = [{ id: 'r1', stages: { analysis: { status: 'running' } } }];
-  comp = mount(PublishControl, { target });
+  comp = mount(PublishControl, { target, context: appContext(app) });
   flushSync();
   await Promise.resolve();
   expect(q('#publish-control')).toBeNull();

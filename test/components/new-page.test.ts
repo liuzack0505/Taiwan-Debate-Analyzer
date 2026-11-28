@@ -7,7 +7,10 @@ const pageState = { url: new URL('http://localhost/new') };
 vi.mock('$app/navigation', () => ({ goto }));
 vi.mock('$app/state', () => ({ page: pageState }));
 
-const { app } = await import('../../src/lib/client/app.svelte.ts');
+const { AppState } = await import('../../src/lib/client/app.svelte.ts');
+const { appContext } = await import('../../src/lib/client/context.ts');
+// 這個檔案自己的 AppState（不改全域的那一個），用 context 給元件
+const app = new AppState();
 const { default: NewPage } = await import('../../src/routes/new/+page.svelte');
 
 let target: HTMLElement;
@@ -18,7 +21,7 @@ beforeEach(() => {
   document.body.append(target);
   goto.mockClear();
   app.closeRun();
-  app.pre = null;
+  app.newRun.pre = null;
   fetchSpy = vi.fn(async () => new Response(JSON.stringify({ candidates: [{ name: '甲', number: 1 }], moderator: '主' }), { status: 200, headers: { 'content-type': 'application/json' } }));
   vi.stubGlobal('fetch', fetchSpy);
 });
@@ -30,7 +33,7 @@ afterEach(() => {
 });
 const open = (url: string) => {
   pageState.url = new URL(`http://localhost/new${url}`);
-  comp = mount(NewPage, { target });
+  comp = mount(NewPage, { target, context: appContext(app) });
   flushSync();
 };
 
@@ -45,9 +48,9 @@ test('no url, or a url that is not a YouTube video: back to the home page, no se
 test('a valid url starts the candidate search once by itself and makes no run', async () => {
   const url = 'https://www.youtube.com/watch?v=Uu0abOLw5bs';
   open(`?url=${encodeURIComponent(url)}`);
-  await vi.waitFor(() => expect(app.pre?.rows.length).toBe(1));
+  await vi.waitFor(() => expect(app.newRun.pre?.rows.length).toBe(1));
   expect(app.view).toBe('new');
-  expect(app.url).toBe(url);
+  expect(app.newRun.url).toBe(url);
   expect(fetchSpy).toHaveBeenCalledTimes(1);
   expect(fetchSpy.mock.calls[0][0]).toBe('/api/candidates');
   expect(app.runId).toBeNull();
@@ -61,9 +64,9 @@ test('a valid url starts the candidate search once by itself and makes no run', 
 test('the candidate editor is there from the start, and stays (empty, with the reason) when the search fails', async () => {
   fetchSpy.mockImplementation(async () => new Response(JSON.stringify({ error: '模型沒有回應' }), { status: 500, headers: { 'content-type': 'application/json' } }));
   open(`?url=${encodeURIComponent('https://www.youtube.com/watch?v=Uu0abOLw5bs')}`);
-  expect(app.pre).toEqual({ url: 'https://www.youtube.com/watch?v=Uu0abOLw5bs', rows: [], moderator: '' }); // 還在找：空的名單已經可以編輯
-  await vi.waitFor(() => expect(app.finding).toBe(false));
-  expect(app.pre?.rows).toEqual([]);
-  expect(app.loadStatus).toContain('模型沒有回應');
-  expect(app.loadError).toBe(true);
+  expect(app.newRun.pre).toEqual({ url: 'https://www.youtube.com/watch?v=Uu0abOLw5bs', rows: [], moderator: '' }); // 還在找：空的名單已經可以編輯
+  await vi.waitFor(() => expect(app.newRun.finding).toBe(false));
+  expect(app.newRun.pre?.rows).toEqual([]);
+  expect(app.newRun.loadStatus).toContain('模型沒有回應');
+  expect(app.newRun.loadError).toBe(true);
 });

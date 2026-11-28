@@ -6,7 +6,10 @@ import { FUNCTION_LABELS, SECTION_LABELS } from '../../src/lib/shared/labels.ts'
 
 const goto = vi.fn(async (_url: string, _opts?: unknown) => {});
 vi.mock('$app/navigation', () => ({ goto: (url: string, opts?: unknown) => goto(url, opts) }));
-const { app } = await import('../../src/lib/client/app.svelte.ts');
+const { AppState } = await import('../../src/lib/client/app.svelte.ts');
+const { appContext } = await import('../../src/lib/client/context.ts');
+// 這個檔案自己的 AppState（不改全域的那一個），用 context 給元件
+const app = new AppState();
 const { default: Results } = await import('../../src/lib/components/Results.svelte');
 const { parseTab } = await import('../../src/lib/client/util.ts');
 
@@ -43,7 +46,7 @@ beforeEach(() => {
   app.filter.low = false;
   target = document.createElement('div');
   document.body.append(target);
-  c = mount(Results, { target });
+  c = mount(Results, { target, context: appContext(app) });
   flushSync();
 });
 afterEach(() => {

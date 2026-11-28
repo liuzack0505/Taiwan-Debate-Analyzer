@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { app } from '../client/app.svelte.ts';
+  import { getApp } from '../client/context.ts';
   import { api } from '../client/util.ts';
+  const app = getApp();
 
   // 設定頁（依設計稿的「設定」）：API 金鑰、模型、流程參數三區，最後一列寫還有幾項沒存。
   // 有還沒存的變更（或存的時候出錯）時，這一列浮在視窗下面；沒有變更時只是頁面最後的一列，不佔畫面

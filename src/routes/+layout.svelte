@@ -2,8 +2,10 @@
   import '#lib/styles/app.css';
   import { onMount } from 'svelte';
   import { app } from '#lib/client/app.svelte.ts';
+  import { provideApp } from '#lib/client/context.ts';
   import SiteHeader from '#lib/components/SiteHeader.svelte';
   import Workspace from '#lib/components/Workspace.svelte';
+  provideApp(app); // 下面的元件用 getApp() 拿到這一個
 
   let { children } = $props();
   onMount(() => void app.init());

@@ -28,7 +28,7 @@
 
 ## 6. New-run form and context
 
-- [ ] 6.1 Add `client/new-run.svelte.ts` (`app.newRun`). Move the readers and writers.
-- [ ] 6.2 Add `client/context.ts` (`provideApp`, `getApp`, `appContext`). Components use `getApp()`, the layout provides it, and the component tests that patched the singleton pass their own `AppState`.
-- [ ] 6.3 AGENT.md: the file map and the AppState section.
-- [ ] 6.4 `npm run check`, all Vitest and all e2e tests green (except the two failures already on main); commit.
+- [x] 6.1 Add `client/new-run.svelte.ts` (`app.newRun`). Move the readers and writers.
+- [x] 6.2 Add `client/context.ts` (`provideApp`, `getApp`, `appContext`). Components use `getApp()`, the layout provides it, and the component tests that patched the singleton pass their own `AppState`.
+- [x] 6.3 AGENT.md: the file map and the AppState section.
+- [x] 6.4 `npm run check`, all Vitest and all e2e tests green (except the two failures already on main); commit.

@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { app } from "../client/app.svelte.ts";
-  const job = app.jobs.transcript;
+  import { getApp } from "../client/context.ts";
   import { VIA_LABEL } from "../client/util.ts";
   import { parseVideoId } from "../shared/youtube.ts";
   import CandidateEditor from "./CandidateEditor.svelte";
@@ -10,6 +9,8 @@
   import StepHead from "./StepHead.svelte";
   import { fmtTime } from "../shared/segment.ts";
   import { formatUsd, TRANSCRIBE_USD_PER_HOUR, transcriptionCost } from "../shared/estimates.ts";
+  const app = getApp();
+  const job = app.jobs.transcript;
 
   // 第 1 步「影片來源」。新分析頁（還沒有紀錄）：確認候選人、貼對照逐字稿、開始轉錄；
   // 一筆分析：唯讀的來源資料；最上面的卡片是轉錄的狀態和按鈕（開始轉錄／取消／下一步／重新轉錄）
@@ -18,17 +19,17 @@
   let st = $derived(run?.stages?.transcript);
   let videoId = $derived(
     isNew
-      ? parseVideoId(app.url)
+      ? parseVideoId(app.newRun.url)
       : (run?.source?.videoId ?? app.source?.videoId),
   );
   let status = $derived(
-    job.running ? job.progressText : app.loadStatus,
+    job.running ? job.progressText : app.newRun.loadStatus,
   );
-  let busy = $derived(app.finding || app.loading || job.running);
+  let busy = $derived(app.newRun.finding || app.newRun.loading || job.running);
   let via = $derived(app.source?.via ? VIA_LABEL[app.source.via] : "");
   // 轉錄進行中（或剛要開始）：候選人和對照逐字稿都不能改
   let locked = $derived(
-    job.running || app.loading,
+    job.running || app.newRun.loading,
   );
   // 轉錄好的長度（最後一段的結束時間）和雲端語音辨識的花費（只有用雲端辨識時才算）
   let length = $derived(app.assignment.cues.at(-1)?.end ?? 0);
@@ -37,11 +38,11 @@
 </script>
 
 <section class="step" id="step-source">
-  <StepHead title={isNew ? app.newTitle || shortUrl(app.url) : run?.source?.title || run?.source?.url} name="影片來源">
+  <StepHead title={isNew ? app.newRun.newTitle || shortUrl(app.newRun.url) : run?.source?.title || run?.source?.url} name="影片來源">
     {#snippet info()}
       {#if isNew}
         {#if status}
-          <p class="pill-note" class:error={app.loadError && !job.running} class:busy id="load-status" role="status">{status}</p>
+          <p class="pill-note" class:error={app.newRun.loadError && !job.running} class:busy id="load-status" role="status">{status}</p>
         {:else}
           <p id="source-status">確認候選人後開始轉錄。開始轉錄約 {formatUsd(TRANSCRIBE_USD_PER_HOUR)}／音訊小時。</p>
         {/if}
@@ -60,7 +61,7 @@
         {#if job.running}
           <button class="btn" id="cancel-transcribe" type="button" onclick={() => job.cancel()}>取消</button>
         {:else}
-          <button class="btn primary" id="load" type="button" hidden={!app.pre || app.finding} disabled={app.loading} onclick={() => app.load()}>開始轉錄</button>
+          <button class="btn primary" id="load" type="button" hidden={!app.newRun.pre || app.newRun.finding} disabled={app.newRun.loading} onclick={() => app.newRun.load()}>開始轉錄</button>
         {/if}
       {:else if job.running}
         <button class="btn" id="cancel-transcribe" type="button" onclick={() => job.cancel()}>取消</button>
@@ -78,8 +79,8 @@
       <Thumb {videoId} />
       <div class="video-card-body">
         {#if isNew}
-          <p class="vc-title">{app.newTitle || shortUrl(app.url)}</p>
-          {#if app.newTitle}<p class="vc-url">{shortUrl(app.url)}</p>{/if}
+          <p class="vc-title">{app.newRun.newTitle || shortUrl(app.newRun.url)}</p>
+          {#if app.newRun.newTitle}<p class="vc-url">{shortUrl(app.newRun.url)}</p>{/if}
           <a class="btn small" href="/">換一個網址</a>
         {:else}
           <p class="vc-title">
@@ -101,8 +102,8 @@
               class="btn small"
               id="find-cands"
               type="button"
-              disabled={app.finding}
-              onclick={() => app.findCandidates()}>再找一次</button
+              disabled={app.newRun.finding}
+              onclick={() => app.newRun.findCandidates()}>再找一次</button
             >
           </div>
           <CandidateEditor />

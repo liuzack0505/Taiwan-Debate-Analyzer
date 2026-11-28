@@ -7,7 +7,10 @@ import type { Label, Sentence, UnitLink } from '../../src/lib/shared/types.ts';
 import { SECTION_LABELS } from '../../src/lib/shared/labels.ts';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
-const { app } = await import('../../src/lib/client/app.svelte.ts');
+const { AppState } = await import('../../src/lib/client/app.svelte.ts');
+const { appContext } = await import('../../src/lib/client/context.ts');
+// 這個檔案自己的 AppState（不改全域的那一個），用 context 給元件
+const app = new AppState();
 const { default: PointsTab } = await import('../../src/lib/components/PointsTab.svelte');
 
 // 主持人問（s0，沒有人回應）。林志明問兩件事（s1），陳美玲答第一件（s2，回應 s1 的第一句）、再說一句（s3，回應整個 s1），
@@ -62,7 +65,7 @@ beforeEach(() => {
   redo.mockClear();
   target = document.createElement('div');
   document.body.append(target);
-  c = mount(PointsTab, { target, props: { analysis: app.analysis, onSeek: (t: number) => app.seek(t), onRedo: redo } });
+  c = mount(PointsTab, { target, context: appContext(app), props: { analysis: app.analysis, onSeek: (t: number) => app.seek(t), onRedo: redo } });
   flushSync();
 });
 afterEach(async () => {
@@ -512,12 +515,12 @@ test('an analysis with no points tells the user to do the reply passes again; an
 test('without a redo handler the tab shows no redo button, and busy disables it', () => {
   app.results.points = null;
   unmount(c!);
-  c = mount(PointsTab, { target, props: { analysis: app.analysis, onSeek: () => {} } });
+  c = mount(PointsTab, { target, context: appContext(app), props: { analysis: app.analysis, onSeek: () => {} } });
   flushSync();
   expect(q('#points-none')).not.toBeNull();
   expect(target.querySelector('#points-redo')).toBeNull();
   unmount(c);
-  c = mount(PointsTab, { target, props: { analysis: app.analysis, onSeek: () => {}, onRedo: redo, busy: true } });
+  c = mount(PointsTab, { target, context: appContext(app), props: { analysis: app.analysis, onSeek: () => {}, onRedo: redo, busy: true } });
   flushSync();
   expect((q('#points-redo') as HTMLButtonElement).disabled).toBe(true);
 });

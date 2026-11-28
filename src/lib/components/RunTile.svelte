@@ -1,9 +1,11 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { tick } from 'svelte';
-  import { app, type RunSummary } from '../client/app.svelte.ts';
+  import type { RunSummary } from '../client/catalog.svelte.ts';
+  import { getApp } from '../client/context.ts';
   import { KIND_LABEL, stepStates, tileStatus } from '../client/util.ts';
   import { RUN_DRAG } from '../shared/collections.ts';
+  const app = getApp();
 
   // 一次分析的卡片：點了打開；拖到左邊的分區名字上就移到那一區；右上角的刪除按鈕先在卡片裡問一次（不用瀏覽器的對話框），確定了才刪
   let { run }: { run: RunSummary } = $props();

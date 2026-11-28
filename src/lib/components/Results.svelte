@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { app } from '../client/app.svelte.ts';
+  import { getApp } from '../client/context.ts';
   import { RESULTS_TABS, type ResultsTab } from '../client/util.ts';
   import PointsTab from './PointsTab.svelte';
   import SentenceList from './SentenceList.svelte';
   import Stats from './Stats.svelte';
+  const app = getApp();
 
   // 第 4 步的結果：提醒在上面，下面分三個分頁：統計（看）、單位（改每個單位的分類）、討論點（改哪些單位在談同一件事）。
   // 一次只顯示一個分頁；分頁記在網址的 ?tab=

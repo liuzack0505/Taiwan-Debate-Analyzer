@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { app } from '../client/app.svelte.ts';
+  import { getApp } from '../client/context.ts';
   import { exportData } from '../client/export.ts';
   import PublishControl from './PublishControl.svelte';
   import StepHead from './StepHead.svelte';
   import StepProgress from './StepProgress.svelte';
+  const app = getApp();
   const job = app.jobs.analysis;
 
   // 第 4 步「逐句分類」：開始分析（中斷後接著做）／取消／下一步／重新分析（從第 1 批重跑）／只重做交鋒分析（分類留著），下載和發佈也在同一張卡片

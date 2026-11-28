@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { app } from '../client/app.svelte.ts';
+  import { getApp } from '../client/context.ts';
   import { groupByCollection, UNSORTED, UNSORTED_NAME } from '../shared/collections.ts';
   import RunTile from './RunTile.svelte';
   import CollectionList from './CollectionList.svelte';
+  const app = getApp();
 
   // 分析紀錄：左邊是分區，右邊是選到的那一區的卡片（新的在前）。選的分區不在了（被刪了）就看未歸類
   let groups = $derived(groupByCollection(app.catalog.collections, app.catalog.runs, { id: UNSORTED, name: UNSORTED_NAME, keepRest: true }));

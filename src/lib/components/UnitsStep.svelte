@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { app } from "../client/app.svelte.ts";
+  import { getApp } from "../client/context.ts";
   import { buildSentences, fmtTime } from "../shared/segment.ts";
   import { formatEstimate, unitSplitEstimate } from "../shared/estimates.ts";
   import StepHead from "./StepHead.svelte";
   import StepProgress from "./StepProgress.svelte";
-  const job = app.jobs.units;
   import { SvelteSet } from "svelte/reactivity";
+  const app = getApp();
+  const job = app.jobs.units;
 
   // 第 3 步「切分單位」：使用者按了才把每一輪發言送給語言模型切成單位（一個問題、一個主張或一個回答）。
   // 只看不改：每一輪一個標題，下面一行一個單位（行前面的線就是單位的開頭）；還沒切的輪次照句子顯示、標「還沒切」。

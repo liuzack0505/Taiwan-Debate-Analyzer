@@ -1,7 +1,8 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { app } from '#lib/client/app.svelte.ts';
+  import { getApp } from '#lib/client/context.ts';
   import ExplorePage from '#lib/components/explore/ExplorePage.svelte';
+  const app = getApp();
 
   let { data } = $props();
   // 在探索頁打開這一筆（不顯示頁首和步驟）

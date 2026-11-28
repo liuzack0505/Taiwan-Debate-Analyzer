@@ -1,7 +1,8 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
-  import { app } from '../client/app.svelte.ts';
+  import { getApp } from '../client/context.ts';
   import { parseVideoId } from '../shared/youtube.ts';
+  const app = getApp();
 
   let url = $state('');
   let error = $state('');
@@ -25,6 +26,6 @@
     <input id="yt-url" type="url" aria-label="YouTube 影片網址" placeholder="貼上 YouTube 影片網址" autocomplete="off" bind:value={url} oninput={() => (error = '')} />
     <button class="btn primary" id="start" type="submit">開始分析</button>
   </form>
-  <p class="status error" id="home-error" role="alert">{error || (app.loadError ? app.loadStatus : '')}</p>
-  <p class="home-links">想先看看？<button class="link" id="load-sample" type="button" disabled={app.loading} onclick={() => app.loadSample()}>用範例資料試試</button></p>
+  <p class="status error" id="home-error" role="alert">{error || (app.newRun.loadError ? app.newRun.loadStatus : '')}</p>
+  <p class="home-links">想先看看？<button class="link" id="load-sample" type="button" disabled={app.newRun.loading} onclick={() => app.newRun.loadSample()}>用範例資料試試</button></p>
 </section>

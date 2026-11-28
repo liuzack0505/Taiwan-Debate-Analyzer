@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { app } from '../client/app.svelte.ts';
+  import { getApp } from '../client/context.ts';
   import AnalysisPanel from './AnalysisPanel.svelte';
   import Results from './Results.svelte';
   import SourceStep from './SourceStep.svelte';
@@ -8,6 +8,7 @@
   import UnitsStep from './UnitsStep.svelte';
   import StepBanner from './StepBanner.svelte';
   import { collectionOf, UNSORTED, UNSORTED_NAME } from '../shared/collections.ts';
+  const app = getApp();
 
   let step = $derived(app.step);
   let isRun = $derived(app.view === 'run');

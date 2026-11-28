@@ -1,25 +1,26 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { app } from '../client/app.svelte.ts';
+  import { getApp } from '../client/context.ts';
   import { PALETTE } from '../client/util.ts';
   import { RowDrag } from '../client/rowdrag.svelte.ts';
   import { moveCandidate, nextNumber } from '../shared/candidates.ts';
+  const app = getApp();
 
   // 轉錄前確認候選人（還沒轉錄，不建立紀錄）：可以改名字、號次、刪掉或自己加
   // 號次自動補：新加的一列拿還沒有人用的最小號次；抓住號次圓圈拖到另一列，號次跟著順序走
-  const drag = new RowDrag((from, to) => app.pre && (app.pre.rows = moveCandidate(app.pre.rows, from, to)));
+  const drag = new RowDrag((from, to) => app.newRun.pre && (app.newRun.pre.rows = moveCandidate(app.newRun.pre.rows, from, to)));
   async function add() {
-    if (!app.pre) return;
-    app.pre.rows.push({ name: '', number: nextNumber(app.pre.rows.map((r) => r.number)) ?? '' });
+    if (!app.newRun.pre) return;
+    app.newRun.pre.rows.push({ name: '', number: nextNumber(app.newRun.pre.rows.map((r) => r.number)) ?? '' });
     await tick();
     [...document.querySelectorAll<HTMLInputElement>('#pre-rows .pre-name')].at(-1)?.focus();
   }
 </script>
 
-{#if app.pre}
+{#if app.newRun.pre}
   <div class="pre-cands" id="pre-cands">
     <div id="pre-rows" class="pre-rows">
-      {#each app.pre.rows as row, i (row)}
+      {#each app.newRun.pre.rows as row, i (row)}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div class="pre-row" class:dragging={drag.from === i} class:drop-here={drag.over === i && drag.from !== i} data-i={i} ondragenter={(e) => drag.enter(e, i)} ondragover={(e) => drag.enter(e, i)} ondrop={(e) => drag.drop(e, i)}>
           <span
@@ -32,11 +33,11 @@
             title="拖曳可以調整順序"
             ondragstart={(e) => drag.start(e, i)}
             ondragend={drag.end}
-            onkeydown={(e) => drag.key(e, i, app.pre!.rows.length)}>{row.number === '' || row.number == null ? i + 1 : row.number}</span
+            onkeydown={(e) => drag.key(e, i, app.newRun.pre!.rows.length)}>{row.number === '' || row.number == null ? i + 1 : row.number}</span
           >
           <input class="pre-name" type="text" maxlength="40" placeholder="姓名" aria-label="姓名" bind:value={row.name} autocomplete="off" />
           <input class="pre-num" type="number" min="1" max="99" placeholder="號次" aria-label="號次" bind:value={row.number} />
-          <button class="round" type="button" data-del={i} aria-label="刪除這位候選人" onclick={() => app.pre!.rows.splice(i, 1)}>
+          <button class="round" type="button" data-del={i} aria-label="刪除這位候選人" onclick={() => app.newRun.pre!.rows.splice(i, 1)}>
             <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none" /></svg>
           </button>
         </div>

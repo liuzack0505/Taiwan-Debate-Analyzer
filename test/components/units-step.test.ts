@@ -4,7 +4,10 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 
-const { app } = await import('../../src/lib/client/app.svelte.ts');
+const { AppState } = await import('../../src/lib/client/app.svelte.ts');
+const { appContext } = await import('../../src/lib/client/context.ts');
+// 這個檔案自己的 AppState（不改全域的那一個），用 context 給元件
+const app = new AppState();
 const { whoOf } = await import('../../src/lib/client/util.ts');
 const { default: Transcript } = await import('../../src/lib/components/Transcript.svelte');
 const { default: UnitsStep } = await import('../../src/lib/components/UnitsStep.svelte');
@@ -27,14 +30,14 @@ const q = <T extends Element = HTMLElement>(s: string) => target.querySelector<T
 test('a turn point that needs a speaker shows "未知講者" and a "選擇講者" button that opens the speaker list; read only shows the tag', () => {
   const picks: number[] = [];
   const marks = [{ cue: 4, speaker: 'c1' }, { cue: 8, speaker: 'other', suggested: true, unknown: true }];
-  let c = mount(Transcript, { target, props: { cues, speakers, turnMarks: marks, who, editable: true, onSeek: () => {}, onPick: (i: number) => picks.push(i) } });
+  let c = mount(Transcript, { target, context: appContext(app), props: { cues, speakers, turnMarks: marks, who, editable: true, onSeek: () => {}, onPick: (i: number) => picks.push(i) } });
   flushSync();
   expect(q('#turn-8 .turn-head strong')!.textContent).toBe('未知講者');
   expect(q('#turn-4 [data-unknown]')).toBeNull();
   q<HTMLButtonElement>('button[data-unknown="8"]')!.click();
   expect(picks).toEqual([8]);
   unmount(c);
-  c = mount(Transcript, { target, props: { cues, speakers, turnMarks: marks, who, editable: false, onSeek: () => {}, onPick: () => {} } });
+  c = mount(Transcript, { target, context: appContext(app), props: { cues, speakers, turnMarks: marks, who, editable: false, onSeek: () => {}, onPick: () => {} } });
   flushSync();
   expect(q('button[data-unknown]')).toBeNull();
   expect(q('span[data-unknown="8"]')!.textContent).toBe('選擇講者');
@@ -56,7 +59,7 @@ function openRun(units: unknown, unitStatus = 'pending') {
 
 test('the unit step lists every turn; turns without units are marked; units show as rows with no controls', () => {
   openRun(null);
-  let c = mount(UnitsStep, { target });
+  let c = mount(UnitsStep, { target, context: appContext(app) });
   flushSync();
   expect(q('#units-count')!.textContent).toContain('3 輪還沒切');
   expect(target.querySelectorAll('.u-turn.unsplit')).toHaveLength(3);
@@ -66,7 +69,7 @@ test('the unit step lists every turn; turns without units are marked; units show
   const turns = splitTurns(app.assignment.cues, app.analysisSpeakers());
   const file = { model: 'm', turns: turns.map((t) => ({ speaker: t.speaker, from: t.cues[0], to: t.cues.at(-1)!, starts: t.speaker === 'c1' ? [4, 6] : [t.cues[0]], fallback: false })) };
   openRun(file, 'done');
-  c = mount(UnitsStep, { target });
+  c = mount(UnitsStep, { target, context: appContext(app) });
   flushSync();
   expect(target.querySelectorAll('.u-turn.unsplit')).toHaveLength(0);
   q<HTMLButtonElement>('#units-toggle-all')!.click(); // 預設收起來；全部展開才看得到每個單位
@@ -83,7 +86,7 @@ test('the unit step cannot start while a turn point needs a speaker', () => {
   openRun(null);
   app.assignment.turnMarks = [{ cue: 4, speaker: 'c1' }, { cue: 8, speaker: 'other', suggested: true, unknown: true }];
   flushSync();
-  const c = mount(UnitsStep, { target });
+  const c = mount(UnitsStep, { target, context: appContext(app) });
   flushSync();
   expect(q('#units-unknown')!.textContent).toContain('1 個換人點');
   expect(q<HTMLButtonElement>('#start-units')!.disabled).toBe(true);
@@ -94,7 +97,7 @@ test('each turn is folded to its first unit; its button opens it, and 全部展�
   const turns = splitTurns(app.assignment.cues, app.analysisSpeakers());
   const file = { model: 'm', turns: turns.map((t) => ({ speaker: t.speaker, from: t.cues[0], to: t.cues.at(-1)!, starts: t.speaker === 'c1' ? [4, 5, 6] : [t.cues[0]], fallback: false })) };
   openRun(file, 'done');
-  const c = mount(UnitsStep, { target });
+  const c = mount(UnitsStep, { target, context: appContext(app) });
   flushSync();
   const units = (turn: number) => [...target.querySelectorAll(`[data-turn="${turn}"] .u-unit`)].map((e) => e.getAttribute('data-unit'));
   const fold = (turn: number) => q<HTMLButtonElement>(`[data-fold="${turn}"]`)!;

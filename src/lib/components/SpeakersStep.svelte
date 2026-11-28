@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { app } from "../client/app.svelte.ts";
+  import { getApp } from "../client/context.ts";
   import { findCueIndex, fmtTime, turns } from "../shared/segment.ts";
   import { turnOrderChecks } from "../shared/turn-order.ts";
   import EditConfirm from "./EditConfirm.svelte";
@@ -10,6 +10,7 @@
   import Transcript from "./Transcript.svelte";
   import TurnMenu from "./TurnMenu.svelte";
   import TurnChecks from "./TurnChecks.svelte";
+  const app = getApp();
 
   // ---- 影片與逐字稿同步 ----
   let player = $state<Player>();

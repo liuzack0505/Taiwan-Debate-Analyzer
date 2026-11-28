@@ -5,7 +5,10 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 const goto = vi.fn(async () => {});
 vi.mock('$app/navigation', () => ({ goto }));
 
-const { app } = await import('../../src/lib/client/app.svelte.ts');
+const { AppState } = await import('../../src/lib/client/app.svelte.ts');
+const { appContext } = await import('../../src/lib/client/context.ts');
+// 這個檔案自己的 AppState（不改全域的那一個），用 context 給元件
+const app = new AppState();
 const { default: HomeForm } = await import('../../src/lib/components/HomeForm.svelte');
 const { default: RunTile } = await import('../../src/lib/components/RunTile.svelte');
 const { default: RunTiles } = await import('../../src/lib/components/RunTiles.svelte');
@@ -37,7 +40,7 @@ const submit = (value: string) => {
 };
 
 test('empty URL: asks for the URL and stays on the page', () => {
-  comp = mount(HomeForm, { target });
+  comp = mount(HomeForm, { target, context: appContext(app) });
   flushSync();
   submit('');
   expect(target.querySelector('#home-error')!.textContent).toContain('請先貼上');
@@ -45,7 +48,7 @@ test('empty URL: asks for the URL and stays on the page', () => {
 });
 
 test('not a YouTube URL: refused on the page', () => {
-  comp = mount(HomeForm, { target });
+  comp = mount(HomeForm, { target, context: appContext(app) });
   flushSync();
   submit('https://example.com/watch');
   expect(target.querySelector('#home-error')!.textContent).toContain('不是 YouTube');
@@ -53,7 +56,7 @@ test('not a YouTube URL: refused on the page', () => {
 });
 
 test('valid URL: opens /new with the encoded URL', () => {
-  comp = mount(HomeForm, { target });
+  comp = mount(HomeForm, { target, context: appContext(app) });
   flushSync();
   submit(' https://www.youtube.com/watch?v=Uu0abOLw5bs ');
   expect(goto).toHaveBeenCalledWith(`/new?url=${encodeURIComponent('https://www.youtube.com/watch?v=Uu0abOLw5bs')}`);
@@ -62,7 +65,7 @@ test('valid URL: opens /new with the encoded URL', () => {
 
 test('a tile shows the thumbnail, title, candidates, five marks and time, and opens the run', () => {
   const run = { id: 'r1', createdAt: '2026-10-31T06:20:00Z', source: { kind: 'youtube', title: '市長候選人政見會', videoId: 'Uu0abOLw5bs' }, candidates: ['甲', '乙'], stages: stage({ transcript: 'done', speakers: 'done', units: 'done', analysis: 'done', summary: 'pending' }) };
-  comp = mount(RunTile, { target, props: { run } });
+  comp = mount(RunTile, { target, context: appContext(app), props: { run } });
   flushSync();
   const tile = target.querySelector('button.tile') as HTMLElement;
   expect(tile.querySelector('img')!.getAttribute('src')).toBe('https://i.ytimg.com/vi/Uu0abOLw5bs/hqdefault.jpg');
@@ -76,13 +79,13 @@ test('a tile shows the thumbnail, title, candidates, five marks and time, and op
 });
 
 test('a tile without a video, or with a thumbnail that fails to load, shows a neutral picture', () => {
-  comp = mount(RunTile, { target, props: { run: { id: 'r2', source: { kind: 'sample', title: '範例' }, stages: {} } } });
+  comp = mount(RunTile, { target, context: appContext(app), props: { run: { id: 'r2', source: { kind: 'sample', title: '範例' }, stages: {} } } });
   flushSync();
   expect(target.querySelector('img')).toBeNull();
   expect(target.querySelector('.tile-pic')).not.toBeNull();
   expect(target.textContent).toContain('範例');
   unmount(comp);
-  comp = mount(RunTile, { target, props: { run: { id: 'r3', source: { kind: 'youtube', title: 'Y', videoId: 'abcdefghijk' }, stages: {} } } });
+  comp = mount(RunTile, { target, context: appContext(app), props: { run: { id: 'r3', source: { kind: 'youtube', title: 'Y', videoId: 'abcdefghijk' }, stages: {} } } });
   flushSync();
   target.querySelector('img')!.dispatchEvent(new Event('error'));
   flushSync();
@@ -91,13 +94,13 @@ test('a tile without a video, or with a thumbnail that fails to load, shows a ne
 });
 
 test('a failed or running step is named in the tile status', () => {
-  comp = mount(RunTile, { target, props: { run: { id: 'r4', source: { kind: 'youtube', title: 'Z' }, stages: stage({ transcript: 'done', speakers: 'done', analysis: 'failed' }) } } });
+  comp = mount(RunTile, { target, context: appContext(app), props: { run: { id: 'r4', source: { kind: 'youtube', title: 'Z' }, stages: stage({ transcript: 'done', speakers: 'done', analysis: 'failed' }) } } });
   flushSync();
   expect(target.textContent).toContain('逐句分類失敗');
 });
 
 test('an unreadable run shows a tile that does not open', () => {
-  comp = mount(RunTile, { target, props: { run: { id: 'abcdef12-0000', unreadable: true, error: 'bad json' } } });
+  comp = mount(RunTile, { target, context: appContext(app), props: { run: { id: 'abcdef12-0000', unreadable: true, error: 'bad json' } } });
   flushSync();
   const tile = target.querySelector('.tile.unreadable') as HTMLElement;
   expect(tile.textContent).toContain('讀不了');
@@ -107,7 +110,7 @@ test('an unreadable run shows a tile that does not open', () => {
 });
 
 test('tiles: the empty state, then one tile per run in the given (newest first) order', () => {
-  comp = mount(RunTiles, { target });
+  comp = mount(RunTiles, { target, context: appContext(app) });
   flushSync();
   expect(target.querySelector('#runs-empty')).not.toBeNull();
   app.catalog.runs = [
@@ -121,7 +124,7 @@ test('tiles: the empty state, then one tile per run in the given (newest first) 
 
 test('the home page shows the five steps as a plain numbered list with one line each, and none of them is a control', async () => {
   const { default: HowSteps } = await import('../../src/lib/components/HowSteps.svelte');
-  comp = mount(HowSteps, { target });
+  comp = mount(HowSteps, { target, context: appContext(app) });
   flushSync();
   expect([...target.querySelectorAll('.how li p')].map((p) => p.textContent)).toEqual(['影片來源', '講者與段落', '切分單位', '逐句分類', '政見摘要']);
   expect([...target.querySelectorAll('.how li small')].every((e) => e.textContent!.length > 5)).toBe(true);
@@ -133,7 +136,7 @@ const okFetch = () => vi.fn(async () => new Response(JSON.stringify({ deleted: t
 test('the delete button asks in the tile and does not open the run; cancel keeps the run', async () => {
   const run = { id: 'r1', source: { kind: 'youtube', title: '要刪的' }, stages: {} };
   app.catalog.runs = [run];
-  comp = mount(RunTile, { target, props: { run } });
+  comp = mount(RunTile, { target, context: appContext(app), props: { run } });
   flushSync();
   (target.querySelector('[data-delete-run]') as HTMLElement).click();
   flushSync();
@@ -159,7 +162,7 @@ test('confirming deletes the run through the API and takes it off the list; an e
     { id: 'a', source: { kind: 'youtube', title: '新的' }, stages: {} },
     { id: 'b', source: { kind: 'youtube', title: '舊的' }, stages: {} },
   ];
-  comp = mount(RunTiles, { target });
+  comp = mount(RunTiles, { target, context: appContext(app) });
   flushSync();
   const fetchMock = okFetch();
   vi.stubGlobal('fetch', fetchMock);
@@ -178,14 +181,14 @@ test('confirming deletes the run through the API and takes it off the list; an e
 });
 
 test('the confirmation says that a published run is unpublished and a running step stops; an unreadable tile can be deleted', () => {
-  comp = mount(RunTile, { target, props: { run: { id: 'p1', source: { kind: 'youtube', title: 'P' }, published: true, stages: stage({ transcript: 'done', analysis: 'running' }) } } });
+  comp = mount(RunTile, { target, context: appContext(app), props: { run: { id: 'p1', source: { kind: 'youtube', title: 'P' }, published: true, stages: stage({ transcript: 'done', analysis: 'running' }) } } });
   flushSync();
   (target.querySelector('[data-delete-run]') as HTMLElement).click();
   flushSync();
   expect(target.querySelector('[data-note="published"]')!.textContent).toBe('也會取消發佈。');
   expect(target.querySelector('[data-note="running"]')!.textContent).toBe('進行中的步驟會停止。');
   unmount(comp);
-  comp = mount(RunTile, { target, props: { run: { id: 'abcdef12-0000', unreadable: true, error: 'bad json' } } });
+  comp = mount(RunTile, { target, context: appContext(app), props: { run: { id: 'abcdef12-0000', unreadable: true, error: 'bad json' } } });
   flushSync();
   (target.querySelector('[data-delete-run]') as HTMLElement).click();
   flushSync();
@@ -210,7 +213,7 @@ const tiles = () => [...target.querySelectorAll('.tile')].map((t) => t.getAttrib
 
 test('the collection list: the user order, 未歸類 last with a count, and only the tiles of the chosen collection', () => {
   three();
-  comp = mount(RunTiles, { target });
+  comp = mount(RunTiles, { target, context: appContext(app) });
   flushSync();
   expect(rows()).toEqual([['s1', '2026地方選舉', '1'], ['s2', '2026公投', '1'], ['unsorted', '未歸類', '1']]);
   expect(target.querySelector('#runs-title')!.textContent).toBe('未歸類');
@@ -229,7 +232,7 @@ test('an empty collection says how to fill it; a collection that is gone falls b
   three();
   app.catalog.collections = [...app.catalog.collections, { id: 's3', name: '空的', runs: [] }];
   app.catalog.collection = 's3';
-  comp = mount(RunTiles, { target });
+  comp = mount(RunTiles, { target, context: appContext(app) });
   flushSync();
   expect(target.querySelector('#runs-empty')!.textContent).toContain('拖到左邊');
   app.catalog.collection = 'gone';
@@ -241,7 +244,7 @@ test('add a collection with the text box: Enter saves it and opens it, Escape ca
   three();
   const fetch = vi.fn(async () => json({ collections: [...app.catalog.collections, { id: 's9', name: '2024總統大選', runs: [] }] }));
   vi.stubGlobal('fetch', fetch);
-  comp = mount(RunTiles, { target });
+  comp = mount(RunTiles, { target, context: appContext(app) });
   flushSync();
   (target.querySelector('#collection-add') as HTMLElement).click();
   await new Promise((r) => setTimeout(r));
@@ -269,7 +272,7 @@ test('add a collection with the text box: Enter saves it and opens it, Escape ca
 test('a refused name keeps the text box and shows the reason', async () => {
   three();
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: '已經有「2026公投」這個分區' }), { status: 400 })));
-  comp = mount(RunTiles, { target });
+  comp = mount(RunTiles, { target, context: appContext(app) });
   flushSync();
   (target.querySelector('#collection-add') as HTMLElement).click();
   await new Promise((r) => setTimeout(r));
@@ -286,7 +289,7 @@ test('a double click renames a collection in place', async () => {
   three();
   const fetch = vi.fn(async () => json({ collections: [{ ...app.catalog.collections[0], name: '2026九合一' }, app.catalog.collections[1]] }));
   vi.stubGlobal('fetch', fetch);
-  comp = mount(RunTiles, { target });
+  comp = mount(RunTiles, { target, context: appContext(app) });
   flushSync();
   (target.querySelector('[data-collection="s1"] .coll-pick') as HTMLElement).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
   await new Promise((r) => setTimeout(r));
@@ -305,7 +308,7 @@ test('delete asks in the row and says how many runs go to 未歸類', async () =
   three();
   const fetch = vi.fn(async () => json({ collections: [app.catalog.collections[1]] }));
   vi.stubGlobal('fetch', fetch);
-  comp = mount(RunTiles, { target });
+  comp = mount(RunTiles, { target, context: appContext(app) });
   flushSync();
   (target.querySelector('[data-delete-collection="s1"]') as HTMLElement).click();
   flushSync();
@@ -333,7 +336,7 @@ test('a tile dragged onto a collection name moves the run there; onto 未歸類 
     return json({ collections: app.catalog.collections.map((s) => ({ ...s, runs: s.id === to ? [...s.runs, run] : s.runs.filter((r) => r !== run) })) });
   });
   vi.stubGlobal('fetch', fetch);
-  comp = mount(RunTiles, { target });
+  comp = mount(RunTiles, { target, context: appContext(app) });
   flushSync();
   const data: Record<string, string> = {};
   target.querySelector('[data-tile="c"]')!.dispatchEvent(dragEvent('dragstart', data));
@@ -356,7 +359,7 @@ test('a collection name dragged onto another one changes the order', async () =>
   three();
   const fetch = vi.fn(async (_url: string, init: { body: string }) => json({ collections: JSON.parse(init.body).ids.map((id: string) => app.catalog.collections.find((s) => s.id === id)) }));
   vi.stubGlobal('fetch', fetch);
-  comp = mount(RunTiles, { target });
+  comp = mount(RunTiles, { target, context: appContext(app) });
   flushSync();
   const data: Record<string, string> = {};
   target.querySelector('[data-collection="s2"]')!.dispatchEvent(dragEvent('dragstart', data));

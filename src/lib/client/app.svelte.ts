@@ -26,6 +26,7 @@ import { Catalog, type RunSummary } from './catalog.svelte.ts';
 import { liveView, type AnalysisView } from './analysis-view.ts';
 import { defaultStep, progressText, redoWarning, STEP_LABEL, type ResultsTab, type StepId, stepStates, type StepState } from './util.ts';
 import { StepJob, type LoadedRun } from './step-job.svelte.ts';
+import { NewRun } from './new-run.svelte.ts';
 import { Assignment } from './assignment.svelte.ts';
 import { Results } from './results.svelte.ts';
 import { DebouncedSave } from './debounced-save.svelte.ts';
@@ -62,15 +63,17 @@ export class AppState {
   /** 分析紀錄和分區（client/catalog.svelte.ts） */
   catalog = new Catalog({ api });
 
-  // 來源表單
-  url = $state('');
-  reference = $state('');
-  newTitle = $state<string | null>(null); // 新分析頁讀到的影片標題（開始轉錄後到分析頁載入前也要留著）
-  pre = $state<{ url: string; rows: { name: string; number: number | string }[]; moderator: string } | null>(null);
-  loadStatus = $state('');
-  loadError = $state(false);
-  finding = $state(false);
-  loading = $state(false);
+  // 新分析頁的表單和開始轉錄（client/new-run.svelte.ts）
+  newRun: NewRun = new NewRun({
+    api,
+    nextGeneration: () => ++this.#loadToken,
+    generation: () => this.#loadToken,
+    reference: () => this.reference,
+    loadRuns: () => this.catalog.loadRuns(),
+    started: () => void (this.jobs.transcript.running = true),
+    transcribing: (runId) => this.#transcribing(runId),
+  });
+  reference = $state(''); // 對照逐字稿（新分析頁和存好的一筆的第 1 步都用）
 
   source = $state<SourceInfo | null>(null);
   showSteps = $state(false); // 有逐字稿才顯示步驟 2–4
@@ -114,8 +117,8 @@ export class AppState {
       describe: (p) => progressText(p),
       onLoaded: () => void this.catalog.loadRuns(),
       onDone: async (g, st) => {
-        if (st.status === 'failed') return this.#status(`轉錄失敗：${st.error || ''}`, true);
-        this.#status(`讀到 ${g.transcript?.cues?.length ?? 0} 段字幕`);
+        if (st.status === 'failed') return this.newRun.setStatus(`轉錄失敗：${st.error || ''}`, true);
+        this.newRun.setStatus(`讀到 ${g.transcript?.cues?.length ?? 0} 段字幕`);
         await this.openRun(g.run.id, g, { watched: true });
       },
     }),
@@ -200,7 +203,6 @@ export class AppState {
   // 現在看哪一步：新分析頁一定是第 1 步；一筆分析依網址或使用者點的，沒有就看第一個還沒做完的
   step = $derived<StepId>(this.view === 'run' ? (this.stepPick ?? defaultStep(this.currentRun)) : 'source');
   steps = $derived<StepState[]>(stepStates(this.view === 'run' ? this.currentRun : undefined, this.step));
-  #newUrl = '';
 
   // 發佈到公開網站（examples 資料夾）：分析做完才有；狀態由伺服器算（沒發佈／最新／發佈後有改動）
   publish = $state<{ state: 'none' | 'current' | 'changed'; publishedAt?: string } | null>(null);
@@ -274,7 +276,7 @@ export class AppState {
   }
   #redo(id: StepId) {
     const r = this.currentRun;
-    if (id === 'source' && r) void this.transcribe({ runId: r.id, reference: this.reference });
+    if (id === 'source' && r) void this.newRun.transcribe({ runId: r.id, reference: this.reference });
     else if (id === 'speakers') void this.assignment.suggest(); // 第 2 步重做只跑講者模型，保留使用者標的
     else if (id === 'units') void this.jobs.units.start({ mode: 'all' });
     else if (id === 'analysis') void this.jobs.analysis.start({ mode: 'restart' });
@@ -291,13 +293,7 @@ export class AppState {
   startNew(url: string) {
     this.closeRun();
     this.view = 'new';
-    if (this.#newUrl === url && (this.finding || this.pre)) return; // 開發時 effect 會跑兩次：同一個網址不重複找
-    this.#newUrl = url;
-    this.newTitle = null;
-    this.reference = '';
-    this.setUrl(url);
-    this.pre = { url, rows: [], moderator: '' }; // 候選人的編輯區一開始就在（空的），找到了就換成找到的；找不到使用者也能自己加
-    void this.findCandidates();
+    if (this.newRun.start(url)) this.reference = '';
   }
 
   async init() {
@@ -341,7 +337,7 @@ export class AppState {
     const r = this.currentRun;
     const stage = this.nextStage(r);
     if (stage === 'transcript' && r) {
-      await this.transcribe({ runId: r.id, reference: this.reference }); // 網址和候選人用紀錄裡存的；對照逐字稿用欄位現在的內容
+      await this.newRun.transcribe({ runId: r.id, reference: this.reference }); // 網址和候選人用紀錄裡存的；對照逐字稿用欄位現在的內容
     } else if (stage === 'speakers') this.assignment.runSplit();
     else if (stage === 'units') void this.jobs.units.start({ mode: 'changed' });
     else if (stage === 'analysis') void this.jobs.analysis.start({ mode: 'restart' });
@@ -350,96 +346,15 @@ export class AppState {
 
   // ---------- 步驟 1：來源 ----------
 
-  setUrl(url: string) {
-    this.url = url;
-    // 換了網址：之前找到的候選人不算數，要重新找
-    if (this.pre && this.pre.url !== url.trim()) {
-      this.pre = null;
-      this.newTitle = null;
-      this.loadStatus = '';
-    }
-  }
-  #status(text: string, error = false) {
-    this.loadStatus = text;
-    this.loadError = error;
-  }
-
-  async findCandidates() {
-    const url = this.url.trim();
-    if (!url) return this.#status('請先貼上 YouTube 影片網址', true);
-    const token = ++this.#loadToken;
-    this.finding = true;
-    this.#status('正在讀影片的標題和說明，找出候選人…');
-    try {
-      const r = await api('POST', '/api/candidates', { url });
-      if (token !== this.#loadToken) return; // 已經改做別的事：這次的結果不顯示（伺服器照樣做完）
-      this.newTitle = r.title ?? null;
-      this.pre = { url, rows: fillNumbers(r.candidates.map((c: Candidate) => ({ name: c.name, number: c.number ?? null }))), moderator: r.moderator ?? '' };
-      this.#status(r.warning || `找到 ${r.candidates.length} 位候選人${r.moderator ? '和主持人' : ''}，請確認後按「開始轉錄」。`);
-    } catch (e) {
-      if (token === this.#loadToken) {
-        this.pre ??= { url, rows: [], moderator: '' }; // 找候選人失敗：空的名單加上原因，使用者可以自己加或直接開始
-        this.#status((e as Error).message, true);
-      }
-    } finally {
-      if (token === this.#loadToken) this.finding = false;
-    }
-  }
-
-  // 確認候選人清單 → 送出的格式（名字去空白、空的丟掉、號次沒填就是 null）
-  preCandidates() {
-    return (this.pre?.rows ?? []).map((r) => ({ name: String(r.name).trim(), number: r.number === '' || r.number == null ? null : Number(r.number) })).filter((r) => r.name);
-  }
-
-  async load() {
-    const url = this.url.trim();
-    if (!url) return this.#status('請先貼上 YouTube 影片網址', true);
-    if (!this.pre) return this.#status('請先按「找候選人」，確認候選人之後再開始轉錄', true);
-    await this.transcribe({ url, reference: this.reference, candidates: this.preCandidates(), moderator: (this.pre.moderator || '').trim() });
-  }
-
-  // 開始轉錄：伺服器馬上回傳這筆的編號，轉錄在伺服器背景做；網頁換到這筆的網址，輪詢進度
-  async transcribe(body: Record<string, unknown>) {
-    this.loading = true;
-    this.#status('準備中…');
-    try {
-      const r = await api('POST', '/api/transcript', body);
-      this.pre = null;
-      this.#status('');
-      this.jobs.transcript.running = true; // 換頁之前就顯示「轉錄中」
-      await this.catalog.loadRuns();
-      // 重做這一步（這筆已經開著）：網址不變，頁面不會重新載入，要自己看著轉錄做完；做完會接著找候選人和建議的換人點
-      if (this.view === 'run' && this.runId === r.runId) {
-        this.localStage('transcript', 'running');
-        this.invalidateFrom('transcript');
-        this.assignment.dropTranscript(); // 新的逐字稿還沒好：舊的逐字稿和換人點清掉（候選人和對照逐字稿留著，轉錄進行中只是不能改）
-        this.showSteps = false;
-        this.#watchTranscript(r.runId);
-      }
-      await goto(`/runs/${r.runId}`);
-    } catch (e) {
-      this.#status((e as Error).message, true);
-    } finally {
-      this.loading = false;
-    }
-  }
-
-  async loadSample() {
-    this.loading = true;
-    try {
-      const r = await (await fetch('/sample.json')).json();
-      // 範例資料自帶候選人和講者（c1、c2… 對應候選人清單的第 1、2… 位），不需要金鑰
-      const candidates = r.candidates.map((c: Candidate, i: number) => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
-      const id = (await api('POST', '/api/runs', { source: { kind: 'sample', title: r.title } })).run.id;
-      await api('PUT', `/api/runs/${id}/transcript`, { title: r.title, cues: r.cues });
-      if (r.speakers) await api('PUT', `/api/runs/${id}/speakers`, { candidates, speakers: r.speakers });
-      this.#status(`讀到 ${r.cues.length} 段字幕`);
-      await this.catalog.loadRuns();
-      await goto(`/runs/${id}`);
-    } catch (e) {
-      this.#status((e as Error).message, true);
-    } finally {
-      this.loading = false;
+  // 重做這一步（這筆已經開著）：網址不變，頁面不會重新載入，要自己看著轉錄做完；做完會接著找候選人和建議的換人點。
+  // 在讀好分析清單之後才標：清單裡後面的步驟還是做完的
+  #transcribing(runId: string) {
+    if (this.view === 'run' && this.runId === runId) {
+      this.localStage('transcript', 'running');
+      this.invalidateFrom('transcript');
+      this.assignment.dropTranscript(); // 新的逐字稿還沒好：舊的逐字稿和換人點清掉（候選人和對照逐字稿留著，轉錄進行中只是不能改）
+      this.showSteps = false;
+      this.#watchTranscript(runId);
     }
   }
 
