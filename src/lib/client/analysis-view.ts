@@ -47,42 +47,44 @@ export function attacksIn(v: Pick<AnalysisView, 'units' | 'labels' | 'eff' | 'ex
   return attackPairs({ sentences: units ?? v.units, labels: v.labels, eff: v.eff, repliesTo: v.exchanges.repliesTo, attacker, target });
 }
 
-/** liveView 從 AppState 讀的欄位 */
+/** liveView 從 AppState 讀的欄位：分析的結果（app.results）和講者的資料 */
 export interface LiveSource {
-  exploreUnits: Sentence[];
-  unitsById: ReadonlyMap<string, Sentence>;
+  results: {
+    exploreUnits: Sentence[];
+    unitsById: ReadonlyMap<string, Sentence>;
+    labels: ReadonlyMap<string, Label>;
+    overrides: ReadonlyMap<string, string>;
+    edits: ReadonlyMap<string, { topic?: string }>;
+    viewLabels: ReadonlyMap<string, Label>;
+    exchanges: ExchangeView;
+    points: unknown[] | null;
+    pointChains: PointChain[];
+    summary: SummaryFile | null;
+    eff: (id: string) => string | undefined;
+  };
   sections: Section[] | null;
   cands: Who[];
   who: (id: string) => Who;
   L: (kind: string, key: string) => string;
-  eff: (id: string) => string | undefined;
-  labels: ReadonlyMap<string, Label>;
-  overrides: ReadonlyMap<string, string>;
-  edits: ReadonlyMap<string, { topic?: string }>;
-  viewLabels: ReadonlyMap<string, Label>;
-  exchanges: ExchangeView;
-  points: unknown[] | null;
-  pointChains: PointChain[];
-  summary: SummaryFile | null;
   source: { videoId?: string } | null;
 }
 
 /** 本機網站的分析：每一項都轉給 AppState（讀的時候才取值，所以跟著狀態變） */
 export function liveView(app: LiveSource): AnalysisView {
   const view: AnalysisView = {
-    get units() { return app.exploreUnits; },
-    get byId() { return app.unitsById; },
+    get units() { return app.results.exploreUnits; },
+    get byId() { return app.results.unitsById; },
     get sections() { return app.sections; },
     get cands() { return app.cands; },
     who: (id) => app.who(id),
     L: (kind, key) => app.L(kind, key),
-    eff: (id) => app.eff(id),
-    get labels() { return app.viewLabels; },
-    get exchanges() { return app.exchanges; },
-    get points() { return app.points ? app.pointChains : null; },
-    get summary() { return app.summary; },
+    eff: (id) => app.results.eff(id),
+    get labels() { return app.results.viewLabels; },
+    get exchanges() { return app.results.exchanges; },
+    get points() { return app.results.points ? app.results.pointChains : null; },
+    get summary() { return app.results.summary; },
     get videoId() { return app.source?.videoId ?? ''; },
-    card: (id) => unitCard(id, { labels: app.labels, overrides: app.overrides, edits: app.edits }),
+    card: (id) => unitCard(id, { labels: app.results.labels, overrides: app.results.overrides, edits: app.results.edits }),
     attacks: (attacker, target, units) => attacksIn(view, attacker, target, units),
   };
   return view;

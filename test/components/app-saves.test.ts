@@ -38,17 +38,17 @@ test('d: a speaker save waiting when the speakers are found again is dropped, al
 });
 
 test('f: corrections waiting when the analysis is reset are not sent', async () => {
-  app.labels.set('s1', { id: 's1', function: 'acclaim', functionConfidence: 1, functionProbs: {}, topic: 'policy', topicConfidence: 1, target: 'none', targetConfidence: 1, defenseType: 'not_defense', defenseConfidence: 1 } as Label);
-  app.setOverride('s1', 'attack');
-  app.resetAnalysis();
+  app.results.labels.set('s1', { id: 's1', function: 'acclaim', functionConfidence: 1, functionProbs: {}, topic: 'policy', topicConfidence: 1, target: 'none', targetConfidence: 1, defenseType: 'not_defense', defenseConfidence: 1 } as Label);
+  app.results.setOverride('s1', 'attack');
+  app.invalidateFrom('speakers');
   await vi.advanceTimersByTimeAsync(2000);
-  await app.flushOverrides();
+  await app.results.flushOverrides();
   expect(puts('overrides')).toBe(0);
 });
 
 test('a waiting correction is still sent after its delay when nothing resets it', async () => {
-  app.labels.set('s1', { id: 's1', function: 'acclaim' } as Label);
-  app.setOverride('s1', 'attack');
+  app.results.labels.set('s1', { id: 's1', function: 'acclaim' } as Label);
+  app.results.setOverride('s1', 'attack');
   await vi.advanceTimersByTimeAsync(600);
   expect(puts('overrides')).toBe(1);
 });

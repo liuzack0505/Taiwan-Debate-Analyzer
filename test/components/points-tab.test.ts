@@ -49,14 +49,14 @@ beforeEach(() => {
   app.candidates = [{ id: 'c1', number: 1, name: '林志明' }, { id: 'c2', number: 2, name: '陳美玲' }] as typeof app.candidates;
   app.sections = [{ from: 0, to: 5, kind: 'cross' }];
   app.config = { labels: { section: SECTION_LABELS } } as unknown as typeof app.config;
-  app.sentences = units;
-  app.labels.clear();
-  for (const u of units) if (u.speaker !== 'mod') app.labels.set(u.id, lab());
-  app.overrides.clear();
-  app.edits.clear();
-  app.links.clear();
-  for (const [k, v] of Object.entries(links)) app.links.set(k, v);
-  app.points = [{ id: 'p1', title: '捷運怎麼蓋', units: ['s0'] }, { id: 'p2', title: '捷運的經費', units: ['s1', 's2', 's3', 's4', 's5'] }, { id: 'p3', title: '誰說錯了', units: ['s6', 's7', 's8'] }];
+  app.results.sentences = units;
+  app.results.labels.clear();
+  for (const u of units) if (u.speaker !== 'mod') app.results.labels.set(u.id, lab());
+  app.results.overrides.clear();
+  app.results.edits.clear();
+  app.results.links.clear();
+  for (const [k, v] of Object.entries(links)) app.results.links.set(k, v);
+  app.results.points = [{ id: 'p1', title: '捷運怎麼蓋', units: ['s0'] }, { id: 'p2', title: '捷運的經費', units: ['s1', 's2', 's3', 's4', 's5'] }, { id: 'p3', title: '誰說錯了', units: ['s6', 's7', 's8'] }];
   app.seek = seek as never;
   seek.mockClear();
   redo.mockClear();
@@ -69,7 +69,7 @@ afterEach(async () => {
   if (c) unmount(c);
   c = null;
   target.remove();
-  await app.flushOverrides();
+  await app.results.flushOverrides();
 });
 
 const q = (s: string) => target.querySelector<HTMLElement>(s)!;
@@ -106,10 +106,10 @@ const px = (el: HTMLElement, k: 'left' | 'top') => parseFloat(el.style[k]);
 const NO_VERDICT = '[data-edge-tag], [data-verdict], [data-verdict-key], .vd-ico, .vd-chip, .vd-sum, .reaction, .tg-foot, #verdict-legend';
 // 換成另一場：單位（[講者, 文字]，每個 30 秒）、連線、討論點
 function load(spec: [string, string][], ln: Record<string, UnitLink>, points: { id: string; title: string; units: string[] }[]) {
-  app.sentences = spec.map(([speaker, text], idx) => ({ id: `s${idx}`, idx, speaker, start: idx * 30, end: idx * 30 + 20, text, cue: idx }));
-  app.links.clear();
-  for (const [k, v] of Object.entries(ln)) app.links.set(k, v);
-  app.points = points;
+  app.results.sentences = spec.map(([speaker, text], idx) => ({ id: `s${idx}`, idx, speaker, start: idx * 30, end: idx * 30 + 20, text, cue: idx }));
+  app.results.links.clear();
+  for (const [k, v] of Object.entries(ln)) app.results.links.set(k, v);
+  app.results.points = points;
   flushSync();
 }
 test('the list has every point with its number, title and size, and no verdict; the first point is selected', () => {
@@ -163,7 +163,7 @@ test('units of one turn that reply to the same unit are one stack below it, top 
 });
 
 test('units of different turns that reply to one unit are side by side one layer below it, each with its own line', () => {
-  app.links.set('s5', { replies: [re('s1', [11, 18])] });
+  app.results.links.set('s5', { replies: [re('s1', [11, 18])] });
   flushSync();
   click('[data-point-row="p2"]');
   const [top, a, b] = ['s1', 's2', 's5'].map(node);
@@ -251,8 +251,8 @@ test('a lead-in of the same turn is in one stack with its unit, above it, with n
 
 test('a lead-in that is not in the stack of its unit is a node above it, joined by a dashed line that is not a reply line', () => {
   // s6 自己回應了 s5，所以和 s7 不是一疊
-  app.links.set('s6', { setup: 's7', replies: [re('s5')] });
-  app.points = [{ id: 'p1', title: '誰說錯了', units: ['s5', 's6', 's7', 's8'] }];
+  app.results.links.set('s6', { setup: 's7', replies: [re('s5')] });
+  app.results.points = [{ id: 'p1', title: '誰說錯了', units: ['s5', 's6', 's7', 's8'] }];
   flushSync();
   expect(all('#track-graph [data-point-unit]').map((r) => [r.dataset.pointUnit, r.dataset.layer, r.dataset.stackOf])).toEqual([['s5', '0', 's5'], ['s6', '1', 's6'], ['s7', '2', 's7'], ['s8', '3', 's8']]);
   expect(all('#track-graph .tg-stack')).toEqual([]);
@@ -441,7 +441,7 @@ test('a unit that replies to a unit of another point has a 回頭提 button with
   Element.prototype.scrollIntoView = function (this: HTMLElement) {
     scrolled.push(this.dataset.pointUnit ?? '');
   };
-  app.points = [{ id: 'p1', title: '捷運怎麼蓋', units: ['s0'] }, { id: 'p2', title: '捷運的經費', units: ['s1', 's2', 's3'] }, { id: 'p3', title: '預算多少', units: ['s4', 's5'] }];
+  app.results.points = [{ id: 'p1', title: '捷運怎麼蓋', units: ['s0'] }, { id: 'p2', title: '捷運的經費', units: ['s1', 's2', 's3'] }, { id: 'p3', title: '預算多少', units: ['s4', 's5'] }];
   flushSync();
   // p2 的單位後來被 p3 回應（不是回頭提）：沒有按鈕
   click('[data-point-row="p2"]');
@@ -474,7 +474,7 @@ test('a unit that replies to a unit of another point has a 回頭提 button with
 
 test('points can overlap: a unit is in the graph of each of its points; a stack has one 回頭提 button for each other point; an indirect reply is a dotted line', () => {
   // p3 的 s2 也在 p2；s5 回應的 s4、s1 都不在 p3：虛線接到往上最近的 s2
-  app.points = [{ id: 'p1', title: '捷運怎麼蓋', units: ['s0'] }, { id: 'p2', title: '捷運的經費', units: ['s1', 's2', 's3', 's4', 's5'] }, { id: 'p3', title: '預算多少', units: ['s2', 's5'] }, { id: 'p4', title: '補助', units: ['s2', 's3'] }];
+  app.results.points = [{ id: 'p1', title: '捷運怎麼蓋', units: ['s0'] }, { id: 'p2', title: '捷運的經費', units: ['s1', 's2', 's3', 's4', 's5'] }, { id: 'p3', title: '預算多少', units: ['s2', 's5'] }, { id: 'p4', title: '補助', units: ['s2', 's3'] }];
   flushSync();
   expect(q('[data-point-row="p3"]').textContent).toContain('2 段');
   click('[data-point-row="p2"]');
@@ -497,10 +497,10 @@ test('points can overlap: a unit is in the graph of each of its points; a stack 
 });
 
 test('an analysis with no points tells the user to do the reply passes again; an analysis with no exchange says so', () => {
-  app.points = [];
+  app.results.points = [];
   flushSync();
   expect(q('#points-empty').textContent).toContain('沒有找到交鋒');
-  app.points = null;
+  app.results.points = null;
   flushSync();
   expect(q('#points-none').textContent).toContain('還沒有整理討論點');
   expect(q('#points-redo').textContent).toBe('只重做交鋒分析');
@@ -510,7 +510,7 @@ test('an analysis with no points tells the user to do the reply passes again; an
 });
 
 test('without a redo handler the tab shows no redo button, and busy disables it', () => {
-  app.points = null;
+  app.results.points = null;
   unmount(c!);
   c = mount(PointsTab, { target, props: { analysis: app.analysis, onSeek: () => {} } });
   flushSync();

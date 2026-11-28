@@ -24,9 +24,9 @@ beforeEach(() => {
   target = document.createElement('div');
   document.body.append(target);
   app.jobs.analysis.running = app.jobs.summary.running = app.jobs.units.running = app.suggesting = false;
-  app.labels.clear();
-  app.partial = false;
-  app.summary = null;
+  app.results.labels.clear();
+  app.results.partial = false;
+  app.results.summary = null;
   app.unitsFile = null;
   app.redoAsk = null;
 });
@@ -139,13 +139,13 @@ test('step 4: 開始分析 before; 取消 while it runs; 開始分析 and 重新
   app.jobs.analysis.running = false;
   openRun(all('{"analysis":"failed","summary":"pending"}'));
   app.unitsFile = units([0, 1, 2]) as never;
-  app.partial = true;
-  app.labels.set('s1', { function: 'acclaim' } as never);
+  app.results.partial = true;
+  app.results.labels.set('s1', { function: 'acclaim' } as never);
   flushSync();
   expect(buttons()).toEqual(['開始分析', '重新分析', '下載 CSV', '下載 JSON']);
   openRun(all('{"summary":"pending"}'));
   app.unitsFile = units([0, 1, 2]) as never;
-  app.partial = false;
+  app.results.partial = false;
   flushSync();
   expect(buttons().slice(0, 4)).toEqual(['下一步', '重新分析', '下載 CSV', '下載 JSON']);
   expect(target.querySelector('#analyze-info')!.textContent).toMatch(/不分析。重新分析粗估約/);
@@ -154,8 +154,8 @@ test('step 4: 開始分析 before; 取消 while it runs; 開始分析 and 重新
 test('step 4: 只重做交鋒分析 with its estimate when every unit has a label; hidden while a job runs; no notice when the sections change', () => {
   openRun(all('{}'));
   app.unitsFile = units([0, 1, 2]) as never;
-  app.sentences = app.currentSentences();
-  for (const s of app.sentences) if (s.speaker.startsWith('c')) app.labels.set(s.id, { id: s.id, function: 'acclaim', functionConfidence: 0.9 } as never);
+  app.results.sentences = app.currentSentences();
+  for (const s of app.results.sentences) if (s.speaker.startsWith('c')) app.results.labels.set(s.id, { id: s.id, function: 'acclaim', functionConfidence: 0.9 } as never);
   app.sections = null;
   show(AnalysisPanel);
   expect(buttons().slice(0, 3)).toEqual(['下一步', '重新分析', '只重做交鋒分析']);
@@ -171,7 +171,7 @@ test('step 4: 只重做交鋒分析 with its estimate when every unit has a labe
   expect(target.querySelector('#replies-stale')).toBeNull();
   // 找交鋒有一輪沒通過檢查：說是哪一輪、誰、幾個單位，和可以再試一次
   expect(target.querySelector('#exchange-failed')).toBeNull();
-  app.meta = { exchangeFailed: [{ turn: 39, speaker: app.sentences.find((x) => x.speaker.startsWith('c'))!.speaker, units: ['s5', 's6'] }] };
+  app.results.meta = { mode: 'mock', tokens: 0, exchangeModel: null, modelCost: 0, exchangeFailed: [{ turn: 39, speaker: app.results.sentences.find((x) => x.speaker.startsWith('c'))!.speaker, units: ['s5', 's6'] }] };
   flushSync();
   expect(target.querySelector('#exchange-failed')!.textContent).toMatch(/^有 1 輪的交鋒沒有找完整（第 39 輪，.+，2 個單位）：.*這些單位不在任何交鋒裡。可以按「只重做交鋒分析」再試一次。$/);
   app.jobs.analysis.running = true;
@@ -179,14 +179,14 @@ test('step 4: 只重做交鋒分析 with its estimate when every unit has a labe
   expect(buttons()).toEqual(['取消']);
   expect(target.querySelector('#exchange-failed')).toBeNull();
   app.jobs.analysis.running = false;
-  app.meta = null;
+  app.results.meta = null;
   // 回應的階段被取消（分類都做完了）：說回應分析中斷
   openRun(all('{"analysis":"failed","summary":"done"}'));
-  app.partial = true;
+  app.results.partial = true;
   flushSync();
   expect(target.querySelector('#analysis-interrupted')!.textContent).toContain('回應分析中斷');
   expect(buttons().slice(0, 3)).toEqual(['開始分析', '重新分析', '只重做交鋒分析']);
-  app.sentences = [];
+  app.results.sentences = [];
   app.sections = null;
 });
 
@@ -201,7 +201,7 @@ test('step 5: 產生結論 before; 取消 while it runs; 重新產生 when done;
   flushSync();
   expect(buttons()).toEqual(['取消']);
   app.jobs.summary.running = false;
-  app.summary = { model: 'm', at: '', candidates: [{ id: 'c1', inputIds: [], directions: [] }] } as never;
+  app.results.summary = { model: 'm', at: '', candidates: [{ id: 'c1', inputIds: [], directions: [] }] } as never;
   openRun(all('{}'));
   expect(buttons()).toEqual(['重新產生']);
   expect(target.querySelector('#summary-info')!.textContent).toContain('重新產生粗估約');

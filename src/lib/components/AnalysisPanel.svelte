@@ -9,13 +9,13 @@
   // 第 4 步「逐句分類」：開始分析（中斷後接著做）／取消／下一步／重新分析（從第 1 批重跑）／只重做交鋒分析（分類留著），下載和發佈也在同一張卡片
   let st = $derived(app.currentRun?.stages?.analysis);
   // 找交鋒時重問之後還是沒通過檢查的輪次（只在這一頁說，不發佈）
-  let failedTurns = $derived((app.meta?.exchangeFailed ?? []) as { turn: number; speaker: string; units: string[] }[]);
+  let failedTurns = $derived((app.results.meta?.exchangeFailed ?? []) as { turn: number; speaker: string; units: string[] }[]);
   const nameOf = (id: string) => {
     const w = app.who(id);
     return w.mod ? '主持人' : w.name || w.label;
   };
-  let interrupted = $derived(st?.status === 'failed' && app.partial && app.labels.size > 0);
-  let done = $derived(st?.status === 'done' && app.labels.size > 0 && !app.partial);
+  let interrupted = $derived(st?.status === 'failed' && app.results.partial && app.results.labels.size > 0);
+  let done = $derived(st?.status === 'done' && app.results.labels.size > 0 && !app.results.partial);
   let canStart = $derived(Boolean(app.analyzeInfo.items) && app.split.state === 'ok' && app.unitsDone);
 </script>
 
@@ -28,10 +28,10 @@
         <p class="muted" id="exchange-failed">有 {failedTurns.length} 輪的交鋒沒有找完整（{failedTurns.map((f) => `第 ${f.turn} 輪，${nameOf(f.speaker)}，${f.units.length} 個單位`).join('；')}）：模型的回答沒有通過檢查，這些單位不在任何交鋒裡。可以按「只重做交鋒分析」再試一次。</p>
       {/if}
       {#if interrupted}
-        {#if app.labelsComplete}
+        {#if app.results.labelsComplete}
           <p class="muted" id="analysis-interrupted">回應分析中斷，分類都做完了（<span class="err">{st?.error || ''}</span>）。「開始分析」接著做沒做完的回應分析，「重新分析」從第 1 批重跑。</p>
         {:else}
-          <p class="muted" id="analysis-interrupted">分類中斷，已分析 {app.labels.size} / {app.analysisExpected()} 句（<span class="err">{st?.error || ''}</span>）。「開始分析」接著做沒做完的，「重新分析」從第 1 批重跑。</p>
+          <p class="muted" id="analysis-interrupted">分類中斷，已分析 {app.results.labels.size} / {app.analysisExpected()} 句（<span class="err">{st?.error || ''}</span>）。「開始分析」接著做沒做完的，「重新分析」從第 1 批重跑。</p>
         {/if}
       {/if}
     {/snippet}
@@ -50,7 +50,7 @@
         {#if app.canRedoExchanges}
           <button class="btn" id="redo-exchanges" type="button" disabled={!canStart} onclick={() => job.start({ mode: 'exchanges' })}>只重做交鋒分析</button>
         {/if}
-        {#if app.labels.size}
+        {#if app.results.labels.size}
           <button class="btn" type="button" data-export="csv" onclick={() => exportData(app, 'csv')}>下載 CSV</button>
           <button class="btn" type="button" data-export="json" onclick={() => exportData(app, 'json')}>下載 JSON</button>
           <PublishControl />

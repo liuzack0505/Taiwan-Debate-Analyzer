@@ -9,9 +9,9 @@ function appWith(summary: SummaryFile | null) {
   const app = new AppState();
   app.candidates = [{ id: 'c1', number: 1, name: '甲' }];
   const s: Sentence = { id: 's0', idx: 0, speaker: 'c1', start: 1, end: 2, text: '先蓋捷運', cue: 0 };
-  app.sentences = [s];
-  app.labels.set('s0', label('s0'));
-  app.summary = summary;
+  app.results.sentences = [s];
+  app.results.labels.set('s0', label('s0'));
+  app.results.summary = summary;
   return app;
 }
 
@@ -33,16 +33,16 @@ test('the rows carry whether the unit asks and what it points at; no reaction ki
   const app = new AppState();
   app.candidates = [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: 2, name: '乙' }];
   const s = (id: string, idx: number, speaker: string, text: string): Sentence => ({ id, idx, speaker, start: idx, end: idx + 1, text, cue: idx });
-  app.sentences = [s('s0', 0, 'c1', '你知道原因嗎？'), s('s1', 1, 'c2', '我來談政績。'), s('s2', 2, 'c1', '你沒回答。'), s('s3', 3, 'c2', '謝謝。'), s('s4', 4, 'c1', '先說背景。'), s('s5', 5, 'c1', '你的政策失敗。'), s('s6', 6, 'c2', '沒有失敗，原因我也知道。')];
-  for (const u of app.sentences) app.labels.set(u.id, label(u.id));
+  app.results.sentences = [s('s0', 0, 'c1', '你知道原因嗎？'), s('s1', 1, 'c2', '我來談政績。'), s('s2', 2, 'c1', '你沒回答。'), s('s3', 3, 'c2', '謝謝。'), s('s4', 4, 'c1', '先說背景。'), s('s5', 5, 'c1', '你的政策失敗。'), s('s6', 6, 'c2', '沒有失敗，原因我也知道。')];
+  for (const u of app.results.sentences) app.results.labels.set(u.id, label(u.id));
   const to = (...ids: string[]) => ({ replies: ids.map((unit) => ({ unit, spans: [] })) });
-  app.links.set('s0', { asks: true });
-  app.links.set('s1', to('s0'));
-  app.links.set('s2', to('s1'));
-  app.links.set('s3', {});
-  app.links.set('s4', { setup: 's5' });
-  app.links.set('s5', {});
-  app.links.set('s6', to('s5', 's0'));
+  app.results.links.set('s0', { asks: true });
+  app.results.links.set('s1', to('s0'));
+  app.results.links.set('s2', to('s1'));
+  app.results.links.set('s3', {});
+  app.results.links.set('s4', { setup: 's5' });
+  app.results.links.set('s5', {});
+  app.results.links.set('s6', to('s5', 's0'));
   const rows = exportRows(app);
   expect(rows.map((r) => [r.asks, r.points_at])).toEqual([
     ['true', ''],
@@ -61,11 +61,11 @@ test('the rows give the title of the point of each unit; the JSON lists the poin
   const app = new AppState();
   app.candidates = [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: 2, name: '乙' }];
   const s = (id: string, idx: number, speaker: string, text: string): Sentence => ({ id, idx, speaker, start: idx, end: idx + 1, text, cue: idx });
-  app.sentences = [s('s0', 0, 'c1', '午餐要改善'), s('s1', 1, 'c2', '午餐有做，機場不能遷'), s('s2', 2, 'c1', '機場要遷'), s('s3', 3, 'c2', '謝謝')];
-  for (const id of ['s0', 's1', 's2', 's3']) app.labels.set(id, label(id));
+  app.results.sentences = [s('s0', 0, 'c1', '午餐要改善'), s('s1', 1, 'c2', '午餐有做，機場不能遷'), s('s2', 2, 'c1', '機場要遷'), s('s3', 3, 'c2', '謝謝')];
+  for (const id of ['s0', 's1', 's2', 's3']) app.results.labels.set(id, label(id));
   expect(exportRows(app).map((r) => r.points)).toEqual(['', '', '', '']);
   expect('points' in exportPayload(app)).toBe(false);
-  app.points = [{ id: 'p1', title: '營養午餐', units: ['s0', 's1'] }, { id: 'p2', title: '松山機場', units: ['s2'] }];
+  app.results.points = [{ id: 'p1', title: '營養午餐', units: ['s0', 's1'] }, { id: 'p2', title: '松山機場', units: ['s2'] }];
   expect(exportRows(app).map((r) => r.points)).toEqual(['營養午餐', '營養午餐', '松山機場', '']);
-  expect(JSON.parse(JSON.stringify(exportPayload(app))).points).toEqual(app.points);
+  expect(JSON.parse(JSON.stringify(exportPayload(app))).points).toEqual(app.results.points);
 });

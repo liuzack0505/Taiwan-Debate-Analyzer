@@ -6,7 +6,7 @@
   let summary = $derived(app.currentRun?.stages?.summary?.status);
   // 這一筆打開、分析狀態、摘要狀態、手動改類別存好，狀態都要重新問伺服器
   $effect(() => {
-    void [app.runId, analysis, summary, app.overridesSaved, app.partial];
+    void [app.runId, analysis, summary, app.results.overridesSaved, app.results.partial];
     void app.refreshPublish();
   });
   const day = (t?: string) => (t ? new Date(t).toLocaleDateString('zh-TW', { year: 'numeric', month: 'numeric', day: 'numeric' }) : '');

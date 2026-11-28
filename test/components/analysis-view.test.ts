@@ -68,7 +68,7 @@ async function views(): Promise<{ live: AnalysisView; pub: AnalysisView }> {
 
 test('the fixture has what the contract needs: skipped content, edits, overrides, sections, links, points and a summary', async () => {
   const { live } = await views();
-  expect(app.sentences[0].speaker).toBe('trimmed');
+  expect(app.results.sentences[0].speaker).toBe('trimmed');
   expect(live.units.map((s) => s.id)).not.toContain('s0');
   expect(live.eff('s8')).toBe('acclaim');
   expect(live.labels.get('s9')!.topic).toBe('character');

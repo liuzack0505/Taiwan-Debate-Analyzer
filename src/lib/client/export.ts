@@ -4,31 +4,31 @@
 import type { AppState } from './app.svelte.ts';
 
 export function exportRows(app: AppState) {
-  const titleOf = new Map((app.points ?? []).map((p) => [p.id, p.title]));
-  return app.sentences.map((s) => {
-    const l = app.viewLabels.get(s.id);
-    const model = app.labels.get(s.id);
+  const titleOf = new Map((app.results.points ?? []).map((p) => [p.id, p.title]));
+  return app.results.sentences.map((s) => {
+    const l = app.results.viewLabels.get(s.id);
+    const model = app.results.labels.get(s.id);
     return {
       id: s.id,
       start: +s.start.toFixed(2),
       speaker: app.who(s.speaker).label,
       text: s.text,
-      function: app.eff(s.id) ?? '',
+      function: app.results.eff(s.id) ?? '',
       function_model: model?.function ?? '',
       confidence: l?.functionConfidence != null ? +l.functionConfidence.toFixed(3) : '',
       topic: l?.topic ?? '',
       target: l?.target ? (l.target.startsWith('c') ? app.who(l.target).label : l.target) : '',
       defense_type: l?.defenseType ?? '',
-      asks: app.exchanges.isQuestion(s.id) ? 'true' : '',
-      points_at: app.exchanges.pointsAt(s.id).join(' '),
-      points: (app.unitPoints.get(s.id) ?? []).map((p) => titleOf.get(p) ?? '').join('；'),
+      asks: app.results.exchanges.isQuestion(s.id) ? 'true' : '',
+      points_at: app.results.exchanges.pointsAt(s.id).join(' '),
+      points: (app.results.unitPoints.get(s.id) ?? []).map((p) => titleOf.get(p) ?? '').join('；'),
     };
   });
 }
 
 // JSON 下載的內容：做過政見摘要就一起放進去（CSV 是每句一列，不放摘要）
 export function exportPayload(app: AppState) {
-  return { source: app.source, candidates: app.cands, meta: app.meta, sentences: exportRows(app), ...(app.sections ? { sections: app.sections } : {}), ...(app.points ? { points: app.points } : {}), ...(app.summary ? { summary: app.summary } : {}) };
+  return { source: app.source, candidates: app.cands, meta: app.results.meta, sentences: exportRows(app), ...(app.sections ? { sections: app.sections } : {}), ...(app.results.points ? { points: app.results.points } : {}), ...(app.results.summary ? { summary: app.results.summary } : {}) };
 }
 
 export function exportData(app: AppState, kind: 'csv' | 'json') {

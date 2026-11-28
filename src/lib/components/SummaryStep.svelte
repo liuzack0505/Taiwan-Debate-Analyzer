@@ -8,7 +8,7 @@
   // 做完之後，其他步驟放「下一步」的地方（卡片左邊）是「探索」：打開全螢幕的探索頁
   // 產生結論：沒做過就全部做；中斷或有候選人沒做成時，只做沒做完的。重新產生：全部重做（和步驟列的「重做」一樣先問）
   let failed = $derived(app.currentRun?.stages?.summary?.status === 'failed');
-  let hasResult = $derived(Boolean(app.summary?.candidates.length));
+  let hasResult = $derived(Boolean(app.results.summary?.candidates.length));
   let partly = $derived(failed && hasResult);
   const job = app.jobs.summary;
 </script>
@@ -44,7 +44,7 @@
     page
     headless
     analysis={app.analysis}
-    stale={app.summaryStale}
+    stale={app.results.summaryStale}
     onSeek={(t) => app.seek(t)}
   />
 </div>

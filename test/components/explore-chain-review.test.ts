@@ -38,14 +38,14 @@ beforeEach(() => {
   app.candidates = [{ id: 'c1', number: 1, name: '林志明' }, { id: 'c2', number: 2, name: '陳美玲' }] as typeof app.candidates;
   app.sections = [{ from: 0, to: 4, kind: 'cross' }];
   app.config = { labels: { section: SECTION_LABELS } } as unknown as typeof app.config;
-  app.sentences = units;
-  app.labels.clear();
-  for (const u of units) app.labels.set(u.id, lab());
-  app.overrides.clear();
-  app.edits.clear();
-  app.links.clear();
-  for (const [k, v] of Object.entries(links)) app.links.set(k, v);
-  app.points = [{ id: 'p1', title: '捷運的經費', units: ['s0', 's1', 's2', 's3', 's4'] }, { id: 'p2', title: '誰說錯了', units: ['s5', 's6'] }, { id: 'p3', title: '要不要道歉', units: ['s7'] }];
+  app.results.sentences = units;
+  app.results.labels.clear();
+  for (const u of units) app.results.labels.set(u.id, lab());
+  app.results.overrides.clear();
+  app.results.edits.clear();
+  app.results.links.clear();
+  for (const [k, v] of Object.entries(links)) app.results.links.set(k, v);
+  app.results.points = [{ id: 'p1', title: '捷運的經費', units: ['s0', 's1', 's2', 's3', 's4'] }, { id: 'p2', title: '誰說錯了', units: ['s5', 's6'] }, { id: 'p3', title: '要不要道歉', units: ['s7'] }];
   target = document.createElement('div');
   document.body.append(target);
   c = mount(ExplorePage, { target, props: { analysis: app.analysis, title: '測試', backHref: '/runs/r1?step=summary', backLabel: '回到政見摘要' } });
@@ -58,7 +58,7 @@ afterEach(async () => {
   if (c) unmount(c);
   c = null;
   target.remove();
-  await app.flushOverrides();
+  await app.results.flushOverrides();
 });
 
 const q = (s: string) => target.querySelector<HTMLElement>(s)!;
@@ -153,7 +153,7 @@ test('the button of a box goes to the unit in the transcript; a click on a unit 
 
 test('a unit in no point is only focused; a double click does not go to the graph', () => {
   vi.useFakeTimers();
-  app.points = app.points!.map((p) => ({ ...p, units: p.units.filter((u) => u !== 's6') }));
+  app.results.points = app.results.points!.map((p) => ({ ...p, units: p.units.filter((u) => u !== 's6') }));
   flushSync();
   click('[data-locate="s1"]');
   clickUnit('s6');
@@ -184,7 +184,7 @@ test('Escape keeps the point; leaving the tab removes the graph and coming back 
 
 test('a reference to another point selects it and marks the unit', () => {
   // s6（p2）也回應 s3（p1 裡的話）：p2 的方塊有「回頭提：捷運的經費」
-  app.links.set('s6', re('s5', 's3'));
+  app.results.links.set('s6', re('s5', 's3'));
   flushSync();
   click('[data-chain-row="p2"]');
   const ref = q('[data-ref-point="p1"]');
@@ -199,7 +199,7 @@ test('the page is read-only: no control or link that changes a link or a point, 
   click('[data-chain-row="p1"]');
   click('[data-locate="s3"]');
   expect(all('#explore select, [data-unlink], [data-restore], [data-point-picker], #chain-edit-hint, #chain-undo, .edit-mark, #chain-body a')).toHaveLength(0);
-  await app.flushOverrides();
+  await app.results.flushOverrides();
   expect(puts).toHaveLength(0);
 });
 
@@ -210,7 +210,7 @@ test('units of a point get a mark on the canvas only in the points mode', () => 
 });
 
 test('an analysis with no points says so and shows the transcript', () => {
-  app.points = null;
+  app.results.points = null;
   flushSync();
   expect(q('#chains-none').textContent).toContain('沒有整理討論點');
   expect(all('.u.chain')).toHaveLength(0);

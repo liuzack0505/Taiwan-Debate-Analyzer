@@ -16,9 +16,9 @@
 
 ## 4. Results
 
-- [ ] 4.1 Add `client/results.svelte.ts` (`app.results`) and `invalidateFrom(stage)` / `hasAnalysis` on AppState. `liveView` reads `app.results`. Add `test/components/results.test.ts`.
-- [ ] 4.2 Move the readers and writers. Rerun the 38-bundle snapshot (no server change expected).
-- [ ] 4.3 All tests green; commit.
+- [x] 4.1 Add `client/results.svelte.ts` (`app.results`) and `invalidateFrom(stage)` / `hasAnalysis` on AppState. `liveView` reads `app.results`. Add `test/components/results.test.ts`.
+- [x] 4.2 Move the readers and writers. Rerun the 38-bundle snapshot (no server change expected).
+- [x] 4.3 All tests green; commit.
 
 ## 5. Assignment (bug e)
 

@@ -38,16 +38,16 @@ test('a loaded analysis shows the units rebuilt from its files, every label is o
     edits: { [cand[1].id]: { topic: 'character' } },
   });
   const g = savedRunOf({ transcript: { cues }, speakers, analysis });
-  app.applyAnalysis(g);
+  app.results.apply(g);
 
-  expect(app.sentences.map((s) => [s.id, s.speaker, s.text])).toEqual(unitsAsAnalysed(g as never).map((s) => [s.id, s.speaker, s.text]));
-  expect(app.sentences).not.toEqual(app.currentSentences()); // 畫面上的講者狀態是前一筆的：不從那裡算
-  const ids = new Set(app.sentences.map((s) => s.id));
+  expect(app.results.sentences.map((s) => [s.id, s.speaker, s.text])).toEqual(unitsAsAnalysed(g as never).map((s) => [s.id, s.speaker, s.text]));
+  expect(app.results.sentences).not.toEqual(app.currentSentences()); // 畫面上的講者狀態是前一筆的：不從那裡算
+  const ids = new Set(app.results.sentences.map((s) => s.id));
   expect(analysis.labels.every(([id]) => ids.has(id))).toBe(true);
 
   const eff = effectiveLabels(analysis);
   for (const u of cand) {
-    expect(app.eff(u.id)).toBe(eff.fn(u.id));
-    expect(app.viewLabels.get(u.id)).toEqual(eff.labels.get(u.id));
+    expect(app.results.eff(u.id)).toBe(eff.fn(u.id));
+    expect(app.results.viewLabels.get(u.id)).toEqual(eff.labels.get(u.id));
   }
 });

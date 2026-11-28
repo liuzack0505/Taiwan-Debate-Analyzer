@@ -9,9 +9,9 @@
   // 一次只顯示一個分頁；分頁記在網址的 ?tab=
   const TAB_LABELS: Record<ResultsTab, string> = { stats: '統計', units: '單位', points: '討論點' };
   let tab = $derived(app.resultsTab);
-  let pointCount = $derived(app.points?.length ?? 0);
+  let pointCount = $derived(app.results.points?.length ?? 0);
   let low = $derived(app.config?.lowConfidence ?? 0.5);
-  let lowCount = $derived([...app.labels.values()].filter((l) => l.functionConfidence < low).length);
+  let lowCount = $derived([...app.results.labels.values()].filter((l) => l.functionConfidence < low).length);
   let tabEls = $state<Record<string, HTMLButtonElement>>({});
   // 左右鍵換分頁（焦點跟著走），Home、End 到第一個、最後一個
   function onKey(e: KeyboardEvent) {
@@ -32,9 +32,9 @@
 </script>
 
 <div class="results" id="step-results">
-  {#if app.partial}
+  {#if app.results.partial}
     <div class="notice stale">
-      <p>{#if app.labelsComplete}回應分析還沒完成：分類都做完了，下面是目前的部分結果。{:else}分析還沒完成：已分析 {app.labels.size} / {app.analysisExpected()} 句，下面是目前的部分結果。{/if}</p>
+      <p>{#if app.results.labelsComplete}回應分析還沒完成：分類都做完了，下面是目前的部分結果。{:else}分析還沒完成：已分析 {app.results.labels.size} / {app.analysisExpected()} 句，下面是目前的部分結果。{/if}</p>
       <span class="row"><button class="btn small primary" type="button" data-continue onclick={() => app.jobs.analysis.start({ mode: 'continue' })}>接續分析</button><button class="btn small" type="button" data-restart onclick={() => app.jobs.analysis.start({ mode: 'restart' })}>從第 1 批重跑</button></span>
     </div>
   {/if}
@@ -42,7 +42,7 @@
   <div class="rtabs" role="tablist" aria-label="分析結果" id="results-tabs">
     {#each RESULTS_TABS as t (t)}
       <button type="button" role="tab" class="rtab" id="rtab-{t}" data-tab={t} aria-selected={tab === t} aria-controls="rpanel-{t}" tabindex={tab === t ? 0 : -1} bind:this={tabEls[t]} onkeydown={onKey} onclick={() => app.setResultsTab(t)}>
-        {TAB_LABELS[t]}{#if t === 'points' && app.points}<span class="n" id="points-count">{pointCount}</span>{/if}
+        {TAB_LABELS[t]}{#if t === 'points' && app.results.points}<span class="n" id="points-count">{pointCount}</span>{/if}
       </button>
     {/each}
   </div>
@@ -58,9 +58,9 @@
         </div>
       {/if}
       <SentenceList
-        sentences={app.sentences}
-        labels={app.viewLabels}
-        eff={app.eff}
+        sentences={app.results.sentences}
+        labels={app.results.viewLabels}
+        eff={app.results.eff}
         cands={app.cands}
         who={app.who}
         L={app.L}
@@ -68,8 +68,8 @@
         editable
         bind:filter={app.filter}
         onSeek={(t) => app.seek(t)}
-        onOverride={(id, fn) => app.setOverride(id, fn)}
-        onEdit={(id, patch) => app.setEdit(id, patch)}
+        onOverride={(id, fn) => app.results.setOverride(id, fn)}
+        onEdit={(id, patch) => app.results.setEdit(id, patch)}
       />
     {:else}
       <PointsTab analysis={app.analysis} onSeek={(t) => app.seek(t)} onRedo={() => app.jobs.analysis.start({ mode: 'exchanges' })} busy={app.jobs.analysis.running} />

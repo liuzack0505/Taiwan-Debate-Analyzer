@@ -26,6 +26,7 @@ import { Catalog, type RunSummary } from './catalog.svelte.ts';
 import { liveView, type AnalysisView } from './analysis-view.ts';
 import { defaultStep, progressText, redoWarning, STEP_LABEL, type ResultsTab, type StepId, stepStates, type StepState } from './util.ts';
 import { StepJob, type LoadedRun } from './step-job.svelte.ts';
+import { Results } from './results.svelte.ts';
 import { DebouncedSave } from './debounced-save.svelte.ts';
 import { unitsAsAnalysed, type SavedRun } from '../shared/saved-run.ts';
 import { api, labeled, whoOf } from './util.ts';
@@ -88,47 +89,18 @@ export class AppState {
   editConfirm = $state(false); // 「改動講者會讓已完成的分析作廢」的確認列
   showSteps = $state(false); // 有逐字稿才顯示步驟 2–4
 
-  // 分析
-  sentences = $state<Sentence[]>([]);
-  groups = $state<number[] | null>(null); // 這份分析每個單位開頭的 cue 編號（還沒有分析是 null）
-  analysisMinChars = $state<number | null>(null); // 這份分析用的「短句併入鄰句的字數」（存在 analysis.json 的 settings）
+  // 分析的結果（client/results.svelte.ts）：單位、標記、使用者的修正、連線、討論點、政見摘要
+  results = new Results({ api, runId: () => this.runId, candidates: () => this.candidates });
   sections = $state<Section[] | null>(null); // 使用者給每一輪發言分的段落；沒分類的地方不存（分析時當成申論）
-  labels = new SvelteMap<string, Label>();
-  overrides = new SvelteMap<string, string>();
-  edits = new SvelteMap<string, LabelEdit>(); // 使用者改的細節，模型原本的判斷在 labels
-  // 改過細節之後的標記：統計、攻擊面板、摘要、下載都用這個
-  viewLabels = $derived(withEdits(this.labels, this.edits));
-  // 交鋒：分析只存每個單位的連線（對著哪些話說、有沒有要對方回答、為哪個單位鋪陳）；討論線的圖從連線算。連線和討論點是唯讀的
-  links = new SvelteMap<string, UnitLink>();
-  exchanges = $derived(exchangeView(this.sentences, this.links));
-  // 討論點：分析整理的（null 是這份分析沒有整理過），單位依時間
-  points = $state<Point[] | null>(null);
-  /** 每個討論點當成一條鏈（有標題；回應和反應接在它指到的單位下面） */
-  pointChains = $derived(pointChains(this.points ?? [], this.exchanges));
-  /** 單位 → 它在哪些討論點 */
-  unitPoints = $derived(pointsOf(this.points ?? []));
   /** 第 4 步結果的分頁（網址的 ?tab=） */
   resultsTab = $state<ResultsTab>('stats');
-  /** 探索頁的單位：略過的內容不放（和公開網站一樣；編號照舊是分析裡的位置） */
-  exploreUnits = $derived(this.sentences.filter((s) => s.speaker !== 'trimmed'));
-  /** 探索頁、統計和討論點用的單位 id → 單位（略過的內容不在裡面） */
-  unitsById = $derived(new Map(this.exploreUnits.map((s) => [s.id, s])));
   /** 這份分析給共用元件看的樣子（client/analysis-view.ts）：每一項都是讀的時候才取值，跟著狀態變 */
   analysis: AnalysisView = liveView(this);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  meta = $state<any>(null);
-  partial = $state(false); // 只有部分結果（取消、失敗或被中斷）
   showResults = $state(false);
   filter = $state({ cand: 'all', fn: 'all', low: false });
 
-  // 政見摘要（第五個步驟）：使用者按了才做，由伺服器背景工作；網頁只下指令、讀進度和結果
-  summary = $state<SummaryFile | null>(null);
   // 切分單位（第 3 步）：存好的結果（units.json）、進行中、進度、錯誤
   unitsFile = $state<UnitsFile | null>(null);
-  // 現在會送出的句子和做摘要時不一樣的候選人（手動改了類別）：摘要可能過時
-  summaryStale = $derived(staleCandidates(this.summary, policyInputs({ sentences: this.sentences, labels: this.viewLabels, overrides: this.overrides, candidates: this.candidates })));
-  /** 每個候選人的單位都有分類了（取消在回應的階段時也是） */
-  labelsComplete = $derived(this.labels.size > 0 && this.sentences.filter((s) => this.cands.some((c) => c.id === s.speaker)).every((s) => this.labels.has(s.id)));
 
   // ---------- 伺服器上的步驟工作（轉錄、切分單位、逐句分類、政見摘要） ----------
   // 每一步一個 StepJob：開始、取消、每秒輪詢進度、做完套用結果（step-job.svelte.ts）。元件只讀 running / progressText / error
@@ -158,7 +130,7 @@ export class AppState {
       setStage: (st) => this.localStage('units', st),
       describe: (p) => (p?.total ? `切分中 ${p.done ?? 0} / ${p.total} 輪` : '切分中…'),
       before: () => this.flushSave(),
-      after: () => this.#forgetAfter('units'),
+      after: () => this.invalidateFrom('units'),
       onLoaded: this.#patchRun,
       onDone: (g) => {
         this.unitsFile = g.units ?? null;
@@ -175,22 +147,14 @@ export class AppState {
       failText: (e) => `分析中斷：${e}`,
       before: () => this.flushSave(),
       after: (b) => {
-        if (b.mode === 'restart') {
-          this.resetAnalysis();
-          this.showResults = false;
-          this.#forgetAfter('analysis');
-        }
-        if (b.mode === 'exchanges') {
-          // 伺服器已經拿掉舊的回應結果：畫面也不再顯示
-          this.links.clear();
-          this.points = null;
-        }
+        if (b.mode === 'restart') this.invalidateFrom('analysis');
+        if (b.mode === 'exchanges') this.results.dropExchanges(); // 伺服器已經拿掉舊的回應結果：畫面也不再顯示
       },
       onLoaded: this.#patchRun,
       onDone: (g) => {
-        this.applyAnalysis(g);
-        this.summary = g.summary ?? null; // 分類改了，伺服器會作廢政見摘要
-        if (this.labels.size) this.showResults = true;
+        this.results.apply(g);
+        this.results.summary = g.summary ?? null; // 分類改了，伺服器會作廢政見摘要
+        if (this.results.labels.size) this.showResults = true;
         void this.catalog.loadRuns();
       },
     }),
@@ -204,14 +168,14 @@ export class AppState {
       before: async () => {
         if (this.view === 'run' && !this.stepPick) this.stepPick = 'summary'; // 摘要做完時留在政見摘要這一步，不要自己換到分析結果
         await this.flushSave();
-        await this.flushOverrides(); // 摘要要用最新的類別
+        await this.results.flushOverrides(); // 摘要要用最新的類別
       },
       after: (b) => {
-        if (b.mode === 'restart') this.summary = null;
+        if (b.mode === 'restart') this.results.summary = null;
       },
       onLoaded: this.#patchRun,
       onDone: (g) => {
-        this.summary = g.summary ?? null;
+        this.results.summary = g.summary ?? null;
         void this.catalog.loadRuns();
       },
     }),
@@ -227,7 +191,7 @@ export class AppState {
   }
   #busyNote = (label: string) => `「${label}」進行中，請先取消`;
   /** 可以只重做回應：有分析的單位、分類都做完了、沒有工作在跑 */
-  canRedoExchanges = $derived(this.sentences.length > 0 && this.labelsComplete && !this.jobs.analysis.running && !this.jobs.summary.running);
+  canRedoExchanges = $derived(this.results.sentences.length > 0 && this.results.labelsComplete && !this.jobs.analysis.running && !this.jobs.summary.running);
 
   #loadToken = 0; // 每次打開／載入別筆就加一：舊的回應不再改畫面
   #splitTimer: ReturnType<typeof setInterval> | null = null;
@@ -243,19 +207,12 @@ export class AppState {
     },
     onError: (e) => this.setSaveStatus(`儲存失敗：${e.message}`, true),
   });
-  // 手動改的類別和細節：0.5 秒後才存；失敗不顯示（下次改會再送全部）
-  #correctionsSave = new DebouncedSave<unknown>({
-    delay: 500,
-    send: (runId, body) => api('PUT', `/api/runs/${runId}/overrides`, body).catch(() => {}),
-    onSent: () => void this.overridesSaved++,
-  });
 
   // ---------- 共用 ----------
 
   cands = $derived(labeled(this.candidates));
   who = (id: string) => whoOf(this.candidates, id);
   L = (kind: string, key: string): string => this.config?.labels?.[kind]?.[key] ?? key;
-  eff = (id: string) => this.overrides.get(id) ?? this.labels.get(id)?.function;
   currentRun = $derived(this.catalog.find(this.runId));
   // 現在看哪一步：新分析頁一定是第 1 步；一筆分析依網址或使用者點的，沒有就看第一個還沒做完的
   step = $derived<StepId>(this.view === 'run' ? (this.stepPick ?? defaultStep(this.currentRun)) : 'source');
@@ -267,10 +224,9 @@ export class AppState {
   publishAsk = $state(false); // 第一次發佈前的確認
   publishBusy = $state(false);
   publishError = $state('');
-  overridesSaved = $state(0); // 手動改的類別存好了幾次：發佈的狀態要重新問
   async refreshPublish() {
     const id = this.runId;
-    if (!id || this.currentRun?.stages?.analysis?.status !== 'done' || this.partial) {
+    if (!id || this.currentRun?.stages?.analysis?.status !== 'done' || this.results.partial) {
       this.publish = null;
       return;
     }
@@ -377,17 +333,23 @@ export class AppState {
   localStage(stage: string, status: string, error?: string) {
     this.catalog.localStage(this.runId, stage, status, error);
   }
-  // 重做某一步（或改了它的內容）會讓後面的步驟作廢：伺服器已經清掉了，畫面也要馬上清掉，不能還留著舊的結果
-  #forgetAfter(step: 'transcript' | 'speakers' | 'units' | 'analysis') {
+  // 重做某一步（或改了它的內容）會讓後面的步驟作廢：伺服器已經清掉了，畫面也要馬上清掉，不能還留著舊的結果。
+  // 後面的步驟先標成還沒做；這一步在分析或之前，分析和政見摘要的結果（和它們的工作狀態）全部清掉
+  invalidateFrom(step: 'transcript' | 'speakers' | 'units' | 'analysis') {
     const order = ['transcript', 'speakers', 'units', 'analysis', 'summary'];
     for (const s of order.slice(order.indexOf(step) + 1)) this.localStage(s, 'pending');
-    if (step !== 'analysis') {
-      this.resetAnalysis();
-      this.showResults = false;
-      this.jobs.analysis.error = '';
-    }
-    this.summary = null;
-    this.jobs.summary.error = '';
+    this.#clearResults();
+  }
+  // 分析和政見摘要的結果、它們的工作狀態，和「顯示結果」都清掉
+  #clearResults() {
+    this.results.clear();
+    this.jobs.analysis.reset();
+    this.jobs.summary.reset();
+    this.showResults = false;
+  }
+  /** 這筆有分析（有標記、部分結果，或伺服器說做完了）：改講者會讓它作廢，要先問 */
+  get hasAnalysis(): boolean {
+    return this.results.labels.size > 0 || this.results.partial || this.analysisStatus() === 'done';
   }
   // 目前這筆還沒做完的下一步：失敗或沒做的步驟可以從那一步繼續（前面做完的不會重做）
   nextStage = (r: RunSummary | undefined) => (['transcript', 'speakers', 'units', 'analysis', 'summary'] as const).find((s) => r?.stages?.[s]?.status !== 'done');
@@ -400,7 +362,7 @@ export class AppState {
     } else if (stage === 'speakers') this.runSplit();
     else if (stage === 'units') void this.jobs.units.start({ mode: 'changed' });
     else if (stage === 'analysis') void this.jobs.analysis.start({ mode: 'restart' });
-    else if (stage === 'summary') void this.jobs.summary.start({ mode: r?.stages?.summary?.status === 'failed' && this.summary ? 'continue' : 'restart' });
+    else if (stage === 'summary') void this.jobs.summary.start({ mode: r?.stages?.summary?.status === 'failed' && this.results.summary ? 'continue' : 'restart' });
   }
 
   // ---------- 步驟 1：來源 ----------
@@ -466,7 +428,7 @@ export class AppState {
       // 重做這一步（這筆已經開著）：網址不變，頁面不會重新載入，要自己看著轉錄做完；做完會接著找候選人和建議的換人點
       if (this.view === 'run' && this.runId === r.runId) {
         this.localStage('transcript', 'running');
-        this.#forgetAfter('transcript');
+        this.invalidateFrom('transcript');
         this.rawCues = this.cues = []; // 新的逐字稿還沒好：舊的逐字稿和換人點清掉（候選人和對照逐字稿留著，轉錄進行中只是不能改）
         this.turnMarks = [];
         this.segments = [];
@@ -517,9 +479,8 @@ export class AppState {
     this.#stopPolls();
     this.runId = null;
     this.showSteps = false;
-    this.showResults = false;
     this.jobs.transcript.reset();
-    this.resetAnalysis();
+    this.#clearResults();
   }
 
   #stopPolls() {
@@ -539,7 +500,7 @@ export class AppState {
     this.view = view;
     this.runId = id;
     this.reference = g.reference ?? '';
-    this.resetAnalysis();
+    this.#clearResults();
     this.jobs.units.reset();
     this.saveStatus = '';
     this.editConfirm = false;
@@ -588,8 +549,8 @@ export class AppState {
       this.showResults = false;
       void this.jobs.analysis.watch(id); // 伺服器還在跑：顯示即時進度
     } else if (analysis && speakers) {
-      this.applyAnalysis(g);
-      this.showResults = this.labels.size > 0;
+      this.results.apply(g);
+      this.showResults = this.results.labels.size > 0;
       this.jobs.analysis.error = run.stages.analysis?.status === 'failed' ? `分析中斷：${run.stages.analysis.error || ''}` : '';
     } else this.showResults = false;
     // 切分單位：存好的結果；伺服器還在做就顯示進度並輪詢
@@ -597,7 +558,7 @@ export class AppState {
     this.jobs.units.error = run.stages.units?.status === 'failed' ? run.stages.units.error || '' : '';
     if (run.stages.units?.status === 'running') void this.jobs.units.watch(id);
     // 政見摘要：存好的結果照常顯示；伺服器還在做就顯示進度並輪詢
-    this.summary = g.summary ?? null;
+    this.results.summary = g.summary ?? null;
     this.jobs.summary.error = run.stages.summary?.status === 'failed' ? run.stages.summary.error || '' : '';
     if (run.stages.summary?.status === 'running') void this.jobs.summary.watch(id);
     // 這個網頁看著轉錄做完：接著找候選人（和以前載入完逐字稿一樣）
@@ -652,7 +613,7 @@ export class AppState {
     if (!keepCandidates) this.candidates = [];
     this.warning = null;
     this.applyTurnMarks();
-    this.#forgetAfter('speakers');
+    this.invalidateFrom('speakers');
     const t0 = Date.now();
     const tickText = () => (this.splitText = `正在從影片資訊找出候選人（已等待 ${Math.round((Date.now() - t0) / 1000)} 秒）`);
     tickText();
@@ -686,8 +647,7 @@ export class AppState {
       if (this.#suggestAbort === ac) this.#suggestAbort = null;
     }
     this.catalog.loadRuns();
-    this.resetAnalysis();
-    this.showResults = false;
+    this.#clearResults();
   }
 
   // change() 修改 turnMarks / candidates / sections；flagsOnly：只是確認或清除建議的標記、或只改段落種類，不改變任何人的發言
@@ -695,15 +655,11 @@ export class AppState {
     if (!this.canEditSpeakers) return;
     const busy = this.busyExcept('speakers');
     if (busy) return this.setSaveStatus(this.#busyNote(busy), true);
-    const hasAnalysis = this.labels.size > 0 || this.partial || this.analysisStatus() === 'done';
+    const hasAnalysis = this.hasAnalysis;
     const go = () => {
       change();
       this.applyTurnMarks();
-      if (hasAnalysis && !flagsOnly) {
-        this.resetAnalysis();
-        this.showResults = false;
-        this.#forgetAfter('speakers');
-      }
+      if (hasAnalysis && !flagsOnly) this.invalidateFrom('speakers');
       this.scheduleSave();
     };
     if (hasAnalysis && !flagsOnly) {
@@ -753,8 +709,7 @@ export class AppState {
     if (!this.canEditSpeakers) return;
     const busy = this.busyExcept('speakers');
     if (busy) return this.setSaveStatus(this.#busyNote(busy), true);
-    const hasAnalysis = this.labels.size > 0 || this.partial || this.analysisStatus() === 'done';
-    if (hasAnalysis) {
+    if (this.hasAnalysis) {
       this.#pendingEdit = () => void go();
       this.editConfirm = true;
     } else go();
@@ -767,7 +722,7 @@ export class AppState {
   async #suggestNow() {
     const token = this.#loadToken;
     const runId = this.runId;
-    const hasAnalysis = this.labels.size > 0 || this.partial || this.analysisStatus() === 'done';
+    const hasAnalysis = this.hasAnalysis;
     await this.flushSave();
     const ac = new AbortController();
     this.#suggestAbort = ac;
@@ -780,10 +735,7 @@ export class AppState {
       this.sections = r.speakers.sections ?? null;
       this.applyTurnMarks();
       // 建議可能只改了段落種類：伺服器沒有讓分析作廢就留著
-      if (hasAnalysis && r.run?.stages?.analysis?.status === 'pending') {
-        this.resetAnalysis();
-        this.showResults = false;
-      }
+      if (hasAnalysis && r.run?.stages?.analysis?.status === 'pending') this.invalidateFrom('speakers');
       this.catalog.loadRuns();
       this.setSaveStatus(r.suggested ? `已加入 ${r.suggested} 個建議` : '這份逐字稿沒有說話者辨識的結果，所以沒有建議');
     } catch (err) {
@@ -805,7 +757,7 @@ export class AppState {
   rediscovering = $state(false);
   // 重新找候選人（例如建立這筆之後才設定了 OpenRouter 金鑰）：伺服器把找到的併進這筆，你加的候選人和標的換人點都保留
   rediscover() {
-    const hasAnalysis = this.labels.size > 0 || this.partial || this.analysisStatus() === 'done';
+    const hasAnalysis = this.hasAnalysis;
     this.#withConfirm(async () => {
       const runId = this.runId;
       this.rediscovering = true;
@@ -820,10 +772,7 @@ export class AppState {
         this.turnMarks = r.speakers.marks;
         this.sections = r.speakers.sections ?? null;
         this.applyTurnMarks();
-        if (hasAnalysis && r.run.stages.analysis?.status === 'pending') {
-          this.resetAnalysis(); // 講者變了，伺服器已經把分析作廢
-          this.showResults = false;
-        }
+        if (hasAnalysis && r.run.stages.analysis?.status === 'pending') this.invalidateFrom('speakers'); // 講者變了，伺服器已經把分析作廢
         this.catalog.loadRuns();
         const changed = before !== JSON.stringify([this.candidates, this.turnMarks]);
         this.setSaveStatus(
@@ -867,7 +816,7 @@ export class AppState {
 
   // 這份分析用的單位：存檔裡的分組（第 4 版）；還沒有分析時用強標點切出的句子（第 3 版）估算
   unitOpts() {
-    return this.groups ? { version: 4 as const, groups: this.groups, minChars: this.unitMinChars } : { version: 3 as const, minChars: this.unitMinChars };
+    return this.results.groups ? { version: 4 as const, groups: this.results.groups, minChars: this.unitMinChars } : { version: 3 as const, minChars: this.unitMinChars };
   }
   currentSentences = () => buildSentences(this.cues, this.analysisSpeakers(), this.unitOpts());
   analysisExpected() {
@@ -886,45 +835,10 @@ export class AppState {
       who: this.who,
     }),
   );
-  redoExchangesInfo = $derived(redoExchangesInfo(this.sentences, this.config?.exchanges?.model));
+  redoExchangesInfo = $derived(redoExchangesInfo(this.results.sentences, this.config?.exchanges?.model));
   speakersInfo = $derived.by(() => speakersInfo({ cues: this.cues, marks: this.turnMarks.length, turns: this.unitTurns.length, model: this.config?.speakers?.model }));
-  summaryInfo = $derived(summaryInfo({ sentences: this.sentences, labels: this.viewLabels, overrides: this.overrides, candidates: this.candidates, model: this.config?.speakers?.model }));
+  summaryInfo = $derived(summaryInfo({ sentences: this.results.sentences, labels: this.results.viewLabels, overrides: this.results.overrides, candidates: this.candidates, model: this.config?.speakers?.model }));
 
-  resetAnalysis() {
-    this.#correctionsSave.cancel(); // 分析作廢了：排隊中的修正不再送
-    this.jobs.analysis.reset();
-    this.jobs.summary.reset();
-    this.summary = null;
-    this.partial = false;
-    this.sentences = [];
-    this.groups = null;
-    this.analysisMinChars = null;
-    this.labels.clear();
-    this.overrides.clear();
-    this.edits.clear();
-    this.links.clear();
-    this.points = null;
-    this.meta = null;
-  }
-  // 套用讀到的一份分析。單位從讀到的檔案重建（和伺服器分類時同一支），不從畫面上現在的講者狀態算
-  applyAnalysis(g: SavedRun) {
-    const { transcript, speakers, analysis: a } = g;
-    if (!transcript || !speakers || !a) return;
-    this.labels.clear();
-    for (const [k, v] of a.labels) this.labels.set(k, v);
-    this.overrides.clear();
-    for (const [k, v] of a.overrides) this.overrides.set(k, v);
-    this.edits.clear();
-    for (const [k, v] of Object.entries(a.edits)) this.edits.set(k, v);
-    this.links.clear();
-    for (const [k, v] of a.links) this.links.set(k, v);
-    this.points = a.points ?? null;
-    this.meta = a.meta;
-    this.partial = !a.complete;
-    this.groups = a.groups;
-    this.analysisMinChars = a.settings.minUnitChars;
-    this.sentences = unitsAsAnalysed({ transcript, speakers, analysis: a });
-  }
 
   // 結果裡的時間按鈕：跳到影片該處（由有播放器的講者步驟設定）
   // 影片時間：有播放器的畫面（講者與段落）會換成自己的；其他畫面（分析結果）就到講者與段落的那一句，由那裡跳影片
@@ -946,7 +860,7 @@ export class AppState {
   // 目前講者分段下要切的輪次、每一輪對上的單位（講者改了之後，改到的輪次就沒有單位）
   // 短句併入鄰句的字數：有分析就用分析存的，再來是切分單位存的，都沒有就用設定頁現在的值
   get unitMinChars(): number {
-    return this.analysisMinChars ?? this.unitsFile?.minUnitChars ?? this.config?.minUnitChars ?? MIN_UNIT_CHARS;
+    return this.results.minChars ?? this.unitsFile?.minUnitChars ?? this.config?.minUnitChars ?? MIN_UNIT_CHARS;
   }
   unitTurns = $derived(this.showSteps ? splitTurns(this.cues, this.analysisSpeakers(), this.unitsFile?.minUnitChars ?? this.config?.minUnitChars) : []);
   unitsHave = $derived(unitsOf(this.unitsFile, this.unitTurns));
@@ -957,35 +871,14 @@ export class AppState {
   // ---------- 政見摘要 ----------
 
   // 分析完成（不是部分結果、沒有在跑）才能做摘要
-  canSummarize = $derived(this.labels.size > 0 && !this.partial && !this.jobs.analysis.running && !this.jobs.summary.running && this.analysisStatus() === 'done');
+  canSummarize = $derived(this.results.labels.size > 0 && !this.results.partial && !this.jobs.analysis.running && !this.jobs.summary.running && this.analysisStatus() === 'done');
 
   // ---------- 步驟 4：結果 ----------
 
-  // 分析本身由伺服器跑並存檔；網頁只會存「手動改的類別」
-  setOverride(id: string, fn: string) {
-    if (fn === this.labels.get(id)?.function) this.overrides.delete(id);
-    else this.overrides.set(id, fn);
-    this.#queueCorrections();
-  }
-  // 改一句的細節：只留下和模型不一樣的欄位，改回模型的值就不留
-  setEdit(id: string, patch: LabelEdit) {
-    const edit = trimEdit({ ...this.edits.get(id), ...patch }, this.labels.get(id));
-    if (edit) this.edits.set(id, edit);
-    else this.edits.delete(id);
-    this.#queueCorrections();
-  }
   // 換結果的分頁：記在網址的 ?tab=（重新載入還是同一個分頁）
   async setResultsTab(tab: ResultsTab) {
     this.resultsTab = tab;
     if (this.view === 'run') await goto(`?step=analysis${tab === 'stats' ? '' : `&tab=${tab}`}`, { replace: true, reset: false });
-  }
-  #queueCorrections() {
-    const runId = this.runId;
-    if (runId && this.labels.size) this.#correctionsSave.schedule(runId, { overrides: [...this.overrides.entries()], edits: Object.fromEntries(this.edits) });
-  }
-  // 手動改的類別 0.5 秒後才存；要依它做事（例如政見摘要）之前先立刻存好
-  flushOverrides(): Promise<void> {
-    return this.#correctionsSave.flush();
   }
 }
 

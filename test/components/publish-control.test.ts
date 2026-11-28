@@ -27,7 +27,7 @@ beforeEach(() => {
   );
   app.catalog.runs = [{ id: 'r1', stages: { transcript: { status: 'done' }, speakers: { status: 'done' }, units: { status: 'done' }, analysis: { status: 'done' }, summary: { status: 'pending' } } }];
   app.runId = 'r1';
-  app.partial = false;
+  app.results.partial = false;
   app.publish = null;
   app.publishAsk = false;
   app.publishError = '';
@@ -106,7 +106,7 @@ test('a category correction that was saved asks the server for the state again',
   await show();
   const before = calls.filter((c) => c.startsWith('GET')).length;
   state = { state: 'changed', publishedAt: '2026-10-29T00:00:00Z' };
-  app.overridesSaved++;
+  app.results.overridesSaved++;
   await vi.waitFor(() => expect(app.publish?.state).toBe('changed'));
   expect(calls.filter((c) => c.startsWith('GET')).length).toBeGreaterThan(before);
 });

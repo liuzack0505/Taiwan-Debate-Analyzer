@@ -39,7 +39,7 @@ afterEach(() => {
 test('the explore page gets no skipped units, so skipped content is never shown as the moderator', async () => {
   app = new AppState();
   await app.openRun('r1', fullRun('r1') as never, { view: 'explore' });
-  expect(app.sentences.map((s) => [s.id, s.speaker])).toEqual([['s0', 'trimmed'], ['s1', 'mod'], ['s2', 'c1']]); // 分析用的單位照舊（編號是位置）
+  expect(app.results.sentences.map((s) => [s.id, s.speaker])).toEqual([['s0', 'trimmed'], ['s1', 'mod'], ['s2', 'c1']]); // 分析用的單位照舊（編號是位置）
   expect(app.analysis.units.map((s) => [s.id, s.speaker])).toEqual([['s1', 'mod'], ['s2', 'c1']]);
 });
 
@@ -66,12 +66,12 @@ test('when the analysis finishes, the summary follows the server: a summary the 
   app = new AppState();
   const summary = { model: 'm', at: 'x', candidates: [{ id: 'c1', inputIds: ['s2'], directions: [] }] };
   await app.openRun('r1', fullRun('r1', { summary, run: { id: 'r1', version: 1, source: { kind: 'youtube', videoId: 'v' }, candidates, stages: stages({ summary: 'done' }) } }) as never);
-  expect(app.summary).toEqual(summary);
+  expect(app.results.summary).toEqual(summary);
   replies['POST /api/runs/r1/analysis'] = { run: {} };
   replies['GET /api/runs/r1'] = fullRun('r1', { summary: null });
   await app.jobs.analysis.start({ mode: 'exchanges' });
   await vi.waitFor(() => expect(app.jobs.analysis.running).toBe(false));
-  expect(app.summary).toBe(null);
+  expect(app.results.summary).toBe(null);
 });
 
 test('a run read while its transcription is still saving (the transcript file is there, the step still runs) keeps watching it', async () => {
