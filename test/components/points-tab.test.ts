@@ -35,6 +35,7 @@ let puts: { edits?: Record<string, { answered?: string }> }[] = [];
 let target: HTMLElement;
 let c: ReturnType<typeof mount> | null = null;
 const seek = vi.fn();
+const redo = vi.fn();
 
 beforeAll(() => vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} }));
 afterAll(() => vi.unstubAllGlobals());
@@ -58,9 +59,10 @@ beforeEach(() => {
   app.points = [{ id: 'p1', title: '捷運怎麼蓋', units: ['s0'] }, { id: 'p2', title: '捷運的經費', units: ['s1', 's2', 's3', 's4', 's5'] }, { id: 'p3', title: '誰說錯了', units: ['s6', 's7', 's8'] }];
   app.seek = seek as never;
   seek.mockClear();
+  redo.mockClear();
   target = document.createElement('div');
   document.body.append(target);
-  c = mount(PointsTab, { target });
+  c = mount(PointsTab, { target, props: { analysis: app.analysis, onSeek: (t: number) => app.seek(t), onRedo: redo } });
   flushSync();
 });
 afterEach(async () => {
@@ -502,5 +504,20 @@ test('an analysis with no points tells the user to do the reply passes again; an
   flushSync();
   expect(q('#points-none').textContent).toContain('還沒有整理討論點');
   expect(q('#points-redo').textContent).toBe('只重做交鋒分析');
+  click('#points-redo');
+  expect(redo).toHaveBeenCalledTimes(1);
   expect(q('#point-list')).toBeNull();
+});
+
+test('without a redo handler the tab shows no redo button, and busy disables it', () => {
+  app.points = null;
+  unmount(c!);
+  c = mount(PointsTab, { target, props: { analysis: app.analysis, onSeek: () => {} } });
+  flushSync();
+  expect(q('#points-none')).not.toBeNull();
+  expect(target.querySelector('#points-redo')).toBeNull();
+  unmount(c);
+  c = mount(PointsTab, { target, props: { analysis: app.analysis, onSeek: () => {}, onRedo: redo, busy: true } });
+  flushSync();
+  expect((q('#points-redo') as HTMLButtonElement).disabled).toBe(true);
 });

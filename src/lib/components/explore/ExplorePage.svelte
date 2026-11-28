@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
-  import type { ExploreSource } from '../../client/explore-source.ts';
-  import { attackPairs } from '../../shared/attacks.ts';
+  import type { AnalysisView, UnitCard as UnitCardFields } from '../../client/analysis-view.ts';
   import { SECTION_KINDS, type SectionKind } from '../../shared/exchanges.ts';
   import { centerColumn, clampView, edgePath, firstView, fitView, graphView, isPhone, paragraphs, placeCard, preview, READABLE_K, unitAt, zoomAt, type GraphBox, type Rect, type Size, type Space, type View } from '../../shared/explore.ts';
   import { fmtTime } from '../../shared/segment.ts';
@@ -24,14 +23,14 @@
   // 圖上每個方塊有一個按鈕移到逐字稿的那個單位；在逐字稿點一個在討論點裡的單位就回到圖上它的方塊。
   // 拖曳和縮放留在看得到的那一區裡，另一區藏起來。面板是全部討論點的清單（ChainMode）。
   // 攻擊：點矩陣的一格，一次看一句攻擊和它的回應（回應連到攻擊）。結論：點一項主張，標出它依據的單位。
-  // 換模式就清掉前一個模式標出來的東西。資料都從 source 來（本機網站是 app，公開網站是資料包）：這一頁不知道資料從哪裡來。
+  // 換模式就清掉前一個模式標出來的東西。資料都從 analysis 來（本機網站是 app.analysis，公開網站是資料包算的）：這一頁不知道資料從哪裡來。
   // 這一頁是唯讀的
-  let { source: app, title, backHref, backLabel }: { source: ExploreSource; title: string; backHref: string; backLabel: string } = $props();
+  let { analysis, title, backHref, backLabel }: { analysis: AnalysisView; title: string; backHref: string; backLabel: string } = $props();
 
   // ---- 資料 ----
-  let byId = $derived(new Map(app.sentences.map((s) => [s.id, s])));
-  let paras = $derived(paragraphs(app.sentences, app.sections));
-  let chains = $derived(app.points ?? []);
+  let byId = $derived(analysis.byId);
+  let paras = $derived(paragraphs(analysis.units, analysis.sections));
+  let chains = $derived(analysis.points ?? []);
   // 單位 → 有它的討論點（依時間）
   let chainsOf = $derived.by(() => {
     const out = new Map<string, string[]>();
@@ -40,9 +39,9 @@
   });
   let rows = $derived(chains.map((c) => ({ id: c.id, title: c.title, size: c.ids.length })));
   let titleOf = $derived(new Map(chains.map((c) => [c.id, c.title])));
-  const fnOf = (id: string) => app.eff(id);
+  const fnOf = (id: string) => analysis.eff(id);
   const nameOf = (id: string) => {
-    const w = app.who(id);
+    const w = analysis.who(id);
     return w.mod ? '主持人' : w.name || w.label;
   };
 
@@ -73,13 +72,13 @@
   let graph = $state<ReturnType<typeof TrackGraph> | null>(null);
   function ideaOf(key: string) {
     const [cid, di, ii] = key.split('|');
-    const idea = app.summary?.candidates.find((c) => c.id === cid)?.directions[Number(di)]?.ideas[Number(ii)];
+    const idea = analysis.summary?.candidates.find((c) => c.id === cid)?.directions[Number(di)]?.ideas[Number(ii)];
     return idea ? { text: idea.text, ids: idea.sentenceIds.filter((id) => byId.has(id)) } : null;
   }
   let idea = $derived(selected?.kind === 'idea' ? ideaOf(selected.key) : null);
   let ideaUnits = $derived(idea ? idea.ids.flatMap((id) => byId.get(id) ?? []) : []);
   let cell = $derived(selected?.kind === 'attack' ? { a: selected.a, t: selected.t } : null);
-  let attackItems = $derived(cell ? attackPairs({ sentences: app.sentences, labels: app.viewLabels, eff: app.eff, repliesTo: app.exchanges.repliesTo, attacker: cell.a, target: cell.t }) : []);
+  let attackItems = $derived(cell ? analysis.attacks(cell.a, cell.t) : []);
   let attackIdx = $derived(Math.min(attackAt, Math.max(0, attackItems.length - 1)));
   let attack = $derived(cell ? (attackItems[attackIdx] ?? null) : null);
   // 手動改了類別，這一格一句攻擊也沒有了：回到表格
@@ -91,13 +90,13 @@
   );
 
   // ---- 影片（面板的「影片」分頁）：在任何分頁連點兩下一句就從它開始播；播的時候標出正在播的單位，跟隨時畫布跟著它 ----
-  let videoId = $derived(app.videoId);
+  let videoId = $derived(analysis.videoId);
   let player = $state<ReturnType<typeof Player> | null>(null);
   let playTime = $state(0);
   let started = $state(false); // 播過或點過單位之後才標出正在播的單位
   let noSync = $state(false); // 播放器載不進來：只有一般嵌入，不會同步
   let follow = $state(true);
-  let playingId = $derived(started ? (unitAt(app.sentences, playTime)?.id ?? null) : null);
+  let playingId = $derived(started ? (unitAt(analysis.units, playTime)?.id ?? null) : null);
   function onTime(t: number) {
     playTime = t;
     if (t > 0) started = true;
@@ -437,7 +436,7 @@
 
   // ---- 單位的說明（滑鼠停 1 秒的浮動卡片）：類別、主題和模型的信心，只有候選人的單位有 ----
   const CARD_DELAY = 500;
-  type UnitCard = { id: string; left: number; top?: number; bottom?: number; card: NonNullable<ReturnType<ExploreSource['card']>> };
+  type UnitCard = { id: string; left: number; top?: number; bottom?: number; card: UnitCardFields };
   let unitTip = $state<UnitCard | null>(null);
   let tipTimer: ReturnType<typeof setTimeout> | null = null;
   function hideTip() {
@@ -447,10 +446,10 @@
   }
   function hoverUnit(id: string, el: HTMLElement) {
     hideTip();
-    if (!app.card(id)) return;
+    if (!analysis.card(id)) return;
     tipTimer = setTimeout(() => {
       tipTimer = null;
-      const card = app.card(id);
+      const card = analysis.card(id);
       const r = el.getClientRects()[0];
       if (!card || !r) return;
       // 放在這一句開頭的下面；下面放不下就放上面；不超出視窗，也不蓋到展開的面板
@@ -499,7 +498,7 @@
   let marks = $derived(lit ? [...lit].flatMap((id) => unitBox.get(id) ?? []) : []);
   let bands = $derived.by(() => {
     const heads = paraBox.filter((p) => p.heading);
-    return heads.map((p, i) => ({ y: p.rect.y, h: (heads[i + 1]?.rect.y ?? world.h) - p.rect.y, kind: p.heading!, label: app.L('section', p.heading!) }));
+    return heads.map((p, i) => ({ y: p.rect.y, h: (heads[i + 1]?.rect.y ?? world.h) - p.rect.y, kind: p.heading!, label: analysis.L('section', p.heading!) }));
   });
   function jump(p: { x: number; y: number }) {
     follow = false;
@@ -512,8 +511,8 @@
   const inMap = (r: Rect): Rect => ({ ...r, x: r.x - mapAt.x, y: r.y - mapAt.y });
   let mapParas = $derived(
     inGraph
-      ? [...gBoxes].flatMap(([id, b]) => (byId.get(id) ? [{ rect: { x: b.x + GRAPH_PAD, y: b.y + GRAPH_PAD, w: b.w, h: b.h }, color: app.who(byId.get(id)!.speaker).color }] : []))
-      : paraBox.map((p) => ({ rect: p.rect, color: app.who(p.speaker).color })),
+      ? [...gBoxes].flatMap(([id, b]) => (byId.get(id) ? [{ rect: { x: b.x + GRAPH_PAD, y: b.y + GRAPH_PAD, w: b.w, h: b.h }, color: analysis.who(byId.get(id)!.speaker).color }] : []))
+      : paraBox.map((p) => ({ rect: p.rect, color: analysis.who(p.speaker).color })),
   );
   let mapPlaying = $derived.by(() => {
     if (!playingId) return null;
@@ -559,7 +558,7 @@
       <ExploreCanvas bind:this={canvas} bind:view bind:viewport {limits} {bound} onBackground={clear} onUserMove={() => (follow = false)}>
         <div class="ex-layout" bind:this={layout} onfocusin={focusIn}>
           <div class="ex-sec" id="ex-transcript" class:off={inGraph} inert={inGraph}>
-          <ExploreArticle {paras} who={app.who} L={app.L} {fnOf} {lit} {focusId} {playingId} inChain={(id) => mode === 'chains' && chainsOf.has(id)} onUnit={clickUnit} onPlay={play} onHover={hoverUnit} onLeave={leaveUnit} />
+          <ExploreArticle {paras} who={analysis.who} L={analysis.L} {fnOf} {lit} {focusId} {playingId} inChain={(id) => mode === 'chains' && chainsOf.has(id)} onUnit={clickUnit} onPlay={play} onHover={hoverUnit} onLeave={leaveUnit} />
           <svg class="ex-lines" width={world.w} height={world.h} aria-hidden={edges.length ? undefined : 'true'}>
             <defs>
               <marker id="ex-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" /></marker>
@@ -590,7 +589,7 @@
                   bind:this={graph}
                   chain={c}
                   {byId}
-                  who={app.who}
+                  who={analysis.who}
                   fixed
                   focus={graphFocus}
                   playing={playingId}
@@ -610,21 +609,21 @@
       <ExplorePanel {mode} onMode={setMode} bind:open={panelOpen} video={videoId ? videoPart : undefined}>
         {#snippet children(open)}
           {#if mode === 'composition'}
-            <Switcher id="section" prevLabel="上一種段落" nextLabel="下一種段落" onPrev={app.sections?.length ? () => turnSection(-1) : undefined} onNext={app.sections?.length ? () => turnSection(1) : undefined}>
-              {#if app.sections?.length}<span class="count">段落</span> <span class="sw-sub" id="section-name" data-section={only}>{only === 'all' ? '全部' : app.L('section', only)}</span>{:else}發言組成{/if}
+            <Switcher id="section" prevLabel="上一種段落" nextLabel="下一種段落" onPrev={analysis.sections?.length ? () => turnSection(-1) : undefined} onNext={analysis.sections?.length ? () => turnSection(1) : undefined}>
+              {#if analysis.sections?.length}<span class="count">段落</span> <span class="sw-sub" id="section-name" data-section={only}>{only === 'all' ? '全部' : analysis.L('section', only)}</span>{:else}發言組成{/if}
             </Switcher>
             {#if open}
               <div class="ep-body ep-comp" id="composition-body">
-                <Composition sentences={app.sentences} labels={app.viewLabels} eff={app.eff} cands={app.cands} who={app.who} L={app.L} sections={app.sections} filter={false} bind:only />
+                <Composition {analysis} filter={false} bind:only />
               </div>
             {/if}
           {:else if mode === 'chains'}
-            <ChainMode {rows} analyzed={app.points !== null} selectedId={chain?.id ?? null} {replied} {byId} who={app.who} onSelect={(id) => showPoint(id)} {open} />
+            <ChainMode {rows} analyzed={analysis.points !== null} selectedId={chain?.id ?? null} {replied} {byId} who={analysis.who} onSelect={(id) => showPoint(id)} {open} />
           {:else if mode === 'attacks'}
-            <AttackMode sentences={app.sentences} labels={app.viewLabels} eff={app.eff} L={app.L} cands={app.cands} who={app.who} {cell} items={attackItems} index={attackIdx} {focusId} {open}
+            <AttackMode {analysis} {cell} items={attackItems} index={attackIdx} {focusId} {open}
               onCell={selectCell} onIndex={showAttack} onBack={clear} onUnit={chainUnit} onPlay={play} />
           {:else if mode === 'conclusion'}
-            <ConclusionMode summary={app.summary} who={app.who} selected={selected?.kind === 'idea' ? selected.key : null} at={ideaAt} units={ideaUnits} {focusId} {open}
+            <ConclusionMode summary={analysis.summary} who={analysis.who} selected={selected?.kind === 'idea' ? selected.key : null} at={ideaAt} units={ideaUnits} {focusId} {open}
               onIdea={selectIdea} onStep={stepIdea} onUnit={chainUnit} onPlay={play} onCancel={cancel} />
           {/if}
         {/snippet}
@@ -642,11 +641,11 @@
       {#each [['類別', 'function', t.card.fn], ['主題', 'topic', t.card.topic]] as const as [label, kind, f] (kind)}
         <div class="uc-row" data-field={kind}>
           <span class="uc-k">{label}</span>
-          <span class="uc-v" data-value={f.value}>{app.L(kind, f.value)}</span>
+          <span class="uc-v" data-value={f.value}>{analysis.L(kind, f.value)}</span>
           {#if f.conf !== undefined || f.rechecked}<span class="uc-conf">{[f.conf !== undefined ? `信心 ${pct(f.conf)}` : '', f.rechecked ? 'Haiku已複查' : ''].filter(Boolean).join('・')}</span>{/if}
         </div>
-        {#if f.jev !== undefined}<p class="uc-model" data-jev={kind}>Haiku 重選，Jev：{app.L(kind, f.jev)}{f.conf !== undefined ? ` ${pct(f.conf)}` : ''}</p>{/if}
-        {#if f.changed}<p class="uc-model" data-model={kind}>使用者改過，模型：{app.L(kind, f.model)}{f.conf !== undefined ? ` ${pct(f.conf)}` : ''}</p>{/if}
+        {#if f.jev !== undefined}<p class="uc-model" data-jev={kind}>Haiku 重選，Jev：{analysis.L(kind, f.jev)}{f.conf !== undefined ? ` ${pct(f.conf)}` : ''}</p>{/if}
+        {#if f.changed}<p class="uc-model" data-model={kind}>使用者改過，模型：{analysis.L(kind, f.model)}{f.conf !== undefined ? ` ${pct(f.conf)}` : ''}</p>{/if}
       {/each}
       {#if videoId && !noSync}<p class="uc-hint" id="unit-card-hint">連點兩下從這句開始放影片</p>{/if}
     </div>

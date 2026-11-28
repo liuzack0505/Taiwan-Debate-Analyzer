@@ -1,33 +1,28 @@
 <script lang="ts">
   import { SECTION_KINDS, sectionAt, type Section, type SectionKind } from '../shared/exchanges.ts';
-  import type { Label, Sentence } from '../shared/types.ts';
+  import type { AnalysisView } from '../client/analysis-view.ts';
   import { FN, FN_VAR, type Who } from '../client/util.ts';
   import Badge from './Badge.svelte';
 
   // 發言組成：每位候選人各類別的句數、比例和談政策的比例；有段落時可以只看某一種段落（only 可以綁定，讓外面也用同一個篩選）。
   // 只依傳進來的資料畫，不呼叫 API
   let {
-    sentences,
-    labels,
-    eff,
-    cands,
-    who,
-    L,
-    sections = null,
+    analysis,
     only = $bindable('all'),
     filter = true,
   }: {
-    sentences: Sentence[];
-    labels: ReadonlyMap<string, Label>;
-    eff: (id: string) => string | undefined;
-    cands: Who[];
-    who: (id: string) => Who;
-    L: (kind: string, key: string) => string;
-    sections?: Section[] | null;
+    analysis: AnalysisView;
     only?: SectionKind | 'all';
     /** 顯示段落篩選的按鈕（探索頁自己用 ‹ › 切換，傳 false） */
     filter?: boolean;
   } = $props();
+  let sentences = $derived(analysis.units);
+  let labels = $derived(analysis.labels);
+  let cands = $derived(analysis.cands);
+  let sections = $derived(analysis.sections);
+  const eff = (id: string) => analysis.eff(id);
+  const who = (id: string) => analysis.who(id);
+  const L = (kind: string, key: string) => analysis.L(kind, key);
 
   let inView = $derived(only === 'all' ? sentences : sentences.filter((s) => sectionAt(sections, s.cue) === only));
   const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);

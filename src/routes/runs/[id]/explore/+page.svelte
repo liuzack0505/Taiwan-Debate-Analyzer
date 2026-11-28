@@ -15,7 +15,7 @@
 <svelte:head><title>探索 · {data.full.run?.source?.title || 'Debate Analyzer'}</title></svelte:head>
 
 {#if done}
-  <ExplorePage source={app.exploreSource} title={data.full.run?.source?.title ?? ''} backHref="/runs/{data.id}?step=summary" backLabel="回到政見摘要" />
+  <ExplorePage analysis={app.analysis} title={data.full.run?.source?.title ?? ''} backHref="/runs/{data.id}?step=summary" backLabel="回到政見摘要" />
 {:else}
   <div class="explore-empty" id="explore-not-done">
     <p>這筆的分析還沒做完，沒有可以探索的內容。</p>

@@ -2,8 +2,7 @@
   import type { AttackItem } from '../../shared/attacks.ts';
   import { preview } from '../../shared/explore.ts';
   import { fmtTime } from '../../shared/segment.ts';
-  import type { Label, Sentence } from '../../shared/types.ts';
-  import type { Who } from '../../client/util.ts';
+  import type { AnalysisView } from '../../client/analysis-view.ts';
   import AttackMatrix from '../AttackMatrix.svelte';
   import Switcher from './Switcher.svelte';
   import { tapTwice } from '../../client/double-tap.ts';
@@ -11,12 +10,7 @@
   // 面板的「攻擊」模式：「攻擊誰」矩陣；點一格，面板換成這一格的攻擊（一次一句、上一句、下一句、回到表格），
   // 每一句附上回應它的單位（被攻擊的人連到這句攻擊的，任何類別，標出類別）。點攻擊句或回應，畫布就移到那裡
   let {
-    sentences,
-    labels,
-    eff,
-    L,
-    cands,
-    who,
+    analysis,
     cell,
     items,
     index,
@@ -28,12 +22,7 @@
     onUnit,
     onPlay = () => {},
   }: {
-    sentences: Sentence[];
-    labels: ReadonlyMap<string, Label>;
-    eff: (id: string) => string | undefined;
-    L: (kind: string, key: string) => string;
-    cands: Who[];
-    who: (id: string) => Who;
+    analysis: AnalysisView;
     /** 選了的格子（攻擊者、對象） */
     cell: { a: string; t: string } | null;
     /** 這一格的攻擊（依時間） */
@@ -48,6 +37,9 @@
     /** 連點兩下清單裡的一句：影片從那裡播 */
     onPlay?: (id: string) => void;
   } = $props();
+  const who = (id: string) => analysis.who(id);
+  const eff = (id: string) => analysis.eff(id);
+  const L = (kind: string, key: string) => analysis.L(kind, key);
 
   let item = $derived(cell ? items[index] : undefined);
   // 一格裡的攻擊是一個圈：最後一句的下一句是第一句
@@ -69,7 +61,7 @@
 {#if open}
   <div class="ep-body" id="attack-body">
     {#if !cell}
-      <div class="ep-matrix"><AttackMatrix {sentences} {labels} {eff} {cands} {who} selected={null} {onCell} /></div>
+      <div class="ep-matrix"><AttackMatrix {analysis} selected={null} {onCell} /></div>
     {:else}
       <button type="button" class="ep-back" id="attack-back" onclick={onBack}>← 回到表格</button>
     {/if}

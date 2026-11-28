@@ -4,7 +4,7 @@
 // 純函式：伺服器（發佈）和測試用同一支；句子由呼叫的人用分析同一支 buildSentences 建好再傳進來
 import type { Section } from './exchanges.ts';
 import type { LabelEdits } from './label-edits.ts';
-import { effectiveLabels } from './saved-run.ts';
+import { effectiveLabels, unitsAsAnalysed, type AnalysedRun } from './saved-run.ts';
 import type { Candidate, Label, Point, Sentence, SummaryFile, UnitLink } from './types.ts';
 
 // 第 5 版：每個單位的連線（links：對著哪些單位的哪幾句說、有沒有要對方回答、為哪個單位鋪陳）；
@@ -136,4 +136,23 @@ export function buildBundle(input: BundleInput): Bundle {
     ...(exchanges ? { sections: unitSections(input.sections ?? [], input.sentences), links } : {}),
     ...(exchanges && input.points ? { points: input.points.map((p) => ({ id: p.id, title: p.title, units: p.units.filter((u) => known.has(u)) })).filter((p) => p.units.length) } : {}),
   };
+}
+
+/** 一筆做完的分析 → 它的資料包（發佈和「和發佈的一樣嗎」都用這一支；略過的內容不放） */
+export function runBundle(id: string, got: AnalysedRun): Bundle {
+  const a = got.analysis;
+  return buildBundle({
+    id,
+    title: got.run.source.title || got.transcript.title || '分析',
+    videoId: got.transcript.videoId ?? got.run.source.videoId,
+    candidates: got.speakers.candidates || [],
+    sentences: unitsAsAnalysed(got).filter((s) => s.speaker !== 'trimmed'),
+    labels: a.labels,
+    overrides: a.overrides,
+    edits: a.edits,
+    summary: got.run.stages.summary?.status === 'done' ? got.summary : null,
+    links: a.links,
+    points: a.points ?? null,
+    sections: got.speakers.sections ?? null,
+  });
 }

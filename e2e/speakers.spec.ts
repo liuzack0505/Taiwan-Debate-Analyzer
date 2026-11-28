@@ -260,10 +260,12 @@ test('a kind change after the analysis asks nothing and keeps the analysis and t
   await page.click('[data-step="analysis"]');
   await expect(page.locator('#replies-stale, #results-replies-stale')).toHaveCount(0);
   const before = await page.locator('#comp .comp-meta').allTextContents();
+  // 等重做的請求回來（狀態在重做開始前也是 done，重做會先清掉舊的連線），再等它做完
+  const started = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith(`/api/runs/${id}/analysis`));
   await page.click('#redo-exchanges');
+  await started;
   await expect.poll(async () => (await post('GET', `/api/runs/${id}`)).run.stages.analysis.status, { timeout: 30000 }).toBe('done');
   await expect(page.locator('#progress')).toHaveCount(0, { timeout: 30000 });
-  // 點了之後狀態本來就是 done、進度條也還沒出現：等統計回到原本的樣子（只重做交鋒時會先清掉舊的連線）
   await expect.poll(() => page.locator('#comp .comp-meta').allTextContents(), { timeout: 30000 }).toEqual(before); // 分類沒有變，統計也一樣
   const after = await post('GET', `/api/runs/${id}`);
   expect(after.analysis.labels).toEqual(labels);

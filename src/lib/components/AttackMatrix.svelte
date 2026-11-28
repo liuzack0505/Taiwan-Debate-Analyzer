@@ -1,31 +1,29 @@
 <script lang="ts">
   import { attacksOf } from '../shared/attacks.ts';
-  import type { Label, Sentence } from '../shared/types.ts';
+  import type { Sentence } from '../shared/types.ts';
+  import type { AnalysisView } from '../client/analysis-view.ts';
   import type { Who } from '../client/util.ts';
   import Badge from './Badge.svelte';
 
   // 「攻擊誰」矩陣：每一格是攻擊者攻擊對象的句數；有攻擊的格子可以點（onCell），selected 標出選到的格子。
   // 只依傳進來的資料畫，不呼叫 API
   let {
-    sentences,
-    labels,
-    eff,
-    cands,
-    who,
+    analysis,
+    units,
     selected = null,
     onCell,
   }: {
-    sentences: Sentence[];
-    labels: ReadonlyMap<string, Label>;
-    eff: (id: string) => string | undefined;
-    cands: Who[];
-    who: (id: string) => Who;
+    analysis: AnalysisView;
+    /** 只算這些單位（例如某一種段落）；沒給就是全部 */
+    units?: Sentence[];
     selected?: { a: string; t: string } | null;
     onCell: (a: string, t: string) => void;
   } = $props();
+  let cands = $derived(analysis.cands);
+  const who = (id: string) => analysis.who(id);
 
   let targets = $derived([...cands.map((c) => c.id), 'other_actor']);
-  const count = (a: string, t: string) => attacksOf({ sentences, labels, eff, attacker: a, target: t }).length;
+  const count = (a: string, t: string) => attacksOf({ sentences: units ?? analysis.units, labels: analysis.labels, eff: analysis.eff, attacker: a, target: t }).length;
 </script>
 
 <div class="matrix-box">

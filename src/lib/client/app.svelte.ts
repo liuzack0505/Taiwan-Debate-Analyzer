@@ -22,9 +22,8 @@ import { splitTurns, unitsOf, type UnitsFile } from '../shared/units.ts';
 import { capInputs, policyInputs, staleCandidates } from '../shared/policy.ts';
 import { classifyEstimate, formatEstimate, exchangeEstimate, summaryEstimate, turnModelEstimate } from '../shared/estimates.ts';
 import type { Candidate, Cue, Label, Mark, Point, Progress, Segment, Sentence, SummaryFile, UnitLink } from '../shared/types.ts';
-import { unitCard } from '../shared/explore.ts';
 import { UNSORTED, type Collection } from '../shared/collections.ts';
-import type { ExploreSource } from './explore-source.ts';
+import { liveView, type AnalysisView } from './analysis-view.ts';
 import { defaultStep, progressText, redoWarning, STEP_LABEL, type ResultsTab, type StepId, stepStates, type StepState } from './util.ts';
 import { StepJob, type LoadedRun } from './step-job.svelte.ts';
 import { unitsAsAnalysed, type SavedRun } from '../shared/saved-run.ts';
@@ -115,21 +114,10 @@ export class AppState {
   resultsTab = $state<ResultsTab>('stats');
   /** 探索頁的單位：略過的內容不放（和公開網站一樣；編號照舊是分析裡的位置） */
   exploreUnits = $derived(this.sentences.filter((s) => s.speaker !== 'trimmed'));
-  // 探索頁要的資料和修正（探索頁只讀這個物件，公開網站給它另一份唯讀的）。每一項都是讀的時候才取值，跟著狀態變
-  exploreSource: ExploreSource = ((a: AppState): ExploreSource => ({
-    get sentences() { return a.exploreUnits; },
-    get sections() { return a.sections; },
-    get cands() { return a.cands; },
-    who: (id) => a.who(id),
-    L: (kind, key) => a.L(kind, key),
-    eff: (id) => a.eff(id),
-    get viewLabels() { return a.viewLabels; },
-    get exchanges() { return a.exchanges; },
-    get points() { return a.points ? a.pointChains : null; },
-    get summary() { return a.summary; },
-    get videoId() { return a.source?.videoId ?? ''; },
-    card: (id) => unitCard(id, { labels: a.labels, overrides: a.overrides, edits: a.edits }),
-  }))(this);
+  /** 探索頁、統計和討論點用的單位 id → 單位（略過的內容不在裡面） */
+  unitsById = $derived(new Map(this.exploreUnits.map((s) => [s.id, s])));
+  /** 這份分析給共用元件看的樣子（client/analysis-view.ts）：每一項都是讀的時候才取值，跟著狀態變 */
+  analysis: AnalysisView = liveView(this);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   meta = $state<any>(null);
   partial = $state(false); // 只有部分結果（取消、失敗或被中斷）
@@ -613,7 +601,9 @@ export class AppState {
       else this.jobs.transcript.reset();
       return;
     }
-    this.jobs.transcript.reset();
+    // 轉錄的檔案存好了、步驟還沒標成做完（讀到中間的那一刻），或重新轉錄時舊的逐字稿還在：還在跑就繼續看著它
+    if (run.stages.transcript?.status === 'running') this.#watchTranscript(id);
+    else this.jobs.transcript.reset();
     this.source = { videoId: transcript.videoId ?? run.source.videoId, title: transcript.title || run.source.title, lang: transcript.lang, auto: transcript.auto, via: transcript.via };
     this.rawCues = transcript.cues;
     this.cues = transcript.cues;

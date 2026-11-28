@@ -2,14 +2,11 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { labeled, whoOf } from '../../src/lib/client/util.ts';
+import { viewOf } from '../helpers/analysis-view.ts';
 import Stats from '../../src/lib/components/Stats.svelte';
 import type { Candidate, Label, Sentence } from '../../src/lib/shared/types.ts';
 
 const candidates: Candidate[] = [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: 2, name: '乙' }, { id: 'c3', number: 3, name: '丙' }];
-const cands = labeled(candidates);
-const who = (id: string) => whoOf(candidates, id);
-const L = (_k: string, key: string) => key;
 const sent = (id: string, idx: number, speaker: string, start: number, text: string): Sentence => ({ id, idx, speaker, start, end: start + 3, text, cue: idx });
 const lab = (id: string, fn: string, target = 'none'): [string, Label] => [id, { id, function: fn, functionConfidence: 0.9, functionProbs: {}, topic: 'policy', topicConfidence: 0.9, target, targetConfidence: 0.9, defenseType: fn === 'defense' ? 'denial' : 'not_defense', defenseConfidence: 0.9 }];
 
@@ -34,7 +31,7 @@ beforeEach(() => {
   seeks = [];
   fetchSpy = vi.fn(() => Promise.reject(new Error('no network')));
   vi.stubGlobal('fetch', fetchSpy);
-  comp = mount(Stats, { target, props: { sentences, labels, eff: (id: string) => overrides.get(id) ?? labels.get(id)?.function, repliesTo, cands, who, L, onSeek: (t: number) => seeks.push(t) } });
+  comp = mount(Stats, { target, props: { analysis: viewOf({ candidates, units: sentences, labels, eff: (id: string) => overrides.get(id) ?? labels.get(id)?.function, repliesTo }), onSeek: (t: number) => seeks.push(t) } });
   flushSync();
 });
 afterEach(() => {
@@ -143,7 +140,7 @@ test('read-only use: nothing calls the server', () => {
 
 test('without a seek handler the times of the panel are text, not buttons', () => {
   unmount(comp!);
-  comp = mount(Stats, { target, props: { sentences, labels, eff: (id: string) => labels.get(id)?.function, repliesTo, cands, who, L } });
+  comp = mount(Stats, { target, props: { analysis: viewOf({ candidates, units: sentences, labels, repliesTo }) } });
   flushSync();
   const times = [...target.querySelectorAll('#attack-details .ts')];
   expect(times.length).toBeGreaterThan(0);

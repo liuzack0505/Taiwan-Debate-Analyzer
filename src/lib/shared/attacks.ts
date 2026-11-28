@@ -12,7 +12,7 @@ const byTime = (a: Sentence, b: Sentence) => a.start - b.start || a.idx - b.idx;
 
 interface AttackQuery {
   sentences: readonly Sentence[];
-  labels: ReadonlyMap<string, Label>;
+  labels: ReadonlyMap<string, Pick<Label, 'target'>>;
   eff: (id: string) => string | undefined;
   attacker: string;
   /** 候選人的 id，或 'other_actor'（政黨、政府等不在名單上的對象） */

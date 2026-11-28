@@ -40,7 +40,7 @@ test('the explore page gets no skipped units, so skipped content is never shown 
   app = new AppState();
   await app.openRun('r1', fullRun('r1') as never, { view: 'explore' });
   expect(app.sentences.map((s) => [s.id, s.speaker])).toEqual([['s0', 'trimmed'], ['s1', 'mod'], ['s2', 'c1']]); // 分析用的單位照舊（編號是位置）
-  expect(app.exploreSource.sentences.map((s) => [s.id, s.speaker])).toEqual([['s1', 'mod'], ['s2', 'c1']]);
+  expect(app.analysis.units.map((s) => [s.id, s.speaker])).toEqual([['s1', 'mod'], ['s2', 'c1']]);
 });
 
 test('a speaker suggestion still running for run A changes nothing after run B is opened', async () => {
@@ -72,4 +72,12 @@ test('when the analysis finishes, the summary follows the server: a summary the 
   await app.jobs.analysis.start({ mode: 'exchanges' });
   await vi.waitFor(() => expect(app.jobs.analysis.running).toBe(false));
   expect(app.summary).toBe(null);
+});
+
+test('a run read while its transcription is still saving (the transcript file is there, the step still runs) keeps watching it', async () => {
+  app = new AppState();
+  replies['GET /api/runs/r1/progress'] = { running: true, stage: 'transcript', progress: null };
+  await app.openRun('r1', fullRun('r1', { speakers: null, analysis: null, run: { id: 'r1', version: 1, source: { kind: 'youtube', videoId: 'v' }, candidates, stages: stages({ transcript: 'running', speakers: 'pending', units: 'pending', analysis: 'pending' }) } }) as never);
+  flushSync();
+  expect(app.jobs.transcript.running).toBe(true); // 還在輪詢：做完時才會接著打開這筆
 });

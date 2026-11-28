@@ -6,8 +6,8 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { buildBundle, type Bundle } from '../shared/publish.ts';
-import { analysedRun, unitsAsAnalysed } from '../shared/saved-run.ts';
+import { runBundle, type Bundle } from '../shared/publish.ts';
+import { analysedRun } from '../shared/saved-run.ts';
 import * as runs from './runs.ts';
 import { readCollections, type Collection } from './collections.ts';
 
@@ -56,21 +56,7 @@ export async function readIndex(): Promise<IndexEntry[]> {
 export async function bundleOf(id: string): Promise<Bundle> {
   const got = analysedRun(await runs.getRun(id));
   if (!got) throw new runs.RunError('分析還沒做完，不能發佈', 409);
-  const a = got.analysis;
-  return buildBundle({
-    id,
-    title: got.run.source.title || got.transcript.title || '分析',
-    videoId: got.transcript.videoId ?? got.run.source.videoId,
-    candidates: got.speakers.candidates || [],
-    sentences: unitsAsAnalysed(got).filter((s) => s.speaker !== 'trimmed'),
-    labels: a.labels,
-    overrides: a.overrides,
-    edits: a.edits,
-    summary: got.run.stages.summary?.status === 'done' ? got.summary : null,
-    links: a.links,
-    points: a.points ?? null,
-    sections: got.speakers.sections ?? null,
-  });
+  return runBundle(id, got);
 }
 
 export async function publishState(id: string): Promise<PublishState> {

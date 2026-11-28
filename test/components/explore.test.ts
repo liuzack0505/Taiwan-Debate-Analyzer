@@ -10,7 +10,7 @@ import ChainMode from '../../src/lib/components/explore/ChainMode.svelte';
 import ConclusionMode from '../../src/lib/components/explore/ConclusionMode.svelte';
 import AttackMode from '../../src/lib/components/explore/AttackMode.svelte';
 import Composition from '../../src/lib/components/Composition.svelte';
-import { attackPairs } from '../../src/lib/shared/attacks.ts';
+import { viewOf } from '../helpers/analysis-view.ts';
 import { createRawSnippet } from 'svelte';
 
 const COLORS: Record<string, string> = { c1: '#a', c2: '#b', mod: '#c' };
@@ -219,7 +219,7 @@ const labels = new Map<string, Label>([
 const eff = (id: string) => (labels.get(id) as unknown as { function: string } | undefined)?.function;
 
 test('the composition counts only the chosen section', () => {
-  put(Composition, { sentences: units, labels, eff, cands: [who('c1'), who('c2')], who, L, sections });
+  put(Composition, { analysis: viewOf({ units, labels, eff, cands: [who('c1'), who('c2')], who, L, sections }) });
   const total = () => q('#comp .comp-card .comp-total').textContent;
   expect(total()).toBe('共 3 段');
   q('[data-section-filter="cross"]').click();
@@ -231,7 +231,8 @@ test('the attack mode: the matrix; a cell shows one attack at a time with its re
   const repliesTo = (id: string) => (id === 's2' ? ['s3'] : []);
   const L = (kind: string, key: string) => `${kind}:${key}`;
   const fns = { onCell: vi.fn(), onIndex: vi.fn(), onBack: vi.fn(), onUnit: vi.fn() };
-  const base = { sentences: units, labels, eff, L, cands: [who('c1'), who('c2')], who, focusId: null };
+  const analysis = viewOf({ units, labels, eff, L, cands: [who('c1'), who('c2')], who, repliesTo });
+  const base = { analysis, focusId: null };
   put(AttackMode, { ...base, cell: null, items: [], index: 0, ...fns });
   expect(q('[data-cell="c1:c2"]').textContent).toBe('2');
   q('[data-cell="c1:c2"]').click();
@@ -239,7 +240,7 @@ test('the attack mode: the matrix; a cell shows one attack at a time with its re
   unmount(c!);
   target.remove();
 
-  const items = attackPairs({ sentences: units, labels, eff, repliesTo, attacker: 'c1', target: 'c2' });
+  const items = analysis.attacks('c1', 'c2');
   put(AttackMode, { ...base, cell: { a: 'c1', t: 'c2' }, items, index: 0, ...fns });
   expect(q('#attack-head').textContent).toContain('林志明 → 陳美玲');
   expect(q('#attack-count').textContent).toBe('1 / 2');

@@ -1,11 +1,11 @@
-// 公開網站的資料：資料包 → 共用元件和探索頁要的資料。連線的畫面和本機網站用同一支、從資料包的連線算；探索頁那一份唯讀，卡片的信心和複查來自資料包
+// 公開網站的資料：資料包 → 共用元件要的分析（bundleView）。連線的畫面和本機網站用同一支、從資料包的連線算；卡片的信心和複查來自資料包
 import { expect, test } from 'vitest';
 import { exchangeView } from '../src/lib/shared/exchanges.ts';
-import { toView } from '../src/public/lib/adapt.ts';
+import { bundleView } from '../src/public/lib/adapt.ts';
 import { fixtureBundle, fixtureBundleExchanges } from './helpers/examples.ts';
 
 const b = fixtureBundleExchanges('x', '市長候選人辯論會');
-const view = toView(b);
+const view = bundleView(b);
 
 test('the bundle of the fixture has the links of the units', () => {
   expect(b.links!.s3).toEqual({ asks: true });
@@ -15,8 +15,8 @@ test('the bundle of the fixture has the links of the units', () => {
   expect('roles' in b).toBe(false);
 });
 
-test('the explore source has the units, the sections, the names, the video and the points as chains', () => {
-  const ex = view.explore;
+test('the view has the units, the sections, the names, the video and the points as chains', () => {
+  const ex = view;
   expect('edit' in ex).toBe(false);
   expect(ex.points!.map((p) => [p.id, p.title, p.ids])).toEqual([['p1', '改善通勤的做法', ['s2', 's3', 's4', 's5', 's6']], ['p2', '捷運的經費', ['s7', 's8', 's9']]]);
   // 每條回應的連線是圖上的一條線：s6 有兩個上層（s2 和 s3），樹狀清單裡接在第一個下面
@@ -30,8 +30,8 @@ test('the explore source has the units, the sections, the names, the video and t
   expect(ex.points![0].layer).toEqual({ s2: 0, s3: 0, s4: 1, s5: 1, s6: 1 });
   expect(ex.points![1].parent).toEqual({ s8: 's7', s9: 's8' });
   expect(ex.points![1].layer).toEqual({ s7: 0, s8: 1, s9: 2 });
-  expect(toView(fixtureBundle('y', '沒有回應的')).explore.points).toBeNull();
-  expect(ex.sentences.map((s) => s.id)).toEqual(b.sentences.map((s) => s.id));
+  expect(bundleView(fixtureBundle('y', '沒有回應的')).points).toBeNull();
+  expect(ex.units.map((s) => s.id)).toEqual(b.sentences.map((s) => s.id));
   expect(ex.sections).toEqual(b.sections);
   expect(ex.videoId).toBe('Uu0abOLw5bs');
   expect(ex.who('c1').name).toBe('林志明');
@@ -41,7 +41,7 @@ test('the explore source has the units, the sections, the names, the video and t
 });
 
 test('questions come from the links of the bundle', () => {
-  const x = view.explore.exchanges;
+  const x = view.exchanges;
   expect(x.isQuestion('s3')).toBe(true); // 主持人的提問
   expect(x.isQuestion('s0')).toBe(false); // 主持人的程序
   expect(x.isQuestion('s7')).toBe(true); // 候選人的問題
@@ -50,26 +50,35 @@ test('questions come from the links of the bundle', () => {
 });
 
 test('the tracks are the same as the app computes from the same links', () => {
-  const app = exchangeView(view.sentences, new Map(Object.entries(b.links!)));
+  const app = exchangeView(view.units, new Map(Object.entries(b.links!)));
   expect(view.exchanges.tracks()).toEqual(app.tracks());
   expect(view.exchanges.tracks()).toEqual(b.points!.map((p) => p.units)); // 資料包的討論線就是連線連在一起的單位
 });
 
 test('the hover card has the category and the topic with the confidence of the bundle and no model line', () => {
-  expect(view.explore.card('s2')).toEqual({ fn: { value: 'attack', model: 'attack', changed: false, conf: 0.9 }, topic: { value: 'policy', model: 'policy', changed: false, conf: 0.9 } });
+  expect(view.card('s2')).toEqual({ fn: { value: 'attack', model: 'attack', changed: false, conf: 0.9 }, topic: { value: 'policy', model: 'policy', changed: false, conf: 0.9 } });
   const re = structuredClone(b);
   re.labels.s2.sure = { function: { rechecked: true }, topic: { conf: 0.4, rechecked: true } };
   const other = Object.keys(re.labels).find((k) => k !== 's2')!;
   delete re.labels[other].sure;
-  const v = toView(re).explore;
+  const v = bundleView(re);
   expect(v.card('s2')).toEqual({ fn: { value: 'attack', model: 'attack', changed: false, rechecked: true }, topic: { value: 'policy', model: 'policy', changed: false, conf: 0.4, rechecked: true } });
   for (const f of Object.values(v.card(other)!)) expect(Object.keys(f).sort()).toEqual(['changed', 'model', 'value']); // 使用者改過：沒有信心也沒有複查
-  expect(view.explore.card('s0')).toBeNull(); // 主持人沒有分類
+  expect(view.card('s0')).toBeNull(); // 主持人沒有分類
 });
 
 test('the summary has the shape of the shared component; a bundle without a summary has none', () => {
-  const s = toView(fixtureBundle('y', '政見會')).summary!;
+  const s = bundleView(fixtureBundle('y', '政見會')).summary!;
   expect(s.candidates.map((c) => c.id)).toEqual(['c1', 'c2', 'c3']);
   expect(s.candidates[0].directions[0]).toEqual({ title: '交通', ideas: [{ text: '捷運綠線在任內動工', sentenceIds: ['s1'] }] });
   expect(view.summary).toBeNull();
+});
+
+test('the labels have only the topic, the target and the defense type; the category comes from eff and nothing is faked', () => {
+  for (const [id, l] of view.labels) {
+    expect(Object.keys(l).sort()).toEqual(['defenseType', 'target', 'topic']);
+    expect(view.eff(id)).toBe(b.labels[id].function);
+  }
+  expect(view.eff('s0')).toBeUndefined(); // 主持人沒有分類
+  expect(view.byId.get('s2')!.text).toBe(b.sentences.find((s) => s.id === 's2')!.text);
 });

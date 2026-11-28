@@ -49,7 +49,7 @@
 
   <div role="tabpanel" id="rpanel-{tab}" aria-labelledby="rtab-{tab}" class="rpanel">
     {#if tab === 'stats'}
-      <Stats sentences={app.sentences} labels={app.viewLabels} eff={app.eff} repliesTo={app.exchanges.repliesTo} cands={app.cands} who={app.who} L={app.L} sections={app.sections} onSeek={(t) => app.seek(t)} />
+      <Stats analysis={app.analysis} onSeek={(t) => app.seek(t)} />
     {:else if tab === 'units'}
       {#if lowCount}
         <div class="notice" id="low-notice">
@@ -72,7 +72,7 @@
         onEdit={(id, patch) => app.setEdit(id, patch)}
       />
     {:else}
-      <PointsTab />
+      <PointsTab analysis={app.analysis} onSeek={(t) => app.seek(t)} onRedo={() => app.jobs.analysis.start({ mode: 'exchanges' })} busy={app.jobs.analysis.running} />
     {/if}
   </div>
 </div>

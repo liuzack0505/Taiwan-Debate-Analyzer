@@ -1,12 +1,14 @@
 <script lang="ts">
-  import { app } from '../client/app.svelte.ts';
+  import type { AnalysisView } from '../client/analysis-view.ts';
   import RepliedUnits from './RepliedUnits.svelte';
   import TrackGraph from './TrackGraph.svelte';
 
   // 第 4 步的「討論點」分頁：左邊是全部討論線的清單，右邊是選了的那一條：標題，和它的圖（TrackGraph）：
   // 一個方塊是一個單位（講者、時間、全文），一條線是一個回應；點一條線，被回應的那幾句在上面的方塊裡標出來。
   // 點了圖上的一個方塊或一條線，左邊那一欄換成「回應的是」：它回應的單位（全文，被回應的那幾句標出來，放不下就在這一欄裡捲）；取消選擇就換回清單。
-  // 這個分頁是唯讀的（線、討論線、標題都不能改）。資料在 app
+  // 這個分頁是唯讀的（線、討論線、標題都不能改）。資料在 analysis；時間按鈕只回報 onSeek，
+  // 有 onRedo 才顯示「只重做交鋒分析」（busy 時不能按）
+  let { analysis, onSeek, onRedo, busy = false }: { analysis: AnalysisView; onSeek: (t: number) => void; onRedo?: () => void; busy?: boolean } = $props();
   let picked = $state('');
   // 從別條線的「回頭提」按鈕跳過來時，要標出來的單位
   let focus = $state<string | null>(null);
@@ -17,10 +19,10 @@
     focus = null;
     requestAnimationFrame(() => detail && window.scrollY > 0 && detail.getBoundingClientRect().top < 60 && detail.scrollIntoView({ block: 'start' }));
   };
-  let titleOf = $derived(new Map(app.pointChains.map((c) => [c.id, c.title])));
 
-  let byId = $derived(new Map(app.sentences.map((s) => [s.id, s])));
-  let chains = $derived(app.pointChains);
+  let byId = $derived(analysis.byId);
+  let chains = $derived(analysis.points ?? []);
+  let titleOf = $derived(new Map(chains.map((c) => [c.id, c.title])));
   let current = $derived(chains.some((c) => c.id === picked) ? picked : (chains[0]?.id ?? ''));
   let at = $derived(chains.findIndex((c) => c.id === current));
   let chain = $derived(at >= 0 ? chains[at] : null);
@@ -35,10 +37,10 @@
 
 <section class="sec pt-sec" id="points-section" aria-labelledby="h-points">
   <h2 id="h-points">討論點</h2>
-  {#if !app.points}
+  {#if !analysis.points}
     <div class="notice" id="points-none">
       <p>這份分析還沒有整理討論點。按「只重做交鋒分析」就會整理（分類和你的修正都會留著）。</p>
-      <button class="btn small" type="button" id="points-redo" disabled={app.jobs.analysis.running} onclick={() => app.jobs.analysis.start({ mode: 'exchanges' })}>只重做交鋒分析</button>
+      {#if onRedo}<button class="btn small" type="button" id="points-redo" disabled={busy} onclick={onRedo}>只重做交鋒分析</button>{/if}
     </div>
   {:else}
     <p class="pt-hint" id="points-hint">每個討論點是一件被爭論的事：誰提出來、對方怎麼回、後來怎麼追問。一個方塊是一段話，一條線是一個回應；點一條線或一個方塊，被回應的那幾句會標出來。</p>
@@ -47,7 +49,7 @@
     {:else}
       <div class="pt">
         <nav class="pt-list" aria-label="全部討論點" bind:this={column}>
-          <RepliedUnits replied={shownReplied} {byId} who={app.who} {column} />
+          <RepliedUnits replied={shownReplied} {byId} who={analysis.who} {column} />
           <ol id="point-list" hidden={shownReplied.length > 0}>
             {#each chains as p, i (p.id)}
               <li>
@@ -69,7 +71,7 @@
               <span class="size">{chain.ids.length} 段</span>
             </div>
             {#key chain.id}
-              <TrackGraph {chain} {byId} who={app.who} onSeek={(t) => app.seek(t)} onReplied={setReplied} refTitle={(id) => titleOf.get(id) ?? ''} onJump={(point, unit) => ((picked = point), (focus = unit))} {focus} />
+              <TrackGraph {chain} {byId} who={analysis.who} {onSeek} onReplied={setReplied} refTitle={(id) => titleOf.get(id) ?? ''} onJump={(point, unit) => ((picked = point), (focus = unit))} {focus} />
             {/key}
           {/if}
         </div>

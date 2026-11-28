@@ -43,10 +43,8 @@
   <PolicySummary
     page
     headless
-    summary={app.summary}
+    analysis={app.analysis}
     stale={app.summaryStale}
-    cands={app.cands}
-    sentences={app.sentences}
     onSeek={(t) => app.seek(t)}
   />
 </div>

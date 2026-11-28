@@ -48,7 +48,7 @@ beforeEach(() => {
   app.points = [{ id: 'p1', title: '捷運的經費', units: ['s0', 's1', 's2', 's3', 's4'] }, { id: 'p2', title: '誰說錯了', units: ['s5', 's6'] }, { id: 'p3', title: '要不要道歉', units: ['s7'] }];
   target = document.createElement('div');
   document.body.append(target);
-  c = mount(ExplorePage, { target, props: { source: app.exploreSource, title: '測試', backHref: '/runs/r1?step=summary', backLabel: '回到政見摘要' } });
+  c = mount(ExplorePage, { target, props: { analysis: app.analysis, title: '測試', backHref: '/runs/r1?step=summary', backLabel: '回到政見摘要' } });
   flushSync();
   q('[data-mode="chains"]').click();
   flushSync();

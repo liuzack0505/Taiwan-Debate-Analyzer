@@ -5,6 +5,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { labeled, whoOf } from '../../src/lib/client/util.ts';
 import SentenceList from '../../src/lib/components/SentenceList.svelte';
+import { viewOf } from '../helpers/analysis-view.ts';
 import Stats from '../../src/lib/components/Stats.svelte';
 import Transcript from '../../src/lib/components/Transcript.svelte';
 import { buildSentences, marksFromSpeakers } from '../../src/lib/shared/segment.ts';
@@ -72,7 +73,7 @@ test('Transcript read-only: no turn menu, no removable or draggable banners; cli
 });
 
 test('Stats read-only: composition and who attacks whom (with its detail panel) render from the saved data', () => {
-  const c = mount(Stats, { target, props: { sentences, labels, eff, repliesTo: () => [], cands, who, L } });
+  const c = mount(Stats, { target, props: { analysis: viewOf({ candidates, units: sentences, labels, eff }) } });
   flushSync();
   expect(target.querySelectorAll('.comp-name').length).toBe(3);
   expect(target.querySelectorAll('table.matrix tbody tr').length).toBe(3);

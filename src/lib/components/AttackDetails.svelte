@@ -1,7 +1,7 @@
 <script lang="ts">
   import { fmtTime } from '../shared/segment.ts';
   import type { AttackItem } from '../shared/attacks.ts';
-  import type { Label } from '../shared/types.ts';
+  import type { AnalysisView } from '../client/analysis-view.ts';
   import type { Who } from '../client/util.ts';
   import Badge from './Badge.svelte';
 
@@ -12,10 +12,7 @@
     target = null,
     items = [],
     index = 0,
-    who,
-    labels,
-    eff,
-    L,
+    analysis,
     onIndex,
     onSeek,
   }: {
@@ -23,13 +20,13 @@
     target?: { label: string; who?: Who } | null;
     items?: AttackItem[];
     index?: number;
-    who: (id: string) => Who;
-    labels: ReadonlyMap<string, Label>;
-    eff: (id: string) => string | undefined;
-    L: (kind: string, key: string) => string;
+    analysis: AnalysisView;
     onIndex: (i: number) => void;
     onSeek?: (t: number) => void;
   } = $props();
+  const who = (id: string) => analysis.who(id);
+  const eff = (id: string) => analysis.eff(id);
+  const L = (kind: string, key: string) => analysis.L(kind, key);
 
   let item = $derived(items[index]);
   const go = (i: number) => {
@@ -44,7 +41,7 @@
   // 回應的類別（任何類別都可能是回應），防禦再加上防禦方式：「防禦・否認」
   const how = (id: string) => {
     const fn = eff(id);
-    const t = labels.get(id)?.defenseType;
+    const t = analysis.labels.get(id)?.defenseType;
     return fn === 'defense' && t && t !== 'not_defense' ? `${L('function', fn)}・${L('defense', t)}` : fn ? L('function', fn) : '';
   };
 </script>
