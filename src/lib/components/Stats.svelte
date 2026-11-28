@@ -1,6 +1,7 @@
 <script lang="ts">
   import { sectionAt, type SectionKind } from '../shared/exchanges.ts';
   import type { AnalysisView } from '../client/analysis-view.ts';
+  import { cellOrFirst, clampIndex } from '../shared/selection.ts';
   import AttackDetails from './AttackDetails.svelte';
   import AttackMatrix from './AttackMatrix.svelte';
   import Composition from './Composition.svelte';
@@ -16,10 +17,9 @@
     onSeek?: (t: number) => void;
     intro?: string; // 「發言組成」標題下的一行說明（公開頁用）
   } = $props();
-  // 段落（申論、提問、交叉詰問）在 analysis.sections；有的話可以只看某一種段落
   const who = (id: string) => analysis.who(id);
 
-  // 只看某一種段落的單位（預設全部）
+  // 只看某一種段落（申論、提問、交叉詰問）的單位（預設全部）
   let only = $state<SectionKind | 'all'>('all');
   let inView = $derived(only === 'all' ? analysis.units : analysis.units.filter((s) => sectionAt(analysis.sections, s.cue) === only));
 
@@ -34,9 +34,9 @@
     for (const a of analysis.cands) for (const t of targets) if (t !== a.id && attackCount(a.id, t)) return { a: a.id, t };
     return null;
   });
-  let cell = $derived(picked && attackCount(picked.a, picked.t) ? picked : firstCell);
+  let cell = $derived(cellOrFirst(picked, (c) => attackCount(c.a, c.t), firstCell));
   let pairItems = $derived(cell ? pairsOf(cell.a, cell.t) : []);
-  let atkAt = $derived(Math.min(atkIndex, Math.max(0, pairItems.length - 1)));
+  let atkAt = $derived(clampIndex(atkIndex, pairItems.length));
   const pickCell = (a: string, t: string) => {
     picked = { a, t };
     atkIndex = 0;

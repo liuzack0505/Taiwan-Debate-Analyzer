@@ -2,6 +2,7 @@
   import { fmtTime } from '../shared/segment.ts';
   import type { AttackItem } from '../shared/attacks.ts';
   import type { AnalysisView } from '../client/analysis-view.ts';
+  import { stepIndex } from '../shared/selection.ts';
   import type { Who } from '../client/util.ts';
   import Badge from './Badge.svelte';
 
@@ -29,12 +30,14 @@
   const L = (kind: string, key: string) => analysis.L(kind, key);
 
   let item = $derived(items[index]);
-  const go = (i: number) => {
-    if (i >= 0 && i < items.length) onIndex(i);
+  // 上一句／下一句停在兩端（探索頁的面板是一個圈）
+  const go = (by: number) => {
+    const i = stepIndex(index, by, items.length, 'stop');
+    if (i !== index) onIndex(i);
   };
   const key = (e: KeyboardEvent) => {
-    if (e.key === 'ArrowLeft') go(index - 1);
-    else if (e.key === 'ArrowRight') go(index + 1);
+    if (e.key === 'ArrowLeft') go(-1);
+    else if (e.key === 'ArrowRight') go(1);
     else return;
     e.preventDefault();
   };
@@ -61,11 +64,11 @@
       <span class="ap-count">{items.length} 次攻擊</span>
     </div>
     <div class="ap-pager">
-      <button type="button" id="atk-prev" aria-label="上一組" disabled={index <= 0} onclick={() => go(index - 1)}>
+      <button type="button" id="atk-prev" aria-label="上一組" disabled={index <= 0} onclick={() => go(-1)}>
         <svg width="16" height="16" viewBox="0 0 14 14" aria-hidden="true"><path d="M9 3L5 7l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
       </button>
       <span id="atk-index">{index + 1} / {items.length}</span>
-      <button type="button" id="atk-next" aria-label="下一組" disabled={index >= items.length - 1} onclick={() => go(index + 1)}>
+      <button type="button" id="atk-next" aria-label="下一組" disabled={index >= items.length - 1} onclick={() => go(1)}>
         <svg width="16" height="16" viewBox="0 0 14 14" aria-hidden="true"><path d="M5 3l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
       </button>
     </div>

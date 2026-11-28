@@ -11,6 +11,7 @@ import ConclusionMode from '../../src/lib/components/explore/ConclusionMode.svel
 import AttackMode from '../../src/lib/components/explore/AttackMode.svelte';
 import Composition from '../../src/lib/components/Composition.svelte';
 import { viewOf } from '../helpers/analysis-view.ts';
+import { ExploreController } from '../../src/lib/client/explore-controller.svelte.ts';
 import { createRawSnippet } from 'svelte';
 
 const COLORS: Record<string, string> = { c1: '#a', c2: '#b', mod: '#c' };
@@ -160,7 +161,10 @@ const summary: SummaryFile = {
 test('the conclusion mode: switch the candidate and the direction, click an idea; a selected idea lists its units with steps and cancel', () => {
   const onIdea = vi.fn();
   const fns = { onStep: vi.fn(), onUnit: vi.fn(), onCancel: vi.fn() };
-  put(ConclusionMode, { summary, who, selected: null, at: 0, units: [], focusId: null, onIdea, ...fns });
+  // 候選人和方向在控制器裡：面板讀它（getter 讓 props 跟著變），‹ › 回報給它
+  const ctl = new ExploreController(() => viewOf({ units, summary, who }), { move() {}, seek: () => false, pause() {}, unpick() {}, hideTip() {}, hideEdge() {} });
+  const withConclusion = (props: Record<string, unknown>) => Object.assign({ get cand() { return ctl.conclusion.cand; }, get dir() { return ctl.conclusion.dir; }, onCand: (by: number) => ctl.turnCand(by), onDir: (by: number) => ctl.turnDir(by) }, props); // 不展開：getter 才會一直讀控制器
+  put(ConclusionMode, withConclusion({ summary, who, selected: null, idea: null, at: 0, units: [], focusId: null, onIdea, ...fns }));
   const candNow = () => q('[data-idea-cand]').dataset.ideaCand;
   const dirNow = () => q('[data-idea-dir]').textContent;
   expect(candNow()).toBe('c1');
@@ -190,7 +194,7 @@ test('the conclusion mode: switch the candidate and the direction, click an idea
   unmount(c!);
   target.remove();
 
-  put(ConclusionMode, { summary, who, selected: 'c1|0|0', at: 0, units: [units[2], units[4]], focusId: 's2', onIdea, ...fns });
+  put(ConclusionMode, withConclusion({ summary, who, selected: 'c1|0|0', idea: { text: '興建捷運綠線' }, at: 0, units: [units[2], units[4]], focusId: 's2', onIdea, ...fns }));
   expect(q('#idea-current').textContent).toContain('興建捷運綠線');
   expect(q('#idea-count').textContent).toBe('第 1 / 2 句');
   q('#idea-prev').click();
@@ -205,7 +209,7 @@ test('the conclusion mode: switch the candidate and the direction, click an idea
   unmount(c!);
   target.remove();
 
-  put(ConclusionMode, { summary: null, who, selected: null, at: 0, units: [], focusId: null, onIdea, ...fns });
+  put(ConclusionMode, { summary: null, who, cand: null, dir: 0, onCand() {}, onDir() {}, selected: null, idea: null, at: 0, units: [], focusId: null, onIdea, ...fns });
   expect(q('#ex-no-summary').textContent).toContain('還沒有產生結論');
 });
 

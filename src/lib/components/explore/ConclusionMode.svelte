@@ -1,5 +1,6 @@
 <script lang="ts">
   import { preview } from '../../shared/explore.ts';
+  import { ideaKey } from '../../shared/selection.ts';
   import { fmtTime } from '../../shared/segment.ts';
   import type { Sentence, SummaryFile } from '../../shared/types.ts';
   import type { Who } from '../../client/util.ts';
@@ -8,14 +9,20 @@
 
   // 面板的「結論」模式：用 ‹ › 換候選人、換政見方向（都是一個圈），列出那個方向的主張；點一項主張，畫布標出它依據的單位，
   // 面板換成這項主張和依據的單位（上一句、下一句、取消）。取消回到主張清單（畫布移回去由外面做）
+  // 選了哪一位候選人、哪一個方向、哪一項主張都在探索頁的控制器（client/explore-controller.svelte.ts）：這裡只畫、只回報
   let {
     summary,
     who,
+    cand,
+    dir,
     selected,
+    idea,
     at,
     units,
     focusId,
     open = true,
+    onCand,
+    onDir,
     onIdea,
     onStep,
     onUnit,
@@ -24,14 +31,23 @@
   }: {
     summary: SummaryFile | null;
     who: (id: string) => Who;
+    /** 看哪一位候選人（沒有摘要是 null） */
+    cand: SummaryFile['candidates'][number] | null;
+    /** 看第幾個政見方向 */
+    dir: number;
     /** 選了的主張的鍵（候選人|方向|主張） */
     selected: string | null;
+    /** 選了的主張的文字 */
+    idea: { text: string } | null;
     /** 看到依據的第幾句 */
     at: number;
     /** 選了的主張依據的單位（還在逐字稿裡的） */
     units: Sentence[];
     focusId: string | null;
     open?: boolean;
+    /** 換候選人、換方向（都是一個圈） */
+    onCand: (by: number) => void;
+    onDir: (by: number) => void;
     onIdea: (key: string) => void;
     onStep: (by: number) => void;
     onUnit: (id: string) => void;
@@ -41,26 +57,8 @@
   } = $props();
 
   let cands = $derived(summary?.candidates ?? []);
-  let candId = $state<string | null>(null);
-  let dirAt = $state(0);
-  let cand = $derived(cands.find((c) => c.id === candId) ?? cands[0] ?? null);
-  let dir = $derived(cand?.directions[Math.min(dirAt, Math.max(0, cand.directions.length - 1))] ?? null);
-  let di = $derived(cand ? Math.min(dirAt, Math.max(0, cand.directions.length - 1)) : 0);
-  // 候選人和政見方向都是一個圈：最後一個的下一個是第一個
-  const wrap = (i: number, n: number) => ((i % n) + n) % n;
-  const turnCand = (by: number) => {
-    const i = cands.findIndex((c) => c.id === cand?.id);
-    candId = cands[wrap(i + by, cands.length)].id;
-    dirAt = 0;
-  };
-  const turnDir = (by: number) => {
-    if (cand?.directions.length) dirAt = wrap(di + by, cand.directions.length);
-  };
-  let idea = $derived.by(() => {
-    if (!selected || !summary) return null;
-    const [cid, d, i] = selected.split('|');
-    return summary.candidates.find((c) => c.id === cid)?.directions[Number(d)]?.ideas[Number(i)] ?? null;
-  });
+  let di = $derived(dir);
+  let direction = $derived(cand?.directions[dir] ?? null);
   const nameOf = (id: string) => {
     const w = who(id);
     return w.mod ? '主持人' : w.name || w.label;
@@ -74,7 +72,7 @@
     依據 <span class="count" id="idea-count">{units.length ? `第 ${at + 1} / ${units.length} 句` : ''}</span>
   </Switcher>
 {:else if cand}
-  <Switcher id="idea-cand" prevLabel="上一位候選人" nextLabel="下一位候選人" onPrev={cands.length > 1 ? () => turnCand(-1) : undefined} onNext={cands.length > 1 ? () => turnCand(1) : undefined}>
+  <Switcher id="idea-cand" prevLabel="上一位候選人" nextLabel="下一位候選人" onPrev={cands.length > 1 ? () => onCand(-1) : undefined} onNext={cands.length > 1 ? () => onCand(1) : undefined}>
     <span class="dot" style="--c:{who(cand.id).color}"></span><span class="sw-sub" data-idea-cand={cand.id}>{nameOf(cand.id)}</span>
   </Switcher>
 {:else}
@@ -106,14 +104,14 @@
         <p class="ep-none">這位候選人沒有整理出政見。</p>
       {:else if cand}
         <div class="dirs">
-          <Switcher id="idea-dir" prevLabel="上一個方向" nextLabel="下一個方向" onPrev={cand.directions.length > 1 ? () => turnDir(-1) : undefined} onNext={cand.directions.length > 1 ? () => turnDir(1) : undefined}>
-            <span class="sw-sub" data-idea-dir={di}>{dir?.title}</span> <span class="count">{di + 1} / {cand.directions.length}</span>
+          <Switcher id="idea-dir" prevLabel="上一個方向" nextLabel="下一個方向" onPrev={cand.directions.length > 1 ? () => onDir(-1) : undefined} onNext={cand.directions.length > 1 ? () => onDir(1) : undefined}>
+            <span class="sw-sub" data-idea-dir={di}>{direction?.title}</span> <span class="count">{di + 1} / {cand.directions.length}</span>
           </Switcher>
         </div>
-        {#if dir}
+        {#if direction}
           <ul class="ideas">
-            {#each dir.ideas as it, ii (ii)}
-              {@const k = `${cand.id}|${di}|${ii}`}
+            {#each direction.ideas as it, ii (ii)}
+              {@const k = ideaKey(cand.id, di, ii)}
               <li>
                 <button type="button" class="ex-idea" data-idea={k} onclick={() => onIdea(k)}>{it.text}<span class="n">{it.sentenceIds.length} 句</span></button>
               </li>

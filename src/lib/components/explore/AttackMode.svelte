@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { AttackItem } from '../../shared/attacks.ts';
   import { preview } from '../../shared/explore.ts';
+  import { stepIndex } from '../../shared/selection.ts';
   import { fmtTime } from '../../shared/segment.ts';
   import type { AnalysisView } from '../../client/analysis-view.ts';
   import AttackMatrix from '../AttackMatrix.svelte';
@@ -43,7 +44,7 @@
 
   let item = $derived(cell ? items[index] : undefined);
   // 一格裡的攻擊是一個圈：最後一句的下一句是第一句
-  const step = (by: number) => onIndex((((index + by) % items.length) + items.length) % items.length);
+  const step = (by: number) => onIndex(stepIndex(index, by, items.length, 'wrap'));
   const nameOf = (id: string) => {
     if (id === 'other_actor') return '非候選人';
     const w = who(id);

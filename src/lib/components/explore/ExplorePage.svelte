@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import type { AnalysisView, UnitCard as UnitCardFields } from '../../client/analysis-view.ts';
-  import { SECTION_KINDS, type SectionKind } from '../../shared/exchanges.ts';
-  import { centerColumn, clampView, edgePath, firstView, fitView, graphView, isPhone, paragraphs, placeCard, preview, READABLE_K, unitAt, zoomAt, type GraphBox, type Rect, type Size, type Space, type View } from '../../shared/explore.ts';
+  import { ExploreController } from '../../client/explore-controller.svelte.ts';
+  import { centerColumn, clampView, edgePath, firstView, fitView, graphView, isPhone, paragraphs, placeCard, preview, READABLE_K, zoomAt, type GraphBox, type Rect, type Size, type Space, type View } from '../../shared/explore.ts';
   import { fmtTime } from '../../shared/segment.ts';
   import Composition from '../Composition.svelte';
   import Player from '../Player.svelte';
@@ -13,7 +13,7 @@
   import ExploreArticle from './ExploreArticle.svelte';
   import ExploreCanvas from './ExploreCanvas.svelte';
   import ExploreMinimap from './ExploreMinimap.svelte';
-  import ExplorePanel, { type Mode } from './ExplorePanel.svelte';
+  import ExplorePanel from './ExplorePanel.svelte';
   import Switcher from './Switcher.svelte';
 
   // 探索頁：全螢幕的畫布上只有整篇逐字稿（像文章）；左上角浮著面板，分成發言組成、討論點、攻擊、結論四個模式，右下是小地圖。
@@ -27,99 +27,37 @@
   // 這一頁是唯讀的
   let { analysis, title, backHref, backLabel }: { analysis: AnalysisView; title: string; backHref: string; backLabel: string } = $props();
 
-  // ---- 資料 ----
+  // ---- 選了什麼、怎麼換：都在控制器（client/explore-controller.svelte.ts）；這一頁管畫布、量位置、卡片和小地圖 ----
+  const ctl = new ExploreController(() => analysis, {
+    move: (to) => ('unit' in to ? moveToUnit(to.unit) : followTo(to.follow, to.always)),
+    seek: (t) => Boolean(player?.seek(t)),
+    pause: () => player?.pause(),
+    unpick: () => graph?.unpick(),
+    hideTip: () => hideTip(),
+    hideEdge: () => (hover = null),
+  });
   let byId = $derived(analysis.byId);
   let paras = $derived(paragraphs(analysis.units, analysis.sections));
-  let chains = $derived(analysis.points ?? []);
-  // 單位 → 有它的討論點（依時間）
-  let chainsOf = $derived.by(() => {
-    const out = new Map<string, string[]>();
-    for (const c of chains) for (const id of c.ids) out.set(id, [...(out.get(id) ?? []), c.id]);
-    return out;
-  });
-  let rows = $derived(chains.map((c) => ({ id: c.id, title: c.title, size: c.ids.length })));
-  let titleOf = $derived(new Map(chains.map((c) => [c.id, c.title])));
+  let rows = $derived(ctl.chains.map((c) => ({ id: c.id, title: c.title, size: c.ids.length })));
+  let titleOf = $derived(new Map(ctl.chains.map((c) => [c.id, c.title])));
   const fnOf = (id: string) => analysis.eff(id);
   const nameOf = (id: string) => {
     const w = analysis.who(id);
     return w.mod ? '主持人' : w.name || w.label;
   };
-
-  // ---- 模式、選了什麼 ----
-  let mode = $state<Mode>('composition');
-  type Sel = { kind: 'idea'; key: string } | { kind: 'attack'; a: string; t: string } | null;
-  let selected = $state<Sel>(null);
-  let attackAt = $state(0);
-  let focusId = $state<string | null>(null);
-  let ideaAt = $state(0);
-  // 發言組成看哪一種段落：‹ › 是一個圈（全部 → 申論 → 提問 → 交叉詰問 → 全部）
-  let only = $state<SectionKind | 'all'>('all');
-  const SECTION_LOOP: (SectionKind | 'all')[] = ['all', ...SECTION_KINDS];
-  function turnSection(by: number) {
-    const n = SECTION_LOOP.length;
-    only = SECTION_LOOP[(((SECTION_LOOP.indexOf(only) + by) % n) + n) % n];
-  }
-  // 選了的討論點：不在 selected 裡（Esc 不會取消它），離開討論點模式再回來還是它；第一次是第一個
-  let pointId = $state('');
-  let chain = $derived(mode === 'chains' ? (chains.find((c) => c.id === pointId) ?? chains[0] ?? null) : null);
-  // 畫布上看得到的那一區：逐字稿，或選了的討論點的圖
-  let section = $state<'article' | 'graph'>('article');
-  let inGraph = $derived(section === 'graph' && !!chain);
-  // 圖上標出來的方塊（從逐字稿或「回頭提」過來的）
-  let graphFocus = $state<string | null>(null);
-  // 圖上選了的方塊（或線）回應的單位：面板把清單換成「回應的是」
-  let replied = $state<{ id: string; spans: [number, number][] }[]>([]);
+  let chain = $derived(ctl.chain);
+  let inGraph = $derived(ctl.inGraph);
+  let lit = $derived(ctl.lit);
   let graph = $state<ReturnType<typeof TrackGraph> | null>(null);
-  function ideaOf(key: string) {
-    const [cid, di, ii] = key.split('|');
-    const idea = analysis.summary?.candidates.find((c) => c.id === cid)?.directions[Number(di)]?.ideas[Number(ii)];
-    return idea ? { text: idea.text, ids: idea.sentenceIds.filter((id) => byId.has(id)) } : null;
-  }
-  let idea = $derived(selected?.kind === 'idea' ? ideaOf(selected.key) : null);
-  let ideaUnits = $derived(idea ? idea.ids.flatMap((id) => byId.get(id) ?? []) : []);
-  let cell = $derived(selected?.kind === 'attack' ? { a: selected.a, t: selected.t } : null);
-  let attackItems = $derived(cell ? analysis.attacks(cell.a, cell.t) : []);
-  let attackIdx = $derived(Math.min(attackAt, Math.max(0, attackItems.length - 1)));
-  let attack = $derived(cell ? (attackItems[attackIdx] ?? null) : null);
   // 手動改了類別，這一格一句攻擊也沒有了：回到表格
   $effect(() => {
-    if (cell && !attackItems.length) clear();
+    void ctl.attackItems;
+    untrack(() => ctl.dropEmptyCell());
   });
-  let lit = $derived<ReadonlySet<string> | null>(
-    chain ? new Set(chain.ids) : idea ? new Set(idea.ids) : attack ? new Set([attack.attack.id, ...attack.replies.map((r) => r.id)]) : null,
-  );
 
   // ---- 影片（面板的「影片」分頁）：在任何分頁連點兩下一句就從它開始播；播的時候標出正在播的單位，跟隨時畫布跟著它 ----
   let videoId = $derived(analysis.videoId);
   let player = $state<ReturnType<typeof Player> | null>(null);
-  let playTime = $state(0);
-  let started = $state(false); // 播過或點過單位之後才標出正在播的單位
-  let noSync = $state(false); // 播放器載不進來：只有一般嵌入，不會同步
-  let follow = $state(true);
-  let playingId = $derived(started ? (unitAt(analysis.units, playTime)?.id ?? null) : null);
-  function onTime(t: number) {
-    playTime = t;
-    if (t > 0) started = true;
-  }
-  // 從這個單位開始播，並且重新跟隨。觸控螢幕的連點兩下和瀏覽器的 dblclick 可能都送來：剛剛才從同一句開始播就不理
-  let lastPlay = { id: '', t: 0 };
-  function play(id: string) {
-    const u = byId.get(id);
-    cancelClick();
-    const now = performance.now();
-    if (lastPlay.id === id && now - lastPlay.t < 600) return;
-    if (!u || !videoId || noSync || !player?.seek(u.start)) return;
-    lastPlay = { id, t: now };
-    playTime = u.start;
-    started = true;
-    follow = true;
-  }
-  // 圖上方塊的時間：從那裡播（圖這一區不跟隨）
-  function playAt(t: number) {
-    if (!player?.seek(t)) return;
-    playTime = t;
-    started = true;
-  }
 
   // ---- 畫布：視角、量好的位置 ----
   let view = $state<View>({ x: 0, y: 0, k: 1 });
@@ -200,7 +138,7 @@
     if (layout) ro.observe(layout);
     void document.fonts?.ready.then(() => measure());
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') cancel();
+      if (e.key === 'Escape') ctl.cancel();
     };
     window.addEventListener('keydown', key);
     return () => {
@@ -235,20 +173,19 @@
     if (!b) return null;
     return centerColumn({ x: article.x, w: article.w }, b.y + b.h / 2, freeSpace(), limits, { pad: columnPad, minK: READABLE_K });
   }
-  function goToUnit(id: string) {
-    follow = false;
+  function moveToUnit(id: string) {
     const v = columnAt(id);
     if (v) canvas?.animateTo(v);
   }
   // 全部顯示：整篇文章放進沒被蓋住的空間（面板右邊、小地圖左邊、手機的抽屜上面）
   function fitAll() {
-    follow = false;
+    ctl.userMoved();
     const s = freeSpace();
     const v = fitView(sectionRect, { w: s.right - s.left, h: s.bottom - s.top }, { max: 1 });
     canvas?.animateTo({ ...v, x: v.x + s.left, y: v.y + s.top });
   }
   const zoomBy = (f: number) => {
-    follow = false;
+    ctl.userMoved();
     canvas?.animateTo(zoomAt(view, { x: vp.w / 2, y: vp.h / 2 }, f, limits), 180);
   };
   // 跟隨：正在播的單位不在面板右邊看得到的地方，就移過去（和從面板移動一樣：文章欄在面板和小地圖中間）
@@ -273,150 +210,42 @@
     if (!id || !el.matches(':focus-visible')) return;
     const b = unitBox.get(id);
     if (!b || inView(b)) return;
-    follow = false;
+    ctl.userMoved();
     const s = freeSpace();
     const left = b.x * view.k + view.x;
-    if (left < s.left || left >= s.right) return goToUnit(id);
+    if (left < s.left || left >= s.right) return moveToUnit(id);
     canvas?.animateTo({ ...view, y: (s.top + s.bottom) / 2 - (b.y + b.h / 2) * view.k });
   }
   // 只在正在播的單位換了的時候跟過去（打開跟隨不算：那是按鈕自己移，或連點的那一句本來就在眼前）
   $effect(() => {
-    const id = playingId;
+    const id = ctl.playingId;
     untrack(() => {
-      if (id && follow && ready) followTo(id);
+      if (id && ctl.follow && ready) followTo(id);
     });
   });
-  function toggleFollow() {
-    follow = !follow;
-    if (follow && playingId) followTo(playingId, true);
-  }
   // 收起面板就暫停影片
   $effect(() => {
     if (!panelOpen) untrack(() => player?.pause());
   });
 
-  // ---- 選擇 ----
-  // 換模式：清掉前一個模式選的東西，畫布不動；進討論點就移到選了的討論點的圖，從圖離開就回到逐字稿上它的第一個單位
-  // （已經在逐字稿這一區就不動）
-  function setMode(m: Mode) {
-    hideTip();
-    const left = inGraph ? chain : null;
-    clear();
-    mode = m;
-    if (m === 'chains') {
-      const id = chains.find((c) => c.id === pointId)?.id ?? chains[0]?.id;
-      if (id) showPoint(id);
-    } else {
-      section = 'article';
-      const first = left?.ids.find((id) => unitBox.has(id));
-      if (first) goToUnit(first);
-    }
-  }
-  // 取消（Esc、取消按鈕）：只取消選擇（主張回到清單、攻擊回到表格；討論點留著，只清掉標出來的單位），畫布停在原地
-  function cancel() {
-    clear();
-  }
-  function clear() {
-    cancelClick();
-    graph?.unpick();
-    selected = null;
-    focusId = null;
-    graphFocus = null;
-    hover = null;
-  }
-  // 看一個討論點的圖：unit 是要標出來、放在中間的方塊（沒有就從圖的最上面開始）。圖量好了才移（pending）
-  let pending = $state<{ unit: string | null } | null>(null);
-  function showPoint(id: string, unit: string | null = null) {
-    cancelClick();
-    hideTip();
-    pointId = id;
-    section = 'graph';
-    graphFocus = unit;
-    focusId = null;
-    hover = null;
-    pending = { unit };
-  }
+  // ---- 討論點的圖量好了才移過去（控制器的 pending） ----
   $effect(() => {
-    const p = pending;
+    const p = ctl.pending;
     if (!p || !chain || gFor !== chain.id || !ready || !gBoxes.size) return;
     untrack(() => {
-      pending = null;
+      const unit = ctl.takePending()?.unit ?? null;
       const all = [...gBoxes.values()];
       const top = all.reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x < a.x) ? b : a));
       const first = { x: gAt.x + top.x, y: gAt.y + top.y, w: top.w, h: top.h };
-      canvas?.animateTo(graphView(graphRect, first, p.unit ? boxOf(p.unit) : null, freeSpace(), limits, { pad: phone ? 16 : 32 }));
+      canvas?.animateTo(graphView(graphRect, first, unit ? boxOf(unit) : null, freeSpace(), limits, { pad: phone ? 16 : 32 }));
     });
   });
-  // 方塊上的按鈕：到逐字稿的那個單位（模式還是討論點，這個討論點的單位還是標著）
-  function locate(id: string) {
-    section = 'article';
-    graphFocus = null;
-    graph?.unpick();
-    focusId = id;
-    goToUnit(id);
-  }
-  // 點文章裡的單位：討論點模式下，在討論點裡的單位就到圖上它的方塊：現在選的那個有它就留著，不然選第一個有它的；
-  // 等一下才移（連點兩下是從這一句播影片，不移）。不在任何討論點的只標成焦點；
-  // 其他模式只有標出來的單位可以點（標成焦點），其他的不理
-  const CLICK_WAIT = 220;
-  let clickTimer: ReturnType<typeof setTimeout> | null = null;
-  function cancelClick() {
-    if (clickTimer) clearTimeout(clickTimer);
-    clickTimer = null;
-  }
-  function clickUnit(id: string) {
-    if (mode !== 'chains') {
-      if (lit?.has(id)) focusId = id;
-      return;
-    }
-    cancelClick();
-    focusId = id;
-    hover = null;
-    const cs = chainsOf.get(id);
-    if (!cs) return;
-    clickTimer = setTimeout(() => {
-      clickTimer = null;
-      showPoint(chain && cs.includes(chain.id) ? chain.id : cs[0], id);
-    }, CLICK_WAIT);
-  }
-  // 面板清單裡點一個單位（主張的依據、攻擊和回應）：移到那個單位
-  function chainUnit(id: string) {
-    focusId = id;
-    goToUnit(id);
-  }
-  function selectIdea(key: string) {
-    if (selected?.kind === 'idea' && selected.key === key) return cancel();
-    selected = { kind: 'idea', key };
-    hover = null;
-    ideaAt = 0;
-    const first = ideaOf(key)?.ids[0];
-    focusId = first ?? null;
-    if (first) goToUnit(first);
-  }
-  function stepIdea(by: number) {
-    if (!idea?.ids.length) return;
-    const n = idea.ids.length;
-    ideaAt = (((ideaAt + by) % n) + n) % n; // 一個圈：最後一句的下一句是第一句
-    focusId = idea.ids[ideaAt];
-    goToUnit(focusId);
-  }
-  // 攻擊：點矩陣的一格看它的第一句；上一句、下一句換攻擊。都移到那一句攻擊
-  function showAttack(i: number) {
-    attackAt = i;
-    hover = null;
-    const id = attackItems[i]?.attack.id;
-    focusId = id ?? null;
-    if (id) goToUnit(id);
-  }
-  function selectCell(a: string, t: string) {
-    selected = { kind: 'attack', a, t };
-    showAttack(0);
-  }
   // ---- 連線 ----
   // child 回應 parent
   type Edge = { key: string; d: string; mid: { x: number; y: number }; child: string; parent: string };
   // 要畫的連線（回應的單位 → 被回應的單位）：攻擊是每個回應到那一句攻擊；討論點（線在它的圖上）和主張不畫線
   let pairs = $derived.by<[string, string][]>(() => {
+    const attack = ctl.attack;
     if (attack) return attack.replies.map((r) => [r.id, attack.attack.id] as [string, string]);
     return [];
   });
@@ -469,7 +298,7 @@
     void view;
     untrack(() => (tipTimer || unitTip) && hideTip());
   });
-  onMount(() => () => (hideTip(), cancelClick()));
+  onMount(() => () => (hideTip(), ctl.dispose()));
   const pct = (c: number) => `${Math.round(c * 100)}%`;
 
   // ---- 連線的說明（浮動卡片） ----
@@ -486,7 +315,7 @@
       return;
     }
     const r = el.getBoundingClientRect();
-    const f = untrack(() => focusId);
+    const f = untrack(() => ctl.focusId);
     const fr = f ? document.querySelector(`[data-unit="${f}"]`)?.getClientRects()[0] : null;
     cardAt = placeCard({ x: h.x, y: h.y }, { w: r.width, h: r.height }, { w: window.innerWidth, h: window.innerHeight }, { avoid: fr ? [{ x: fr.left, y: fr.top, w: fr.width, h: fr.height }] : [] });
   });
@@ -501,7 +330,7 @@
     return heads.map((p, i) => ({ y: p.rect.y, h: (heads[i + 1]?.rect.y ?? world.h) - p.rect.y, kind: p.heading!, label: analysis.L('section', p.heading!) }));
   });
   function jump(p: { x: number; y: number }) {
-    follow = false;
+    ctl.userMoved();
     canvas?.stop();
     view = bound({ ...view, x: vp.w / 2 - p.x * view.k, y: vp.h / 2 - p.y * view.k });
   }
@@ -515,6 +344,7 @@
       : paraBox.map((p) => ({ rect: p.rect, color: analysis.who(p.speaker).color })),
   );
   let mapPlaying = $derived.by(() => {
+    const playingId = ctl.playingId;
     if (!playingId) return null;
     if (!inGraph) return unitBox.get(playingId) ?? null;
     const b = boxOf(playingId);
@@ -527,12 +357,12 @@
 
 {#snippet videoPart()}
   <div class="ex-video" id="explore-video">
-    <Player bind:this={player} {videoId} {onTime} onUnavailable={() => (noSync = true)} />
-    {#if noSync}
+    <Player bind:this={player} {videoId} onTime={(t) => ctl.onTime(t)} onUnavailable={() => ctl.unavailable()} />
+    {#if ctl.noSync}
       <p class="ex-vnote" id="video-no-sync">影片無法跟著文字同步。</p>
     {:else}
       <div class="ex-vbar">
-        <button type="button" class="btn small" id="follow" aria-pressed={follow} onclick={toggleFollow}>{follow ? '跟隨中' : '跟隨'}</button>
+        <button type="button" class="btn small" id="follow" aria-pressed={ctl.follow} onclick={() => ctl.toggleFollow()}>{ctl.follow ? '跟隨中' : '跟隨'}</button>
         <span class="ex-vhint" id="video-hint">連點兩下句子開始播放影片</span>
       </div>
     {/if}
@@ -555,10 +385,10 @@
 
   <div class="ex-main">
     <div class="ex-stage">
-      <ExploreCanvas bind:this={canvas} bind:view bind:viewport {limits} {bound} onBackground={clear} onUserMove={() => (follow = false)}>
+      <ExploreCanvas bind:this={canvas} bind:view bind:viewport {limits} {bound} onBackground={() => ctl.cancel()} onUserMove={() => ctl.userMoved()}>
         <div class="ex-layout" bind:this={layout} onfocusin={focusIn}>
           <div class="ex-sec" id="ex-transcript" class:off={inGraph} inert={inGraph}>
-          <ExploreArticle {paras} who={analysis.who} L={analysis.L} {fnOf} {lit} {focusId} {playingId} inChain={(id) => mode === 'chains' && chainsOf.has(id)} onUnit={clickUnit} onPlay={play} onHover={hoverUnit} onLeave={leaveUnit} />
+          <ExploreArticle {paras} who={analysis.who} L={analysis.L} {fnOf} {lit} focusId={ctl.focusId} playingId={ctl.playingId} inChain={(id) => ctl.mode === 'chains' && ctl.pointsOf.has(id)} onUnit={(id) => ctl.clickUnit(id)} onPlay={(id) => ctl.play(id)} onHover={hoverUnit} onLeave={leaveUnit} />
           <svg class="ex-lines" width={world.w} height={world.h} aria-hidden={edges.length ? undefined : 'true'}>
             <defs>
               <marker id="ex-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" /></marker>
@@ -591,13 +421,13 @@
                   {byId}
                   who={analysis.who}
                   fixed
-                  focus={graphFocus}
-                  playing={playingId}
-                  onSeek={videoId && !noSync ? playAt : undefined}
-                  onReplied={(list) => (replied = list)}
+                  focus={ctl.graphFocus}
+                  playing={ctl.playingId}
+                  onSeek={videoId && !ctl.noSync ? (t) => ctl.playAt(t) : undefined}
+                  onReplied={(list) => (ctl.replied = list)}
                   refTitle={(id) => titleOf.get(id) ?? ''}
-                  onJump={(point, unit) => showPoint(point, unit)}
-                  onLocate={locate}
+                  onJump={(point, unit) => ctl.showPoint(point, unit)}
+                  onLocate={(id) => ctl.locate(id)}
                   onLayout={(boxes, size) => ((gBoxes = boxes), (gSize = size), (gFor = c.id))}
                 />
               {/key}
@@ -606,25 +436,25 @@
         </div>
       </ExploreCanvas>
 
-      <ExplorePanel {mode} onMode={setMode} bind:open={panelOpen} video={videoId ? videoPart : undefined}>
+      <ExplorePanel mode={ctl.mode} onMode={(m) => ctl.setMode(m)} bind:open={panelOpen} video={videoId ? videoPart : undefined}>
         {#snippet children(open)}
-          {#if mode === 'composition'}
-            <Switcher id="section" prevLabel="上一種段落" nextLabel="下一種段落" onPrev={analysis.sections?.length ? () => turnSection(-1) : undefined} onNext={analysis.sections?.length ? () => turnSection(1) : undefined}>
-              {#if analysis.sections?.length}<span class="count">段落</span> <span class="sw-sub" id="section-name" data-section={only}>{only === 'all' ? '全部' : analysis.L('section', only)}</span>{:else}發言組成{/if}
+          {#if ctl.mode === 'composition'}
+            <Switcher id="section" prevLabel="上一種段落" nextLabel="下一種段落" onPrev={analysis.sections?.length ? () => ctl.turnSection(-1) : undefined} onNext={analysis.sections?.length ? () => ctl.turnSection(1) : undefined}>
+              {#if analysis.sections?.length}<span class="count">段落</span> <span class="sw-sub" id="section-name" data-section={ctl.only}>{ctl.only === 'all' ? '全部' : analysis.L('section', ctl.only)}</span>{:else}發言組成{/if}
             </Switcher>
             {#if open}
               <div class="ep-body ep-comp" id="composition-body">
-                <Composition {analysis} filter={false} bind:only />
+                <Composition {analysis} filter={false} bind:only={ctl.only} />
               </div>
             {/if}
-          {:else if mode === 'chains'}
-            <ChainMode {rows} analyzed={analysis.points !== null} selectedId={chain?.id ?? null} {replied} {byId} who={analysis.who} onSelect={(id) => showPoint(id)} {open} />
-          {:else if mode === 'attacks'}
-            <AttackMode {analysis} {cell} items={attackItems} index={attackIdx} {focusId} {open}
-              onCell={selectCell} onIndex={showAttack} onBack={clear} onUnit={chainUnit} onPlay={play} />
-          {:else if mode === 'conclusion'}
-            <ConclusionMode summary={analysis.summary} who={analysis.who} selected={selected?.kind === 'idea' ? selected.key : null} at={ideaAt} units={ideaUnits} {focusId} {open}
-              onIdea={selectIdea} onStep={stepIdea} onUnit={chainUnit} onPlay={play} onCancel={cancel} />
+          {:else if ctl.mode === 'chains'}
+            <ChainMode {rows} analyzed={analysis.points !== null} selectedId={chain?.id ?? null} replied={ctl.replied} {byId} who={analysis.who} onSelect={(id) => ctl.showPoint(id)} {open} />
+          {:else if ctl.mode === 'attacks'}
+            <AttackMode {analysis} cell={ctl.cell} items={ctl.attackItems} index={ctl.attackIdx} focusId={ctl.focusId} {open}
+              onCell={(a, t) => ctl.selectCell(a, t)} onIndex={(i) => ctl.showAttack(i)} onBack={() => ctl.cancel()} onUnit={(id) => ctl.showUnit(id)} onPlay={(id) => ctl.play(id)} />
+          {:else if ctl.mode === 'conclusion'}
+            <ConclusionMode summary={analysis.summary} who={analysis.who} cand={ctl.conclusion.cand} dir={ctl.conclusion.dir} selected={ctl.selected?.kind === 'idea' ? ctl.selected.key : null} idea={ctl.idea} at={ctl.ideaAt} units={ctl.ideaUnits} focusId={ctl.focusId} {open}
+              onCand={(by) => ctl.turnCand(by)} onDir={(by) => ctl.turnDir(by)} onIdea={(key) => ctl.selectIdea(key)} onStep={(by) => ctl.stepIdea(by)} onUnit={(id) => ctl.showUnit(id)} onPlay={(id) => ctl.play(id)} onCancel={() => ctl.cancel()} />
           {/if}
         {/snippet}
       </ExplorePanel>
@@ -647,7 +477,7 @@
         {#if f.jev !== undefined}<p class="uc-model" data-jev={kind}>Haiku 重選，Jev：{analysis.L(kind, f.jev)}{f.conf !== undefined ? ` ${pct(f.conf)}` : ''}</p>{/if}
         {#if f.changed}<p class="uc-model" data-model={kind}>使用者改過，模型：{analysis.L(kind, f.model)}{f.conf !== undefined ? ` ${pct(f.conf)}` : ''}</p>{/if}
       {/each}
-      {#if videoId && !noSync}<p class="uc-hint" id="unit-card-hint">連點兩下從這句開始放影片</p>{/if}
+      {#if videoId && !ctl.noSync}<p class="uc-hint" id="unit-card-hint">連點兩下從這句開始放影片</p>{/if}
     </div>
   {/if}
 
