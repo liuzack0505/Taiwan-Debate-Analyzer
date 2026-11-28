@@ -262,22 +262,6 @@ export function findCueIndex(cues: Pick<Cue, 'start'>[], t: number): number {
   return found;
 }
 
-export interface Correction {
-  from: string;
-  to: string;
-  count?: number;
-}
-
-// 套用人名校正：只改 text，保留時間；被改過的段落留下 orig
-export function applyCorrections(cues: Cue[], corrections: Correction[] | null | undefined): Cue[] {
-  if (!corrections?.length) return cues;
-  return cues.map((c) => {
-    let t = c.text;
-    for (const { from, to } of corrections) t = t.split(from).join(to);
-    return t === c.text ? c : { ...c, text: t, orig: c.orig ?? c.text };
-  });
-}
-
 // ---- 講者標記（marks）：使用者標記換人點，這裡換算成每個 cue 的講者與段落（網頁和伺服器共用）----
 
 export const OTHER = 'other';

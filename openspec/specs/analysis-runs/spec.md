@@ -93,7 +93,7 @@ The user SHALL be able to open any recorded run to see its saved results, and fo
 
 #### Scenario: Reopen a finished run
 - **WHEN** the user opens a run whose transcript, speaker and analysis steps are done, with or without a summary
-- **THEN** the transcript, speakers, any saved corrections, the analysis results and any saved summary are shown as they were saved, without any model or network call
+- **THEN** the transcript, speakers, the analysis results and any saved summary are shown as they were saved, without any model or network call
 
 #### Scenario: Resume after failed split
 - **WHEN** the user opens a run whose transcript step is done and speaker step failed

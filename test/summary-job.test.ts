@@ -24,7 +24,7 @@ const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.m
 const truth: string[] = JSON.parse(readFileSync(new URL('../scripts/sample-truth.json', import.meta.url), 'utf8'));
 const candidates = sample.candidates.map((c, i): Candidate => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
 const transcript = { cues: sample.cues };
-const speakers = { candidates, speakers: truth, corrections: [], segments: [] };
+const speakers = { candidates, speakers: truth, segments: [] };
 const file = (id: string, name: string) => path.join(runs.runsDir(), id, name);
 const built = buildItems({ transcript, speakers });
 const groups = built.sents.map((s) => s.cue); // 一句一個單位（和沒有模型時切分單位的結果一樣）

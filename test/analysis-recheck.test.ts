@@ -55,7 +55,7 @@ const candidates = sample.candidates.map((c, i): Candidate => ({ id: `c${i + 1}`
 async function readyRun() {
   const { id } = await runs.createRun({ source: { kind: 'sample' } });
   await runs.completeStage(id, 'transcript', { cues: sample.cues });
-  await runs.completeStage(id, 'speakers', { candidates, speakers: truth, corrections: [], segments: [] }, { candidates });
+  await runs.completeStage(id, 'speakers', { candidates, speakers: truth, segments: [] }, { candidates });
   await splitUnits(id);
   return id;
 }

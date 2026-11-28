@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { applyCorrections } from '../src/lib/shared/segment.ts';
 import type { ChatMessage } from '../src/lib/server/model-call.ts';
 import { chatFull, type ChatInput } from '../src/lib/server/model-call.ts';
 import { textOf, usingModel } from './helpers/model.ts';
@@ -28,14 +27,6 @@ https://youtube.com/live/FS751lDIqDs`;
 
 const N = 20;
 const seg = (speaker: string, from: number, to: number, extra = {}) => ({ speaker, from, to, trimmed: false, reason: null, ...extra });
-
-test('applyCorrections replaces text, keeps timing and original text', () => {
-  const cues = [{ start: 1, end: 2, text: '李靖勇主持' }, { start: 2, end: 3, text: '沒有人名' }];
-  const out = applyCorrections(cues, [{ from: '李靖勇', to: '李進勇', count: 1 }]);
-  assert.deepEqual(out[0], { start: 1, end: 2, text: '李進勇主持', orig: '李靖勇主持' });
-  assert.equal(out[1], cues[1]);
-  assert.equal(applyCorrections(cues, []), cues);
-});
 
 // ---- 候選人（自動找出來） ----
 

@@ -25,7 +25,6 @@ const speakers = {
   marks: [{ cue: 2, speaker: 'mod' }, { cue: 4, speaker: 'c1' }],
   speakers: cues.map((_, i) => (i < 4 ? 'mod' : 'c1')),
   segments: [{ speaker: 'mod', from: 0, to: 1, trimmed: true, reason: 'pre-show' }],
-  corrections: [],
 };
 const analysis = { labels: [['s2', { function: 'policy' }]], overrides: [], edits: {}, links: [], complete: true, groups: [0, 2, 4, 6] };
 const fullRun = (id: string, over: Record<string, unknown> = {}) => ({ run: { id, version: 1, source: { kind: 'youtube', videoId: 'v' }, candidates, stages: stages() }, transcript: { cues }, speakers, units: null, analysis, summary: null, ...over });

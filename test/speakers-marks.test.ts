@@ -75,15 +75,13 @@ test('changing the assignment of a run with an analysis discards the analysis', 
   assert.equal(g.analysis, null);
 });
 
-test('a run saved by the earlier automatic split keeps its corrections and meta when the assignment is saved', async () => {
+test('a run saved by the earlier automatic split keeps its meta when the assignment is saved', async () => {
   const id = await newRun();
-  const corrections = [{ from: '同友宜', to: '侯友宜', count: 3 }];
   await runs.completeStage(id, 'speakers', {
-    model: 'm', tier: 1, candidates: cands, moderator: '李進勇', segments: [{ speaker: 'host', from: 0, to: 39, trimmed: false }], speakers: new Array(40).fill('mod'), corrections, trimmedSeconds: 0, usedMeta: true, meta: { title: 'T', description: 'D' },
+    model: 'm', tier: 1, candidates: cands, moderator: '李進勇', segments: [{ speaker: 'host', from: 0, to: 39, trimmed: false }], speakers: new Array(40).fill('mod'), trimmedSeconds: 0, usedMeta: true, meta: { title: 'T', description: 'D' },
   }, { candidates: cands });
   await call('PUT', `/api/runs/${id}/speakers`, { candidates: cands, marks: [{ cue: 5, speaker: 'c2' }] });
   const s = (await get(id)).speakers;
-  assert.deepEqual(s.corrections, corrections);
   assert.deepEqual(s.meta, { title: 'T', description: 'D' });
   assert.equal(s.moderator, '李進勇');
   assert.equal(s.tier, 1);
@@ -98,7 +96,7 @@ test('suggest with no key: every voice turn is a turn point to choose; user mark
   ];
   await runs.completeStage(id, 'transcript', { cues, title: 't', voices });
   await runs.completeStage(id, 'speakers', {
-    manual: true, tier: 1, candidates: cands, moderator: '李進勇', segments: [], speakers: new Array(40).fill('mod'), corrections: [], trimmedSeconds: 0, usedMeta: false, meta: null,
+    manual: true, tier: 1, candidates: cands, moderator: '李進勇', segments: [], speakers: new Array(40).fill('mod'), trimmedSeconds: 0, usedMeta: false, meta: null,
     marks: [{ cue: 5, speaker: 'c2', suggested: true }, { cue: 15, speaker: 'c2' }, { cue: 30, speaker: 'skip' }],
   }, { candidates: cands });
   const r = await call('POST', `/api/runs/${id}/speakers/suggest`);

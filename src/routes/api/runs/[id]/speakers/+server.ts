@@ -21,6 +21,6 @@ export const PUT: RequestHandler = ({ params, request }) =>
     if (!Array.isArray(b.speakers) || b.speakers.length !== n || !b.speakers.every((x: unknown) => typeof x === 'string')) throw badBody('speakers 的筆數要和逐字稿一樣');
     if (!Array.isArray(b.candidates) || b.candidates.length > 12 || !b.candidates.every((c: { id?: unknown; name?: unknown }) => typeof c?.id === 'string' && typeof c?.name === 'string')) throw badBody('candidates 格式不對');
     const candidates = b.candidates.map((c: { id: string; name: string; number?: number | null }) => ({ id: c.id, number: c.number ?? null, name: c.name.slice(0, 40) }));
-    const data = { model: 'sample', tier: null, candidates, moderator: null, segments: [], speakers: b.speakers, corrections: [], trimmedSeconds: 0, usedMeta: false, meta: null };
+    const data = { model: 'sample', tier: null, candidates, moderator: null, segments: [], speakers: b.speakers, trimmedSeconds: 0, usedMeta: false, meta: null };
     return { run: await runs.completeStage(params.id, 'speakers', data, { candidates }) };
   });

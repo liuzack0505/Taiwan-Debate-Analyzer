@@ -3,7 +3,6 @@
 import { goto } from '$app/navigation';
 import { SvelteMap } from 'svelte/reactivity';
 import {
-  applyCorrections,
   buildSentences,
   markTrimmed,
   MIN_UNIT_CHARS,
@@ -82,10 +81,9 @@ export class AppState {
   turnMarks = $state<Mark[]>([]); // 使用者標的換人點（不是 Jev 的標點 marks）
   warning = $state<string | null>(null);
   source = $state<SourceInfo | null>(null);
-  rawCues = $state<Cue[]>([]); // 存好的原始逐字稿；cues 是套用人名校正與略過標記的版本
+  rawCues = $state<Cue[]>([]); // 存好的逐字稿；cues 是加上略過標記的版本
   cues = $state<Cue[]>([]);
   speakers = $state<string[]>([]);
-  corrections = $state<{ from: string; to: string; count?: number }[]>([]);
   split = $state<Split>({ state: 'idle', error: '' });
   splitText = $state(''); // 找候選人進行中的文字（等了幾秒）
   fixedSpeakers = $state<string[] | null>(null); // 範例資料自帶的講者（不能改）
@@ -530,7 +528,6 @@ export class AppState {
         this.turnMarks = [];
         this.segments = [];
         this.speakers = [];
-        this.corrections = [];
         this.warning = null;
         this.split = { state: 'idle', error: '' };
         this.showSteps = false;
@@ -626,11 +623,10 @@ export class AppState {
       this.moderator = speakers.moderator ?? null;
       this.segments = speakers.segments || [];
       this.speakers = speakers.speakers;
-      this.corrections = speakers.corrections || [];
       this.turnMarks = this.fixedSpeakers ? [] : speakers.marks;
       this.sections = speakers.sections ?? null;
       this.warning = null;
-      this.cues = markTrimmed(applyCorrections(this.rawCues, this.corrections), this.segments);
+      this.cues = markTrimmed(this.rawCues, this.segments);
       this.split = { state: 'ok', error: '' };
     } else {
       this.candidates = [];
@@ -640,7 +636,6 @@ export class AppState {
       this.moderator = null;
       this.segments = [];
       this.speakers = new Array(this.cues.length).fill(MOD);
-      this.corrections = [];
       this.split = { state: 'idle', error: '' };
     }
     this.showSteps = true;
@@ -681,7 +676,7 @@ export class AppState {
   applyTurnMarks() {
     this.speakers = speakersFromMarks(this.turnMarks, this.rawCues.length);
     this.segments = segmentsFromMarks(this.turnMarks, this.candidates, this.rawCues);
-    this.cues = markTrimmed(applyCorrections(this.rawCues, this.corrections), this.segments);
+    this.cues = markTrimmed(this.rawCues, this.segments);
   }
   labelAt(i: number) {
     let sp = MOD;
@@ -716,7 +711,6 @@ export class AppState {
     this.split = { state: 'running', error: '' };
     this.localStage('speakers', 'running');
     this.turnMarks = [];
-    this.corrections = [];
     if (!keepCandidates) this.candidates = [];
     this.warning = null;
     this.applyTurnMarks();
@@ -734,7 +728,6 @@ export class AppState {
       if (token !== this.#loadToken) return; // 已經看別筆：結果伺服器已經存好，這裡不動畫面
       this.candidates = r.candidates.map((c: Candidate) => ({ id: c.id, number: c.number ?? null, name: c.name }));
       this.moderator = r.moderator ?? null;
-      this.corrections = r.corrections || [];
       this.turnMarks = r.marks || [];
       this.warning = r.warning || null;
       this.applyTurnMarks();

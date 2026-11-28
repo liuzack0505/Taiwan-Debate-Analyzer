@@ -31,7 +31,6 @@ export interface SpeakersData {
   marks: Mark[];
   segments: ReturnType<typeof segmentsFromMarks>;
   speakers: string[];
-  corrections: { from: string; to: string }[];
   trimmedSeconds: number;
   usedMeta: boolean;
   meta: { title: string; description: string } | null;
@@ -41,7 +40,7 @@ export interface SpeakersData {
   modelCost?: number;
 }
 
-// 算出要存的講者結果。saved：這筆原本存的（保留舊的 corrections、meta 等）。sections：使用者這次送來的段落（沒送就保留原本存的）。
+// 算出要存的講者結果。saved：這筆原本存的（保留 meta 等）。sections：使用者這次送來的段落（沒送就保留原本存的）。
 // kinds：講者模型建議的種類（輪次開頭的 cue → 種類），只補還沒有種類的輪次
 export function assignment({ candidates, marks, cues, saved = {}, sections, kinds }: { candidates: Candidate[]; marks: unknown; cues: Cue[]; saved?: Partial<SpeakersData> & Record<string, unknown>; sections?: unknown; kinds?: Map<number, SectionKind> }): SpeakersData {
   let cleanSections: Section[] | undefined;
@@ -68,7 +67,6 @@ export function assignment({ candidates, marks, cues, saved = {}, sections, kind
     marks: clean,
     segments,
     speakers,
-    corrections: saved.corrections ?? [],
     trimmedSeconds: trimmedSeconds(segments),
     usedMeta: saved.usedMeta ?? false,
     meta: saved.meta ?? null,

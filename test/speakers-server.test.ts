@@ -60,7 +60,7 @@ const payload = {
   candidates: [{ id: 'cX', name: '不該被採用' }], // 舊用戶端還會送 candidates：一律忽略
 };
 
-test('candidates are found by the server and everything starts as the host: no marks, no corrections, no model split', async () => {
+test('candidates are found by the server and everything starts as the host: no marks, no model split', async () => {
   mode = 'good';
   discoveryReplies.length = 0;
   const r = await result(await post(base, { ...payload, candidates: [{ id: 'zzz', name: '被忽略的人' }] })); // 請求裡的 candidates 一律忽略
@@ -73,7 +73,6 @@ test('candidates are found by the server and everything starts as the host: no m
   assert.equal(r.speakers.length, sample.cues.length);
   assert.ok(r.speakers.every((x: string) => x === 'mod'));
   assert.deepEqual(r.segments.map((g: { state: number; speaker: string; from: number; to: number; trimmed: boolean }) => [g.state, g.speaker, g.from, g.to, g.trimmed]), [[1, 'host', 0, sample.cues.length - 1, false]]);
-  assert.deepEqual(r.corrections, []);
   assert.equal(r.trimmedSeconds, 0);
 });
 

@@ -49,7 +49,7 @@ const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.m
 const truth: string[] = JSON.parse(readFileSync(new URL('../scripts/sample-truth.json', import.meta.url), 'utf8'));
 const candidates = sample.candidates.map((c, i): Candidate => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
 const transcript = { cues: sample.cues };
-const speakers = { candidates, speakers: truth, corrections: [], segments: [] };
+const speakers = { candidates, speakers: truth, segments: [] };
 
 async function readyRun(tr = transcript) {
   const { id } = await runs.createRun({ source: { kind: 'sample' } });

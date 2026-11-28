@@ -4,7 +4,7 @@
 import './env.ts'; // 這個模組載入時就讀設定，要先讀 .env
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { applyCorrections, buildSentences, CURRENT_UNITS, hasSentencePunctuation, markTrimmed, MIN_UNIT_CHARS } from '../shared/segment.ts';
+import { buildSentences, CURRENT_UNITS, hasSentencePunctuation, markTrimmed, MIN_UNIT_CHARS } from '../shared/segment.ts';
 import type { Candidate, Cue, Label, Point, Run, Sentence, UnitLink } from '../shared/types.ts';
 import { exchangeView, type Section } from '../shared/exchanges.ts';
 import { classify, jevModel, mapPool, type ClassifyItem } from './jev.ts';
@@ -36,7 +36,6 @@ export function candidateLabels(candidates: Pick<Candidate, 'id' | 'name' | 'num
 /** speakers.json 裡分析會用到的部分 */
 export interface SpeakersFile {
   candidates?: Candidate[];
-  corrections?: { from: string; to: string }[];
   segments?: { from: number; to: number; trimmed: boolean; reason: string | null }[];
   speakers: string[];
   sections?: Section[];
@@ -62,7 +61,7 @@ export interface Built {
 
 export function buildItems({ transcript, speakers, groups, minChars, contextBefore = CONTEXT_BEFORE, contextAfter = CONTEXT_AFTER }: BuildInput): Built {
   const cands = candidateLabels(speakers.candidates || []);
-  const cues = markTrimmed(applyCorrections(transcript.cues, speakers.corrections || []), speakers.segments || []);
+  const cues = markTrimmed(transcript.cues, speakers.segments || []);
   const who = speakers.speakers.map((sp, i) => (cues[i]?.trimmed ? 'trimmed' : sp));
   const sents = buildSentences(cues, who, { version: CURRENT_UNITS, groups, minChars });
   const ids = new Set(cands.map((c) => c.id));

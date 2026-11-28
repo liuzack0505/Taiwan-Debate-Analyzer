@@ -40,7 +40,7 @@ for (const t of fixture.turns) {
 // 段落：使用者會一輪一輪分類；這裡用文字紀錄的段落當成使用者的選擇
 const sectionsOfFixture = sectionsFromTurns(turnRanges, fixture.turns.map((t) => t.section));
 const transcript = { cues };
-const speakers = { candidates, speakers: speakerOf, corrections: [], segments: [], sections: sectionsOfFixture };
+const speakers = { candidates, speakers: speakerOf, segments: [], sections: sectionsOfFixture };
 
 async function readyRun() {
   const { id } = await runs.createRun({ source: { kind: 'paste' } });

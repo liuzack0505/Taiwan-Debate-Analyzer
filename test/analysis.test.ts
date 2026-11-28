@@ -24,7 +24,7 @@ const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.m
 const truth: string[] = JSON.parse(readFileSync(new URL('../scripts/sample-truth.json', import.meta.url), 'utf8'));
 const candidates = sample.candidates.map((c, i): Candidate => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
 const transcript = { cues: sample.cues };
-const speakers = { candidates, speakers: truth, corrections: [], segments: [] };
+const speakers = { candidates, speakers: truth, segments: [] };
 const file = (id: string, name: string) => path.join(runs.runsDir(), id, name);
 
 // 一筆切分完成、可以分析的分析
@@ -171,14 +171,14 @@ test('buildItems: each item carries the next 2 units as contextAfter in the same
 test('buildItems: a stretch the user marked as skip is not classified, and marks derive the same items as the plain speakers', () => {
   // truth 的講者轉成標記，再在候選人發言中間標一段略過
   const marks = marksFromSpeakers(truth);
-  const plain = buildItems({ transcript, speakers: { candidates, speakers: speakersFromMarks(marks, truth.length), segments: segmentsFromMarks(marks, candidates, sample.cues), corrections: [] } });
+  const plain = buildItems({ transcript, speakers: { candidates, speakers: speakersFromMarks(marks, truth.length), segments: segmentsFromMarks(marks, candidates, sample.cues) } });
   assert.deepEqual(plain.items.map((i) => [i.id, i.text]), buildItems({ transcript, speakers }).items.map((i) => [i.id, i.text]));
   const first = marks.find((m) => m.speaker.startsWith('c'))!;
   const skipFrom = first.cue + 1;
   const skipTo = first.cue + 4;
   const next = marks.find((m) => m.cue > skipTo);
   const withSkip = [...marks.filter((m) => m.cue < skipFrom), { cue: skipFrom, speaker: 'skip' }, { cue: skipTo + 1, speaker: first.speaker }, ...marks.filter((m) => m.cue > skipTo + 1)];
-  const sp = { candidates, speakers: speakersFromMarks(withSkip, truth.length), segments: segmentsFromMarks(withSkip, candidates, sample.cues), corrections: [] };
+  const sp = { candidates, speakers: speakersFromMarks(withSkip, truth.length), segments: segmentsFromMarks(withSkip, candidates, sample.cues) };
   const skipped = buildItems({ transcript, speakers: sp });
   const skippedText = sample.cues.slice(skipFrom, skipTo + 1).map((c) => c.text).join('');
   assert.ok(skippedText.length > 10 && next);

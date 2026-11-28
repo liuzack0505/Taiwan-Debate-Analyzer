@@ -51,7 +51,7 @@ async function runWith(voices: unknown[] | undefined, saved: Record<string, unkn
   const { json } = await fetch(`${app.url}/api/runs`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: { kind: 'paste' } }) }).then(async (r) => ({ json: await r.json() }));
   const id = json.run.id as string;
   await runs.completeStage(id, 'transcript', { cues, title: 't', ...(voices ? { voices } : {}) });
-  await runs.completeStage(id, 'speakers', { manual: true, tier: 1, candidates: cands, moderator: '李進勇', segments: [], speakers: new Array(40).fill('mod'), corrections: [], trimmedSeconds: 0, usedMeta: false, meta: null, marks: [], ...saved }, { candidates: cands });
+  await runs.completeStage(id, 'speakers', { manual: true, tier: 1, candidates: cands, moderator: '李進勇', segments: [], speakers: new Array(40).fill('mod'), trimmedSeconds: 0, usedMeta: false, meta: null, marks: [], ...saved }, { candidates: cands });
   return id;
 }
 
