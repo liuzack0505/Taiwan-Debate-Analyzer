@@ -3,8 +3,8 @@
 
 import './env.ts'; // 這個模組載入時就讀設定，要先讀 .env
 import { askChecked, ModelCallError, type ChatMessage } from './model-call.ts';
-import { MOD, OTHER, SKIP, marksFromSpeakers, trimmedFlags } from '../shared/segment.ts';
-import type { Candidate, Cue, Mark, Progress, Segment, SpeakerId } from '../shared/types.ts';
+import { MOD, OTHER, SKIP } from '../shared/segment.ts';
+import type { Candidate, Cue, Mark, Progress, SpeakerId } from '../shared/types.ts';
 
 // 換算（speakersFromMarks 等）在 src/lib/shared/segment.ts，網頁和伺服器共用；這裡重新匯出
 export { MOD, OTHER, SKIP, SKIP_REASON, candidateName, marksFromSpeakers, segmentsFromMarks, speakersFromMarks, trimmedFlags, trimmedSeconds } from '../shared/segment.ts';
@@ -36,9 +36,8 @@ export function validateMarks(marks: unknown, { n, speakerIds }: { n: number; sp
 
 // 把新的建議換人點併進這筆已存的標記：使用者自己標的（沒有 suggested）一律保留，舊的建議換成新的；
 // 新建議落在使用者標過的 cue 上就不用；前一個標記已經是同一位講者的建議沒有意義，也不用
-export function mergeSuggestedMarks({ saved, suggestions, cues }: { saved: { marks?: Mark[]; speakers?: SpeakerId[]; segments?: Segment[] }; suggestions: Mark[]; cues: Cue[] }): Mark[] {
-  const current: Mark[] = saved.marks ?? marksFromSpeakers(saved.speakers!, trimmedFlags(saved.segments, cues.length));
-  const mine = current.filter((m) => !m.suggested);
+export function mergeSuggestedMarks({ saved, suggestions }: { saved: { marks: Mark[] }; suggestions: Mark[] }): Mark[] {
+  const mine = saved.marks.filter((m) => !m.suggested);
   const taken = new Set(mine.map((m) => m.cue));
   let prev: SpeakerId = MOD;
   return [...mine, ...suggestions.filter((m) => !taken.has(m.cue))]

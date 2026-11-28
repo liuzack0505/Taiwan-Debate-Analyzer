@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll as after, beforeAll as before, test } from 'vitest';
 import { startApp, type RunningApp } from './helpers/app.ts';
+import { analysisFile, speakersFile } from './helpers/saved-run.ts';
 
 process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-marks-')), 'data');
 const runs = await import('../src/lib/server/runs.ts');
@@ -67,7 +68,7 @@ test('an invalid save is rejected and the saved assignment is unchanged', async 
 test('changing the assignment of a run with an analysis discards the analysis', async () => {
   const id = await newRun();
   await call('PUT', `/api/runs/${id}/speakers`, { candidates: cands, marks: [{ cue: 3, speaker: 'c1' }] });
-  await runs.completeStage(id, 'analysis', { labels: [], complete: true });
+  await runs.completeStage(id, 'analysis', analysisFile());
   assert.equal((await get(id)).run.stages.analysis.status, 'done');
   await call('PUT', `/api/runs/${id}/speakers`, { candidates: cands, marks: [{ cue: 4, speaker: 'c1' }] });
   const g = await get(id);
@@ -77,9 +78,7 @@ test('changing the assignment of a run with an analysis discards the analysis', 
 
 test('a run saved by the earlier automatic split keeps its meta when the assignment is saved', async () => {
   const id = await newRun();
-  await runs.completeStage(id, 'speakers', {
-    model: 'm', tier: 1, candidates: cands, moderator: '李進勇', segments: [{ speaker: 'host', from: 0, to: 39, trimmed: false }], speakers: new Array(40).fill('mod'), trimmedSeconds: 0, usedMeta: true, meta: { title: 'T', description: 'D' },
-  }, { candidates: cands });
+  await runs.completeStage(id, 'speakers', speakersFile({ model: 'm', tier: 1, candidates: cands, moderator: '李進勇', speakers: new Array(40).fill('mod'), usedMeta: true, meta: { title: 'T', description: 'D' } }), { candidates: cands });
   await call('PUT', `/api/runs/${id}/speakers`, { candidates: cands, marks: [{ cue: 5, speaker: 'c2' }] });
   const s = (await get(id)).speakers;
   assert.deepEqual(s.meta, { title: 'T', description: 'D' });
@@ -130,7 +129,7 @@ test('saving the same turns again (only the suggested flags changed) keeps a fin
   const id = await newRun();
   const marks = [{ cue: 3, speaker: 'c1', suggested: true }, { cue: 10, speaker: 'mod' }];
   await call('PUT', `/api/runs/${id}/speakers`, { candidates: cands, marks });
-  await runs.completeStage(id, 'analysis', { labels: [], complete: true });
+  await runs.completeStage(id, 'analysis', analysisFile());
   const confirmed = marks.map(({ cue, speaker }) => ({ cue, speaker }));
   assert.equal((await call('PUT', `/api/runs/${id}/speakers`, { candidates: cands, marks: confirmed })).status, 200);
   const g = await get(id);
@@ -145,7 +144,7 @@ test('after a speaker change only the changed turns lose their units; the unit s
   // 輪次：主持人 0–2、c1 3–9、主持人 10–19、c2 20–39，每一輪都切好了
   const unit = (speaker: string, from: number, to: number) => ({ speaker, from, to, starts: [from], fallback: false });
   await runs.completeStage(id, 'units', { model: 'm', turns: [unit('mod', 0, 2), unit('c1', 3, 9), unit('mod', 10, 19), unit('c2', 20, 39)] });
-  await runs.completeStage(id, 'analysis', { labels: [], complete: true });
+  await runs.completeStage(id, 'analysis', analysisFile());
   // 把 c2 的換人點移到 25：主持人 10–24 和 c2 25–39 這兩輪變了
   await call('PUT', `/api/runs/${id}/speakers`, { candidates: cands, marks: [marks[0], marks[1], { cue: 25, speaker: 'c2' }] });
   let g = await get(id);
@@ -161,7 +160,7 @@ test('after a speaker change only the changed turns lose their units; the unit s
   // 只改候選人的名字：輪次都一樣，每一輪都還有單位，這一步又算做完（分析一樣要重做）
   await call('PUT', `/api/runs/${id}/speakers`, { candidates: cands, marks });
   await runs.completeStage(id, 'units', { model: 'm', turns: [unit('mod', 0, 2), unit('c1', 3, 9), unit('mod', 10, 19), unit('c2', 20, 39)] });
-  await runs.completeStage(id, 'analysis', { labels: [], complete: true });
+  await runs.completeStage(id, 'analysis', analysisFile());
   await call('PUT', `/api/runs/${id}/speakers`, { candidates: [cands[0], { ...cands[1], name: '賴清德先生' }], marks });
   g = await get(id);
   assert.equal(g.run.stages.units.status, 'done');

@@ -2,6 +2,7 @@
 // 分析做完時政見摘要跟著伺服器（伺服器作廢了就不再顯示）
 import { flushSync } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
+import { analysisFile } from '../helpers/saved-run.ts';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 type Reply = unknown | Promise<unknown>;
@@ -26,7 +27,7 @@ const speakers = {
   speakers: cues.map((_, i) => (i < 4 ? 'mod' : 'c1')),
   segments: [{ speaker: 'mod', from: 0, to: 1, trimmed: true, reason: 'pre-show' }],
 };
-const analysis = { labels: [['s2', { function: 'policy' }]], overrides: [], edits: {}, links: [], complete: true, groups: [0, 2, 4, 6] };
+const analysis = analysisFile({ labels: [['s2', { function: 'policy' } as never]], groups: [0, 2, 4, 6] });
 const fullRun = (id: string, over: Record<string, unknown> = {}) => ({ run: { id, version: 1, source: { kind: 'youtube', videoId: 'v' }, candidates, stages: stages() }, transcript: { cues }, speakers, units: null, analysis, summary: null, ...over });
 
 let app: InstanceType<typeof AppState>;

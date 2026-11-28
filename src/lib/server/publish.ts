@@ -7,8 +7,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { buildBundle, type Bundle } from '../shared/publish.ts';
-import type { Label } from '../shared/types.ts';
-import { buildItems, savedBuild } from './analysis.ts';
+import { analysedRun, unitsAsAnalysed } from '../shared/saved-run.ts';
 import * as runs from './runs.ts';
 import { readCollections, type Collection } from './collections.ts';
 
@@ -55,21 +54,20 @@ export async function readIndex(): Promise<IndexEntry[]> {
 
 // 這一筆現在的資料包（分析要做完才行）
 export async function bundleOf(id: string): Promise<Bundle> {
-  const got = await runs.getRun(id);
+  const got = analysedRun(await runs.getRun(id));
+  if (!got) throw new runs.RunError('分析還沒做完，不能發佈', 409);
   const a = got.analysis;
-  if (got.run.stages.analysis?.status !== 'done' || !a || a.complete === false || !got.transcript || !got.speakers) throw new runs.RunError('分析還沒做完，不能發佈', 409);
-  const built = buildItems({ transcript: got.transcript, speakers: got.speakers, groups: a.groups, ...savedBuild(a) });
   return buildBundle({
     id,
     title: got.run.source.title || got.transcript.title || '分析',
     videoId: got.transcript.videoId ?? got.run.source.videoId,
     candidates: got.speakers.candidates || [],
-    sentences: built.sents.filter((s) => s.speaker !== 'trimmed'),
-    labels: a.labels as [string, Label][],
+    sentences: unitsAsAnalysed(got).filter((s) => s.speaker !== 'trimmed'),
+    labels: a.labels,
     overrides: a.overrides,
     edits: a.edits,
     summary: got.run.stages.summary?.status === 'done' ? got.summary : null,
-    links: a.links ?? null,
+    links: a.links,
     points: a.points ?? null,
     sections: got.speakers.sections ?? null,
   });

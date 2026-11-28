@@ -127,7 +127,7 @@ test('speakers step: success saves speakers.json and candidates; analysis is sav
   const analysis = JSON.parse(readFileSync(file(id, 'analysis.json'), 'utf8'));
   assert.equal(analysis.complete, true);
   assert.ok(analysis.labels.length > 0);
-  assert.equal(analysis.candidates.length, 3);
+  assert.equal(analysis.candidates, undefined); // 分析檔不存候選人（在 speakers.json）
   assert.equal((await api('PUT', `/api/runs/${id}/overrides`, { overrides: 'oops' })).status, 400);
   assert.equal((await api('PUT', `/api/runs/${id}/overrides`, { overrides: [['s0', 'other']] })).status, 200);
   const after = JSON.parse(readFileSync(file(id, 'analysis.json'), 'utf8'));

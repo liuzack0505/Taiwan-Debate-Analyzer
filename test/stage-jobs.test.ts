@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, test, vi } from 'vitest';
+import { full, speakersFile, summaryFile } from './helpers/saved-run.ts';
 
 process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-stage-jobs-')), 'data');
 const runs = await import('../src/lib/server/runs.ts');
@@ -101,10 +102,10 @@ test('after the step stopped running, the job writes nothing; JobStopped ends it
   let saved: boolean[] = [];
   await startJob(id, 'summary', {
     work: async (job) => {
-      saved.push(await job.save(() => ({ n: 1 })));
+      saved.push(await job.save(() => summaryFile({ model: 'm1' })));
       await g.wait();
-      saved.push(await job.save(() => ({ n: 2 })));
-      saved.push(await job.finish({ n: 3 }));
+      saved.push(await job.save(() => summaryFile({ model: 'm2' })));
+      saved.push(await job.finish(summaryFile({ model: 'm3' })));
       throw new JobStopped();
     },
   });
@@ -114,7 +115,7 @@ test('after the step stopped running, the job writes nothing; JobStopped ends it
   const got = await ended(id);
   assert.deepEqual(saved, [true, false, false]);
   assert.equal(got.run.stages.summary.status, 'pending');
-  assert.deepEqual(got.summary, { n: 1 });
+  assert.deepEqual(got.summary, summaryFile({ model: 'm1' }));
   assert.equal(errors.mock.calls.length, 0);
 });
 
@@ -128,7 +129,7 @@ test('work that ends without finish or fail leaves the step failed so it can sta
 
 test('job.fail and job.reset: an expected failure is not logged; reset makes a later step pending and removes its file', async () => {
   const id = await newRun();
-  await runs.completeStage(id, 'summary', { old: true });
+  await runs.completeStage(id, 'summary', summaryFile());
   await startJob(id, 'analysis', {
     prepare: async (job) => job.reset('summary'),
     work: async (job) => void (await job.fail('2 位候選人沒有做成')),
@@ -145,19 +146,19 @@ test('runInRequest marks the step running, then done with the result; on failure
   const id = await newRun();
   let sawRunning = false;
   const out = await runInRequest(id, 'speakers', async () => {
-    sawRunning = (await runs.getRun(id)).run.stages.speakers.status === 'running';
-    return { result: { ok: 1 }, data: { speakers: [] }, extra: { candidates: [{ id: 'c1', number: 1, name: '甲' }] } };
+    sawRunning = (full(await runs.getRun(id))).run.stages.speakers.status === 'running';
+    return { result: { ok: 1 }, data: speakersFile(), extra: { candidates: [{ id: 'c1', number: 1, name: '甲' }] } };
   });
   assert.deepEqual(out, { ok: 1 });
   assert.ok(sawRunning);
-  let got = await runs.getRun(id);
+  let got = full(await runs.getRun(id));
   assert.equal(got.run.stages.speakers.status, 'done');
   assert.equal(got.run.candidates[0].name, '甲');
   await assert.rejects(runInRequest(id, 'speakers', async () => { throw new Error('模型壞了'); }), /模型壞了/);
-  got = await runs.getRun(id);
+  got = full(await runs.getRun(id));
   assert.equal(got.run.stages.speakers.error, '模型壞了');
   await assert.rejects(runInRequest(id, 'speakers', async () => { cancelRequest(id); throw new Error('aborted'); }));
-  assert.equal((await runs.getRun(id)).run.stages.speakers.error, '已取消');
+  assert.equal((full(await runs.getRun(id))).run.stages.speakers.error, '已取消');
   assert.equal(state.requestJobs.has(id), false);
 });
 
@@ -173,8 +174,8 @@ test('a new request job aborts the old one; cancelAll stops the step job and the
   assert.ok(second.signal.aborted);
   assert.equal(state.requestJobs.has(id), false);
   assert.equal(state.stageJobs.has(id), false); // 刪除分析時馬上拿掉
-  for (let i = 0; i < 100 && (await runs.getRun(id)).run.stages.analysis.status === 'running'; i++) await new Promise((r) => setTimeout(r, 5));
-  assert.equal((await runs.getRun(id)).run.stages.analysis.error, '已取消');
+  for (let i = 0; i < 100 && (full(await runs.getRun(id))).run.stages.analysis.status === 'running'; i++) await new Promise((r) => setTimeout(r, 5));
+  assert.equal((full(await runs.getRun(id))).run.stages.analysis.error, '已取消');
   second.end();
 });
 

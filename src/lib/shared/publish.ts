@@ -3,7 +3,8 @@
 // 信心數字只放卡片要的：類別和主題的信心，而且只在顯示的值是模型自己的答案時（sure）。
 // 純函式：伺服器（發佈）和測試用同一支；句子由呼叫的人用分析同一支 buildSentences 建好再傳進來
 import type { Section } from './exchanges.ts';
-import { withEdits, type LabelEdits } from './label-edits.ts';
+import type { LabelEdits } from './label-edits.ts';
+import { effectiveLabels } from './saved-run.ts';
 import type { Candidate, Label, Point, Sentence, SummaryFile, UnitLink } from './types.ts';
 
 // 第 5 版：每個單位的連線（links：對著哪些單位的哪幾句說、有沒有要對方回答、為哪個單位鋪陳）；
@@ -98,7 +99,6 @@ function sureOf(l: Label, field: 'function' | 'topic', user: string | undefined)
 }
 
 export function buildBundle(input: BundleInput): Bundle {
-  const overrides = new Map(input.overrides ?? []);
   const labels: Record<string, BundleLabel> = {};
   const known = new Set(input.sentences.map((s) => s.id));
   // 連線：只放資料包裡有的單位、有內容的；指到的單位也只留資料包裡有的
@@ -112,11 +112,12 @@ export function buildBundle(input: BundleInput): Bundle {
     if (r.asks === true || replies.length || setup) links[id] = { ...(r.asks === true ? { asks: true } : {}), ...(replies.length ? { replies } : {}), ...(setup ? { setup } : {}) };
   }
   const raw = new Map(input.labels);
-  for (const [id, l] of withEdits(raw, input.edits)) {
+  const eff = effectiveLabels({ labels: raw, overrides: input.overrides, edits: input.edits });
+  for (const [id, l] of eff.labels) {
     const m = raw.get(id)!;
-    const fn = sureOf(m, 'function', overrides.get(id));
+    const fn = sureOf(m, 'function', eff.overrides.get(id));
     const topic = sureOf(m, 'topic', input.edits?.[id]?.topic);
-    labels[id] = { function: overrides.get(id) ?? l.function, topic: l.topic, target: l.target, defenseType: l.defenseType, ...(fn || topic ? { sure: { ...(fn ? { function: fn } : {}), ...(topic ? { topic } : {}) } } : {}) };
+    labels[id] = { function: eff.fn(id)!, topic: l.topic, target: l.target, defenseType: l.defenseType, ...(fn || topic ? { sure: { ...(fn ? { function: fn } : {}), ...(topic ? { topic } : {}) } } : {}) };
   }
   const sentences = input.sentences.map((s) => ({ id: s.id, start: s.start, end: s.end, speaker: s.speaker, text: s.text }));
   const summary: BundleSummary | null = input.summary

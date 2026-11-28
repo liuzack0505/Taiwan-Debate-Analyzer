@@ -40,14 +40,10 @@ test('mergeSuggestedMarks: keeps the user marks, replaces old suggestions, drops
     { cue: 4, speaker: 'c1', suggested: true }, // 前一個標記已經是 c1
     { cue: 7, speaker: 'c3', suggested: true },
   ];
-  assert.deepEqual(mergeSuggestedMarks({ saved, suggestions, cues: new Array(12) }), [
+  assert.deepEqual(mergeSuggestedMarks({ saved, suggestions }), [
     { cue: 2, speaker: 'c1' },
     { cue: 7, speaker: 'c3', suggested: true },
     { cue: 9, speaker: 'mod' },
   ]);
 });
 
-test('mergeSuggestedMarks: a run saved without marks is converted from its speakers first', () => {
-  const saved = { speakers: ['mod', 'mod', 'c1', 'c1'], segments: [] };
-  assert.deepEqual(mergeSuggestedMarks({ saved, suggestions: [], cues: new Array(4) }), [{ cue: 2, speaker: 'c1' }]);
-});

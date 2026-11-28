@@ -2,8 +2,9 @@
 // 每一輪發言（同一位講者連續、沒略過的 cue）問一次切單位的模型，每切好一輪就存進 data/<uuid>/units.json，所以取消、失敗都不會丟掉做完的。
 // 一輪用「講者、第一個 cue、最後一個 cue」認；講者改了之後，沒改到的輪次照樣用原本的單位，改到的要再切。
 import './env.ts';
-import type { Cue, SpeakerId } from '../shared/types.ts';
-import { buildItems, type BuildInput } from './analysis.ts';
+import type { Cue, Run, SpeakerId } from '../shared/types.ts';
+import { candidateLabels, speakerName } from '../shared/candidates.ts';
+import { speakerCues, type SpeakersFile, type TranscriptFile } from '../shared/saved-run.ts';
 import { mapPool } from './jev.ts';
 import * as runs from './runs.ts';
 import { runningJob, startJob } from './stage-jobs.ts';
@@ -15,9 +16,9 @@ import { MIN_UNIT_CHARS } from '../shared/segment.ts';
 export { groupsFrom, unitsOf, type UnitsFile, type UnitTurn };
 
 /** 目前講者分段下要切的輪次（和分析用的一樣：同一位講者連續、有文字、沒略過的 cue） */
-export function currentTurns(source: BuildInput, minChars?: number): { turns: SplitTurn[]; cues: Cue[]; name: (id: SpeakerId) => string } {
-  const pre = buildItems({ transcript: source.transcript, speakers: source.speakers, minChars }); // 只要逐字稿、講者和名稱：沒有分組（一句一個單位）
-  return { turns: splitTurns(pre.cues, pre.who, minChars), cues: pre.cues, name: pre.name };
+export function currentTurns(source: { transcript: Pick<TranscriptFile, 'cues'>; speakers: Pick<SpeakersFile, 'candidates' | 'speakers' | 'segments'> }, minChars?: number): { turns: SplitTurn[]; cues: Cue[]; name: (id: SpeakerId) => string } {
+  const { cues, who } = speakerCues(source.transcript, source.speakers);
+  return { turns: splitTurns(cues, who, minChars), cues, name: speakerName(candidateLabels(source.speakers.candidates || [])) };
 }
 
 /** 有幾輪「需要使用者選講者」的換人點（說話者辨識建議、規則找不到是誰的） */
@@ -39,7 +40,7 @@ const progressOf = (done: number, total: number) => ({ phase: 'split', done, tot
 export type UnitsMode = 'changed' | 'all';
 export const UNIT_MODES: UnitsMode[] = ['changed', 'all'];
 
-export async function startUnits(runId: string, { mode = 'changed' }: { mode?: UnitsMode } = {}): Promise<runs.FullRun['run']> {
+export async function startUnits(runId: string, { mode = 'changed' }: { mode?: UnitsMode } = {}): Promise<Run> {
   if (!UNIT_MODES.includes(mode)) throw new runs.RunError("mode 必須是 'changed' 或 'all'", 400);
   const got = await runs.getRun(runId);
   const st = got.run.stages;

@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll as after, beforeAll as before, test } from 'vitest';
 import { startApp, type RunningApp } from './helpers/app.ts';
+import type { SpeakersFile } from '../src/lib/shared/saved-run.ts';
+import type { VoiceSegment } from '../src/lib/shared/types.ts';
 
 process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-turn-names-')), 'data');
 const runs = await import('../src/lib/server/runs.ts');
@@ -47,7 +49,7 @@ const cues = Array.from({ length: 40 }, (_, i) => ({ start: i * 10, end: i * 10 
 const cands = [{ id: 'c1', number: 1, name: '侯友宜' }, { id: 'c2', number: 2, name: '賴清德' }];
 const v = (voice: number, start: number, end: number, text: string) => ({ piece: 0, voice, start, end, text });
 
-async function runWith(voices: unknown[] | undefined, saved: Record<string, unknown>) {
+async function runWith(voices: VoiceSegment[] | undefined, saved: Partial<SpeakersFile>) {
   const { json } = await fetch(`${app.url}/api/runs`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: { kind: 'paste' } }) }).then(async (r) => ({ json: await r.json() }));
   const id = json.run.id as string;
   await runs.completeStage(id, 'transcript', { cues, title: 't', ...(voices ? { voices } : {}) });

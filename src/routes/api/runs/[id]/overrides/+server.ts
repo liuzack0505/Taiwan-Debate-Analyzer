@@ -16,7 +16,7 @@ export const PUT: RequestHandler = ({ params, request }) =>
     const edits = b.edits === undefined ? undefined : parseEdits(b.edits);
     if (b.edits !== undefined && !edits) throw badBody('edits 格式不對');
     if (o === undefined && edits === undefined) throw badBody('overrides 格式不對');
-    const saved = await runs.updateStageFile(params.id, 'analysis', (cur) => (cur ? { ...cur, ...(o !== undefined ? { overrides: o } : {}), ...(edits !== undefined ? { edits } : {}) } : undefined));
+    const saved = await runs.updateStageFile(params.id, 'analysis', (cur) => (cur ? { ...cur, ...(o !== undefined ? { overrides: o as [string, string][] } : {}), ...(edits ? { edits } : {}) } : undefined));
     if (!saved) throw new runs.RunError('這筆還沒有分析結果', 409);
     return { ok: true };
   });

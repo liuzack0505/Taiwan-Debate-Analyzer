@@ -2,13 +2,13 @@
 // 每一步一個 StepJob（app.jobs.X）；元件只讀 running / progressText / error，按鈕呼叫 start / cancel。
 // 輪詢：先問伺服器記憶體裡的進度（不讀檔案）；還在跑就只更新進度，不在跑才讀完整的分析，交給 onDone 套用。
 // 每 interval 毫秒問一次（setTimeout 一個接一個，慢的請求不會疊在一起）；看的分析換了（isCurrent 不成立）就不動畫面、不再問
-import type { Progress, Run, StageName, StageState } from '../shared/types.ts';
+import type { SavedRun } from '../shared/saved-run.ts';
+import type { Progress, StageName, StageState } from '../shared/types.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Api = (method: string, url: string, body?: unknown) => Promise<any>;
 /** GET /api/runs/:id 的回應（run 加上各步驟的結果檔） */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type LoadedRun = { run: Run } & Record<string, any>;
+export type LoadedRun = SavedRun;
 export type StartBody = Record<string, unknown>;
 
 export interface StepJobOptions {

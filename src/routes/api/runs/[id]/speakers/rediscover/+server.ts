@@ -31,7 +31,7 @@ export const POST: RequestHandler = ({ params }) =>
     const merged = mergeCandidates(saved.candidates, found.candidates);
     const moderator = saved.moderator ?? found.moderator;
     const { marks: suggestions, kinds, cost } = await suggestTurns({ voices: got.transcript?.voices, cues, candidates: merged.candidates, moderator, description: meta?.description });
-    const marks = mergeSuggestedMarks({ saved, suggestions, cues });
+    const marks = mergeSuggestedMarks({ saved, suggestions });
     const data = assignment({
       candidates: merged.candidates,
       marks,

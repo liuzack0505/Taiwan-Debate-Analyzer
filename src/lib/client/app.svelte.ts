@@ -21,12 +21,13 @@ import { exchangeView, pointChains, pointsOf, type Section } from '../shared/exc
 import { splitTurns, unitsOf, type UnitsFile } from '../shared/units.ts';
 import { capInputs, policyInputs, staleCandidates } from '../shared/policy.ts';
 import { classifyEstimate, formatEstimate, exchangeEstimate, summaryEstimate, turnModelEstimate } from '../shared/estimates.ts';
-import type { Candidate, Cue, Label, Mark, Point, Progress, Run, Segment, Sentence, SummaryFile, UnitLink } from '../shared/types.ts';
+import type { Candidate, Cue, Label, Mark, Point, Progress, Segment, Sentence, SummaryFile, UnitLink } from '../shared/types.ts';
 import { unitCard } from '../shared/explore.ts';
 import { UNSORTED, type Collection } from '../shared/collections.ts';
 import type { ExploreSource } from './explore-source.ts';
 import { defaultStep, progressText, redoWarning, STEP_LABEL, type ResultsTab, type StepId, stepStates, type StepState } from './util.ts';
 import { StepJob, type LoadedRun } from './step-job.svelte.ts';
+import { unitsAsAnalysed, type SavedRun } from '../shared/saved-run.ts';
 import { api, labeled, whoOf } from './util.ts';
 
 const COLLECTION_KEY = 'debate-analyzer.collection';
@@ -44,7 +45,6 @@ export function analysisProgressText(p: Progress | null): string {
   return `分類中 ${p.done} / ${p.total} 句（可以關掉網頁，伺服器會繼續跑）`;
 }
 
-export type FullRun = { run: Run; transcript: any; speakers: any; units?: any; analysis: any; summary: any; reference?: string | null };
 
 export interface SourceInfo {
   videoId?: string;
@@ -165,7 +165,7 @@ export class AppState {
       onDone: async (g, st) => {
         if (st.status === 'failed') return this.#status(`轉錄失敗：${st.error || ''}`, true);
         this.#status(`讀到 ${g.transcript?.cues?.length ?? 0} 段字幕`);
-        await this.openRun(g.run.id, g as FullRun, { watched: true });
+        await this.openRun(g.run.id, g, { watched: true });
       },
     }),
     units: new StepJob({
@@ -206,7 +206,7 @@ export class AppState {
       },
       onLoaded: this.#patchRun,
       onDone: (g) => {
-        if (g.analysis) this.applyAnalysis(g.analysis);
+        this.applyAnalysis(g);
         this.summary = g.summary ?? null; // 分類改了，伺服器會作廢政見摘要
         if (this.labels.size) this.showResults = true;
         void this.loadRuns();
@@ -589,7 +589,7 @@ export class AppState {
 
   // 重新打開一筆存好的分析：從磁碟還原畫面，完全不呼叫模型、不連網
   // view：在步驟頁打開（'run'），或在全螢幕的探索頁打開（'explore'）
-  async openRun(id: string, g: FullRun, { watched = false, view = 'run' }: { watched?: boolean; view?: 'run' | 'explore' } = {}) {
+  async openRun(id: string, g: SavedRun, { watched = false, view = 'run' }: { watched?: boolean; view?: 'run' | 'explore' } = {}) {
     const token = ++this.#loadToken;
     this.#stopPolls();
     const { run, transcript, speakers, analysis } = g;
@@ -643,7 +643,7 @@ export class AppState {
       this.showResults = false;
       void this.jobs.analysis.watch(id); // 伺服器還在跑：顯示即時進度
     } else if (analysis && speakers) {
-      this.applyAnalysis(analysis);
+      this.applyAnalysis(g);
       this.showResults = this.labels.size > 0;
       this.jobs.analysis.error = run.stages.analysis?.status === 'failed' ? `分析中斷：${run.stages.analysis.error || ''}` : '';
     } else this.showResults = false;
@@ -1024,22 +1024,24 @@ export class AppState {
     this.points = null;
     this.meta = null;
   }
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  applyAnalysis(a: any) {
+  // 套用讀到的一份分析。單位從讀到的檔案重建（和伺服器分類時同一支），不從畫面上現在的講者狀態算
+  applyAnalysis(g: SavedRun) {
+    const { transcript, speakers, analysis: a } = g;
+    if (!transcript || !speakers || !a) return;
     this.labels.clear();
     for (const [k, v] of a.labels) this.labels.set(k, v);
     this.overrides.clear();
     for (const [k, v] of a.overrides) this.overrides.set(k, v);
     this.edits.clear();
-    for (const [k, v] of Object.entries(a.edits ?? {})) this.edits.set(k, v as LabelEdit);
+    for (const [k, v] of Object.entries(a.edits)) this.edits.set(k, v);
     this.links.clear();
-    for (const [k, v] of a.links ?? []) this.links.set(k, v);
+    for (const [k, v] of a.links) this.links.set(k, v);
     this.points = a.points ?? null;
     this.meta = a.meta;
-    this.partial = a.complete === false; // 舊版網頁存的檔沒有 complete，視為完成
+    this.partial = !a.complete;
     this.groups = a.groups;
-    this.analysisMinChars = a.settings?.minUnitChars ?? null;
-    this.sentences = this.currentSentences();
+    this.analysisMinChars = a.settings.minUnitChars;
+    this.sentences = unitsAsAnalysed({ transcript, speakers, analysis: a });
   }
 
   // 結果裡的時間按鈕：跳到影片該處（由有播放器的講者步驟設定）

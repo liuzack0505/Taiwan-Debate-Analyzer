@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import type { SavedRun, StageFiles } from '../shared/saved-run.ts';
 import type { Candidate, Progress, Run, RunSource, SourceKind, StageName, StageState, StageStatus } from '../shared/types.ts';
 import { state } from './state.ts';
 
@@ -191,17 +192,9 @@ function withLive(id: string, run: Run): Run {
   return { ...run, stages: { ...run.stages, [e.stage]: { ...run.stages[e.stage], progress: e.progress } } };
 }
 
-// 完整資料：run.json 加上已經存在的各步驟結果檔
-export interface FullRun {
-  run: Run;
-  transcript: any; // eslint-disable-line @typescript-eslint/no-explicit-any
-  speakers: any; // eslint-disable-line @typescript-eslint/no-explicit-any
-  /** 切分單位的結果（UnitsFile）；講者改過後可能有對不上目前輪次的舊項目 */
-  units: any; // eslint-disable-line @typescript-eslint/no-explicit-any
-  analysis: any; // eslint-disable-line @typescript-eslint/no-explicit-any
-  summary: any; // eslint-disable-line @typescript-eslint/no-explicit-any
-  reference: string | null; // 使用者給的對照逐字稿原文（沒有就是 null）
-}
+// 完整資料：run.json 加上已經存在的各步驟結果檔（形狀在 shared/saved-run.ts）。
+// units.json 在講者改過後可能有對不上目前輪次的舊項目
+export type { SavedRun, StageFiles };
 
 // 這個編號的分析存在（資料夾在）：移到分區之前檢查
 export async function runExists(id: unknown): Promise<boolean> {
@@ -214,18 +207,10 @@ export async function runExists(id: unknown): Promise<boolean> {
   }
 }
 
-export async function getRun(id: string): Promise<FullRun> {
+export async function getRun(id: string): Promise<SavedRun> {
   const run = withLive(id, await readRun(id));
-  const out = { run } as FullRun;
-  for (const s of STAGES) {
-    try {
-      out[s] = JSON.parse(await readFile(runPath(id, FILES[s]), 'utf8'));
-    } catch {
-      out[s] = null;
-    }
-  }
-  out.reference = await getReference(run.id);
-  return out;
+  const [transcript, speakers, units, analysis, summary] = await Promise.all([readStageFile(id, 'transcript'), readStageFile(id, 'speakers'), readStageFile(id, 'units'), readStageFile(id, 'analysis'), readStageFile(id, 'summary')]);
+  return { run, transcript, speakers, units, analysis, summary, reference: await getReference(run.id) };
 }
 
 export interface RunSummary {
@@ -342,7 +327,7 @@ export function setStage(id: string, stage: StageName, patch: StagePatch, { owne
   });
 }
 
-async function readStageFile(id: string, stage: StageName): Promise<any> { // eslint-disable-line @typescript-eslint/no-explicit-any
+async function readStageFile<S extends StageName>(id: string, stage: S): Promise<StageFiles[S] | null> {
   try {
     return JSON.parse(await readFile(runPath(id, FILES[stage]), 'utf8'));
   } catch {
@@ -359,8 +344,7 @@ export async function setProgress(id: string, stage: StageName, progress: Progre
 // 在鎖裡讀出某步驟的結果檔（沒有就是 null），交給 fn 算出新內容再寫回；不改步驟狀態。
 // 分析中途存部分結果、使用者改類別都走這裡，所以兩邊不會互相蓋掉。
 // 不帶 owner（使用者的修正）不受「有步驟在跑」限制；帶 owner 只在 owner 還在跑時寫，不然回傳 null
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function updateStageFile(id: string, stage: StageName, fn: (cur: any) => unknown, { owner }: Owner = {}): Promise<unknown> {
+export function updateStageFile<S extends StageName>(id: string, stage: S, fn: (cur: StageFiles[S] | null) => StageFiles[S] | undefined | Promise<StageFiles[S] | undefined>, { owner }: Owner = {}): Promise<StageFiles[S] | null> {
   checkStage(stage);
   return withLock(id, async () => {
     const run = await readRun(id);
@@ -393,15 +377,17 @@ export interface StageExtra {
 }
 
 // 沒帶 owner 時，有步驟在跑就回 409；帶 owner 而 owner 已經不在跑時什麼都不寫，回傳 null
-export function completeStage(id: string, stage: StageName, data: unknown, extra?: Omit<StageExtra, 'owner'>): Promise<Run>;
-export function completeStage(id: string, stage: StageName, data: unknown, extra: StageExtra): Promise<Run | null>;
-export function completeStage(id: string, stage: StageName, data: unknown, extra: StageExtra = {}): Promise<Run | null> {
+/** 一步的結果：檔案的內容，或在鎖裡才決定內容的函式（例如保留使用者剛改的類別） */
+export type StageData<S extends StageName> = StageFiles[S] | ((cur: StageFiles[S] | null) => StageFiles[S] | Promise<StageFiles[S]>);
+export function completeStage<S extends StageName>(id: string, stage: S, data: StageData<S>, extra?: Omit<StageExtra, 'owner'>): Promise<Run>;
+export function completeStage<S extends StageName>(id: string, stage: S, data: StageData<S>, extra: StageExtra): Promise<Run | null>;
+export function completeStage<S extends StageName>(id: string, stage: S, data: StageData<S>, extra: StageExtra = {}): Promise<Run | null> {
   checkStage(stage);
   return withLock(id, async () => {
     const run = await readRun(id);
     if (!allowed(run, extra.owner)) return null;
-    if (typeof data === 'function') data = await data(await readStageFile(id, stage)); // 在鎖裡才決定內容（例如保留使用者剛改的類別）
-    await writeJson(runPath(id, FILES[stage]), data);
+    const content = typeof data === 'function' ? await data(await readStageFile(id, stage)) : data;
+    await writeJson(runPath(id, FILES[stage]), content);
     if (Array.isArray(extra.candidates)) run.candidates = extra.candidates;
     if (typeof extra.moderator === 'string') run.moderator = extra.moderator.slice(0, 40);
     if (extra.source && typeof extra.source === 'object') run.source = { ...run.source, ...extra.source };

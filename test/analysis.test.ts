@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'vitest';
 import { splitUnits } from './helpers/units.ts';
+import { full, speakersFile } from './helpers/saved-run.ts';
 
 process.env.MOCK = '1';
 process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-analysis-')), 'data');
@@ -12,7 +13,7 @@ process.env.ANALYSIS_BATCH_DELAY_MS = '40'; // 慢一點，測試才有辦法在
 
 const { buildSentences, segmentsFromMarks, speakersFromMarks, marksFromSpeakers } = await import('../src/lib/shared/segment.ts');
 const runs = await import('../src/lib/server/runs.ts');
-type FullRun = import('../src/lib/server/runs.ts').FullRun;
+type FullRun = import('./helpers/saved-run.ts').FullRun;
 type Cue = import('../src/lib/shared/types.ts').Cue;
 type Candidate = import('../src/lib/shared/types.ts').Candidate;
 const { buildItems, startAnalysis } = await import('../src/lib/server/analysis.ts');
@@ -24,7 +25,7 @@ const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.m
 const truth: string[] = JSON.parse(readFileSync(new URL('../scripts/sample-truth.json', import.meta.url), 'utf8'));
 const candidates = sample.candidates.map((c, i): Candidate => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
 const transcript = { cues: sample.cues };
-const speakers = { candidates, speakers: truth, segments: [] };
+const speakers = speakersFile({ candidates, speakers: truth });
 const file = (id: string, name: string) => path.join(runs.runsDir(), id, name);
 
 // 一筆切分完成、可以分析的分析
@@ -37,7 +38,7 @@ async function readyRun() {
 }
 async function waitFor(id: string, pred: (g: FullRun) => unknown, what: string) {
   for (let i = 0; i < 200; i++) {
-    const g = await runs.getRun(id);
+    const g = full(await runs.getRun(id));
     if (pred(g)) return g;
     await new Promise((r) => setTimeout(r, 25));
   }
@@ -63,10 +64,9 @@ test('a complete analysis is saved as done with every candidate sentence labelle
   assert.equal(run.stages.analysis.status, 'running');
   const g = await waitFor(id, done, 'done');
   assert.equal(g.analysis.complete, true);
-  assert.equal(g.analysis.units, 4); // 新的分析用第 4 版單位，模擬模式也一樣（退回一句一個單位）
-  assert.equal(g.analysis.ends, undefined);
+  const raw = g.analysis as unknown as Record<string, unknown>;
+  assert.deepEqual([raw.units, raw.ends, raw.candidates], [undefined, undefined, undefined]); // 沒有程式讀的欄位不存
   assert.equal(g.analysis.labels.length, total);
-  assert.equal(g.analysis.candidates.length, 3);
   assert.equal(g.run.stages.analysis.progress, undefined); // 結束後進度被清掉
   assert.ok(!isAnalyzing(id));
 });
@@ -113,7 +113,7 @@ test('continue is refused without partial labels, or when the sentences changed'
   const a = JSON.parse(readFileSync(file(id, 'analysis.json'), 'utf8'));
   writeFileSync(file(id, 'analysis.json'), JSON.stringify({ ...a, fingerprint: 'other' }));
   await assert.rejects(startAnalysis(id, { mode: 'continue' }), { status: 409, message: /無法接續/ });
-  assert.equal((await runs.getRun(id)).run.stages.analysis.status, 'failed'); // 被拒絕不會動到狀態
+  assert.equal((full(await runs.getRun(id))).run.stages.analysis.status, 'failed'); // 被拒絕不會動到狀態
   const fin = await (async () => {
     await startAnalysis(id, { mode: 'restart' });
     return waitFor(id, done, 'done');
@@ -139,7 +139,7 @@ test('overrides edited during the run survive the job; recoverInterrupted keeps 
   const id = await readyRun();
   await startAnalysis(id);
   await waitFor(id, (g) => g.analysis?.labels.length >= 10, 'first batch');
-  await runs.updateStageFile(id, 'analysis', (cur) => ({ ...cur, overrides: [['s0', 'other']] }));
+  await runs.updateStageFile(id, 'analysis', (cur) => (cur ? { ...cur, overrides: [['s0', 'other']] } : undefined));
   const fin = await waitFor(id, done, 'done');
   assert.deepEqual(fin.analysis.overrides, [['s0', 'other']]);
 
@@ -150,7 +150,7 @@ test('overrides edited during the run survive the job; recoverInterrupted keeps 
   await waitFor(id2, failed, 'failed');
   await runs.setStage(id2, 'analysis', { status: 'running' }); // 伺服器被停掉時的狀態：running 卻沒有工作在跑
   await runs.recoverInterrupted();
-  const g = await runs.getRun(id2);
+  const g = full(await runs.getRun(id2));
   assert.equal(g.run.stages.analysis.status, 'failed');
   assert.equal(g.run.stages.analysis.error, runs.INTERRUPTED);
   assert.ok(existsSync(file(id2, 'analysis.json')));
@@ -195,7 +195,7 @@ test('the analysis uses the units of the unit step and refuses to start without 
   // 舊紀錄：「切分單位」標成做完，但沒有 units.json：改回還沒做
   await runs.setStage(bare, 'units', { status: 'done' });
   await assert.rejects(startAnalysis(bare), /切分單位/);
-  assert.equal((await runs.getRun(bare)).run.stages.units.status, 'pending');
+  assert.equal((full(await runs.getRun(bare))).run.stages.units.status, 'pending');
   // 每一輪一個單位：分析就用這個分組
   const { currentTurns } = await import('../src/lib/server/units.ts');
   const { turns } = currentTurns({ transcript, speakers });
@@ -204,5 +204,5 @@ test('the analysis uses the units of the unit step and refuses to start without 
   await startAnalysis(bare);
   const g = await waitFor(bare, done, 'done');
   assert.deepEqual(g.analysis.groups, turns.map((t) => t.cues[0]));
-  assert.equal(g.analysis.split.model, 'test');
+  assert.equal(g.analysis.split!.model, 'test');
 });

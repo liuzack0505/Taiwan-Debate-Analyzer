@@ -7,6 +7,7 @@ import path from 'node:path';
 import { afterAll as after, test } from 'vitest';
 import { fakeExchangeChat, pointsAsk } from './helpers/exchange-chat.ts';
 import { splitUnits } from './helpers/units.ts';
+import { full, speakersFile } from './helpers/saved-run.ts';
 
 // 假的 Jev：數「句尾」問題有沒有被問（不該有）；分類問題每題回第一個選項
 let endCalls = 0;
@@ -39,7 +40,7 @@ type Routes = Parameters<typeof routeModel>[0];
 // 所有語言模型的請求都到這個假模型，依步驟交給 routes 裡的假模型（沒有給的步驟：像沒有金鑰一樣失敗）
 const routes: Routes = {};
 fakeModel(routeModel(routes));
-type FullRun = import('../src/lib/server/runs.ts').FullRun;
+type FullRun = import('./helpers/saved-run.ts').FullRun;
 type Cue = import('../src/lib/shared/types.ts').Cue;
 type Candidate = import('../src/lib/shared/types.ts').Candidate;
 const { buildItems, startAnalysis } = await import('../src/lib/server/analysis.ts');
@@ -49,7 +50,7 @@ const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.m
 const truth: string[] = JSON.parse(readFileSync(new URL('../scripts/sample-truth.json', import.meta.url), 'utf8'));
 const candidates = sample.candidates.map((c, i): Candidate => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
 const transcript = { cues: sample.cues };
-const speakers = { candidates, speakers: truth, segments: [] };
+const speakers = speakersFile({ candidates, speakers: truth });
 
 async function readyRun(tr = transcript) {
   const { id } = await runs.createRun({ source: { kind: 'sample' } });
@@ -60,7 +61,7 @@ async function readyRun(tr = transcript) {
 }
 async function waitFor(id: string, pred: (g: FullRun) => unknown, what: string) {
   for (let i = 0; i < 300; i++) {
-    const g = await runs.getRun(id);
+    const g = full(await runs.getRun(id));
     if (pred(g)) return g;
     await new Promise((r) => setTimeout(r, 25));
   }
@@ -75,13 +76,12 @@ test('a new analysis uses units 4, saves the grouping, and never asks Jev where 
   await startAnalysis(id);
   const g = await waitFor(id, status('done'), 'done');
   assert.equal(endCalls, 0);
-  assert.equal(g.analysis.units, 4);
-  assert.equal(g.analysis.ends, undefined);
-  assert.equal(g.analysis.marks, undefined);
+  const raw = g.analysis as unknown as Record<string, unknown>;
+  assert.deepEqual([raw.units, raw.ends, raw.marks], [undefined, undefined, undefined]);
   // 沒有 OpenRouter 金鑰：每一輪都退回一句一個單位，記下來
   assert.ok(Array.isArray(g.analysis.groups) && g.analysis.groups.length > 0);
-  assert.equal(g.analysis.split.model, null);
-  assert.equal(g.analysis.split.fallback, g.analysis.split.turns);
+  assert.equal(g.analysis.split!.model, null);
+  assert.equal(g.analysis.split!.fallback, g.analysis.split!.turns);
   const again = buildItems({ transcript, speakers, groups: g.analysis.groups });
   assert.equal(g.analysis.labels.length, again.items.length);
   assert.equal(g.analysis.fingerprint, again.fingerprint);
@@ -104,10 +104,8 @@ test('continuing a cancelled units-4 analysis keeps units 4 and the same units',
   cancelAnalysis(id);
   const mid = await waitFor(id, status('failed'), 'cancelled');
   assert.equal(mid.analysis.complete, false);
-  assert.equal(mid.analysis.units, 4);
   await startAnalysis(id, { mode: 'continue' });
   const g = await waitFor(id, status('done'), 'done after continue');
-  assert.equal(g.analysis.units, 4);
   assert.deepEqual(g.analysis.groups, mid.analysis.groups);
   assert.equal(g.analysis.labels.length, buildItems({ transcript, speakers, groups: g.analysis.groups }).items.length);
   assert.equal(endCalls, 0);
@@ -117,7 +115,7 @@ test('a transcript without sentence punctuation cannot start a new analysis', as
   const plain = { cues: sample.cues.map((c) => ({ ...c, text: c.text.replace(/[。，？！、；：]/g, '') })) };
   const id = await readyRun(plain);
   await assert.rejects(startAnalysis(id), (e: Error & { status?: number }) => e.status === 409 && /沒有標點.*來源/.test(e.message));
-  assert.equal((await runs.getRun(id)).run.stages.analysis.status, 'pending');
+  assert.equal((full(await runs.getRun(id))).run.stages.analysis.status, 'pending');
 });
 
 test('with a language model, turns are split once; a continued analysis reuses the saved grouping and asks no more', async () => {
@@ -145,7 +143,7 @@ test('with a language model, turns are split once; a continued analysis reuses t
     const mid = await waitFor(id, status('failed'), 'cancelled');
     const asked = calls;
     assert.ok(asked > 0);
-    assert.equal(mid.analysis.split.fallback, 0);
+    assert.equal(mid.analysis.split!.fallback, 0);
     const units = buildItems({ transcript, speakers, groups: mid.analysis.groups });
     assert.notDeepEqual(units.sents.map((s) => s.text), buildItems({ transcript, speakers }).sents.map((s) => s.text)); // 用的是模型的分組，不是句子
     await startAnalysis(id, { mode: 'continue' });
@@ -187,10 +185,10 @@ test('the merge length is kept with the units: a changed setting does not change
   const g = await waitFor(id, (x) => x.run.stages.analysis.status === 'done', 'done');
   assert.equal(g.units.minUnitChars, 10);
   assert.equal(g.analysis.settings.minUnitChars, 10);
-  const { savedBuild } = await import('../src/lib/server/analysis.ts');
-  const ids = (minChars?: number) => buildItems({ transcript, speakers, groups: g.analysis.groups, ...savedBuild(g.analysis), ...(minChars === undefined ? {} : { minChars }) }).items.map((i) => i.id + i.text);
+  const { unitsAsAnalysed } = await import('../src/lib/shared/saved-run.ts');
+  const ids = (minChars: number) => buildItems({ transcript, speakers, groups: g.analysis.groups, minChars }).sents.map((u) => u.id + u.text);
   process.env.MIN_UNIT_CHARS = '30';
-  assert.deepEqual(ids(), ids(10), 'rebuilt with the saved value, not the new setting');
+  assert.deepEqual(unitsAsAnalysed(g).map((u) => u.id + u.text), ids(10), 'rebuilt with the saved value, not the new setting');
   assert.notDeepEqual(ids(30), ids(10), 'the setting would change the units');
   delete process.env.MIN_UNIT_CHARS;
 });
@@ -274,11 +272,11 @@ test('the exchange pass: the first turn goes alone, then the others; the cost is
     assert.deepEqual(pointCalls.map((c) => c.messages), [2, 2, 4]);
     const leftOut = tracks.flat().filter((u) => !asked[0].includes(u)); // 一個單位的線的單位也在裡面
     assert.equal(pointCalls[2].last, `這個回答有問題，請修正後重新輸出完整的 JSON：\n這些單位不在任何討論點裡：${leftOut.join('、')}`);
-    assert.deepEqual(g.analysis.points.map((p: { units: string[] }) => p.units), tracks);
-    const titled = g.analysis.points.find((p: { units: string[] }) => p.units[0] === asked[0][0]);
+    assert.deepEqual(g.analysis.points!.map((p: { units: string[] }) => p.units), tracks);
+    const titled = g.analysis.points!.find((p: { units: string[] }) => p.units[0] === asked[0][0]);
     assert.deepEqual(titled, { id: `p${tracks.indexOf(asked[0]) + 1}`, title: '第一件事', units: asked[0] });
     const textOf = new Map(built.sents.map((u) => [u.id, u.text]));
-    assert.ok(g.analysis.points.every((p: { title: string; units: string[] }) => p === titled || textOf.get(p.units[0])!.startsWith(p.title.replace(/…$/, ''))));
+    assert.ok(g.analysis.points!.every((p: { title: string; units: string[] }) => p === titled || textOf.get(p.units[0])!.startsWith(p.title.replace(/…$/, ''))));
     assert.equal(again.calls.length, turns.length - doneTurns.length);
     for (const gone of ['judgments', 'reactions']) assert.equal(gone in g.analysis, false, gone);
     assert.equal(g.analysis.meta.exchangeModel, 'anthropic/claude-haiku-5.5');

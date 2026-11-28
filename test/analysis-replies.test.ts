@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, test } from 'vitest';
 import { splitUnits } from './helpers/units.ts';
+import { full } from './helpers/saved-run.ts';
 
 // 假的 Jev：分類的請求有 `function` 這一題；主持人和媒體的作用是 `speech_act` 加上 procedural 這個選項
 const count = { classify: 0, other: 0 };
@@ -44,7 +45,7 @@ process.env.ANALYSIS_BATCH = '10';
 process.env.ANALYSIS_BATCH_DELAY_MS = '30';
 
 const runs = await import('../src/lib/server/runs.ts');
-type FullRun = import('../src/lib/server/runs.ts').FullRun;
+type FullRun = import('./helpers/saved-run.ts').FullRun;
 const { startAnalysis } = await import('../src/lib/server/analysis.ts');
 const { cancelJob, runningJob } = await import('../src/lib/server/stage-jobs.ts');
 const cancelAnalysis = (id: string) => cancelJob(id, 'analysis');
@@ -78,7 +79,7 @@ const putSpeakers = async (id: string, body: unknown) => {
 };
 async function waitFor(id: string, pred: (g: FullRun) => unknown, what: string) {
   for (let i = 0; i < 1200; i++) {
-    const g = await runs.getRun(id);
+    const g = full(await runs.getRun(id));
     if (pred(g)) return g;
     await new Promise((r) => setTimeout(r, 25));
   }
@@ -96,10 +97,10 @@ async function analysedRun() {
   await startAnalysis(id);
   await waitFor(id, status('done'), 'first analysis');
   await runs.completeStage(id, 'summary', summaryFile);
-  const g = await runs.getRun(id);
+  const g = full(await runs.getRun(id));
   const unit = (g.analysis.labels as [string, unknown][])[3][0];
-  await runs.updateStageFile(id, 'analysis', (cur) => ({ ...cur, overrides: [[unit, 'defense']], edits: { [unit]: { topic: 'character' } } }));
-  return { id, unit, before: await runs.getRun(id) };
+  await runs.updateStageFile(id, 'analysis', (cur) => (cur ? { ...cur, overrides: [[unit, 'defense']], edits: { [unit]: { topic: 'character' } } } : undefined));
+  return { id, unit, before: full(await runs.getRun(id)) };
 }
 
 test("mode 'exchanges' keeps the labels and the corrections, sends no classification request, redoes the reply passes and keeps the summary", { timeout: 60000 }, async () => {
@@ -148,7 +149,7 @@ test("mode 'exchanges' is refused when a unit has no label or there is no analys
 test('a restart resets the summary when it starts', { timeout: 60000 }, async () => {
   const { id } = await analysedRun();
   await startAnalysis(id, { mode: 'restart' });
-  const g = await runs.getRun(id);
+  const g = full(await runs.getRun(id));
   assert.equal(g.run.stages.summary.status, 'pending');
   assert.equal(g.summary, null);
   await waitFor(id, status('done'), 'restart done');
@@ -158,7 +159,7 @@ test('a kind-only speaker save keeps the units, the labels, the reply results an
   const { id, before } = await analysedRun();
   // 只改段落種類：步驟都不動，回應的結果也不動（交鋒不看段落）
   await putSpeakers(id, { candidates, marks, sections: noCross });
-  let g = await runs.getRun(id);
+  let g = full(await runs.getRun(id));
   assert.deepEqual(g.speakers.sections, noCross);
   for (const s of ['speakers', 'units', 'analysis', 'summary']) assert.equal(g.run.stages[s as 'units'].status, 'done', s);
   assert.deepEqual(g.analysis.labels, before.analysis.labels);
@@ -175,7 +176,7 @@ test('a kind-only speaker save keeps the units, the labels, the reply results an
 
   // 改換人點：分析作廢（和以前一樣）
   await putSpeakers(id, { candidates, marks: [...marks.slice(0, 2), { cue: marks[2].cue + 1, speaker: marks[2].speaker }, ...marks.slice(3)], sections: noCross });
-  g = await runs.getRun(id);
+  g = full(await runs.getRun(id));
   assert.equal(g.run.stages.analysis.status, 'pending');
   assert.equal(g.analysis, null);
   assert.equal(g.run.stages.summary.status, 'pending');

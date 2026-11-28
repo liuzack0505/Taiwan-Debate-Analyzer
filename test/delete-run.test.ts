@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { afterEach, test, vi } from 'vitest';
+import { loose } from './helpers/saved-run.ts';
 
 const base = mkdtempSync(path.join(tmpdir(), 'debate-delete-'));
 process.env.DATA_DIR = path.join(base, 'data');
@@ -65,7 +66,7 @@ test('a running job is stopped; its late writes are refused quietly and do not b
   // 像分析工作的結尾：被停下就寫「已取消」，寫不了的錯誤交給 logJobError
   const job = new Promise<void>((resolve) => ac.signal.addEventListener('abort', () => resolve()))
     .then(() => runs.setStage(id, 'analysis', { status: 'failed', error: '已取消' }))
-    .then(() => runs.updateStageFile(id, 'analysis', () => ({ labels: [] })))
+    .then(() => loose(runs).updateStageFile(id, 'analysis', () => ({ labels: [] })))
     .catch(runs.logJobError);
   await runs.deleteRun(id);
   await job;

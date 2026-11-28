@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, test } from 'vitest';
+import { analysisFile, full, speakersFile } from './helpers/saved-run.ts';
 
 process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-summary-')), 'data');
 process.env.OPENROUTER_API_KEY = 'test';
@@ -19,12 +20,13 @@ const isSummarizing = (id: string) => runningJob(id) === 'summary';
 type Cue = import('../src/lib/shared/types.ts').Cue;
 type Candidate = import('../src/lib/shared/types.ts').Candidate;
 type Label = import('../src/lib/shared/types.ts').Label;
+type LabelEdit = import('../src/lib/shared/label-edits.ts').LabelEdit;
 
 const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.meta.url), 'utf8')) as { cues: Cue[]; candidates: { name: string; number?: number | null }[] };
 const truth: string[] = JSON.parse(readFileSync(new URL('../scripts/sample-truth.json', import.meta.url), 'utf8'));
 const candidates = sample.candidates.map((c, i): Candidate => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
 const transcript = { cues: sample.cues };
-const speakers = { candidates, speakers: truth, segments: [] };
+const speakers = speakersFile({ candidates, speakers: truth });
 const file = (id: string, name: string) => path.join(runs.runsDir(), id, name);
 const built = buildItems({ transcript, speakers });
 const groups = built.sents.map((s) => s.cue); // 一句一個單位（和沒有模型時切分單位的結果一樣）
@@ -36,16 +38,16 @@ const label = (id: string, fn: string, topic: string): Label => ({
 const labelsFor = (): [string, Label][] => built.items.map((it) => [it.id, label(it.id, it.speakerId === 'c2' ? 'attack' : 'acclaim', 'policy')]);
 
 // 一筆分析已完成、可以做摘要的分析（分析結果自己組，不需要 Jev）
-async function readyRun({ complete = true, overrides = [] as [string, string][], edits = {} as Record<string, unknown> } = {}) {
+async function readyRun({ complete = true, overrides = [] as [string, string][], edits = {} as Record<string, LabelEdit> } = {}) {
   const { id } = await runs.createRun({ source: { kind: 'sample' } });
   await runs.completeStage(id, 'transcript', transcript);
   await runs.completeStage(id, 'speakers', speakers, { candidates });
-  await runs.completeStage(id, 'analysis', { candidates, labels: labelsFor(), overrides, edits, meta: { mode: 'jev', tokens: 1 }, complete, fingerprint: built.fingerprint, units: 4, groups });
+  await runs.completeStage(id, 'analysis', analysisFile({ labels: labelsFor(), overrides, edits, complete, fingerprint: built.fingerprint, groups }));
   return id;
 }
 const waitFor = async (id: string, pred: (g: Awaited<ReturnType<typeof runs.getRun>>) => unknown, what: string) => {
   for (let i = 0; i < 300; i++) {
-    const g = await runs.getRun(id);
+    const g = full(await runs.getRun(id));
     if (pred(g)) return g;
     await new Promise((r) => setTimeout(r, 20));
   }
@@ -101,7 +103,7 @@ test('a summary is made for each candidate with policy sentences, saved per cand
   // c2 的政見句子全是攻擊：沒有送出的句子，也沒有請求
   assert.deepEqual(g.summary.candidates[1], { id: 'c2', inputIds: [], directions: [] });
   assert.equal(calls.length, 2);
-  assert.ok(Math.abs(g.summary.modelCost - 0.02) < 1e-9, 'the cost of the 2 requests is saved');
+  assert.ok(Math.abs(g.summary.modelCost! - 0.02) < 1e-9, 'the cost of the 2 requests is saved');
   assert.equal(readFileSync(file(id, 'analysis.json'), 'utf8'), before); // 分析一個位元組都沒動
   assert.equal(g.run.stages.analysis.status, 'done');
   assert.equal(g.run.stages.summary.progress, undefined);
@@ -116,7 +118,7 @@ test('a failing candidate is saved with its error and does not stop the next one
   const g = await waitFor(id, status('failed'), 'summary failed');
   assert.match(g.run.stages.summary.error!, /1 位候選人沒有做成/);
   const [c1, c2, c3] = g.summary.candidates;
-  assert.match(c1.error, /輸出無法使用/);
+  assert.match(c1.error!, /輸出無法使用/);
   assert.deepEqual(c2.directions, []);
   assert.equal(c3.directions.length, 1);
   assert.equal(g.run.stages.analysis.status, 'done'); // 摘要失敗，分析完全不受影響
@@ -128,7 +130,7 @@ test('continue summarizes only the candidates without a result and keeps the fin
   useChat(fakeChat([candidates[0].name]));
   await startSummary(id);
   await waitFor(id, status('failed'), 'first run failed');
-  const c3Before = (await runs.getRun(id)).summary.candidates[2];
+  const c3Before = (full(await runs.getRun(id))).summary.candidates[2];
   calls.length = 0;
   useChat(fakeChat());
   await startSummary(id, { mode: 'continue' });
@@ -139,7 +141,7 @@ test('continue summarizes only the candidates without a result and keeps the fin
   assert.equal(g.summary.candidates[0].directions.length, 1);
   assert.deepEqual(g.summary.candidates[2], c3Before);
   // 花費：第一次 c1 問了 3 次（都不能用）、c3 問了 1 次；接續 c1 又問了 1 次
-  assert.ok(Math.abs(g.summary.modelCost - 0.05) < 1e-9, String(g.summary.modelCost));
+  assert.ok(Math.abs(g.summary.modelCost! - 0.05) < 1e-9, String(g.summary.modelCost));
   // restart makes everyone again
   calls.length = 0;
   await startSummary(id, { mode: 'restart' });
@@ -192,7 +194,7 @@ test('a manual topic fix is respected: a character sentence corrected to policy 
   await runs.completeStage(id, 'transcript', transcript);
   await runs.completeStage(id, 'speakers', speakers, { candidates });
   const c1First = built.items.find((it) => it.speakerId === 'c1')!.id;
-  await runs.completeStage(id, 'analysis', { candidates, labels, overrides: [], edits: { [c1First]: { topic: 'policy' } }, meta: { mode: 'jev', tokens: 1 }, complete: true, fingerprint: built.fingerprint, units: 4, groups });
+  await runs.completeStage(id, 'analysis', analysisFile({ labels, edits: { [c1First]: { topic: 'policy' } }, fingerprint: built.fingerprint, groups }));
   calls.length = 0;
   useChat(fakeChat());
   await startSummary(id);
@@ -216,7 +218,7 @@ test('the summary is refused, with nothing changed, when no model can be asked',
   const id = await readyRun();
   useChat(fakeChat());
   calls.length = 0;
-  const before = (await runs.getRun(id)).run.stages.summary;
+  const before = (full(await runs.getRun(id))).run.stages.summary;
   delete process.env.OPENROUTER_API_KEY;
   try {
     await assert.rejects(startSummary(id), (e: Error & { status?: number }) => e.status === 409 && /OPENROUTER_API_KEY/.test(e.message));
@@ -227,6 +229,6 @@ test('the summary is refused, with nothing changed, when no model can be asked',
     process.env.OPENROUTER_API_KEY = 'test';
     delete process.env.MOCK;
   }
-  assert.deepEqual((await runs.getRun(id)).run.stages.summary, before);
+  assert.deepEqual((full(await runs.getRun(id))).run.stages.summary, before);
   assert.equal(calls.length, 0);
 });

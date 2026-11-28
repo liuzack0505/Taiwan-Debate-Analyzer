@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, test } from 'vitest';
 import type { Mark } from '../src/lib/shared/types.ts';
+import { full } from './helpers/saved-run.ts';
 
 process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-units-')), 'data');
 const runs = await import('../src/lib/server/runs.ts');
@@ -53,7 +54,7 @@ async function newRun(m: Mark[] = marks) {
 }
 async function settle(id: string) {
   for (let i = 0; i < 400 && isSplittingUnits(id); i++) await new Promise((r) => setTimeout(r, 10));
-  return runs.getRun(id);
+  return full(await runs.getRun(id));
 }
 
 test('the unit step splits every turn, saves the units and is done; a second start sends nothing', async () => {
@@ -69,7 +70,7 @@ test('the unit step splits every turn, saves the units and is done; a second sta
     ['c1', 12, 15, [12]],
   ]);
   assert.equal(g.units.model, 'anthropic/claude-haiku-5.5');
-  assert.ok(Math.abs(g.units.modelCost - 0.004) < 1e-9, 'the cost of the 4 requests is saved');
+  assert.ok(Math.abs(g.units.modelCost! - 0.004) < 1e-9, 'the cost of the 4 requests is saved');
   await startUnits(id);
   assert.equal(calls, 4, 'no request when every turn has units');
   assert.equal((await settle(id)).run.stages.units.status, 'done');
@@ -88,7 +89,7 @@ test('mode all discards the saved units and cuts every turn again; mode changed 
   assert.equal(g.run.stages.units.status, 'done');
   assert.equal(calls, 4, 'every turn is sent again');
   assert.equal(g.units.turns.length, 4);
-  assert.ok(Math.abs(g.units.modelCost - 0.004) < 1e-9, 'mode all counts from 0');
+  assert.ok(Math.abs(g.units.modelCost! - 0.004) < 1e-9, 'mode all counts from 0');
   await assert.rejects(startUnits(id, { mode: 'x' as never }), /mode/);
 });
 
@@ -97,7 +98,7 @@ test('a cancel keeps the finished turns, and the next start splits only the othe
   slowAfterFirst = true;
   await startUnits(id);
   // 等第一輪存好再取消
-  for (let i = 0; i < 200 && !((await runs.getRun(id)).units?.turns?.length >= 1); i++) await new Promise((r) => setTimeout(r, 10));
+  for (let i = 0; i < 200 && !((full(await runs.getRun(id))).units?.turns?.length >= 1); i++) await new Promise((r) => setTimeout(r, 10));
   cancelUnits(id);
   let g = await settle(id);
   assert.equal(g.run.stages.units.status, 'failed');
@@ -111,7 +112,7 @@ test('a cancel keeps the finished turns, and the next start splits only the othe
   assert.equal(g.run.stages.units.status, 'done');
   assert.equal(calls, 4 - done);
   assert.equal(g.units.turns.length, 4);
-  assert.ok(Math.abs(g.units.modelCost - 0.004) < 1e-9, 'the next start adds to the cost of the kept turns');
+  assert.ok(Math.abs(g.units.modelCost! - 0.004) < 1e-9, 'the next start adds to the cost of the kept turns');
 });
 
 test('the unit step reports its progress while it runs', async () => {
@@ -120,7 +121,7 @@ test('the unit step reports its progress while it runs', async () => {
   await startUnits(id);
   const seen = new Set<string>();
   for (let i = 0; i < 200 && isSplittingUnits(id); i++) {
-    const p = (await runs.getRun(id)).run.stages.units.progress as { phase: string; done: number; total: number } | undefined;
+    const p = (full(await runs.getRun(id))).run.stages.units.progress as { phase: string; done: number; total: number } | undefined;
     if (p) seen.add(`${p.phase}:${p.total}`);
     await new Promise((r) => setTimeout(r, 10));
   }

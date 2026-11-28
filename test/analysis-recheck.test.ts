@@ -10,6 +10,7 @@ import path from 'node:path';
 import { afterAll as after, test } from 'vitest';
 import { fakeExchangeChat, fakePointsChat } from './helpers/exchange-chat.ts';
 import { splitUnits } from './helpers/units.ts';
+import { full, speakersFile } from './helpers/saved-run.ts';
 
 // 假的 Jev：信心由 jevConf 決定；每題回第一個選項
 let jevConf = 0.2;
@@ -39,7 +40,7 @@ type Routes = Parameters<typeof routeModel>[0];
 // 所有語言模型的請求都到這個假模型，依步驟交給 routes 裡的假模型（沒有給的步驟：像沒有金鑰一樣失敗）
 const routes: Routes = {};
 fakeModel(routeModel(routes));
-type FullRun = import('../src/lib/server/runs.ts').FullRun;
+type FullRun = import('./helpers/saved-run.ts').FullRun;
 type Cue = import('../src/lib/shared/types.ts').Cue;
 type Candidate = import('../src/lib/shared/types.ts').Candidate;
 const { startAnalysis } = await import('../src/lib/server/analysis.ts');
@@ -55,13 +56,13 @@ const candidates = sample.candidates.map((c, i): Candidate => ({ id: `c${i + 1}`
 async function readyRun() {
   const { id } = await runs.createRun({ source: { kind: 'sample' } });
   await runs.completeStage(id, 'transcript', { cues: sample.cues });
-  await runs.completeStage(id, 'speakers', { candidates, speakers: truth, segments: [] }, { candidates });
+  await runs.completeStage(id, 'speakers', speakersFile({ candidates, speakers: truth }), { candidates });
   await splitUnits(id);
   return id;
 }
 async function waitFor(id: string, pred: (g: FullRun) => unknown, what: string) {
   for (let i = 0; i < 400; i++) {
-    const g = await runs.getRun(id);
+    const g = full(await runs.getRun(id));
     if (pred(g)) return g;
     await new Promise((r) => setTimeout(r, 25));
   }
@@ -128,7 +129,7 @@ test('low-confidence answers are chosen again; the label recheck runs before the
     assert.deepEqual(failed.map((f) => [f.turn, f.units.length]), [[1, 1]]);
     assert.deepEqual(linkOf.get(failed[0].units[0]), {});
     // 每個分類的四個欄位都問過：欄位是複查的答案，recheck 記著 Jev 的（第一個選項）
-    const labels = new Map<string, Record<string, unknown>>(g.analysis.labels);
+    const labels = new Map(g.analysis.labels as unknown as [string, Record<string, unknown>][]);
     assert.ok(labels.size > 0);
     for (const l of labels.values()) {
       const r = l.recheck as Record<string, string>;

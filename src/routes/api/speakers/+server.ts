@@ -1,5 +1,6 @@
 import type { RequestHandler } from './$types';
-import { assignment, type SpeakersData } from '#lib/server/assignment.ts';
+import { assignment } from '#lib/server/assignment.ts';
+import type { SpeakersFile } from '#lib/shared/saved-run.ts';
 import { badBody, readBody, respond } from '#lib/server/http.ts';
 import * as runs from '#lib/server/runs.ts';
 import { refreshUnitsStage } from '#lib/server/units.ts';
@@ -51,7 +52,7 @@ export const POST: RequestHandler = ({ request }) =>
         }
         return { found, cost, meta, warning };
       };
-      const build = async (out: Out, cues: Cue[], voices?: VoiceSegment[], saved?: Partial<SpeakersData>, signal?: AbortSignal): Promise<SpeakersData> => {
+      const build = async (out: Out, cues: Cue[], voices?: VoiceSegment[], saved?: Partial<SpeakersFile>, signal?: AbortSignal): Promise<SpeakersFile> => {
         const { marks, kinds, cost } = await suggestTurns({ voices, cues, candidates: out.found.candidates, moderator: out.found.moderator, description: out.meta?.description, signal });
         if (signal?.aborted) throw new runs.RunError('已取消', 409); // 使用者按了「取消」：不存這次的建議
         return assignment({

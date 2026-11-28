@@ -3,6 +3,7 @@
 // 順序：標成進行中（有任何步驟在跑就 409，見 runs.ts）→ 登記 → prepare（失敗就標成失敗、取消登記、把錯誤丟回請求）
 // → 回應請求，work 在背景繼續 → 做完（job.finish）或失敗（丟錯誤；取消時是「已取消」）→ 取消登記。
 // 工作只能透過 job 寫這筆分析：每一次寫入都只在這一步還在跑的時候才寫，所以被重設的步驟不會再把結果寫回去。
+import type { StageFiles } from '../shared/saved-run.ts';
 import type { Progress, Run, StageName } from '../shared/types.ts';
 import * as runs from './runs.ts';
 import { state } from './state.ts';
@@ -16,15 +17,14 @@ export class JobStopped extends Error {
   }
 }
 
-export interface Job {
+export interface Job<S extends StageName = StageName> {
   readonly signal: AbortSignal;
   /** 讀出這一步的結果檔交給 fn，寫回 fn 的回傳值（undefined 就不寫）。這一步已經不在跑：什麼都不寫，回傳 false */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  save(fn: (cur: any) => unknown): Promise<boolean>;
+  save(fn: (cur: StageFiles[S] | null) => StageFiles[S] | undefined): Promise<boolean>;
   /** 進度只放在記憶體，網頁輪詢用 */
   progress(p: Progress | null | undefined): Promise<void>;
   /** 標成做完：有 data 就存成結果檔（同一個鎖裡），沒有就只改狀態。這一步已經不在跑：什麼都不改，回傳 false */
-  finish(data?: unknown, extra?: Omit<runs.StageExtra, 'owner'>): Promise<boolean>;
+  finish(data?: runs.StageData<S>, extra?: Omit<runs.StageExtra, 'owner'>): Promise<boolean>;
   /** 標成失敗（預期中的失敗，不記錯誤）；工作接著應該結束 */
   fail(message: string): Promise<boolean>;
   /** 刪掉這一步的結果檔 */
@@ -33,16 +33,16 @@ export interface Job {
   reset(later: StageName): Promise<void>;
 }
 
-export interface JobSpec {
+export interface JobSpec<S extends StageName> {
   /** 開始前的準備（刪舊結果、寫回要留的結果）：失敗時這一步標成失敗，錯誤丟回請求 */
-  prepare?: (job: Job) => Promise<void>;
+  prepare?: (job: Job<S>) => Promise<void>;
   /** 背景的工作：最後要呼叫 job.finish 或 job.fail，或丟錯誤 */
-  work: (job: Job) => Promise<void>;
+  work: (job: Job<S>) => Promise<void>;
   /** 失敗訊息（包括「已取消」）再加上這一步自己的說明 */
   failText?: (message: string) => string;
 }
 
-function handle(runId: string, stage: StageName, signal: AbortSignal): Job {
+function handle<S extends StageName>(runId: string, stage: S, signal: AbortSignal): Job<S> {
   const owner = { owner: stage };
   return {
     signal,
@@ -62,7 +62,7 @@ function handle(runId: string, stage: StageName, signal: AbortSignal): Job {
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** 開始 stage 這一步的背景工作。各步驟自己的檢查（400/409）要在呼叫之前做完 */
-export async function startJob(runId: string, stage: StageName, spec: JobSpec): Promise<Run> {
+export async function startJob<S extends StageName>(runId: string, stage: S, spec: JobSpec<S>): Promise<Run> {
   await runs.setStage(runId, stage, { status: 'running' }); // 有任何步驟在跑就 409，不會開第二份工作
   const ac = new AbortController();
   const entry = { stage, abort: ac };
@@ -118,7 +118,7 @@ export function trackRequest(runId: string): { signal: AbortSignal; end: () => v
  * 跟著請求跑、但要把 stage 標成進行中的工作（第一次找講者）：開始時標 running；work 成功就存結果並標 done；
  * 失敗（包括被取消）就標 failed 並記下原因，再把錯誤原樣丟出去
  */
-export async function runInRequest<R>(runId: string, stage: StageName, work: (signal: AbortSignal) => Promise<{ result: R; data: unknown; extra?: Omit<runs.StageExtra, 'owner'> }>): Promise<R> {
+export async function runInRequest<R, S extends StageName>(runId: string, stage: S, work: (signal: AbortSignal) => Promise<{ result: R; data: StageFiles[S]; extra?: Omit<runs.StageExtra, 'owner'> }>): Promise<R> {
   await runs.setStage(runId, stage, { status: 'running' });
   const { signal, end } = trackRequest(runId);
   const job = handle(runId, stage, signal);

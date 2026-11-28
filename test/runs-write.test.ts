@@ -5,10 +5,13 @@ import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'vitest';
+import { loose } from './helpers/saved-run.ts';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'debate-runs-write-'));
 process.env.DATA_DIR = path.join(dir, 'data');
-const { RENAME_RETRIES, createRun, updateStageFile, writeJson } = await import('../src/lib/server/runs.ts');
+const store = await import('../src/lib/server/runs.ts');
+const { RENAME_RETRIES, createRun, writeJson } = store;
+const { updateStageFile } = loose(store); // 這裡只測檔案怎麼寫：內容是隨便的
 
 const err = (code: string) => Object.assign(new Error(`${code}: locked`), { code });
 const tmpLeft = (d: string) => readdirSync(d).filter((f) => f.endsWith('.tmp'));

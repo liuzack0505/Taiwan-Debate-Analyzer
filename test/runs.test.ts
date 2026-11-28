@@ -3,10 +3,13 @@ import { existsSync, mkdtempSync, readdirSync, writeFileSync, mkdirSync, readFil
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'vitest';
+import { loose } from './helpers/saved-run.ts';
 
 const base = mkdtempSync(path.join(tmpdir(), 'debate-runs-'));
 process.env.DATA_DIR = path.join(base, 'data');
-const { INTERRUPTED, completeStage, createRun, runsDir, getRun, isRunId, listRuns, recoverInterrupted, setStage, updateStageFile } = await import('../src/lib/server/runs.ts');
+const store = await import('../src/lib/server/runs.ts');
+const { INTERRUPTED, createRun, runsDir, isRunId, listRuns, recoverInterrupted, setStage } = store;
+const { completeStage, updateStageFile, getRun } = loose(store); // 這裡只測檔案怎麼存：內容是隨便的
 
 const youtube = { kind: 'youtube' as const, url: 'https://youtu.be/dQw4w9WgXcQ', videoId: 'dQw4w9WgXcQ', title: 'T' };
 const cues = [{ start: 0, end: 2, text: 'hi' }];

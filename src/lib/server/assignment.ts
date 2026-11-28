@@ -2,6 +2,7 @@
 // 講者相關的路由共用（PUT /api/runs/:id/speakers、/suggest、/rediscover、POST /api/speakers）。
 import { fillKinds, validateSections, type Section, type SectionKind } from '../shared/exchanges.ts';
 import { turns } from '../shared/segment.ts';
+import type { SavedRun, SpeakersFile } from '../shared/saved-run.ts';
 import type { Candidate, Cue, Mark } from '../shared/types.ts';
 import { badBody } from './http.ts';
 import * as runs from './runs.ts';
@@ -22,27 +23,9 @@ export function cleanCandidates(list: unknown): Candidate[] {
   });
 }
 
-/** speakers.json（使用者標記的版本） */
-export interface SpeakersData {
-  manual: true;
-  tier: number | null;
-  candidates: Candidate[];
-  moderator: string | null;
-  marks: Mark[];
-  segments: ReturnType<typeof segmentsFromMarks>;
-  speakers: string[];
-  trimmedSeconds: number;
-  usedMeta: boolean;
-  meta: { title: string; description: string } | null;
-  /** 使用者確認過的段落（申論、提問、交叉詰問）；沒有就是整份一段申論 */
-  sections?: Section[];
-  /** 找候選人、講者模型（含之後的重新建議）的語言模型請求花費合計（美元） */
-  modelCost?: number;
-}
-
 // 算出要存的講者結果。saved：這筆原本存的（保留 meta 等）。sections：使用者這次送來的段落（沒送就保留原本存的）。
 // kinds：講者模型建議的種類（輪次開頭的 cue → 種類），只補還沒有種類的輪次
-export function assignment({ candidates, marks, cues, saved = {}, sections, kinds }: { candidates: Candidate[]; marks: unknown; cues: Cue[]; saved?: Partial<SpeakersData> & Record<string, unknown>; sections?: unknown; kinds?: Map<number, SectionKind> }): SpeakersData {
+export function assignment({ candidates, marks, cues, saved = {}, sections, kinds }: { candidates: Candidate[]; marks: unknown; cues: Cue[]; saved?: Partial<SpeakersFile>; sections?: unknown; kinds?: Map<number, SectionKind> }): SpeakersFile {
   let cleanSections: Section[] | undefined;
   try {
     cleanSections = sections !== undefined ? validateSections(sections, cues.length) : saved.sections && validateSections(saved.sections, cues.length);
@@ -82,11 +65,11 @@ export const kindTurns = (cues: Cue[], speakers: string[], segments: ReturnType<
 // 講者都沒變（例如只是確認了建議的標記，或只改了段落種類）就只更新檔案，不讓已完成的步驟作廢：
 // 分析的結果（單位、類別、交鋒）都不看段落；段落只用在標題和依段落的統計。這不是步驟的變動，別的步驟在跑時也可以存。
 // 講者變了就是重做這一步（completeStage）：有步驟在跑時 runs.ts 回 409
-const sameSpeakers = (a: Partial<SpeakersData> | null | undefined, b: SpeakersData) =>
+const sameSpeakers = (a: Partial<SpeakersFile> | null | undefined, b: SpeakersFile) =>
   JSON.stringify([a?.speakers, a?.segments, (a?.candidates || []).map((c) => [c.id, c.name, c.number])]) ===
   JSON.stringify([b.speakers, b.segments, b.candidates.map((c) => [c.id, c.name, c.number])]);
 
-export async function save(id: string, got: runs.FullRun, data: SpeakersData, candidates: Candidate[]) {
+export async function save(id: string, got: SavedRun, data: SpeakersFile, candidates: Candidate[]) {
   if (got.speakers && got.run.stages.speakers?.status === 'done' && sameSpeakers(got.speakers, data)) {
     await runs.updateStageFile(id, 'speakers', () => data);
     return (await runs.getRun(id)).run;

@@ -14,6 +14,7 @@ export const POST: RequestHandler = ({ params }) =>
     const cues = got.transcript?.cues;
     const saved = got.speakers;
     if (!cues?.length || !saved) throw new runs.RunError('請先完成抓字幕和找候選人', 409);
+    if (got.run.source.kind === 'sample') throw new runs.RunError('範例資料自帶候選人和講者，不能重新建議', 403);
     runs.refuseWhileRunning(got.run); // 別的步驟在跑：存不了，先不要送付費的請求（存的時候還會再檢查一次）
     // 網頁關掉不停；按「取消」才停，停了什麼都不存
     const { signal, end } = trackRequest(params.id);
@@ -25,7 +26,7 @@ export const POST: RequestHandler = ({ params }) =>
     }
     if (signal.aborted) throw new runs.RunError('已取消', 409);
     const { marks: suggestions, kinds } = out;
-    const marks = mergeSuggestedMarks({ saved, suggestions, cues });
+    const marks = mergeSuggestedMarks({ saved, suggestions });
     const data = assignment({ candidates: saved.candidates, marks, kinds, cues, saved: { ...saved, modelCost: (saved.modelCost ?? 0) + out.cost } });
     return { run: await save(params.id, got, data, saved.candidates), speakers: data, suggested: marks.filter((m) => m.suggested).length };
   });

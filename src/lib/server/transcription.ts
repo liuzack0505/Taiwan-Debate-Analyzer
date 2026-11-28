@@ -1,7 +1,7 @@
 // 轉錄是伺服器上的背景工作（和 Jev 分析一樣）：由一次請求啟動，馬上回傳這筆的編號，之後不依賴任何瀏覽器連線。
 // 進度只放在記憶體（GET /api/runs/:id/progress 讀得到），結果存進 data/<uuid>/transcript.json。
 // 關掉網頁不會停止它；只有使用者按取消（cancelTranscription）或伺服器被停掉才會停。
-import type { Candidate } from '../shared/types.ts';
+import type { Candidate, Run } from '../shared/types.ts';
 import { badBody } from './http.ts';
 import * as runs from './runs.ts';
 import { buildTranscript } from './source.ts';
@@ -38,7 +38,7 @@ export interface TranscriptRequest {
 // 影片網址（必填）＋選填的對照逐字稿＋使用者確認過的候選人與主持人。
 // 沒帶 runId 就建立新的分析；帶 runId（從這一步繼續）時，網址、對照逐字稿、候選人沒帶的就用紀錄裡存的。
 // 檢查都通過、步驟標成進行中之後就回傳 { runId, run }，轉錄在背景繼續
-export async function startTranscription(b: TranscriptRequest): Promise<{ runId: string; run: runs.FullRun['run'] }> {
+export async function startTranscription(b: TranscriptRequest): Promise<{ runId: string; run: Run }> {
   const got = b.runId !== undefined ? await runs.getRun(b.runId as string) : null;
   const url = b.url ?? got?.run.source.url;
   if (!parseVideoId(url)) throw badBody('看不出這是 YouTube 影片網址');

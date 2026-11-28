@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'vitest';
 import { splitUnits } from './helpers/units.ts';
+import { full, speakersFile } from './helpers/saved-run.ts';
 
 process.env.MOCK = '1';
 process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-exchanges-')), 'data');
@@ -13,7 +14,7 @@ process.env.ANALYSIS_BATCH = '10';
 process.env.ANALYSIS_BATCH_DELAY_MS = '30';
 
 const runs = await import('../src/lib/server/runs.ts');
-type FullRun = import('../src/lib/server/runs.ts').FullRun;
+type FullRun = import('./helpers/saved-run.ts').FullRun;
 const { buildItems, startAnalysis } = await import('../src/lib/server/analysis.ts');
 const { exchangeView, sectionsFromTurns } = await import('../src/lib/shared/exchanges.ts');
 
@@ -40,7 +41,7 @@ for (const t of fixture.turns) {
 // 段落：使用者會一輪一輪分類；這裡用文字紀錄的段落當成使用者的選擇
 const sectionsOfFixture = sectionsFromTurns(turnRanges, fixture.turns.map((t) => t.section));
 const transcript = { cues };
-const speakers = { candidates, speakers: speakerOf, segments: [], sections: sectionsOfFixture };
+const speakers = speakersFile({ candidates, speakers: speakerOf, sections: sectionsOfFixture });
 
 async function readyRun() {
   const { id } = await runs.createRun({ source: { kind: 'paste' } });
@@ -51,7 +52,7 @@ async function readyRun() {
 }
 async function waitFor(id: string, pred: (g: FullRun) => unknown, what: string) {
   for (let i = 0; i < 1200; i++) {
-    const g = await runs.getRun(id);
+    const g = full(await runs.getRun(id));
     if (pred(g)) return g;
     await new Promise((r) => setTimeout(r, 25));
   }
@@ -64,7 +65,6 @@ test('a media question and the cross-examination: links and points are saved, an
   await startAnalysis(id);
   const g = await waitFor(id, status('done'), 'done');
   const a = g.analysis;
-  assert.equal(a.units, 4);
   const built = buildItems({ transcript, speakers, groups: a.groups });
   const units = built.sents;
   const links = new Map<string, import('../src/lib/shared/types.ts').UnitLink>(a.links);
@@ -95,7 +95,7 @@ test('a media question and the cross-examination: links and points are saved, an
   assert.equal((await put({ [answer.id]: { topic: 'character' } })).status, 200);
   for (const bad of [{ [`${tvbs.id}:c2`]: { answered: 'implicit' } }, { [answer.id]: { repliesTo: tvbs.id } }, { [answer.id]: { repliesTo: 'none' } }, { [answer.id]: { points: ['p1'] } }, { p1: { title: '新的標題' } }, { [answer.id]: { speechAct: 'question' } }, { [answer.id]: { followUp: 'challenges' } }])
     assert.equal((await put(bad)).status, 400, JSON.stringify(bad));
-  const after = (await runs.getRun(id)).analysis;
+  const after = (full(await runs.getRun(id))).analysis;
   assert.deepEqual(after.edits, { [answer.id]: { topic: 'character' } });
   assert.deepEqual(after.points, points, 'the points are not changed');
 });

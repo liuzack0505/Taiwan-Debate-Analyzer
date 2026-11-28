@@ -1,5 +1,7 @@
 // 候選人的號次：沒填的自動補上，拖曳換順序時號次跟著順序走。純函式，新分析頁和已存的分析共用
 
+import type { Candidate } from './types.ts';
+
 export type Num = number | string | null | undefined;
 
 // 1–99 的整數才算號次；其他（空白、小數、超出範圍）都當作沒填
@@ -37,3 +39,15 @@ export function moveCandidate<T extends { number?: Num }>(rows: T[], from: numbe
   order.splice(to, 0, moved);
   return order.map((r, i) => ({ ...r, number: numbers[i] })) as T[];
 }
+
+// 候選人標籤：「3號 柯文哲」；沒有號次就只有名字（和網頁一致）
+export function candidateLabels(candidates: Pick<Candidate, 'id' | 'name' | 'number'>[]): (Candidate & { label: string })[] {
+  return candidates.map((c, i) => {
+    const name = String(c.name || '').trim();
+    const num = c.number ?? null;
+    return { id: c.id, number: num, name, label: num ? `${num}號${name ? ` ${name}` : ''}` : name || `候選人${i + 1}` };
+  });
+}
+
+/** 講者的名稱（給模型讀的）：主持人、其他、略過內容，候選人用標籤 */
+export const speakerName = (cands: { id: string; label: string }[]) => (id: string): string => ({ mod: '主持人', other: '其他', trimmed: '略過內容' } as Record<string, string>)[id] ?? cands.find((c) => c.id === id)?.label ?? '未知';

@@ -224,7 +224,7 @@ test('sections: every turn starts unclassified, the user classifies turns, kinds
   await expect(page.locator('#points-count')).toBeVisible(); // 討論點出現在結果裡
   await expect(page.locator('#exchanges')).toHaveCount(0); // 沒有交鋒表
   const g = await post('GET', `/api/runs/${id}`);
-  expect(g.analysis.units).toBe(4);
+  expect(Array.isArray(g.analysis.groups) && g.analysis.groups.length > 0).toBe(true);
   expect(Array.isArray(g.analysis.links)).toBe(true);
 });
 
