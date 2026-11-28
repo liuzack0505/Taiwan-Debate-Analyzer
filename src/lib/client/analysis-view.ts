@@ -62,7 +62,7 @@ export interface LiveSource {
     summary: SummaryFile | null;
     eff: (id: string) => string | undefined;
   };
-  sections: Section[] | null;
+  assignment: { sections: Section[] | null };
   cands: Who[];
   who: (id: string) => Who;
   L: (kind: string, key: string) => string;
@@ -74,7 +74,7 @@ export function liveView(app: LiveSource): AnalysisView {
   const view: AnalysisView = {
     get units() { return app.results.exploreUnits; },
     get byId() { return app.results.unitsById; },
-    get sections() { return app.sections; },
+    get sections() { return app.assignment.sections; },
     get cands() { return app.cands; },
     who: (id) => app.who(id),
     L: (kind, key) => app.L(kind, key),

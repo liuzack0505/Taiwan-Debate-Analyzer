@@ -30,18 +30,18 @@
   });
 
   const onTime = (t: number) => {
-    const i = findCueIndex(app.cues, t);
+    const i = findCueIndex(app.assignment.cues, t);
     if (i !== current) current = i;
   };
   function seekToCue(i: number) {
     if (!player?.ready()) return;
     following = true;
-    player.seek(app.cues[i].start);
+    player.seek(app.assignment.cues[i].start);
     current = i;
   }
   // 其他畫面（分析結果）按了時間會到這裡：跳到影片該處，並把那一句捲到中間
   async function showAt(t: number) {
-    const i = findCueIndex(app.cues, t);
+    const i = findCueIndex(app.assignment.cues, t);
     if (i < 0) return;
     player?.seek(t);
     current = i;
@@ -70,20 +70,20 @@
   // ---- 時間軸與各講者總時間 ----
   let ts = $derived(
     turns(
-      app.cues,
-      app.speakers,
-      app.cues.map((c) => Boolean(c.trimmed)),
+      app.assignment.cues,
+      app.assignment.speakers,
+      app.assignment.cues.map((c) => Boolean(c.trimmed)),
     ),
   );
-  let total = $derived(app.cues.at(-1)?.end || 1);
+  let total = $derived(app.assignment.cues.at(-1)?.end || 1);
   let suggestedAt = $derived(
-    new Set(app.turnMarks.filter((m) => m.suggested).map((m) => m.cue)),
+    new Set(app.assignment.turnMarks.filter((m) => m.suggested).map((m) => m.cue)),
   );
   let time = $derived.by(() => {
     const out: Record<string, number> = {};
     for (const t of ts)
       out[t.speaker] =
-        (out[t.speaker] || 0) + app.cues[t.to].end - app.cues[t.from].start;
+        (out[t.speaker] || 0) + app.assignment.cues[t.to].end - app.assignment.cues[t.from].start;
     return out;
   });
   const skipWhy = (cue: { trimReason?: string } | undefined) =>
@@ -91,27 +91,27 @@
       ? `：${cue.trimReason}`
       : "";
   async function jumpToTurn(from: number) {
-    player?.seek(app.cues[from].start);
+    player?.seek(app.assignment.cues[from].start);
     await tick();
     transcript?.scrollToTurn(from);
   }
   // 段落列表點一行：影片跳到那裡，頁面捲到逐字稿那一句
   async function focusTurn(from: number) {
-    player?.seek(app.cues[from].start);
+    player?.seek(app.assignment.cues[from].start);
     await tick();
     transcript?.focusLine(from);
   }
 
-  let editable = $derived(app.canEditSpeakers);
+  let editable = $derived(app.assignment.canEdit);
   // 講者模型在跑：第一次的建議（找候選人和建議講者）或「重新建議」
-  let running = $derived(app.split.state === "running" || app.suggesting);
+  let running = $derived(app.assignment.split.state === "running" || app.assignment.suggesting);
   // 段落：每一輪有內容、沒略過的發言，讓使用者分類
   let sectionTurns = $derived(
     ts
       .filter(
         (t) =>
           !t.trimmed &&
-          app.cues.slice(t.from, t.to + 1).some((c) => c.text.trim()),
+          app.assignment.cues.slice(t.from, t.to + 1).some((c) => c.text.trim()),
       )
       .map((t) => ({
         from: t.from,
@@ -120,14 +120,14 @@
         color: app.who(t.speaker).color,
       })),
   );
-  let spoke = $derived(new Set(app.speakers));
+  let spoke = $derived(new Set(app.assignment.speakers));
 
   // 發言順序的提醒：講者模型建議完、使用者改過換人點或段落種類之後都重算；沒問題的先收起來（只在這個畫面）
   let dismissed = $state(new Set<number>());
   let orderChecks = $derived(
-    !editable || running || app.split.state !== "ok"
+    !editable || running || app.assignment.split.state !== "ok"
       ? []
-      : turnOrderChecks(ts, app.sections).filter((c) => !dismissed.has(c.at)),
+      : turnOrderChecks(ts, app.assignment.sections).filter((c) => !dismissed.has(c.at)),
   );
   let checkAt = $derived(new Set(orderChecks.map((c) => c.at)));
 
@@ -138,25 +138,25 @@
 <section class="step" id="step-speakers">
   <StepHead title={app.source?.title} name="講者與段落">
     {#snippet info()}
-      {#if app.split.state === "ok"}
+      {#if app.assignment.split.state === "ok"}
         <p id="speakers-info">{app.speakersInfo}</p>
-        {#if app.unknownMarks}
-          <p id="unknown-marks" class="status error" role="status">還有 {app.unknownMarks} 個換人點不知道是誰（標著「選擇講者」），選好講者才能切分單位。</p>
+        {#if app.assignment.unknownMarks}
+          <p id="unknown-marks" class="status error" role="status">還有 {app.assignment.unknownMarks} 個換人點不知道是誰（標著「選擇講者」），選好講者才能切分單位。</p>
         {/if}
       {/if}
     {/snippet}
     {#snippet actions()}
       {#if running}
-        <span class="busy" id="split-status" role="status">{app.split.state === "running" ? app.splitStatus : "講者模型建議中…"}</span>
-        <button class="btn" id="cancel-speakers" type="button" onclick={() => app.cancelSuggest()}>取消</button>
-      {:else if app.split.state !== "ok"}
+        <span class="busy" id="split-status" role="status">{app.assignment.split.state === "running" ? app.assignment.splitStatus : "講者模型建議中…"}</span>
+        <button class="btn" id="cancel-speakers" type="button" onclick={() => app.assignment.cancelSuggest()}>取消</button>
+      {:else if app.assignment.split.state !== "ok"}
         <button class="btn primary" id="start-speakers" type="button" onclick={() => app.resume()}>開始建議</button>
       {:else}
         <button
           class="btn primary next"
           id="to-units"
           type="button"
-          disabled={!app.analyzeInfo.items || app.unknownMarks > 0}
+          disabled={!app.analyzeInfo.items || app.assignment.unknownMarks > 0}
           onclick={() => app.toUnits()}>下一步</button
         >
         {#if editable}
@@ -172,10 +172,10 @@
       {/if}
     {/snippet}
     {#snippet notes()}
-      {#if !running && (app.split.state === "error" || app.warning || app.splitText === "已取消")}
-        <p class="pill-note" class:error={app.split.state === "error"} id="split-status" role="status">{app.split.state === "idle" ? app.splitText : app.splitStatus}</p>
+      {#if !running && (app.assignment.split.state === "error" || app.assignment.warning || app.assignment.splitText === "已取消")}
+        <p class="pill-note" class:error={app.assignment.split.state === "error"} id="split-status" role="status">{app.assignment.split.state === "idle" ? app.assignment.splitText : app.assignment.splitStatus}</p>
       {/if}
-      <p class="status ok" class:error={app.saveError} id="save-status" role="status">{app.saveStatus}</p>
+      <p class="status ok" class:error={app.assignment.saveError} id="save-status" role="status">{app.assignment.saveStatus}</p>
       <EditConfirm />
     {/snippet}
   </StepHead>
@@ -194,7 +194,7 @@
         {@const w = app.who(t.speaker)}
         {@const dur = Math.max(
           0.5,
-          app.cues[t.to].end - app.cues[t.from].start,
+          app.assignment.cues[t.to].end - app.assignment.cues[t.from].start,
         )}
         <button
           type="button"
@@ -207,9 +207,9 @@
             .trim()}
           style="--c:{w.color};flex:{(dur / total) * 1000}"
           data-from={t.from}
-          title="{w.label} {fmtTime(app.cues[t.from].start)}–{fmtTime(
-            app.cues[t.to].end,
-          )}{t.trimmed ? `（略過${skipWhy(app.cues[t.from])}）` : ''}"
+          title="{w.label} {fmtTime(app.assignment.cues[t.from].start)}–{fmtTime(
+            app.assignment.cues[t.to].end,
+          )}{t.trimmed ? `（略過${skipWhy(app.assignment.cues[t.from])}）` : ''}"
           onclick={() => jumpToTurn(t.from)}
           aria-label={w.label}
         ></button>
@@ -222,19 +222,19 @@
     </div>
     <TurnChecks
       checks={orderChecks}
-      cues={app.cues}
+      cues={app.assignment.cues}
       who={app.who}
       onJump={focusTurn}
       onDismiss={(cue) => (dismissed = new Set(dismissed).add(cue))}
     />
-    {#if app.cues.length}
+    {#if app.assignment.cues.length}
       <SectionBand
-        cues={app.cues}
+        cues={app.assignment.cues}
         turns={sectionTurns}
-        saved={app.sections}
+        saved={app.assignment.sections}
         {total}
         {editable}
-        onChange={(sections) => app.setSections(sections)}
+        onChange={(sections) => app.assignment.setSections(sections)}
         onJump={focusTurn}
       />
     {/if}
@@ -257,7 +257,7 @@
 
     <section class="transcript-card" aria-label="逐字稿">
       <div class="tc-head">
-        <span>逐字稿 · {app.cues.length} 段 · 點文字換人，點時間跳到影片</span>
+        <span>逐字稿 · {app.assignment.cues.length} 段 · 點文字換人，點時間跳到影片</span>
         {#if hasPlayer && !following}
           <button
             class="btn"
@@ -269,9 +269,9 @@
       </div>
       <Transcript
         bind:this={transcript}
-        cues={app.cues}
-        speakers={app.speakers}
-        turnMarks={app.turnMarks}
+        cues={app.assignment.cues}
+        speakers={app.assignment.speakers}
+        turnMarks={app.assignment.turnMarks}
         {checkAt}
         who={app.who}
         {editable}
@@ -280,8 +280,8 @@
         {scrollNonce}
         onSeek={seekToCue}
         onPick={(i, anchor) => (menuAt = { i, anchor })}
-        onRemove={(i) => app.removeMark(i)}
-        onMove={(from, to) => app.moveMark(from, to)}
+        onRemove={(i) => app.assignment.removeMark(i)}
+        onMove={(from, to) => app.assignment.moveMark(from, to)}
         onUserScroll={() => hasPlayer && (following = false)}
       />
     </section>
@@ -291,9 +291,9 @@
 
 <TurnMenu
   at={menuAt}
-  start={menuAt ? (app.cues[menuAt.i]?.start ?? 0) : 0}
-  current={menuAt ? app.labelAt(menuAt.i) : ""}
+  start={menuAt ? (app.assignment.cues[menuAt.i]?.start ?? 0) : 0}
+  current={menuAt ? app.assignment.labelAt(menuAt.i) : ""}
   candidates={app.cands}
-  onChoose={(i, speaker) => app.setMark(i, speaker)}
+  onChoose={(i, speaker) => app.assignment.setMark(i, speaker)}
   onClose={() => (menuAt = null)}
 />

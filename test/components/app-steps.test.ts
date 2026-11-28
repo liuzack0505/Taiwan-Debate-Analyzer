@@ -54,7 +54,7 @@ function redoApp(st: Record<string, string>) {
   const calls: string[] = [];
   // 只替換真正會呼叫伺服器的動作
   app.transcribe = async () => void calls.push('transcribe');
-  app.runSplit = async () => void calls.push('split');
+  app.assignment.runSplit = async () => void calls.push('split');
   app.jobs.analysis.start = async (b) => void calls.push(`analysis:${b?.mode}`);
   app.jobs.summary.start = async (b) => void calls.push(`summary:${b?.mode}`);
   return { app, calls };
@@ -102,27 +102,27 @@ test('redo of speaker segmentation only asks the turn model again: no question w
     posted.push(`${init.method} ${url}`);
     return new Response(JSON.stringify({ speakers: { marks: [{ cue: 3, speaker: 'c1' }] }, suggested: 0 }), { status: 200 });
   }));
-  app.turnMarks = [{ cue: 3, speaker: 'c1' }];
+  app.assignment.turnMarks = [{ cue: 3, speaker: 'c1' }];
   app.askRedo('speakers');
   expect(app.redoAsk).toBeNull();
   await vi.waitFor(() => expect(posted).toContain('POST /api/runs/r1/speakers/suggest'));
   expect(calls).toEqual([]); // 沒有 runSplit：不重新找候選人、不丟掉換人點
   expect(posted.some((p) => p.includes('/api/speakers'))).toBe(false);
-  await vi.waitFor(() => expect(app.suggesting).toBe(false));
-  expect(app.turnMarks).toEqual([{ cue: 3, speaker: 'c1' }]);
+  await vi.waitFor(() => expect(app.assignment.suggesting).toBe(false));
+  expect(app.assignment.turnMarks).toEqual([{ cue: 3, speaker: 'c1' }]);
   vi.unstubAllGlobals();
 });
 
 test('cancel stops the speaker suggestions and keeps the marks', async () => {
   const { app } = redoApp(done('transcript', 'speakers'));
   vi.stubGlobal('fetch', vi.fn((_url: string, init: { signal: AbortSignal }) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))))));
-  app.turnMarks = [{ cue: 3, speaker: 'c1' }];
+  app.assignment.turnMarks = [{ cue: 3, speaker: 'c1' }];
   app.askRedo('speakers');
-  await vi.waitFor(() => expect(app.suggesting).toBe(true));
-  app.cancelSuggest();
-  await vi.waitFor(() => expect(app.suggesting).toBe(false));
-  expect(app.turnMarks).toEqual([{ cue: 3, speaker: 'c1' }]);
-  expect(app.saveStatus).toContain('已取消');
+  await vi.waitFor(() => expect(app.assignment.suggesting).toBe(true));
+  app.assignment.cancelSuggest();
+  await vi.waitFor(() => expect(app.assignment.suggesting).toBe(false));
+  expect(app.assignment.turnMarks).toEqual([{ cue: 3, speaker: 'c1' }]);
+  expect(app.assignment.saveStatus).toContain('已取消');
   vi.unstubAllGlobals();
 });
 

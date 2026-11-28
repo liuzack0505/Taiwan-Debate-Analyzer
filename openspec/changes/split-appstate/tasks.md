@@ -22,9 +22,9 @@
 
 ## 5. Assignment (bug e)
 
-- [ ] 5.1 Failing test first: opening a run without a transcript after a run with marks shows no marks, segments, sections or sample flag (e).
-- [ ] 5.2 Add `client/assignment.svelte.ts` (`app.assignment`) with `load(g)` / `clear()`. Move the readers and writers, and add `test/components/assignment.test.ts`.
-- [ ] 5.3 All tests green; commit.
+- [x] 5.1 Failing test first: opening a run without a transcript after a run with marks shows no marks, segments, sections or sample flag (e).
+- [x] 5.2 Add `client/assignment.svelte.ts` (`app.assignment`) with `load(g)` / `clear()`. Move the readers and writers, and add `test/components/assignment.test.ts`.
+- [x] 5.3 All tests green; commit.
 
 ## 6. New-run form and context
 

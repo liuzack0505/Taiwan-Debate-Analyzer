@@ -46,8 +46,8 @@ beforeEach(() => {
     return new Response('{"ok":true}', { status: 200, headers: { 'content-type': 'application/json' } });
   }));
   app.runId = 'r1';
-  app.candidates = [{ id: 'c1', number: 1, name: '林志明' }, { id: 'c2', number: 2, name: '陳美玲' }] as typeof app.candidates;
-  app.sections = [{ from: 0, to: 5, kind: 'cross' }];
+  app.assignment.candidates = [{ id: 'c1', number: 1, name: '林志明' }, { id: 'c2', number: 2, name: '陳美玲' }] as typeof app.assignment.candidates;
+  app.assignment.sections = [{ from: 0, to: 5, kind: 'cross' }];
   app.config = { labels: { section: SECTION_LABELS } } as unknown as typeof app.config;
   app.results.sentences = units;
   app.results.labels.clear();

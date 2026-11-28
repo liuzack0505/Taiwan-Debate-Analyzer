@@ -48,10 +48,10 @@ test('while another step runs, a speaker change is refused with the name of that
   progress = { running: true, stage: 'analysis', progress: null };
   await app.openRun('r1', fullRun({ analysis: 'running' }) as never);
   flushSync();
-  const before = app.turnMarks;
+  const before = app.assignment.turnMarks;
   calls.length = 0;
-  app.editAssignment(() => (app.turnMarks = []));
-  expect(app.saveStatus).toBe('「逐句分類」進行中，請先取消');
-  expect(app.turnMarks).toBe(before);
+  app.assignment.edit(() => (app.assignment.turnMarks = []));
+  expect(app.assignment.saveStatus).toBe('「逐句分類」進行中，請先取消');
+  expect(app.assignment.turnMarks).toBe(before);
   expect(calls.filter((c) => c.startsWith('PUT'))).toEqual([]);
 });

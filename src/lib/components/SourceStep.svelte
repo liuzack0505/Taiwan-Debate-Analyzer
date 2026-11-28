@@ -31,7 +31,7 @@
     job.running || app.loading,
   );
   // 轉錄好的長度（最後一段的結束時間）和雲端語音辨識的花費（只有用雲端辨識時才算）
-  let length = $derived(app.cues.at(-1)?.end ?? 0);
+  let length = $derived(app.assignment.cues.at(-1)?.end ?? 0);
   let cost = $derived(app.source?.via?.startsWith("cloud") && length ? transcriptionCost(length) : null);
   const shortUrl = (u: string) => u.replace(/^https?:\/\/(www\.)?/, "");
 </script>
@@ -50,7 +50,7 @@
       {:else if st?.status === "failed"}
         <p class="status error" id="source-status">轉錄失敗：{st.error || ""}</p>
       {:else if st?.status === "done"}
-        <p id="source-meta">{[via, `${app.cues.length} 段`, length ? `長 ${fmtTime(length)}` : ""].filter(Boolean).join("，")}。{#if cost !== null && run?.source?.kind === "youtube"}重新轉錄約 {formatUsd(cost)}。{/if}</p>
+        <p id="source-meta">{[via, `${app.assignment.cues.length} 段`, length ? `長 ${fmtTime(length)}` : ""].filter(Boolean).join("，")}。{#if cost !== null && run?.source?.kind === "youtube"}重新轉錄約 {formatUsd(cost)}。{/if}</p>
       {:else}
         <p id="source-status">還沒轉錄。開始轉錄約 {formatUsd(TRANSCRIBE_USD_PER_HOUR)}／音訊小時。</p>
       {/if}
@@ -120,9 +120,9 @@
       </div>
     {:else}
       <div class="src-fields">
-        {#if app.showSteps && app.split.state === "ok"}<EditConfirm />{/if}
+        {#if app.showSteps && app.assignment.split.state === "ok"}<EditConfirm />{/if}
         <!-- 候選人和對照逐字稿：轉錄進行中也留著，只是不能改 -->
-        {#if app.candidates.length || (app.showSteps && app.split.state === "ok")}<SavedCandidates
+        {#if app.assignment.candidates.length || (app.showSteps && app.assignment.split.state === "ok")}<SavedCandidates
           />{/if}
         {#if run?.source?.kind === "youtube"}
           <section class="card" aria-labelledby="h-ref">

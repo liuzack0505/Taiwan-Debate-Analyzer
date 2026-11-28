@@ -23,7 +23,7 @@ let c: ReturnType<typeof mount> | null = null;
 beforeEach(() => {
   target = document.createElement('div');
   document.body.append(target);
-  app.jobs.analysis.running = app.jobs.summary.running = app.jobs.units.running = app.suggesting = false;
+  app.jobs.analysis.running = app.jobs.summary.running = app.jobs.units.running = app.assignment.suggesting = false;
   app.results.labels.clear();
   app.results.partial = false;
   app.results.summary = null;
@@ -41,12 +41,12 @@ function openRun(stages: Record<string, string>) {
   app.runId = 'r1';
   app.catalog.runs = [{ id: 'r1', source: { kind: 'youtube', title: TITLE, url: 'https://youtu.be/x' }, stages: Object.fromEntries(Object.entries(stages).map(([k, v]) => [k, { status: v }])) }] as never;
   app.source = { kind: 'youtube', title: TITLE, via: 'cloud' } as never;
-  app.candidates = candidates;
-  app.rawCues = app.cues = cues;
-  app.speakers = speakers;
-  app.turnMarks = [{ cue: 4, speaker: 'c1' }, { cue: 8, speaker: 'c2' }];
+  app.assignment.candidates = candidates;
+  app.assignment.rawCues = app.assignment.cues = cues;
+  app.assignment.speakers = speakers;
+  app.assignment.turnMarks = [{ cue: 4, speaker: 'c1' }, { cue: 8, speaker: 'c2' }];
   app.showSteps = true;
-  app.split = { state: 'ok', error: '' };
+  app.assignment.split = { state: 'ok', error: '' };
   // 打開一筆時，正在跑的步驟有人看著（app.openRun 會 watch）：這裡直接標成進行中
   for (const [stage, job] of Object.entries(app.jobs)) job.running = stages[stage] === 'running';
   flushSync();
@@ -93,11 +93,11 @@ test('step 2: only the speaker line is in the card (no classification estimate, 
   expect(target.querySelector('#speakers-note')).toBeNull();
   expect(target.querySelector('.step-foot')).toBeNull();
   expect(buttons()).toEqual(['下一步', '重新建議']);
-  app.suggesting = true;
+  app.assignment.suggesting = true;
   flushSync();
   expect(buttons()).toEqual(['取消']);
-  app.suggesting = false;
-  app.split = { state: 'idle', error: '' };
+  app.assignment.suggesting = false;
+  app.assignment.split = { state: 'idle', error: '' };
   flushSync();
   expect(buttons()).toEqual(['開始建議']);
 });
@@ -156,7 +156,7 @@ test('step 4: 只重做交鋒分析 with its estimate when every unit has a labe
   app.unitsFile = units([0, 1, 2]) as never;
   app.results.sentences = app.currentSentences();
   for (const s of app.results.sentences) if (s.speaker.startsWith('c')) app.results.labels.set(s.id, { id: s.id, function: 'acclaim', functionConfidence: 0.9 } as never);
-  app.sections = null;
+  app.assignment.sections = null;
   show(AnalysisPanel);
   expect(buttons().slice(0, 3)).toEqual(['下一步', '重新分析', '只重做交鋒分析']);
   expect(target.querySelector('#redo-exchanges-info')).toBeNull(); // 沒有交鋒模型：只重做交鋒不送任何請求，沒有粗估
@@ -166,7 +166,7 @@ test('step 4: 只重做交鋒分析 with its estimate when every unit has a labe
   expect(target.querySelector('#redo-exchanges-info')!.textContent).toMatch(/^只重做交鋒分析粗估約 [\d.]+ 萬 token，約 US\$[\d.]+( 以下)?。$/);
   app.config = { ...app.config, exchanges: { model: null } };
   // 段落改了：交鋒不看段落，沒有過時的說明
-  app.sections = [{ from: 4, to: 7, kind: 'cross' }];
+  app.assignment.sections = [{ from: 4, to: 7, kind: 'cross' }];
   flushSync();
   expect(target.querySelector('#replies-stale')).toBeNull();
   // 找交鋒有一輪沒通過檢查：說是哪一輪、誰、幾個單位，和可以再試一次
@@ -187,7 +187,7 @@ test('step 4: 只重做交鋒分析 with its estimate when every unit has a labe
   expect(target.querySelector('#analysis-interrupted')!.textContent).toContain('回應分析中斷');
   expect(buttons().slice(0, 3)).toEqual(['開始分析', '重新分析', '只重做交鋒分析']);
   app.results.sentences = [];
-  app.sections = null;
+  app.assignment.sections = null;
 });
 
 test('step 5: 產生結論 before; 取消 while it runs; 重新產生 when done; 產生結論 (only the missing) and 重新產生 after a failure', () => {

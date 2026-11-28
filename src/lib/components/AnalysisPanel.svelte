@@ -16,7 +16,7 @@
   };
   let interrupted = $derived(st?.status === 'failed' && app.results.partial && app.results.labels.size > 0);
   let done = $derived(st?.status === 'done' && app.results.labels.size > 0 && !app.results.partial);
-  let canStart = $derived(Boolean(app.analyzeInfo.items) && app.split.state === 'ok' && app.unitsDone);
+  let canStart = $derived(Boolean(app.analyzeInfo.items) && app.assignment.split.state === 'ok' && app.unitsDone);
 </script>
 
 <section class="step flush" id="step-analyze">

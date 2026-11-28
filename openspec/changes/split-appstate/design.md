@@ -74,10 +74,10 @@ The tests that patched the singleton build their own `AppState` and pass it.
 |---|---|
 | `catalog` | `runs`, `collections`, `collection`; `loadRuns`, `deleteRun`, `pickCollection`, `openCollection`, `createCollection`, `renameCollection`, `deleteCollection`, `orderCollections`, `moveRun`, `localStage(runId, …)`, `patch(g)` |
 | `results` | `sentences`, `groups`, `minChars`, `labels`, `overrides`, `edits`, `links`, `points`, `meta`, `partial`, `summary`, the derived views, `eff`, `setOverride`, `setEdit`, `flushCorrections`, `overridesSaved`, `apply(g)`, `clear()` |
-| `assignment` | `rawCues`, `cues`, `candidates`, `moderator`, `segments`, `turnMarks`, `speakers`, `sections`, `warning`, `split`, `splitText`, `fixedSpeakers`, `saveStatus`, `saveError`, `editConfirm`, `suggesting`, `rediscovering`; `cands`, `who`, `labelAt`, `canEdit`, `splitStatus`, `runSplit`, `edit`, `confirmEdit`, `cancelEdit`, `flushSave`, `setSections`, `setMark`, `removeMark`, `moveMark`, `suggest`, `cancelSuggest`, `rediscover`, `saveCandidate`, `moveCandidate`, `deleteCandidate`, `load(g)`, `clear()` |
+| `assignment` | `rawCues`, `cues`, `candidates`, `moderator`, `segments`, `turnMarks`, `speakers`, `sections`, `warning`, `split`, `splitText`, `fixedSpeakers`, `saveStatus`, `saveError`, `editConfirm`, `suggesting`, `rediscovering`, `unknownMarks`; `analysisSpeakers`, `labelAt`, `canEdit`, `splitStatus`, `runSplit`, `edit`, `confirmEdit`, `cancelEdit`, `flushSave`, `setSections`, `setMark`, `removeMark`, `moveMark`, `suggest`, `cancelSuggest`, `rediscover`, `saveCandidate`, `moveCandidate`, `deleteCandidate`, `load(g)`, `clear()` |
 | `newRun` | `url`, `newTitle`, `pre`, `status`, `error`, `finding`, `loading`; `start(url)`, `setUrl`, `find`, `rows`, `load`, `transcribe`, `loadSample` |
 
-`reference` stays on AppState: step 1 of a saved run also uses it.
+`reference` stays on AppState: step 1 of a saved run also uses it. `cands` and `who` stay on AppState as shared helpers (results, explore and the steps all use them); they read `assignment.candidates`. `source` (the transcript's video info) stays on AppState with the session; `assignment.load` clears the speaker state for a run without a transcript and `openRun` sets `source = null`.
 
 ## Risks / Trade-offs
 

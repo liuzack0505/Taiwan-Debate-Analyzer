@@ -19,7 +19,7 @@
   );
   let built = $derived(
     turns.length
-      ? buildSentences(app.cues, app.analysisSpeakers(), { version: 4, groups, minChars: app.unitsFile?.minUnitChars ?? app.config?.minUnitChars })
+      ? buildSentences(app.assignment.cues, app.analysisSpeakers(), { version: 4, groups, minChars: app.unitsFile?.minUnitChars ?? app.config?.minUnitChars })
       : [],
   );
   let rows = $derived(
@@ -51,12 +51,12 @@
     rows.filter((r) => r.split && r.fallback && r.turn.cues.length > 1).length,
   );
   // 粗估：還沒切的輪次，和全部重切
-  const charsOf = (list: typeof rows) => list.reduce((n, r) => n + r.turn.cues.reduce((m, c) => m + (app.cues[c]?.text.length ?? 0), 0), 0);
+  const charsOf = (list: typeof rows) => list.reduce((n, r) => n + r.turn.cues.reduce((m, c) => m + (app.assignment.cues[c]?.text.length ?? 0), 0), 0);
   let missingEst = $derived(unitSplitEstimate(charsOf(rows.filter((r) => !r.split)), missing, app.config?.units?.model));
   let allEst = $derived(unitSplitEstimate(charsOf(rows), rows.length, app.config?.units?.model));
   let canStart = $derived(
     !app.busy &&
-      app.unknownMarks === 0 &&
+      app.assignment.unknownMarks === 0 &&
       turns.length > 0,
   );
 </script>
@@ -85,9 +85,9 @@
       {/if}
     {/snippet}
     {#snippet notes()}
-      {#if app.unknownMarks}
+      {#if app.assignment.unknownMarks}
         <p class="status error" id="units-unknown" role="status">
-          還有 {app.unknownMarks} 個換人點不知道是誰，先到「講者與段落」選講者。<button class="btn small" type="button" onclick={() => app.setStep('speakers')}>前往講者與段落</button>
+          還有 {app.assignment.unknownMarks} 個換人點不知道是誰，先到「講者與段落」選講者。<button class="btn small" type="button" onclick={() => app.setStep('speakers')}>前往講者與段落</button>
         </p>
       {/if}
       {#if job.error}<p class="status error" id="units-error" role="alert">{job.error}</p>{/if}
@@ -121,8 +121,8 @@
               class="sug-tag">一句一個單位</span
             >{/if}
           <span class="span"
-            >{fmtTime(app.cues[r.turn.cues[0]].start)}–{fmtTime(
-              app.cues[r.turn.cues.at(-1)!].end,
+            >{fmtTime(app.assignment.cues[r.turn.cues[0]].start)}–{fmtTime(
+              app.assignment.cues[r.turn.cues.at(-1)!].end,
             )}</span
           >
           {#if canFold}

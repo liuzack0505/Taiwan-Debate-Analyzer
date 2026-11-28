@@ -51,15 +51,15 @@ test('a speaker suggestion still running for run A changes nothing after run B i
   replies['POST /api/runs/r1/speakers/suggest'] = new Promise((r) => (answer = r));
   app.askRedo('speakers');
   if (app.redoAsk) app.confirmRedo();
-  await vi.waitFor(() => expect(app.suggesting).toBe(true));
+  await vi.waitFor(() => expect(app.assignment.suggesting).toBe(true));
 
   const other = { ...speakers, marks: [{ cue: 6, speaker: 'c1' }] };
   await app.openRun('r2', fullRun('r2', { speakers: other, analysis: null }) as never);
-  expect([app.suggesting, app.busy]).toEqual([false, null]); // 換了一筆：不再顯示「講者與段落」進行中
+  expect([app.assignment.suggesting, app.busy]).toEqual([false, null]); // 換了一筆：不再顯示「講者與段落」進行中
 
   answer({ speakers: { marks: [{ cue: 1, speaker: 'c1' }], sections: null }, suggested: 1, run: { stages: stages({ analysis: 'pending' }) } });
   await new Promise((r) => setTimeout(r, 0));
-  expect([app.runId, app.turnMarks, app.suggesting, app.saveStatus]).toEqual(['r2', other.marks, false, '']);
+  expect([app.runId, app.assignment.turnMarks, app.assignment.suggesting, app.assignment.saveStatus]).toEqual(['r2', other.marks, false, '']);
 });
 
 test('when the analysis finishes, the summary follows the server: a summary the server reset is no longer shown', async () => {
@@ -80,4 +80,12 @@ test('a run read while its transcription is still saving (the transcript file is
   await app.openRun('r1', fullRun('r1', { speakers: null, analysis: null, run: { id: 'r1', version: 1, source: { kind: 'youtube', videoId: 'v' }, candidates, stages: stages({ transcript: 'running', speakers: 'pending', units: 'pending', analysis: 'pending' }) } }) as never);
   flushSync();
   expect(app.jobs.transcript.running).toBe(true); // 還在輪詢：做完時才會接著打開這筆
+});
+
+test('e: a run without a transcript opened after a run with marks shows none of the earlier speaker state', async () => {
+  app = new AppState();
+  await app.openRun('r1', fullRun('r1', { speakers: { ...speakers, sections: [{ from: 4, to: 7, kind: 'cross' }] } }) as never);
+  expect(app.assignment.turnMarks.length).toBe(2);
+  await app.openRun('r2', fullRun('r2', { transcript: null, speakers: null, analysis: null, run: { id: 'r2', version: 1, source: { kind: 'youtube', videoId: 'v2' }, candidates: [], stages: stages({ transcript: 'pending', speakers: 'pending', units: 'pending', analysis: 'pending' }) } }) as never);
+  expect([app.assignment.turnMarks, app.assignment.segments, app.assignment.sections, app.assignment.fixedSpeakers, app.assignment.warning, app.assignment.split.state, app.source]).toEqual([[], [], null, null, null, 'idle', null]);
 });

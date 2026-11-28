@@ -28,7 +28,7 @@ export function exportRows(app: AppState) {
 
 // JSON 下載的內容：做過政見摘要就一起放進去（CSV 是每句一列，不放摘要）
 export function exportPayload(app: AppState) {
-  return { source: app.source, candidates: app.cands, meta: app.results.meta, sentences: exportRows(app), ...(app.sections ? { sections: app.sections } : {}), ...(app.results.points ? { points: app.results.points } : {}), ...(app.results.summary ? { summary: app.results.summary } : {}) };
+  return { source: app.source, candidates: app.cands, meta: app.results.meta, sentences: exportRows(app), ...(app.assignment.sections ? { sections: app.assignment.sections } : {}), ...(app.results.points ? { points: app.results.points } : {}), ...(app.results.summary ? { summary: app.results.summary } : {}) };
 }
 
 export function exportData(app: AppState, kind: 'csv' | 'json') {

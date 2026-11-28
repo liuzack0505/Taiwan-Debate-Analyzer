@@ -30,9 +30,9 @@ afterEach(() => {
 const puts = (path: string) => calls.filter((c) => c === `PUT /api/runs/r1/${path}`).length;
 
 test('d: a speaker save waiting when the speakers are found again is dropped, also by a later flush', async () => {
-  app.scheduleSave();
-  await app.runSplit();
-  await app.flushSave();
+  app.assignment.scheduleSave();
+  await app.assignment.runSplit();
+  await app.assignment.flushSave();
   await vi.advanceTimersByTimeAsync(2000);
   expect(puts('speakers')).toBe(0);
 });

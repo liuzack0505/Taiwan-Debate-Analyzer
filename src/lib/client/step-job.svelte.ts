@@ -6,7 +6,7 @@ import type { SavedRun } from '../shared/saved-run.ts';
 import type { Progress, StageName, StageState } from '../shared/types.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type Api = (method: string, url: string, body?: unknown) => Promise<any>;
+export type Api = (method: string, url: string, body?: unknown, signal?: AbortSignal) => Promise<any>;
 /** GET /api/runs/:id 的回應（run 加上各步驟的結果檔） */
 export type LoadedRun = SavedRun;
 export type StartBody = Record<string, unknown>;

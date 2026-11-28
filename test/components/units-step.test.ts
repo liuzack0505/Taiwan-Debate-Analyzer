@@ -45,10 +45,10 @@ function openRun(units: unknown, unitStatus = 'pending') {
   app.view = 'run';
   app.runId = 'r1';
   app.catalog.runs = [{ id: 'r1', stages: { transcript: { status: 'done' }, speakers: { status: 'done' }, units: { status: unitStatus }, analysis: { status: 'pending' }, summary: { status: 'pending' } } }] as never;
-  app.candidates = candidates;
-  app.rawCues = app.cues = cues;
-  app.speakers = speakers.map((s) => (s === 'other' ? 'c2' : s));
-  app.turnMarks = [{ cue: 4, speaker: 'c1' }, { cue: 8, speaker: 'c2' }];
+  app.assignment.candidates = candidates;
+  app.assignment.rawCues = app.assignment.cues = cues;
+  app.assignment.speakers = speakers.map((s) => (s === 'other' ? 'c2' : s));
+  app.assignment.turnMarks = [{ cue: 4, speaker: 'c1' }, { cue: 8, speaker: 'c2' }];
   app.showSteps = true;
   app.unitsFile = units as never;
   flushSync();
@@ -63,7 +63,7 @@ test('the unit step lists every turn; turns without units are marked; units show
   expect(q<HTMLButtonElement>('#start-units')!.disabled).toBe(false);
   unmount(c);
   // 每一輪都切好了：甲的一輪切成兩個單位
-  const turns = splitTurns(app.cues, app.analysisSpeakers());
+  const turns = splitTurns(app.assignment.cues, app.analysisSpeakers());
   const file = { model: 'm', turns: turns.map((t) => ({ speaker: t.speaker, from: t.cues[0], to: t.cues.at(-1)!, starts: t.speaker === 'c1' ? [4, 6] : [t.cues[0]], fallback: false })) };
   openRun(file, 'done');
   c = mount(UnitsStep, { target });
@@ -81,7 +81,7 @@ test('the unit step lists every turn; turns without units are marked; units show
 
 test('the unit step cannot start while a turn point needs a speaker', () => {
   openRun(null);
-  app.turnMarks = [{ cue: 4, speaker: 'c1' }, { cue: 8, speaker: 'other', suggested: true, unknown: true }];
+  app.assignment.turnMarks = [{ cue: 4, speaker: 'c1' }, { cue: 8, speaker: 'other', suggested: true, unknown: true }];
   flushSync();
   const c = mount(UnitsStep, { target });
   flushSync();
@@ -91,7 +91,7 @@ test('the unit step cannot start while a turn point needs a speaker', () => {
 });
 
 test('each turn is folded to its first unit; its button opens it, and 全部展開 / 全部收起 change every turn', () => {
-  const turns = splitTurns(app.cues, app.analysisSpeakers());
+  const turns = splitTurns(app.assignment.cues, app.analysisSpeakers());
   const file = { model: 'm', turns: turns.map((t) => ({ speaker: t.speaker, from: t.cues[0], to: t.cues.at(-1)!, starts: t.speaker === 'c1' ? [4, 5, 6] : [t.cues[0]], fallback: false })) };
   openRun(file, 'done');
   const c = mount(UnitsStep, { target });

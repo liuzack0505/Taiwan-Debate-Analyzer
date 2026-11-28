@@ -26,6 +26,7 @@ import { Catalog, type RunSummary } from './catalog.svelte.ts';
 import { liveView, type AnalysisView } from './analysis-view.ts';
 import { defaultStep, progressText, redoWarning, STEP_LABEL, type ResultsTab, type StepId, stepStates, type StepState } from './util.ts';
 import { StepJob, type LoadedRun } from './step-job.svelte.ts';
+import { Assignment } from './assignment.svelte.ts';
 import { Results } from './results.svelte.ts';
 import { DebouncedSave } from './debounced-save.svelte.ts';
 import { unitsAsAnalysed, type SavedRun } from '../shared/saved-run.ts';
@@ -71,27 +72,23 @@ export class AppState {
   finding = $state(false);
   loading = $state(false);
 
-  // 講者
-  candidates = $state<Candidate[]>([]);
-  moderator = $state<string | null>(null);
-  segments = $state<Segment[]>([]);
-  turnMarks = $state<Mark[]>([]); // 使用者標的換人點（不是 Jev 的標點 marks）
-  warning = $state<string | null>(null);
   source = $state<SourceInfo | null>(null);
-  rawCues = $state<Cue[]>([]); // 存好的逐字稿；cues 是加上略過標記的版本
-  cues = $state<Cue[]>([]);
-  speakers = $state<string[]>([]);
-  split = $state<Split>({ state: 'idle', error: '' });
-  splitText = $state(''); // 找候選人進行中的文字（等了幾秒）
-  fixedSpeakers = $state<string[] | null>(null); // 範例資料自帶的講者（不能改）
-  saveStatus = $state('');
-  saveError = $state(false);
-  editConfirm = $state(false); // 「改動講者會讓已完成的分析作廢」的確認列
   showSteps = $state(false); // 有逐字稿才顯示步驟 2–4
+  // 講者與段落（client/assignment.svelte.ts）：逐字稿、候選人、換人點、段落、找候選人和講者模型、講者的存檔
+  assignment: Assignment = new Assignment({
+    api,
+    runId: () => this.runId,
+    generation: () => this.#loadToken,
+    busyExcept: (stage) => this.busyExcept(stage),
+    hasAnalysis: () => this.hasAnalysis,
+    invalidateFrom: (stage) => this.invalidateFrom(stage),
+    localStage: (stage, status, error) => this.localStage(stage, status, error),
+    loadRuns: () => void this.catalog.loadRuns(),
+    videoId: () => this.source?.videoId,
+  });
 
   // 分析的結果（client/results.svelte.ts）：單位、標記、使用者的修正、連線、討論點、政見摘要
-  results = new Results({ api, runId: () => this.runId, candidates: () => this.candidates });
-  sections = $state<Section[] | null>(null); // 使用者給每一輪發言分的段落；沒分類的地方不存（分析時當成申論）
+  results = new Results({ api, runId: () => this.runId, candidates: () => this.assignment.candidates });
   /** 第 4 步結果的分頁（網址的 ?tab=） */
   resultsTab = $state<ResultsTab>('stats');
   /** 這份分析給共用元件看的樣子（client/analysis-view.ts）：每一項都是讀的時候才取值，跟著狀態變 */
@@ -129,7 +126,7 @@ export class AppState {
       isCurrent: this.#current,
       setStage: (st) => this.localStage('units', st),
       describe: (p) => (p?.total ? `切分中 ${p.done ?? 0} / ${p.total} 輪` : '切分中…'),
-      before: () => this.flushSave(),
+      before: () => this.assignment.flushSave(),
       after: () => this.invalidateFrom('units'),
       onLoaded: this.#patchRun,
       onDone: (g) => {
@@ -145,7 +142,7 @@ export class AppState {
       setStage: (st) => this.localStage('analysis', st),
       describe: analysisProgressText,
       failText: (e) => `分析中斷：${e}`,
-      before: () => this.flushSave(),
+      before: () => this.assignment.flushSave(),
       after: (b) => {
         if (b.mode === 'restart') this.invalidateFrom('analysis');
         if (b.mode === 'exchanges') this.results.dropExchanges(); // 伺服器已經拿掉舊的回應結果：畫面也不再顯示
@@ -167,7 +164,7 @@ export class AppState {
       describe: (p) => `進行中${p?.total ? `（第 ${Math.min((p.done ?? 0) + 1, p.total)} / ${p.total} 位候選人）` : ''}`,
       before: async () => {
         if (this.view === 'run' && !this.stepPick) this.stepPick = 'summary'; // 摘要做完時留在政見摘要這一步，不要自己換到分析結果
-        await this.flushSave();
+        await this.assignment.flushSave();
         await this.results.flushOverrides(); // 摘要要用最新的類別
       },
       after: (b) => {
@@ -186,32 +183,18 @@ export class AppState {
   busyExcept(stage: 'speakers' | null): string | null {
     const job = this.#allJobs().find((j) => j.running);
     if (job) return STEP_LABEL[job.stage === 'transcript' ? 'source' : job.stage];
-    if (stage !== 'speakers' && (this.split.state === 'running' || this.suggesting)) return STEP_LABEL.speakers;
+    if (stage !== 'speakers' && (this.assignment.split.state === 'running' || this.assignment.suggesting)) return STEP_LABEL.speakers;
     return null;
   }
-  #busyNote = (label: string) => `「${label}」進行中，請先取消`;
   /** 可以只重做回應：有分析的單位、分類都做完了、沒有工作在跑 */
   canRedoExchanges = $derived(this.results.sentences.length > 0 && this.results.labelsComplete && !this.jobs.analysis.running && !this.jobs.summary.running);
 
   #loadToken = 0; // 每次打開／載入別筆就加一：舊的回應不再改畫面
-  #splitTimer: ReturnType<typeof setInterval> | null = null;
-  #pendingEdit: (() => void) | null = null;
-  // 講者的存檔：改完 0.6 秒沒有再改才送；「已儲存」只在最後一次送好時顯示
-  #speakersSave = new DebouncedSave<unknown>({
-    delay: 600,
-    send: (runId, body) => api('PUT', `/api/runs/${runId}/speakers`, body),
-    onSent: (latest, flushed) => {
-      if (flushed) return;
-      if (latest) this.setSaveStatus('已儲存');
-      this.catalog.loadRuns();
-    },
-    onError: (e) => this.setSaveStatus(`儲存失敗：${e.message}`, true),
-  });
 
   // ---------- 共用 ----------
 
-  cands = $derived(labeled(this.candidates));
-  who = (id: string) => whoOf(this.candidates, id);
+  cands = $derived(labeled(this.assignment.candidates));
+  who = (id: string) => whoOf(this.assignment.candidates, id);
   L = (kind: string, key: string): string => this.config?.labels?.[kind]?.[key] ?? key;
   currentRun = $derived(this.catalog.find(this.runId));
   // 現在看哪一步：新分析頁一定是第 1 步；一筆分析依網址或使用者點的，沒有就看第一個還沒做完的
@@ -292,7 +275,7 @@ export class AppState {
   #redo(id: StepId) {
     const r = this.currentRun;
     if (id === 'source' && r) void this.transcribe({ runId: r.id, reference: this.reference });
-    else if (id === 'speakers') void this.#suggestNow(); // 第 2 步重做只跑講者模型，保留使用者標的
+    else if (id === 'speakers') void this.assignment.suggest(); // 第 2 步重做只跑講者模型，保留使用者標的
     else if (id === 'units') void this.jobs.units.start({ mode: 'all' });
     else if (id === 'analysis') void this.jobs.analysis.start({ mode: 'restart' });
     else if (id === 'summary') void this.jobs.summary.start({ mode: 'restart' });
@@ -359,7 +342,7 @@ export class AppState {
     const stage = this.nextStage(r);
     if (stage === 'transcript' && r) {
       await this.transcribe({ runId: r.id, reference: this.reference }); // 網址和候選人用紀錄裡存的；對照逐字稿用欄位現在的內容
-    } else if (stage === 'speakers') this.runSplit();
+    } else if (stage === 'speakers') this.assignment.runSplit();
     else if (stage === 'units') void this.jobs.units.start({ mode: 'changed' });
     else if (stage === 'analysis') void this.jobs.analysis.start({ mode: 'restart' });
     else if (stage === 'summary') void this.jobs.summary.start({ mode: r?.stages?.summary?.status === 'failed' && this.results.summary ? 'continue' : 'restart' });
@@ -429,12 +412,7 @@ export class AppState {
       if (this.view === 'run' && this.runId === r.runId) {
         this.localStage('transcript', 'running');
         this.invalidateFrom('transcript');
-        this.rawCues = this.cues = []; // 新的逐字稿還沒好：舊的逐字稿和換人點清掉（候選人和對照逐字稿留著，轉錄進行中只是不能改）
-        this.turnMarks = [];
-        this.segments = [];
-        this.speakers = [];
-        this.warning = null;
-        this.split = { state: 'idle', error: '' };
+        this.assignment.dropTranscript(); // 新的逐字稿還沒好：舊的逐字稿和換人點清掉（候選人和對照逐字稿留著，轉錄進行中只是不能改）
         this.showSteps = false;
         this.#watchTranscript(r.runId);
       }
@@ -484,17 +462,14 @@ export class AppState {
   }
 
   #stopPolls() {
-    if (this.#splitTimer) clearInterval(this.#splitTimer);
     for (const j of this.#allJobs()) j.stop();
-    // 講者模型的請求在伺服器做完、存進原本那筆；這個頁面不再等它
-    this.#suggestAbort = null;
-    this.suggesting = false;
+    this.assignment.stop(); // 講者模型的請求在伺服器做完、存進原本那筆；這個頁面不再等它
   }
 
   // 重新打開一筆存好的分析：從磁碟還原畫面，完全不呼叫模型、不連網
   // view：在步驟頁打開（'run'），或在全螢幕的探索頁打開（'explore'）
   async openRun(id: string, g: SavedRun, { watched = false, view = 'run' }: { watched?: boolean; view?: 'run' | 'explore' } = {}) {
-    const token = ++this.#loadToken;
+    ++this.#loadToken;
     this.#stopPolls();
     const { run, transcript, speakers, analysis } = g;
     this.view = view;
@@ -502,15 +477,11 @@ export class AppState {
     this.reference = g.reference ?? '';
     this.#clearResults();
     this.jobs.units.reset();
-    this.saveStatus = '';
-    this.editConfirm = false;
     if (!this.catalog.find(id)) this.catalog.loadRuns();
+    this.assignment.load(g);
     if (!transcript) {
       // 逐字稿還沒好：轉錄在跑就顯示進度並輪詢；沒在跑就讓使用者按「從這一步繼續」
-      this.rawCues = this.cues = [];
-      this.candidates = (run.candidates ?? []).map((c: Candidate) => ({ id: c.id, number: c.number ?? null, name: c.name })); // 轉錄進行中，第 1 步的候選人卡片還在（不能改）
-      this.moderator = run.moderator ?? null;
-      this.speakers = [];
+      this.source = null;
       this.showSteps = false;
       this.showResults = false;
       if (run.stages.transcript?.status === 'running') this.#watchTranscript(id);
@@ -521,29 +492,6 @@ export class AppState {
     if (run.stages.transcript?.status === 'running') this.#watchTranscript(id);
     else this.jobs.transcript.reset();
     this.source = { videoId: transcript.videoId ?? run.source.videoId, title: transcript.title || run.source.title, lang: transcript.lang, auto: transcript.auto, via: transcript.via };
-    this.rawCues = transcript.cues;
-    this.cues = transcript.cues;
-    this.fixedSpeakers = run.source.kind === 'sample' && speakers ? speakers.speakers : null;
-    if (speakers) {
-      this.candidates = speakers.candidates.map((c: Candidate) => ({ id: c.id, number: c.number ?? null, name: c.name }));
-      this.moderator = speakers.moderator ?? null;
-      this.segments = speakers.segments || [];
-      this.speakers = speakers.speakers;
-      this.turnMarks = this.fixedSpeakers ? [] : speakers.marks;
-      this.sections = speakers.sections ?? null;
-      this.warning = null;
-      this.cues = markTrimmed(this.rawCues, this.segments);
-      this.split = { state: 'ok', error: '' };
-    } else {
-      this.candidates = [];
-      this.turnMarks = [];
-      this.sections = null;
-      this.warning = null;
-      this.moderator = null;
-      this.segments = [];
-      this.speakers = new Array(this.cues.length).fill(MOD);
-      this.split = { state: 'idle', error: '' };
-    }
     this.showSteps = true;
     if (run.stages.analysis?.status === 'running') {
       this.showResults = false;
@@ -564,7 +512,7 @@ export class AppState {
     // 這個網頁看著轉錄做完：接著找候選人（和以前載入完逐字稿一樣）
     // 轉錄剛做完就接著看「講者與段落」：自動找完候選人之後，使用者還要標換人點，不要直接跳到下一個沒做的步驟
     if (watched && !speakers && run.stages.speakers?.status !== 'running') {
-      this.runSplit({ keepCandidates: true });
+      this.assignment.runSplit({ keepCandidates: true });
       void this.setStep('speakers');
     }
   }
@@ -576,249 +524,18 @@ export class AppState {
     void this.jobs.transcript.watch(id);
   }
 
-  // ---------- 步驟 2：講者 ----------
-
-  // 目前的標記換算成每個 cue 的講者、段落與略過（資料來源永遠是 turnMarks）
-  applyTurnMarks() {
-    this.speakers = speakersFromMarks(this.turnMarks, this.rawCues.length);
-    this.segments = segmentsFromMarks(this.turnMarks, this.candidates, this.rawCues);
-    this.cues = markTrimmed(this.rawCues, this.segments);
-  }
-  labelAt(i: number) {
-    let sp = MOD;
-    for (const m of this.turnMarks) {
-      if (m.cue > i) break;
-      sp = m.speaker;
-    }
-    return sp;
-  }
-  canEditSpeakers = $derived(this.split.state === 'ok' && !this.fixedSpeakers && Boolean(this.runId));
-  setSaveStatus(text: string, error = false) {
-    this.saveStatus = text;
-    this.saveError = error;
-  }
   analysisStatus = () => this.currentRun?.stages?.analysis?.status;
-
-  splitStatus = $derived(splitStatus({ split: this.split, splitText: this.splitText, fixed: Boolean(this.fixedSpeakers), warning: this.warning, candidates: this.candidates.length }));
-
-  // keepCandidates：轉錄剛做完接著找講者時，使用者確認過的候選人留著（重做「講者與段落」才會丟掉）
-  async runSplit({ keepCandidates = false }: { keepCandidates?: boolean } = {}) {
-    const token = this.#loadToken;
-    if (this.#splitTimer) clearInterval(this.#splitTimer);
-    this.#speakersSave.cancel(); // 換人點全部重來：排隊中的舊換人點不能之後再送出去
-    // 沒有金鑰也照常呼叫：伺服器會完成這一步，只是候選人是空的，使用者自己加
-    this.split = { state: 'running', error: '' };
-    this.localStage('speakers', 'running');
-    this.turnMarks = [];
-    if (!keepCandidates) this.candidates = [];
-    this.warning = null;
-    this.applyTurnMarks();
-    this.invalidateFrom('speakers');
-    const t0 = Date.now();
-    const tickText = () => (this.splitText = `正在從影片資訊找出候選人（已等待 ${Math.round((Date.now() - t0) / 1000)} 秒）`);
-    tickText();
-    const timer = setInterval(tickText, 1000);
-    this.#splitTimer = timer;
-    const runId = this.runId;
-    const ac = new AbortController();
-    this.#suggestAbort = ac;
-    try {
-      const r = await api('POST', '/api/speakers', { runId, videoId: this.source?.videoId, cues: this.rawCues.map(({ text, start }) => ({ text, start })) }, ac.signal);
-      if (token !== this.#loadToken) return; // 已經看別筆：結果伺服器已經存好，這裡不動畫面
-      this.candidates = r.candidates.map((c: Candidate) => ({ id: c.id, number: c.number ?? null, name: c.name }));
-      this.moderator = r.moderator ?? null;
-      this.turnMarks = r.marks || [];
-      this.warning = r.warning || null;
-      this.applyTurnMarks();
-      this.split = { state: 'ok', error: '' };
-    } catch (e) {
-      if (token !== this.#loadToken) return;
-      if (ac.signal.aborted) {
-        // 使用者取消：這一步沒有完成，可以再按「開始建議」
-        this.split = { state: 'idle', error: '' };
-        this.localStage('speakers', 'pending');
-        this.splitText = '已取消';
-      } else {
-        this.split = { state: 'error', error: `找候選人失敗：${(e as Error).message}` };
-        this.localStage('speakers', 'failed', (e as Error).message);
-      }
-    } finally {
-      clearInterval(timer);
-      if (this.#suggestAbort === ac) this.#suggestAbort = null;
-    }
-    this.catalog.loadRuns();
-    this.#clearResults();
-  }
-
-  // change() 修改 turnMarks / candidates / sections；flagsOnly：只是確認或清除建議的標記、或只改段落種類，不改變任何人的發言
-  editAssignment(change: () => void, { flagsOnly = false }: { flagsOnly?: boolean } = {}) {
-    if (!this.canEditSpeakers) return;
-    const busy = this.busyExcept('speakers');
-    if (busy) return this.setSaveStatus(this.#busyNote(busy), true);
-    const hasAnalysis = this.hasAnalysis;
-    const go = () => {
-      change();
-      this.applyTurnMarks();
-      if (hasAnalysis && !flagsOnly) this.invalidateFrom('speakers');
-      this.scheduleSave();
-    };
-    if (hasAnalysis && !flagsOnly) {
-      this.#pendingEdit = go;
-      this.editConfirm = true;
-    } else go();
-  }
-  confirmEdit() {
-    this.editConfirm = false;
-    const go = this.#pendingEdit;
-    this.#pendingEdit = null;
-    go?.();
-  }
-  cancelEdit() {
-    this.editConfirm = false;
-    this.#pendingEdit = null;
-  }
-
-  scheduleSave() {
-    const body = { candidates: this.candidates.map(({ id, number, name }) => ({ id, number, name })), marks: $state.snapshot(this.turnMarks), ...(this.sections ? { sections: $state.snapshot(this.sections) } : {}) };
-    this.setSaveStatus('儲存中…');
-    this.#speakersSave.schedule(this.runId!, body);
-  }
-  // 還有排隊中的存檔就先送出去（伺服器要用最新存的結果做事）
-  flushSave(): Promise<void> {
-    return this.#speakersSave.flush();
-  }
-
-  // 段落清單：選一輪發言的種類。只改種類不會讓分析作廢（單位、分類和交鋒都不看段落），也不用先確認
-  setSections(sections: Section[]) {
-    this.editAssignment(() => (this.sections = sections), { flagsOnly: true });
-  }
-
-  // 換人點：第 i 句開始是 speaker，前面的句子不變，到下一個換人點為止都是 speaker；已經是換人點就改那個點的講者
-  setMark(i: number, speaker: string) {
-    if (placeTurnPoint(this.turnMarks, this.rawCues.length, i, speaker) === this.turnMarks) return;
-    this.editAssignment(() => (this.turnMarks = placeTurnPoint(this.turnMarks, this.rawCues.length, i, speaker)));
-  }
-  removeMark(i: number) {
-    this.editAssignment(() => (this.turnMarks = removeTurnPoint(this.turnMarks, i)));
-  }
-  moveMark(from: number, to: number) {
-    this.editAssignment(() => (this.turnMarks = moveTurnPoint(this.turnMarks, this.rawCues.length, from, to)));
-  }
-  // 需要先確認（分析會作廢）的伺服器動作：重新找候選人
-  #withConfirm(go: () => Promise<void>) {
-    if (!this.canEditSpeakers) return;
-    const busy = this.busyExcept('speakers');
-    if (busy) return this.setSaveStatus(this.#busyNote(busy), true);
-    if (this.hasAnalysis) {
-      this.#pendingEdit = () => void go();
-      this.editConfirm = true;
-    } else go();
-  }
-
-  // 「重新建議」：只跑講者模型（每一輪的講者和段落種類）；使用者標的換人點和選的種類留著，不重新找候選人。
-  // 換人點的位置來自第 1 步的說話者辨識，這裡不會自己分段
-  suggesting = $state(false);
-  #suggestAbort: AbortController | null = null;
-  async #suggestNow() {
-    const token = this.#loadToken;
-    const runId = this.runId;
-    const hasAnalysis = this.hasAnalysis;
-    await this.flushSave();
-    const ac = new AbortController();
-    this.#suggestAbort = ac;
-    this.suggesting = true;
-    this.setSaveStatus('講者模型建議中…');
-    try {
-      const r = await api('POST', `/api/runs/${runId}/speakers/suggest`, undefined, ac.signal);
-      if (token !== this.#loadToken) return; // 已經看別筆：伺服器把建議存進原本那筆，這裡不動畫面
-      this.turnMarks = r.speakers.marks;
-      this.sections = r.speakers.sections ?? null;
-      this.applyTurnMarks();
-      // 建議可能只改了段落種類：伺服器沒有讓分析作廢就留著
-      if (hasAnalysis && r.run?.stages?.analysis?.status === 'pending') this.invalidateFrom('speakers');
-      this.catalog.loadRuns();
-      this.setSaveStatus(r.suggested ? `已加入 ${r.suggested} 個建議` : '這份逐字稿沒有說話者辨識的結果，所以沒有建議');
-    } catch (err) {
-      if (token !== this.#loadToken) return;
-      if (ac.signal.aborted) this.setSaveStatus('已取消，換人點沒有改');
-      else this.setSaveStatus(`產生建議失敗：${(err as Error).message}`, true);
-    } finally {
-      if (this.#suggestAbort === ac) this.#suggestAbort = null;
-      if (token === this.#loadToken) this.suggesting = false;
-    }
-  }
-  // 「取消」：請伺服器停掉講者模型（第一次的建議或重新建議）、不存結果，頁面也不再等；換人點不變
-  cancelSuggest() {
-    if (!this.#suggestAbort || !this.runId) return;
-    void api('POST', `/api/runs/${this.runId}/speakers/cancel`).catch(() => {}); // 伺服器停掉講者模型、不存結果（網頁關掉不會停）
-    this.#suggestAbort.abort();
-  }
-
-  rediscovering = $state(false);
-  // 重新找候選人（例如建立這筆之後才設定了 OpenRouter 金鑰）：伺服器把找到的併進這筆，你加的候選人和標的換人點都保留
-  rediscover() {
-    const hasAnalysis = this.hasAnalysis;
-    this.#withConfirm(async () => {
-      const runId = this.runId;
-      this.rediscovering = true;
-      this.setSaveStatus('重新找候選人中…（影片標題、說明和逐字稿開頭會送到 OpenRouter）');
-      try {
-        await this.flushSave();
-        const r = await api('POST', `/api/runs/${runId}/speakers/rediscover`);
-        if (this.runId !== runId) return; // 使用者已經看別的分析
-        const before = JSON.stringify([this.candidates, this.turnMarks]);
-        this.candidates = r.speakers.candidates.map((c: Candidate) => ({ id: c.id, number: c.number ?? null, name: c.name }));
-        this.moderator = r.speakers.moderator ?? null;
-        this.turnMarks = r.speakers.marks;
-        this.sections = r.speakers.sections ?? null;
-        this.applyTurnMarks();
-        if (hasAnalysis && r.run.stages.analysis?.status === 'pending') this.invalidateFrom('speakers'); // 講者變了，伺服器已經把分析作廢
-        this.catalog.loadRuns();
-        const changed = before !== JSON.stringify([this.candidates, this.turnMarks]);
-        this.setSaveStatus(
-          !changed
-            ? '沒有找到新的候選人，也沒有新的建議'
-            : `已加入 ${r.addedCandidates} 位候選人；目前有 ${r.suggested} 個建議換人點${r.skippedCandidates ? `（還有 ${r.skippedCandidates} 位放不下，最多 12 位）` : ''}`
-        );
-      } catch (err) {
-        this.setSaveStatus(`重新找候選人失敗：${(err as Error).message}`, true);
-      } finally {
-        this.rediscovering = false;
-      }
-    });
-  }
-
-  saveCandidate(id: string | null, name: string, number: number | null) {
-    this.editAssignment(() => {
-      if (id) this.candidates = this.candidates.map((c) => (c.id === id ? { ...c, name, number } : c));
-      else {
-        const next = Math.max(0, ...this.candidates.map((c) => Number(/^c(\d+)$/.exec(c.id)?.[1]) || 0)) + 1;
-        this.candidates = [...this.candidates, { id: `c${next}`, number: number ?? nextNumber(this.candidates.map((c) => c.number)), name }];
-      }
-    });
-  }
-  // 拖曳換候選人的順序：順序換了，原本那一組號次照新的順序重新分配（有分析時和改名字一樣要先確認）
-  moveCandidate(from: number, to: number) {
-    this.editAssignment(() => (this.candidates = moveCandidate(this.candidates, from, to)));
-  }
-  // 刪掉候選人：他的換人點改成主持人
-  deleteCandidate(id: string) {
-    this.editAssignment(() => {
-      this.candidates = this.candidates.filter((c) => c.id !== id);
-      this.turnMarks = this.turnMarks.map((m) => (m.speaker === id ? { cue: m.cue, speaker: MOD } : m));
-    });
-  }
 
   // ---------- 步驟 3：分析 ----------
 
   // 分析用的講者：略過的 cue 一律當成 'trimmed'，不是候選人，所以不會被送去分類
-  analysisSpeakers = () => this.speakers.map((sp, i) => (this.cues[i]?.trimmed ? 'trimmed' : sp));
+  analysisSpeakers = () => this.assignment.analysisSpeakers();
 
   // 這份分析用的單位：存檔裡的分組（第 4 版）；還沒有分析時用強標點切出的句子（第 3 版）估算
   unitOpts() {
     return this.results.groups ? { version: 4 as const, groups: this.results.groups, minChars: this.unitMinChars } : { version: 3 as const, minChars: this.unitMinChars };
   }
-  currentSentences = () => buildSentences(this.cues, this.analysisSpeakers(), this.unitOpts());
+  currentSentences = () => buildSentences(this.assignment.cues, this.analysisSpeakers(), this.unitOpts());
   analysisExpected() {
     const ids = new Set(this.cands.map((c) => c.id));
     return this.currentSentences().filter((s) => ids.has(s.speaker)).length;
@@ -827,8 +544,8 @@ export class AppState {
   // 每一步卡片上的說明（client/step-info.ts）。花費前面都放它對應的按鈕名稱（開始分析／重新分析…），由畫面加
   analyzeInfo = $derived(
     analyzeInfo({
-      split: this.split.state,
-      sents: this.split.state === 'ok' ? buildSentences(this.cues, this.analysisSpeakers(), this.unitOpts()) : [],
+      split: this.assignment.split.state,
+      sents: this.assignment.split.state === 'ok' ? buildSentences(this.assignment.cues, this.analysisSpeakers(), this.unitOpts()) : [],
       candIds: new Set(this.cands.map((c) => c.id)),
       contextBefore: this.config?.contextBefore ?? 4,
       exchangeModel: this.config?.exchanges?.model,
@@ -836,8 +553,8 @@ export class AppState {
     }),
   );
   redoExchangesInfo = $derived(redoExchangesInfo(this.results.sentences, this.config?.exchanges?.model));
-  speakersInfo = $derived.by(() => speakersInfo({ cues: this.cues, marks: this.turnMarks.length, turns: this.unitTurns.length, model: this.config?.speakers?.model }));
-  summaryInfo = $derived(summaryInfo({ sentences: this.results.sentences, labels: this.results.viewLabels, overrides: this.results.overrides, candidates: this.candidates, model: this.config?.speakers?.model }));
+  speakersInfo = $derived.by(() => speakersInfo({ cues: this.assignment.cues, marks: this.assignment.turnMarks.length, turns: this.unitTurns.length, model: this.config?.speakers?.model }));
+  summaryInfo = $derived(summaryInfo({ sentences: this.results.sentences, labels: this.results.viewLabels, overrides: this.results.overrides, candidates: this.assignment.candidates, model: this.config?.speakers?.model }));
 
 
   // 結果裡的時間按鈕：跳到影片該處（由有播放器的講者步驟設定）
@@ -851,7 +568,7 @@ export class AppState {
 
   // 「講者與段落」畫面下面的「下一步」：存好講者，到「切分單位」
   async toUnits() {
-    await this.flushSave();
+    await this.assignment.flushSave();
     await this.setStep('units');
   }
 
@@ -862,10 +579,8 @@ export class AppState {
   get unitMinChars(): number {
     return this.results.minChars ?? this.unitsFile?.minUnitChars ?? this.config?.minUnitChars ?? MIN_UNIT_CHARS;
   }
-  unitTurns = $derived(this.showSteps ? splitTurns(this.cues, this.analysisSpeakers(), this.unitsFile?.minUnitChars ?? this.config?.minUnitChars) : []);
+  unitTurns = $derived(this.showSteps ? splitTurns(this.assignment.cues, this.analysisSpeakers(), this.unitsFile?.minUnitChars ?? this.config?.minUnitChars) : []);
   unitsHave = $derived(unitsOf(this.unitsFile, this.unitTurns));
-  /** 需要使用者選講者的換人點（說話者辨識建議、但不知道是誰） */
-  unknownMarks = $derived(this.turnMarks.filter((m) => m.unknown).length);
   unitsDone = $derived(this.currentRun?.stages?.units?.status === 'done');
 
   // ---------- 政見摘要 ----------
