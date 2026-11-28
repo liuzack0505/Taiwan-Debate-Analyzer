@@ -58,14 +58,14 @@
     if (busy) return;
     if (adding) {
       const ok = await run(async () => {
-        const s = await app.createCollection(draft);
-        app.pickCollection(s.id);
+        const s = await app.catalog.createCollection(draft);
+        app.catalog.pickCollection(s.id);
       });
       if (ok) stopEdit();
     } else if (editing) {
       const id = editing;
       const same = groups.find((g) => g.id === id)?.name === draft.trim();
-      if (same || (await run(() => app.renameCollection(id, draft)))) stopEdit();
+      if (same || (await run(() => app.catalog.renameCollection(id, draft)))) stopEdit();
     }
   }
   function onKey(e: KeyboardEvent) {
@@ -78,7 +78,7 @@
     }
   }
   async function remove(id: string) {
-    if (await run(() => app.deleteCollection(id))) asking = null;
+    if (await run(() => app.catalog.deleteCollection(id))) asking = null;
   }
 
   // ---------- 拖放 ----------
@@ -109,16 +109,16 @@
     over = null;
     const runId = e.dataTransfer?.getData(RUN_DRAG);
     if (runId) {
-      await run(() => app.moveRun(runId, id === UNSORTED ? null : id));
+      await run(() => app.catalog.moveRun(runId, id === UNSORTED ? null : id));
       return;
     }
     const moved = e.dataTransfer?.getData(COLLECTION_DRAG);
     dragging = null;
     if (!moved || moved === id) return;
-    const ids = app.collections.map((s) => s.id).filter((x) => x !== moved);
+    const ids = app.catalog.collections.map((s) => s.id).filter((x) => x !== moved);
     const at = id === UNSORTED ? ids.length : ids.indexOf(id) + (where === 'after' ? 1 : 0);
     ids.splice(at, 0, moved);
-    if (ids.join() !== app.collections.map((s) => s.id).join()) await run(() => app.orderCollections(ids));
+    if (ids.join() !== app.catalog.collections.map((s) => s.id).join()) await run(() => app.catalog.orderCollections(ids));
   }
 </script>
 
@@ -145,7 +145,7 @@
         {#if editing === g.id}
           <input class="coll-input" data-rename={g.id} aria-label="分區的名字" maxlength={COLLECTION_NAME_MAX + 10} bind:this={input} bind:value={draft} onkeydown={onKey} onblur={() => !busy && stopEdit()} disabled={busy} />
         {:else}
-          <button type="button" class="coll-pick" aria-current={g.id === selected ? 'true' : undefined} title={fixed ? '' : '雙擊改名，拖動改順序'} onclick={() => app.pickCollection(g.id)} ondblclick={() => startRename(g)}>
+          <button type="button" class="coll-pick" aria-current={g.id === selected ? 'true' : undefined} title={fixed ? '' : '雙擊改名，拖動改順序'} onclick={() => app.catalog.pickCollection(g.id)} ondblclick={() => startRename(g)}>
             <span class="coll-name">{g.name}</span><span class="coll-n">{g.items.length}</span>
           </button>
           {#if !fixed && asking !== g.id}

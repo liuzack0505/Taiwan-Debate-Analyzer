@@ -10,12 +10,12 @@
   $effect(() =>
     untrack(() => {
       app.closeRun();
-      void app.loadRuns();
+      void app.catalog.loadRuns();
     })
   );
   $effect(() => {
     const q = page.url.searchParams.get('collection');
-    untrack(() => app.openCollection(q));
+    untrack(() => app.catalog.openCollection(q));
   });
 </script>
 

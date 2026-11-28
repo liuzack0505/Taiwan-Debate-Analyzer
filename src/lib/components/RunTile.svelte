@@ -30,7 +30,7 @@
     busy = true;
     error = '';
     try {
-      await app.deleteRun(run.id);
+      await app.catalog.deleteRun(run.id);
     } catch (e) {
       error = (e as Error).message;
     } finally {

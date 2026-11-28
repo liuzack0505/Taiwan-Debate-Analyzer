@@ -16,9 +16,9 @@ beforeEach(() => {
   target = document.createElement('div');
   document.body.append(target);
   goto.mockClear();
-  app.runs = [];
-  app.collections = [];
-  app.collection = 'unsorted';
+  app.catalog.runs = [];
+  app.catalog.collections = [];
+  app.catalog.collection = 'unsorted';
   vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('no network'))));
 });
 afterEach(() => {
@@ -110,7 +110,7 @@ test('tiles: the empty state, then one tile per run in the given (newest first) 
   comp = mount(RunTiles, { target });
   flushSync();
   expect(target.querySelector('#runs-empty')).not.toBeNull();
-  app.runs = [
+  app.catalog.runs = [
     { id: 'a', source: { kind: 'youtube', title: '新的' }, stages: {} },
     { id: 'b', source: { kind: 'youtube', title: '舊的' }, stages: {} },
   ];
@@ -132,7 +132,7 @@ const okFetch = () => vi.fn(async () => new Response(JSON.stringify({ deleted: t
 
 test('the delete button asks in the tile and does not open the run; cancel keeps the run', async () => {
   const run = { id: 'r1', source: { kind: 'youtube', title: '要刪的' }, stages: {} };
-  app.runs = [run];
+  app.catalog.runs = [run];
   comp = mount(RunTile, { target, props: { run } });
   flushSync();
   (target.querySelector('[data-delete-run]') as HTMLElement).click();
@@ -145,7 +145,7 @@ test('the delete button asks in the tile and does not open the run; cancel keeps
   (ask.querySelector('[data-delete-no]') as HTMLElement).click();
   flushSync();
   expect(target.querySelector('#delete-ask-r1')).toBeNull();
-  expect(app.runs.map((r) => r.id)).toEqual(['r1']);
+  expect(app.catalog.runs.map((r) => r.id)).toEqual(['r1']);
   // Esc 也是取消
   (target.querySelector('[data-delete-run]') as HTMLElement).click();
   flushSync();
@@ -155,7 +155,7 @@ test('the delete button asks in the tile and does not open the run; cancel keeps
 });
 
 test('confirming deletes the run through the API and takes it off the list; an error stays in the tile', async () => {
-  app.runs = [
+  app.catalog.runs = [
     { id: 'a', source: { kind: 'youtube', title: '新的' }, stages: {} },
     { id: 'b', source: { kind: 'youtube', title: '舊的' }, stages: {} },
   ];
@@ -174,7 +174,7 @@ test('confirming deletes the run through the API and takes it off the list; an e
   flushSync();
   (target.querySelector('#delete-ask-b [data-delete-ok]') as HTMLElement).click();
   await vi.waitFor(() => expect(target.querySelector('#delete-ask-b [role="alert"]')?.textContent).toBe('刪不掉'));
-  expect(app.runs.map((r) => r.id)).toEqual(['b']);
+  expect(app.catalog.runs.map((r) => r.id)).toEqual(['b']);
 });
 
 test('the confirmation says that a published run is unpublished and a running step stops; an unreadable tile can be deleted', () => {
@@ -195,12 +195,12 @@ test('the confirmation says that a published run is unpublished and a running st
 // ---------- 分區 ----------
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
 const three = () => {
-  app.runs = [
+  app.catalog.runs = [
     { id: 'a', source: { kind: 'youtube', title: '市長' }, stages: {} },
     { id: 'b', source: { kind: 'youtube', title: '公投' }, stages: {} },
     { id: 'c', source: { kind: 'youtube', title: '沒分' }, stages: {} },
   ];
-  app.collections = [
+  app.catalog.collections = [
     { id: 's1', name: '2026地方選舉', runs: ['a'] },
     { id: 's2', name: '2026公投', runs: ['b'] },
   ];
@@ -217,7 +217,7 @@ test('the collection list: the user order, 未歸類 last with a count, and only
   expect(tiles()).toEqual(['c']);
   (target.querySelector('[data-collection="s2"] .coll-pick') as HTMLElement).click();
   flushSync();
-  expect(app.collection).toBe('s2');
+  expect(app.catalog.collection).toBe('s2');
   expect(goto).toHaveBeenCalledWith('/?collection=s2', { replace: true, shallow: true });
   expect(target.querySelector('#runs-title')!.textContent).toBe('2026公投');
   expect(tiles()).toEqual(['b']);
@@ -227,19 +227,19 @@ test('the collection list: the user order, 未歸類 last with a count, and only
 
 test('an empty collection says how to fill it; a collection that is gone falls back to 未歸類', () => {
   three();
-  app.collections = [...app.collections, { id: 's3', name: '空的', runs: [] }];
-  app.collection = 's3';
+  app.catalog.collections = [...app.catalog.collections, { id: 's3', name: '空的', runs: [] }];
+  app.catalog.collection = 's3';
   comp = mount(RunTiles, { target });
   flushSync();
   expect(target.querySelector('#runs-empty')!.textContent).toContain('拖到左邊');
-  app.collection = 'gone';
+  app.catalog.collection = 'gone';
   flushSync();
   expect(target.querySelector('#runs-title')!.textContent).toBe('未歸類');
 });
 
 test('add a collection with the text box: Enter saves it and opens it, Escape cancels', async () => {
   three();
-  const fetch = vi.fn(async () => json({ collections: [...app.collections, { id: 's9', name: '2024總統大選', runs: [] }] }));
+  const fetch = vi.fn(async () => json({ collections: [...app.catalog.collections, { id: 's9', name: '2024總統大選', runs: [] }] }));
   vi.stubGlobal('fetch', fetch);
   comp = mount(RunTiles, { target });
   flushSync();
@@ -262,7 +262,7 @@ test('add a collection with the text box: Enter saves it and opens it, Escape ca
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   await vi.waitFor(() => expect(target.querySelector('#collection-new')).toBeNull());
   expect(fetch).toHaveBeenCalledWith('/api/collections', expect.objectContaining({ method: 'POST', body: JSON.stringify({ name: '2024總統大選' }) }));
-  expect(app.collection).toBe('s9');
+  expect(app.catalog.collection).toBe('s9');
   expect(rows().map((r) => r[1])).toEqual(['2026地方選舉', '2026公投', '2024總統大選', '未歸類']);
 });
 
@@ -284,7 +284,7 @@ test('a refused name keeps the text box and shows the reason', async () => {
 
 test('a double click renames a collection in place', async () => {
   three();
-  const fetch = vi.fn(async () => json({ collections: [{ ...app.collections[0], name: '2026九合一' }, app.collections[1]] }));
+  const fetch = vi.fn(async () => json({ collections: [{ ...app.catalog.collections[0], name: '2026九合一' }, app.catalog.collections[1]] }));
   vi.stubGlobal('fetch', fetch);
   comp = mount(RunTiles, { target });
   flushSync();
@@ -303,7 +303,7 @@ test('a double click renames a collection in place', async () => {
 
 test('delete asks in the row and says how many runs go to 未歸類', async () => {
   three();
-  const fetch = vi.fn(async () => json({ collections: [app.collections[1]] }));
+  const fetch = vi.fn(async () => json({ collections: [app.catalog.collections[1]] }));
   vi.stubGlobal('fetch', fetch);
   comp = mount(RunTiles, { target });
   flushSync();
@@ -330,7 +330,7 @@ test('a tile dragged onto a collection name moves the run there; onto 未歸類 
   const fetch = vi.fn(async (_url: string, init: { body: string }) => {
     const to = JSON.parse(init.body).collection;
     const run = _url.split('/')[3];
-    return json({ collections: app.collections.map((s) => ({ ...s, runs: s.id === to ? [...s.runs, run] : s.runs.filter((r) => r !== run) })) });
+    return json({ collections: app.catalog.collections.map((s) => ({ ...s, runs: s.id === to ? [...s.runs, run] : s.runs.filter((r) => r !== run) })) });
   });
   vi.stubGlobal('fetch', fetch);
   comp = mount(RunTiles, { target });
@@ -354,7 +354,7 @@ test('a tile dragged onto a collection name moves the run there; onto 未歸類 
 
 test('a collection name dragged onto another one changes the order', async () => {
   three();
-  const fetch = vi.fn(async (_url: string, init: { body: string }) => json({ collections: JSON.parse(init.body).ids.map((id: string) => app.collections.find((s) => s.id === id)) }));
+  const fetch = vi.fn(async (_url: string, init: { body: string }) => json({ collections: JSON.parse(init.body).ids.map((id: string) => app.catalog.collections.find((s) => s.id === id)) }));
   vi.stubGlobal('fetch', fetch);
   comp = mount(RunTiles, { target });
   flushSync();

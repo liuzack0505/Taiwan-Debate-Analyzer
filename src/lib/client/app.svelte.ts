@@ -22,7 +22,7 @@ import { splitTurns, unitsOf, type UnitsFile } from '../shared/units.ts';
 import { policyInputs, staleCandidates } from '../shared/policy.ts';
 import { analyzeInfo, redoExchangesInfo, speakersInfo, splitStatus, summaryInfo, type SplitState } from './step-info.ts';
 import type { Candidate, Cue, Label, Mark, Point, Progress, Segment, Sentence, SummaryFile, UnitLink } from '../shared/types.ts';
-import { UNSORTED, type Collection } from '../shared/collections.ts';
+import { Catalog, type RunSummary } from './catalog.svelte.ts';
 import { liveView, type AnalysisView } from './analysis-view.ts';
 import { defaultStep, progressText, redoWarning, STEP_LABEL, type ResultsTab, type StepId, stepStates, type StepState } from './util.ts';
 import { StepJob, type LoadedRun } from './step-job.svelte.ts';
@@ -30,10 +30,7 @@ import { DebouncedSave } from './debounced-save.svelte.ts';
 import { unitsAsAnalysed, type SavedRun } from '../shared/saved-run.ts';
 import { api, labeled, whoOf } from './util.ts';
 
-const COLLECTION_KEY = 'debate-analyzer.collection';
 type Split = SplitState;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type RunSummary = { id: string; createdAt?: string; source?: any; candidates?: string[]; stages?: any; published?: boolean; unreadable?: boolean; error?: string };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 /** 逐句分類的進度文字（依階段） */
 export function analysisProgressText(p: Progress | null): string {
@@ -60,9 +57,8 @@ export class AppState {
   runId = $state<string | null>(null); // 目前這筆分析在 data/<uuid>/ 的編號
   view = $state<'home' | 'new' | 'run' | 'settings' | 'explore'>('home'); // 現在在首頁、新分析頁（/new）、某一筆（/runs/<id>）、設定頁（/settings）還是某一筆的探索頁（/runs/<id>/explore）
   stepPick = $state<StepId | null>(null); // 網址（?step=）或使用者點的步驟；沒有就跟著「第一個還沒做完的步驟」走
-  runs = $state<RunSummary[]>([]); // 伺服器上所有分析的摘要（分析紀錄清單）
-  collections = $state<Collection[]>([]); // 分區（照使用者排的順序）；不在任何一區的分析是未歸類
-  collection = $state<string>(UNSORTED); // 首頁正在看的分區（網址的 ?collection=）
+  /** 分析紀錄和分區（client/catalog.svelte.ts） */
+  catalog = new Catalog({ api });
 
   // 來源表單
   url = $state('');
@@ -137,10 +133,7 @@ export class AppState {
   // ---------- 伺服器上的步驟工作（轉錄、切分單位、逐句分類、政見摘要） ----------
   // 每一步一個 StepJob：開始、取消、每秒輪詢進度、做完套用結果（step-job.svelte.ts）。元件只讀 running / progressText / error
   #transcriptToken = -1; // 開始看著轉錄時的載入編號：換了一筆就不再動畫面
-  #patchRun = (g: LoadedRun) => {
-    const r = this.runs.find((x) => x.id === g.run.id);
-    if (r) r.stages = g.run.stages;
-  };
+  #patchRun = (g: LoadedRun) => this.catalog.patch(g.run.id, g.run.stages);
   #current = (id: string) => id === this.runId;
   jobs = {
     transcript: new StepJob({
@@ -150,7 +143,7 @@ export class AppState {
       isCurrent: () => this.#transcriptToken === this.#loadToken,
       setStage: (st) => this.localStage('transcript', st),
       describe: (p) => progressText(p),
-      onLoaded: () => void this.loadRuns(),
+      onLoaded: () => void this.catalog.loadRuns(),
       onDone: async (g, st) => {
         if (st.status === 'failed') return this.#status(`轉錄失敗：${st.error || ''}`, true);
         this.#status(`讀到 ${g.transcript?.cues?.length ?? 0} 段字幕`);
@@ -169,7 +162,7 @@ export class AppState {
       onLoaded: this.#patchRun,
       onDone: (g) => {
         this.unitsFile = g.units ?? null;
-        void this.loadRuns();
+        void this.catalog.loadRuns();
       },
     }),
     analysis: new StepJob({
@@ -198,7 +191,7 @@ export class AppState {
         this.applyAnalysis(g);
         this.summary = g.summary ?? null; // 分類改了，伺服器會作廢政見摘要
         if (this.labels.size) this.showResults = true;
-        void this.loadRuns();
+        void this.catalog.loadRuns();
       },
     }),
     summary: new StepJob({
@@ -219,7 +212,7 @@ export class AppState {
       onLoaded: this.#patchRun,
       onDone: (g) => {
         this.summary = g.summary ?? null;
-        void this.loadRuns();
+        void this.catalog.loadRuns();
       },
     }),
   };
@@ -246,7 +239,7 @@ export class AppState {
     onSent: (latest, flushed) => {
       if (flushed) return;
       if (latest) this.setSaveStatus('已儲存');
-      this.loadRuns();
+      this.catalog.loadRuns();
     },
     onError: (e) => this.setSaveStatus(`儲存失敗：${e.message}`, true),
   });
@@ -263,7 +256,7 @@ export class AppState {
   who = (id: string) => whoOf(this.candidates, id);
   L = (kind: string, key: string): string => this.config?.labels?.[kind]?.[key] ?? key;
   eff = (id: string) => this.overrides.get(id) ?? this.labels.get(id)?.function;
-  currentRun = $derived(this.runs.find((x) => x.id === this.runId));
+  currentRun = $derived(this.catalog.find(this.runId));
   // 現在看哪一步：新分析頁一定是第 1 步；一筆分析依網址或使用者點的，沒有就看第一個還沒做完的
   step = $derived<StepId>(this.view === 'run' ? (this.stepPick ?? defaultStep(this.currentRun)) : 'source');
   steps = $derived<StepState[]>(stepStates(this.view === 'run' ? this.currentRun : undefined, this.step));
@@ -369,7 +362,7 @@ export class AppState {
   }
 
   async init() {
-    this.loadRuns();
+    this.catalog.loadRuns();
     await this.loadConfig();
   }
   // 設定頁存了之後也重讀一次（信心門檻、前文句數、短句字數都跟著設定）
@@ -380,60 +373,9 @@ export class AppState {
     } catch {}
   }
 
-  // ---------- 分析紀錄 ----------
-
-  // 刪除一次分析（伺服器會停掉進行中的步驟、取消發佈）；成功就從清單拿掉，失敗丟出錯誤讓分析卡片顯示
-  async deleteRun(id: string) {
-    await api('DELETE', `/api/runs/${id}`);
-    this.runs = this.runs.filter((r) => r.id !== id);
-    this.collections = this.collections.map((s) => ({ ...s, runs: s.runs.filter((r) => r !== id) })); // 伺服器也從分區拿掉了
-  }
-  async loadRuns() {
-    try {
-      const [r, s] = await Promise.all([api('GET', '/api/runs'), api('GET', '/api/collections')]);
-      this.runs = r.runs;
-      this.collections = s.collections;
-    } catch {}
-  }
-
-  // ---------- 分區（失敗丟出錯誤，讓側欄顯示） ----------
-  // 首頁選一個分區：記在網址和這個瀏覽器（下次沒有 ?collection= 時打開它）
-  pickCollection(id: string) {
-    this.collection = id;
-    try {
-      localStorage.setItem(COLLECTION_KEY, id);
-    } catch {}
-    void goto(`/?collection=${encodeURIComponent(id)}`, { replace: true, shallow: true });
-  }
-  // 打開首頁：網址的 ?collection=，沒有就是上次選的，再沒有就是未歸類
-  openCollection(fromUrl: string | null) {
-    let last: string | null = null;
-    try {
-      last = localStorage.getItem(COLLECTION_KEY);
-    } catch {}
-    this.collection = fromUrl || last || UNSORTED;
-  }
-  async createCollection(name: string) {
-    this.collections = (await api('POST', '/api/collections', { name })).collections;
-    return this.collections[this.collections.length - 1];
-  }
-  async renameCollection(id: string, name: string) {
-    this.collections = (await api('PATCH', `/api/collections/${id}`, { name })).collections;
-  }
-  async deleteCollection(id: string) {
-    this.collections = (await api('DELETE', `/api/collections/${id}`)).collections;
-  }
-  async orderCollections(ids: string[]) {
-    this.collections = (await api('PUT', '/api/collections/order', { ids })).collections;
-  }
-  // collection 是 null：移到未歸類
-  async moveRun(runId: string, collection: string | null) {
-    this.collections = (await api('PUT', `/api/runs/${runId}/collection`, { collection })).collections;
-  }
   // 目前這筆的某一步剛剛開始／失敗：先在畫面上反映（之後 loadRuns 會用伺服器上的為準）
   localStage(stage: string, status: string, error?: string) {
-    const r = this.runs.find((x) => x.id === this.runId);
-    if (r?.stages) r.stages[stage] = { ...r.stages[stage], status, error: status === 'failed' ? error : undefined };
+    this.catalog.localStage(this.runId, stage, status, error);
   }
   // 重做某一步（或改了它的內容）會讓後面的步驟作廢：伺服器已經清掉了，畫面也要馬上清掉，不能還留著舊的結果
   #forgetAfter(step: 'transcript' | 'speakers' | 'units' | 'analysis') {
@@ -520,7 +462,7 @@ export class AppState {
       this.pre = null;
       this.#status('');
       this.jobs.transcript.running = true; // 換頁之前就顯示「轉錄中」
-      await this.loadRuns();
+      await this.catalog.loadRuns();
       // 重做這一步（這筆已經開著）：網址不變，頁面不會重新載入，要自己看著轉錄做完；做完會接著找候選人和建議的換人點
       if (this.view === 'run' && this.runId === r.runId) {
         this.localStage('transcript', 'running');
@@ -552,7 +494,7 @@ export class AppState {
       await api('PUT', `/api/runs/${id}/transcript`, { title: r.title, cues: r.cues });
       if (r.speakers) await api('PUT', `/api/runs/${id}/speakers`, { candidates, speakers: r.speakers });
       this.#status(`讀到 ${r.cues.length} 段字幕`);
-      await this.loadRuns();
+      await this.catalog.loadRuns();
       await goto(`/runs/${id}`);
     } catch (e) {
       this.#status((e as Error).message, true);
@@ -601,7 +543,7 @@ export class AppState {
     this.jobs.units.reset();
     this.saveStatus = '';
     this.editConfirm = false;
-    if (!this.runs.some((r) => r.id === id)) this.loadRuns();
+    if (!this.catalog.find(id)) this.catalog.loadRuns();
     if (!transcript) {
       // 逐字稿還沒好：轉錄在跑就顯示進度並輪詢；沒在跑就讓使用者按「從這一步繼續」
       this.rawCues = this.cues = [];
@@ -694,7 +636,7 @@ export class AppState {
     this.saveStatus = text;
     this.saveError = error;
   }
-  analysisStatus = () => this.runs.find((x) => x.id === this.runId)?.stages?.analysis?.status;
+  analysisStatus = () => this.currentRun?.stages?.analysis?.status;
 
   splitStatus = $derived(splitStatus({ split: this.split, splitText: this.splitText, fixed: Boolean(this.fixedSpeakers), warning: this.warning, candidates: this.candidates.length }));
 
@@ -743,7 +685,7 @@ export class AppState {
       clearInterval(timer);
       if (this.#suggestAbort === ac) this.#suggestAbort = null;
     }
-    this.loadRuns();
+    this.catalog.loadRuns();
     this.resetAnalysis();
     this.showResults = false;
   }
@@ -842,7 +784,7 @@ export class AppState {
         this.resetAnalysis();
         this.showResults = false;
       }
-      this.loadRuns();
+      this.catalog.loadRuns();
       this.setSaveStatus(r.suggested ? `已加入 ${r.suggested} 個建議` : '這份逐字稿沒有說話者辨識的結果，所以沒有建議');
     } catch (err) {
       if (token !== this.#loadToken) return;
@@ -882,7 +824,7 @@ export class AppState {
           this.resetAnalysis(); // 講者變了，伺服器已經把分析作廢
           this.showResults = false;
         }
-        this.loadRuns();
+        this.catalog.loadRuns();
         const changed = before !== JSON.stringify([this.candidates, this.turnMarks]);
         this.setSaveStatus(
           !changed
@@ -1048,4 +990,5 @@ export class AppState {
 }
 
 export const app = new AppState();
+export type { RunSummary };
 export { MOD, OTHER, SKIP };

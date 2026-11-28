@@ -13,7 +13,7 @@
   let isRun = $derived(app.view === 'run');
   let hasTranscript = $derived(app.showSteps);
   let hasResults = $derived(app.showResults && app.labels.size > 0);
-  let home = $derived(app.runId ? collectionOf(app.collections, app.runId) : null); // 這筆分析所在的分區
+  let home = $derived(app.runId ? collectionOf(app.catalog.collections, app.runId) : null); // 這筆分析所在的分區
 </script>
 
 {#if app.view === 'new' || app.view === 'run'}

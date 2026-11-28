@@ -11,8 +11,8 @@
 
 ## 3. Catalog
 
-- [ ] 3.1 Add `client/catalog.svelte.ts` (`app.catalog`), with `test/components/catalog.test.ts` (fake `api`). Move the readers and writers.
-- [ ] 3.2 All tests green; commit.
+- [x] 3.1 Add `client/catalog.svelte.ts` (`app.catalog`), with `test/components/catalog.test.ts` (fake `api`). Move the readers and writers.
+- [x] 3.2 All tests green; commit.
 
 ## 4. Results
 

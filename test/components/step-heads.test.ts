@@ -39,7 +39,7 @@ afterEach(() => {
 function openRun(stages: Record<string, string>) {
   app.view = 'run';
   app.runId = 'r1';
-  app.runs = [{ id: 'r1', source: { kind: 'youtube', title: TITLE, url: 'https://youtu.be/x' }, stages: Object.fromEntries(Object.entries(stages).map(([k, v]) => [k, { status: v }])) }] as never;
+  app.catalog.runs = [{ id: 'r1', source: { kind: 'youtube', title: TITLE, url: 'https://youtu.be/x' }, stages: Object.fromEntries(Object.entries(stages).map(([k, v]) => [k, { status: v }])) }] as never;
   app.source = { kind: 'youtube', title: TITLE, via: 'cloud' } as never;
   app.candidates = candidates;
   app.rawCues = app.cues = cues;

@@ -25,7 +25,7 @@ beforeEach(() => {
       return new Response(JSON.stringify(state), { status: 200, headers: { 'content-type': 'application/json' } });
     })
   );
-  app.runs = [{ id: 'r1', stages: { transcript: { status: 'done' }, speakers: { status: 'done' }, units: { status: 'done' }, analysis: { status: 'done' }, summary: { status: 'pending' } } }];
+  app.catalog.runs = [{ id: 'r1', stages: { transcript: { status: 'done' }, speakers: { status: 'done' }, units: { status: 'done' }, analysis: { status: 'done' }, summary: { status: 'pending' } } }];
   app.runId = 'r1';
   app.partial = false;
   app.publish = null;
@@ -47,7 +47,7 @@ const show = async () => {
 const q = (s: string) => target.querySelector<HTMLElement>(s);
 
 test('no control while the analysis is not done', async () => {
-  app.runs = [{ id: 'r1', stages: { analysis: { status: 'running' } } }];
+  app.catalog.runs = [{ id: 'r1', stages: { analysis: { status: 'running' } } }];
   comp = mount(PublishControl, { target });
   flushSync();
   await Promise.resolve();

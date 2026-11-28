@@ -5,8 +5,8 @@
   import CollectionList from './CollectionList.svelte';
 
   // 分析紀錄：左邊是分區，右邊是選到的那一區的卡片（新的在前）。選的分區不在了（被刪了）就看未歸類
-  let groups = $derived(groupByCollection(app.collections, app.runs, { id: UNSORTED, name: UNSORTED_NAME, keepRest: true }));
-  let group = $derived(groups.find((g) => g.id === app.collection) ?? groups[groups.length - 1]);
+  let groups = $derived(groupByCollection(app.catalog.collections, app.catalog.runs, { id: UNSORTED, name: UNSORTED_NAME, keepRest: true }));
+  let group = $derived(groups.find((g) => g.id === app.catalog.collection) ?? groups[groups.length - 1]);
 </script>
 
 <section class="runs" id="runs" aria-labelledby="runs-title">
@@ -15,9 +15,9 @@
     <div class="runs-main">
       <div class="runs-head">
         <h2 id="runs-title">{group.name}</h2>
-        <button class="btn" id="runs-refresh" type="button" onclick={() => app.loadRuns()}>重新整理</button>
+        <button class="btn" id="runs-refresh" type="button" onclick={() => app.catalog.loadRuns()}>重新整理</button>
       </div>
-      {#if !app.runs.length}
+      {#if !app.catalog.runs.length}
         <p class="empty" id="runs-empty">還沒有分析紀錄。貼上影片網址開始第一次分析。</p>
       {:else if !group.items.length}
         <p class="empty" id="runs-empty">{group.id === UNSORTED ? '沒有未歸類的分析。' : '這個分區還沒有分析。把分析卡片拖到左邊的分區名字上，就能移到這裡。'}</p>

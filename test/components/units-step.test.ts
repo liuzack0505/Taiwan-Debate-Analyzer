@@ -44,7 +44,7 @@ test('a turn point that needs a speaker shows "未知講者" and a "選擇講者
 function openRun(units: unknown, unitStatus = 'pending') {
   app.view = 'run';
   app.runId = 'r1';
-  app.runs = [{ id: 'r1', stages: { transcript: { status: 'done' }, speakers: { status: 'done' }, units: { status: unitStatus }, analysis: { status: 'pending' }, summary: { status: 'pending' } } }] as never;
+  app.catalog.runs = [{ id: 'r1', stages: { transcript: { status: 'done' }, speakers: { status: 'done' }, units: { status: unitStatus }, analysis: { status: 'pending' }, summary: { status: 'pending' } } }] as never;
   app.candidates = candidates;
   app.rawCues = app.cues = cues;
   app.speakers = speakers.map((s) => (s === 'other' ? 'c2' : s));
