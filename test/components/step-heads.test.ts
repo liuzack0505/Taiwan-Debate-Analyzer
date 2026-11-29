@@ -154,10 +154,18 @@ test('step 4: 開始分析 before; 取消 while it runs; 開始分析 and 重新
   expect(target.querySelector('#analyze-info')!.textContent).toMatch(/不分析。重新分析粗估約/);
 });
 
+test('step 4: the card counts the units the analysis will classify, not the sentences', () => {
+  openRun(all('{"analysis":"pending","summary":"pending"}'));
+  app.unitsFile = units([0, 1, 2]) as never; // 每一輪一個單位：甲、乙各一個（8 句）
+  show(AnalysisPanel);
+  expect(target.querySelector('#analyze-info')!.textContent).toContain('候選人發言共 2 句');
+  expect(app.analysisExpected()).toBe(2);
+});
+
 test('step 4: 只重做交鋒分析 with its estimate when every unit has a label; hidden while a job runs; no notice when the sections change', () => {
   openRun(all('{}'));
   app.unitsFile = units([0, 1, 2]) as never;
-  app.results.sentences = app.currentSentences();
+  app.results.sentences = app.unitPlan.units;
   for (const s of app.results.sentences) if (s.speaker.startsWith('c')) app.results.labels.set(s.id, { id: s.id, function: 'acclaim', functionConfidence: 0.9 } as never);
   app.assignment.sections = null;
   show(AnalysisPanel);

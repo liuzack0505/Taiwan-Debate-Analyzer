@@ -41,7 +41,7 @@ test('a loaded analysis shows the units rebuilt from its files, every label is o
   app.results.apply(g);
 
   expect(app.results.sentences.map((s) => [s.id, s.speaker, s.text])).toEqual(unitsAsAnalysed(g as never).map((s) => [s.id, s.speaker, s.text]));
-  expect(app.results.sentences).not.toEqual(app.currentSentences()); // 畫面上的講者狀態是前一筆的：不從那裡算
+  expect(app.results.sentences).not.toEqual(app.unitPlan.units); // 畫面上的講者狀態是前一筆的：不從那裡算
   const ids = new Set(app.results.sentences.map((s) => s.id));
   expect(analysis.labels.every(([id]) => ids.has(id))).toBe(true);
 

@@ -3,7 +3,6 @@
 import { goto } from '$app/navigation';
 import { SvelteMap } from 'svelte/reactivity';
 import {
-  buildSentences,
   markTrimmed,
   MIN_UNIT_CHARS,
   MOD,
@@ -18,7 +17,9 @@ import {
 import { fillNumbers, moveCandidate, nextNumber } from '../shared/candidates.ts';
 import { trimEdit, withEdits, type LabelEdit } from '../shared/label-edits.ts';
 import { exchangeView, pointChains, pointsOf, type Section } from '../shared/exchanges.ts';
-import { splitTurns, unitsOf, type UnitsFile } from '../shared/units.ts';
+import { unitPlan, type UnitPlan, type UnitsFile } from '../shared/units.ts';
+
+const EMPTY_PLAN: UnitPlan = { minChars: 0, turns: [], have: [], groups: null, complete: false, units: [], asked: 0, fallback: 0 };
 import { policyInputs, staleCandidates } from '../shared/policy.ts';
 import { analyzeInfo, redoExchangesInfo, speakersInfo, splitStatus, summaryInfo, type SplitState } from './step-info.ts';
 import type { Candidate, Cue, Label, Mark, Point, Progress, Segment, Sentence, SummaryFile, UnitLink } from '../shared/types.ts';
@@ -446,21 +447,22 @@ export class AppState {
   // 分析用的講者：略過的 cue 一律當成 'trimmed'，不是候選人，所以不會被送去分類
   analysisSpeakers = () => this.assignment.analysisSpeakers();
 
-  // 這份分析用的單位：存檔裡的分組（第 4 版）；還沒有分析時用強標點切出的句子（第 3 版）估算
-  unitOpts() {
-    return this.results.groups ? { version: 4 as const, groups: this.results.groups, minChars: this.unitMinChars } : { version: 3 as const, minChars: this.unitMinChars };
-  }
-  currentSentences = () => buildSentences(this.assignment.cues, this.analysisSpeakers(), this.unitOpts());
+  // 這一筆現在的單位（shared/units.ts 的 unitPlan）：要切的輪次、每一輪對上的單位、分組。講者改了之後，改到的輪次就沒有單位
+  // 短句併入鄰句的字數：切好的單位用切的時候存的值，還沒切就用設定頁現在的值
+  unitPlan = $derived(this.showSteps ? unitPlan({ cues: this.assignment.cues, who: this.analysisSpeakers() }, this.unitsFile, this.config?.minUnitChars ?? MIN_UNIT_CHARS) : EMPTY_PLAN);
+
+  /** 這份分析預期分類幾個單位：有存好的分析就是它的單位，還沒有就是切分單位這一步的單位 */
   analysisExpected() {
     const ids = new Set(this.cands.map((c) => c.id));
-    return this.currentSentences().filter((s) => ids.has(s.speaker)).length;
+    const units = this.results.groups ? this.results.sentences : this.unitPlan.units;
+    return units.filter((s) => ids.has(s.speaker)).length;
   }
 
   // 每一步卡片上的說明（client/step-info.ts）。花費前面都放它對應的按鈕名稱（開始分析／重新分析…），由畫面加
   analyzeInfo = $derived(
     analyzeInfo({
       split: this.assignment.split.state,
-      sents: this.assignment.split.state === 'ok' ? buildSentences(this.assignment.cues, this.analysisSpeakers(), this.unitOpts()) : [],
+      sents: this.assignment.split.state === 'ok' ? this.unitPlan.units : [], // 「開始分析」「重新分析」會分類的單位（切分單位這一步的）
       candIds: new Set(this.cands.map((c) => c.id)),
       contextBefore: this.config?.contextBefore ?? 4,
       exchangeModel: this.config?.exchanges?.model,
@@ -468,7 +470,7 @@ export class AppState {
     }),
   );
   redoExchangesInfo = $derived(redoExchangesInfo(this.results.sentences, this.config?.exchanges?.model));
-  speakersInfo = $derived.by(() => speakersInfo({ cues: this.assignment.cues, marks: this.assignment.turnMarks.length, turns: this.unitTurns.length, model: this.config?.speakers?.model }));
+  speakersInfo = $derived.by(() => speakersInfo({ cues: this.assignment.cues, marks: this.assignment.turnMarks.length, turns: this.unitPlan.turns.length, model: this.config?.speakers?.model }));
   summaryInfo = $derived(summaryInfo({ sentences: this.results.sentences, labels: this.results.viewLabels, overrides: this.results.overrides, candidates: this.assignment.candidates, model: this.config?.speakers?.model }));
 
 
@@ -489,13 +491,6 @@ export class AppState {
 
   // ---------- 切分單位 ----------
 
-  // 目前講者分段下要切的輪次、每一輪對上的單位（講者改了之後，改到的輪次就沒有單位）
-  // 短句併入鄰句的字數：有分析就用分析存的，再來是切分單位存的，都沒有就用設定頁現在的值
-  get unitMinChars(): number {
-    return this.results.minChars ?? this.unitsFile?.minUnitChars ?? this.config?.minUnitChars ?? MIN_UNIT_CHARS;
-  }
-  unitTurns = $derived(this.showSteps ? splitTurns(this.assignment.cues, this.analysisSpeakers(), this.unitsFile?.minUnitChars ?? this.config?.minUnitChars) : []);
-  unitsHave = $derived(unitsOf(this.unitsFile, this.unitTurns));
   unitsDone = $derived(this.currentRun?.stages?.units?.status === 'done');
 
   // ---------- 政見摘要 ----------

@@ -8,17 +8,17 @@ import { speakerCues, type SpeakersFile, type TranscriptFile } from '../shared/s
 import { mapPool } from './jev.ts';
 import * as runs from './runs.ts';
 import { runningJob, startJob } from './stage-jobs.ts';
-import { groupsFrom, splitTurns, turnKey as keyOf, unitsOf, type SplitTurn, type UnitsFile, type UnitTurn } from '../shared/units.ts';
+import { turnKey as keyOf, unitPlan, unitsOf, type UnitPlan, type UnitsFile, type UnitTurn } from '../shared/units.ts';
 import { canSplit, splitConcurrency, splitModel, splitTurn } from './unit-split.ts';
 import { settingNum } from './settings.ts';
-import { MIN_UNIT_CHARS } from '../shared/segment.ts';
 
-export { groupsFrom, unitsOf, type UnitsFile, type UnitTurn };
+export { unitsOf, type UnitsFile, type UnitTurn };
 
-/** 目前講者分段下要切的輪次（和分析用的一樣：同一位講者連續、有文字、沒略過的 cue） */
-export function currentTurns(source: { transcript: Pick<TranscriptFile, 'cues'>; speakers: Pick<SpeakersFile, 'candidates' | 'speakers' | 'segments'> }, minChars?: number): { turns: SplitTurn[]; cues: Cue[]; name: (id: SpeakerId) => string } {
-  const { cues, who } = speakerCues(source.transcript, source.speakers);
-  return { turns: splitTurns(cues, who, minChars), cues, name: speakerName(candidateLabels(source.speakers.candidates || [])) };
+/** 這一筆現在的單位（shared/units.ts 的 unitPlan），加上切的時候要的 cue 和講者名字。
+ *  file 給 null：不管存好的單位（全部重切）；字數用設定頁現在的值 */
+export function currentPlan(source: { transcript: Pick<TranscriptFile, 'cues'>; speakers: Pick<SpeakersFile, 'candidates' | 'speakers' | 'segments'> }, file: UnitsFile | null | undefined): UnitPlan & { cues: Cue[]; name: (id: SpeakerId) => string } {
+  const sc = speakerCues(source.transcript, source.speakers);
+  return { ...unitPlan(sc, file, settingNum('MIN_UNIT_CHARS')), cues: sc.cues, name: speakerName(candidateLabels(source.speakers.candidates || [])) };
 }
 
 /** 有幾輪「需要使用者選講者」的換人點（說話者辨識建議、規則找不到是誰的） */
@@ -28,8 +28,7 @@ export const unknownMarks = (speakers: { marks?: { unknown?: boolean }[] } | nul
 export async function refreshUnitsStage(runId: string): Promise<void> {
   const got = await runs.getRun(runId);
   if (got.run.stages.speakers?.status !== 'done' || !got.transcript || !got.speakers || runningJob(runId) === 'units') return;
-  const { turns } = currentTurns({ transcript: got.transcript, speakers: got.speakers }, got.units?.minUnitChars);
-  const complete = turns.length > 0 && groupsFrom(got.units, turns) !== null;
+  const { complete } = currentPlan({ transcript: got.transcript, speakers: got.speakers }, got.units);
   const status = got.run.stages.units?.status;
   if (complete && status !== 'done') await runs.setStage(runId, 'units', { status: 'done' });
 }
@@ -48,12 +47,9 @@ export async function startUnits(runId: string, { mode = 'changed' }: { mode?: U
   const unknown = unknownMarks(got.speakers);
   if (unknown) throw new runs.RunError(`還有 ${unknown} 個換人點不知道是誰，請先在「講者與段落」選講者`, 409);
   const source = { transcript: got.transcript, speakers: got.speakers };
-  // 短句併入鄰句的字數：接著切（changed）時用已經切好的單位當時的值，單位才會一致；全部重切或第一次切時用現在的設定
-  const keepOld = mode !== 'all' && Boolean(got.units?.turns?.length);
-  const minChars = keepOld ? (got.units!.minUnitChars ?? MIN_UNIT_CHARS) : settingNum('MIN_UNIT_CHARS');
-  const { turns, cues, name } = currentTurns(source, minChars);
+  // 短句併入鄰句的字數（unitsMinChars）：接著切（changed）時用已經切好的單位當時的值，單位才會一致；全部重切時不管存好的單位，用現在的設定
+  const { turns, cues, name, have, minChars } = currentPlan(source, mode === 'all' ? null : got.units);
   if (!turns.length) throw new runs.RunError('沒有發言可以切分', 409);
-  const have = mode === 'all' ? turns.map(() => null) : unitsOf(got.units, turns);
   const todo = turns.filter((_, k) => !have[k]);
   // 每一輪都已經有單位：不送任何請求（有別的步驟在跑時 setStage 會 409）
   if (!todo.length) {

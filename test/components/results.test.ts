@@ -32,7 +32,7 @@ test('apply reads the units from the files, the labels, the fixes, the links and
   expect([results.eff('s1'), results.eff('s2')]).toEqual(['acclaim', 'defense']);
   expect(results.exchanges.repliesTo('s0')).toEqual(['s2']);
   expect(results.pointChains.map((c) => c.id)).toEqual(['p1']);
-  expect([results.groups, results.minChars, results.partial, results.labelsComplete]).toEqual([[0, 2, 4], 4, false, true]);
+  expect([results.groups, results.partial, results.labelsComplete]).toEqual([[0, 2, 4], false, true]);
 });
 
 test('a fix back to the model is not kept; fixes are saved together after 0.5 s', async () => {

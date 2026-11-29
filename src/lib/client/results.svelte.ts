@@ -23,8 +23,6 @@ export class Results {
   sentences = $state<Sentence[]>([]);
   /** 每個單位開頭的 cue 編號（還沒有分析是 null） */
   groups = $state<number[] | null>(null);
-  /** 這份分析用的「短句併入鄰句的字數」 */
-  minChars = $state<number | null>(null);
   labels = new SvelteMap<string, Label>();
   overrides = new SvelteMap<string, string>();
   /** 使用者改的細節，模型原本的判斷在 labels */
@@ -91,7 +89,6 @@ export class Results {
     this.meta = a.meta;
     this.partial = !a.complete;
     this.groups = a.groups;
-    this.minChars = a.settings.minUnitChars;
     this.sentences = unitsAsAnalysed({ transcript, speakers, analysis: a });
   }
 
@@ -102,7 +99,6 @@ export class Results {
     this.partial = false;
     this.sentences = [];
     this.groups = null;
-    this.minChars = null;
     this.labels.clear();
     this.overrides.clear();
     this.edits.clear();

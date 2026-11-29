@@ -197,8 +197,8 @@ test('the analysis uses the units of the unit step and refuses to start without 
   await assert.rejects(startAnalysis(bare), /切分單位/);
   assert.equal((full(await runs.getRun(bare))).run.stages.units.status, 'pending');
   // 每一輪一個單位：分析就用這個分組
-  const { currentTurns } = await import('../src/lib/server/units.ts');
-  const { turns } = currentTurns({ transcript, speakers });
+  const { currentPlan } = await import('../src/lib/server/units.ts');
+  const { turns } = currentPlan({ transcript, speakers }, null);
   const file = { model: 'test', turns: turns.map((t) => ({ speaker: t.speaker, from: t.cues[0], to: t.cues.at(-1)!, starts: [t.cues[0]], fallback: false })) };
   await runs.completeStage(bare, 'units', file);
   await startAnalysis(bare);

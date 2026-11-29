@@ -151,9 +151,8 @@ test('after a speaker change only the changed turns lose their units; the unit s
   assert.equal(g.run.stages.units.status, 'pending');
   assert.equal(g.run.stages.analysis.status, 'pending');
   assert.equal(g.analysis, null);
-  const { currentTurns, unitsOf } = await import('../src/lib/server/units.ts');
-  const { turns } = currentTurns({ transcript: g.transcript, speakers: g.speakers });
-  assert.deepEqual(unitsOf(g.units, turns).map(Boolean), [true, true, false, false]);
+  const { currentPlan } = await import('../src/lib/server/units.ts');
+  assert.deepEqual(currentPlan({ transcript: g.transcript, speakers: g.speakers }, g.units).have.map(Boolean), [true, true, false, false]);
   // 又存一次一樣的輪次：什麼都不變
   await call('PUT', `/api/runs/${id}/speakers`, { candidates: cands, marks: [marks[0], marks[1], { cue: 25, speaker: 'c2' }] });
   assert.equal((await get(id)).run.stages.units.status, 'pending');

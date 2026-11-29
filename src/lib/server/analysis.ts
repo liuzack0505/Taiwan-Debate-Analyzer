@@ -4,7 +4,7 @@
 import './env.ts'; // 這個模組載入時就讀設定，要先讀 .env
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { hasSentencePunctuation, MIN_UNIT_CHARS } from '../shared/segment.ts';
+import { hasSentencePunctuation } from '../shared/segment.ts';
 import { candidateLabels, speakerName } from '../shared/candidates.ts';
 import { analysedUnits, speakerCues, type AnalysisFile, type AnalysisMeta, type AnalysisSettings, type FailedTurn, type SpeakersFile, type TranscriptFile, type UnitSplitInfo } from '../shared/saved-run.ts';
 import type { Candidate, Cue, Label, Point, Run, Sentence, UnitLink } from '../shared/types.ts';
@@ -20,7 +20,7 @@ import * as runs from './runs.ts';
 
 export { candidateLabels, type AnalysisSettings, type FailedTurn };
 import { JobStopped, startJob, type Job } from './stage-jobs.ts';
-import { currentTurns, groupsFrom, unitsOf } from './units.ts';
+import { currentPlan } from './units.ts';
 
 const BATCH_DELAY_MS = Number(process.env.ANALYSIS_BATCH_DELAY_MS || 0); // 只給測試用：讓批次慢下來才能在中途取消
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -250,9 +250,11 @@ export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?
     throw new runs.RunError('這份逐字稿沒有標點，無法切成句子；請用「來源」重新取得這部影片的逐字稿', 409);
   }
   const source: BuildInput = { transcript: got.transcript, speakers: got.speakers };
+  // 切分單位這一步現在的單位（重跑用它的分組；字數跟著切分單位那一步）
+  const plan = currentPlan(source, got.units);
   // 這次分析的設定：接續時用原本那份（單位和前後文才一樣），重跑時從設定頁讀；短句字數跟著切分單位那一步
   // 只重做回應：單位和分類的前後文照這份分析的（單位才一樣），模型和流程參數用現在的（換模型、改設定就是要重做的原因）
-  const now: AnalysisSettings = { jevModel: jevModel(), concurrency: settingNum('JEV_CONCURRENCY'), batch: settingNum('ANALYSIS_BATCH'), contextBefore: settingNum('CONTEXT_BEFORE'), contextAfter: settingNum('CONTEXT_AFTER'), minUnitChars: got.units?.minUnitChars ?? MIN_UNIT_CHARS, exchangeModel: canExchange() ? exchangeModel() : null, exchangeConcurrency: exchangeConcurrency(), lowConfidence: settingNum('LOW_CONFIDENCE') / 100, recheckModel: canRecheck() ? recheckModel() : null };
+  const now: AnalysisSettings = { jevModel: jevModel(), concurrency: settingNum('JEV_CONCURRENCY'), batch: settingNum('ANALYSIS_BATCH'), contextBefore: settingNum('CONTEXT_BEFORE'), contextAfter: settingNum('CONTEXT_AFTER'), minUnitChars: plan.minChars, exchangeModel: canExchange() ? exchangeModel() : null, exchangeConcurrency: exchangeConcurrency(), lowConfidence: settingNum('LOW_CONFIDENCE') / 100, recheckModel: canRecheck() ? recheckModel() : null };
   const cfg: AnalysisSettings =
     mode === 'continue' && a?.settings
       ? a.settings
@@ -261,16 +263,14 @@ export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?
         : now;
   // 重跑：分組來自「切分單位」這一步（每一輪都要有單位）
   if (mode === 'restart') {
-    const { turns } = currentTurns(source, cfg.minUnitChars);
-    const fromStep = st.units?.status === 'done' ? groupsFrom(got.units, turns) : null;
+    const fromStep = st.units?.status === 'done' ? plan.groups : null;
     if (!fromStep) {
       // 「切分單位」標成做完、但有輪次沒有單位：改回還沒做，網頁會帶使用者去那一步
       if (st.units?.status === 'done') await runs.setStage(runId, 'units', { status: 'pending' });
       throw new runs.RunError('請先完成「切分單位」這一步', 409);
     }
     groups = fromStep;
-    const asked = turns.filter((t) => t.cues.length > 1);
-    split = { turns: asked.length, fallback: unitsOf(got.units, turns).filter((u, k) => turns[k].cues.length > 1 && u!.fallback).length, model: got.units?.model ?? null };
+    split = { turns: plan.asked, fallback: plan.fallback, model: got.units?.model ?? null };
   }
   const built = buildItems({ ...source, groups, minChars: cfg.minUnitChars, contextBefore: cfg.contextBefore, contextAfter: cfg.contextAfter });
   if (!built.items.length) throw new runs.RunError('沒有候選人的發言可以分析', 409);

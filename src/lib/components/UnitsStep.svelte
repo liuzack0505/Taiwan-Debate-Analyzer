@@ -1,6 +1,6 @@
 <script lang="ts">
   import { getApp } from "../client/context.ts";
-  import { buildSentences, fmtTime } from "../shared/segment.ts";
+  import { fmtTime } from "../shared/segment.ts";
   import { formatEstimate, unitSplitEstimate } from "../shared/estimates.ts";
   import StepHead from "./StepHead.svelte";
   import StepProgress from "./StepProgress.svelte";
@@ -11,24 +11,17 @@
   // 第 3 步「切分單位」：使用者按了才把每一輪發言送給語言模型切成單位（一個問題、一個主張或一個回答）。
   // 只看不改：每一輪一個標題，下面一行一個單位（行前面的線就是單位的開頭）；還沒切的輪次照句子顯示、標「還沒切」。
   // 一輪預設收起來，只顯示第一個單位的第一行（整頁才不會很長）；標題的按鈕展開這一輪，「全部展開」「全部收起」一次改全部
-  let turns = $derived(app.unitTurns);
-  let have = $derived(app.unitsHave);
+  // 這一筆現在的單位（app.unitPlan）：和分析一樣用第 4 版的分組重建（太短的單位會併進旁邊的單位），還沒切的輪次先用句子
+  let plan = $derived(app.unitPlan);
+  let turns = $derived(plan.turns);
+  let have = $derived(plan.have);
   let st = $derived(app.currentRun?.stages?.units);
-  // 和分析一樣：用第 4 版的分組重建單位（太短的單位會併進旁邊的單位）。還沒切的輪次先用句子
-  let groups = $derived(
-    turns.flatMap((t, k) => have[k]?.starts ?? t.sentenceStarts),
-  );
-  let built = $derived(
-    turns.length
-      ? buildSentences(app.assignment.cues, app.analysisSpeakers(), { version: 4, groups, minChars: app.unitsFile?.minUnitChars ?? app.config?.minUnitChars })
-      : [],
-  );
   let rows = $derived(
     turns.map((t, k) => ({
       turn: t,
       split: Boolean(have[k]),
       fallback: Boolean(have[k]?.fallback),
-      units: built.filter((u) => u.cue >= t.cues[0] && u.cue <= t.cues.at(-1)!),
+      units: plan.units.filter((u) => u.cue >= t.cues[0] && u.cue <= t.cues.at(-1)!),
     })),
   );
   let unitCount = $derived(
@@ -48,9 +41,7 @@
     if (allOpen) opened.clear();
     else for (const r of rows.filter(foldable)) opened.add(r.turn.cues[0]);
   }
-  let fallbacks = $derived(
-    rows.filter((r) => r.split && r.fallback && r.turn.cues.length > 1).length,
-  );
+  let fallbacks = $derived(plan.fallback);
   // 粗估：還沒切的輪次，和全部重切
   const charsOf = (list: typeof rows) => list.reduce((n, r) => n + r.turn.cues.reduce((m, c) => m + (app.assignment.cues[c]?.text.length ?? 0), 0), 0);
   let missingEst = $derived(unitSplitEstimate(charsOf(rows.filter((r) => !r.split)), missing, app.config?.units?.model));
