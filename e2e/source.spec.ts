@@ -186,7 +186,7 @@ test('reload of the new analysis page shows the same URL and creates no run', as
 });
 
 test('reload during a transcription shows the progress again, then the transcript', async ({ page }) => {
-  fakes.audioDelay = 700;
+  fakes.audioDelay = 3000; // 同時 3 段：7 段約 9 秒，重新整理後還在轉錄
   await start(page, longSite.url);
   await expect(page.locator('#pre-cands')).toBeVisible();
   await page.click('#load');

@@ -24,19 +24,20 @@ const show = (index: IndexEntry[] | null, collections: { id: string; name: strin
   flushSync();
 };
 
-test('the title, the subtitle, the count and one card for each analysis in the given order', () => {
-  show([entry('a', '新的'), entry('b', '舊的', { videoId: null, duration: 5900 })]);
+test('the title, the subtitle, the count and one card for each analysis sorted by title in stroke order', () => {
+  show([entry('a', '舊的'), entry('b', '新的', { videoId: null, duration: 5900 })]); // 舊 18 畫、新 13 畫：b 在前
   expect(target.querySelector('h1')!.textContent).toBe('政見發表會逐句分析');
   expect(target.textContent).toContain('一場發表會，一份簡潔報告');
   expect(target.querySelector('#runs-count')!.textContent).toBe('共 2 場');
-  expect([...target.querySelectorAll('a.tile')].map((a) => a.getAttribute('data-id'))).toEqual(['a', 'b']);
+  expect([...target.querySelectorAll('a.tile')].map((a) => a.getAttribute('data-id'))).toEqual(['b', 'a']);
   expect(target.querySelector('#h-runs')!.textContent).toBe('所有分析');
   expect(target.textContent!.replace(/\s+/g, ' ')).toContain('每一句話的分類由 Jev 模型判斷'); // 原始碼裡換了行：比對時把空白併成一個
 });
 
 test('a card shows the thumbnail with the length, the title, the candidates and the publish date, and links to the analysis', () => {
   show([entry('a', '新港市長候選人電視政見發表會'), entry('b', '一小時以上', { videoId: null, duration: 5900 })]);
-  const [a, b] = [...target.querySelectorAll<HTMLAnchorElement>('a.tile')];
+  const a = target.querySelector<HTMLAnchorElement>('a.tile[data-id="a"]')!;
+  const b = target.querySelector<HTMLAnchorElement>('a.tile[data-id="b"]')!;
   expect(a.getAttribute('href')).toBe('/a/a/');
   expect(a.querySelector('img')!.getAttribute('src')).toBe('https://i.ytimg.com/vi/Uu0abOLw5bs/hqdefault.jpg');
   expect(a.querySelector('.len')!.textContent).toBe('6:12');
