@@ -21,7 +21,10 @@ export interface AssignmentHost {
   /** 這筆有分析：改講者會讓它作廢，要先問 */
   hasAnalysis: () => boolean;
   /** 講者改了：後面的步驟作廢、分析的結果清掉 */
-  invalidateFrom: (stage: 'speakers') => void;
+  /** 伺服器回的這一筆：步驟狀態以它為準（分析被作廢時，畫面上的結果跟著清掉） */
+  applyRun: (run: { id: string; stages: unknown }) => void;
+  /** 使用者確定要改講者或重新找：畫面上的分析結果先清掉（伺服器存好時會作廢它） */
+  clearResults: () => void;
   localStage: (stage: string, status: string, error?: string) => void;
   loadRuns: () => void;
   videoId: () => string | undefined;
@@ -67,7 +70,11 @@ export class Assignment {
     // 講者的存檔：改完 0.6 秒沒有再改才送；「已儲存」只在最後一次送好時顯示
     this.#save = new DebouncedSave<unknown>({
       delay: 600,
-      send: (runId, body) => host.api('PUT', `/api/runs/${runId}/speakers`, body),
+      send: async (runId, body) => {
+        const r = await host.api('PUT', `/api/runs/${runId}/speakers`, body);
+        if (r?.run) host.applyRun(r.run);
+        return r;
+      },
       onSent: (latest, flushed) => {
         if (flushed) return;
         if (latest) this.setSaveStatus('已儲存');
@@ -188,7 +195,7 @@ export class Assignment {
     const go = () => {
       change();
       this.applyTurnMarks();
-      if (hasAnalysis && !flagsOnly) this.#host.invalidateFrom('speakers');
+      if (hasAnalysis && !flagsOnly) this.#host.clearResults();
       this.scheduleSave();
     };
     if (hasAnalysis && !flagsOnly) {
@@ -270,7 +277,7 @@ export class Assignment {
     if (!keepCandidates) this.candidates = [];
     this.warning = null;
     this.applyTurnMarks();
-    this.#host.invalidateFrom('speakers');
+    this.#host.clearResults();
     const t0 = Date.now();
     const tickText = () => (this.splitText = `正在從影片資訊找出候選人（已等待 ${Math.round((Date.now() - t0) / 1000)} 秒）`);
     tickText();
@@ -303,15 +310,13 @@ export class Assignment {
       clearInterval(timer);
       if (this.#suggestAbort === ac) this.#suggestAbort = null;
     }
-    this.#host.loadRuns();
-    this.#host.invalidateFrom('speakers');
+    this.#host.loadRuns(); // 找好（或失敗、取消）之後的步驟狀態跟著伺服器
   }
 
   /** 「重新建議」：只跑講者模型（每一輪的講者和段落種類）；使用者標的換人點和選的種類留著，不重新找候選人 */
   async suggest(): Promise<void> {
     const token = this.#host.generation();
     const runId = this.#host.runId();
-    const hasAnalysis = this.#host.hasAnalysis();
     await this.flushSave();
     const ac = new AbortController();
     this.#suggestAbort = ac;
@@ -323,9 +328,8 @@ export class Assignment {
       this.turnMarks = r.speakers.marks;
       this.sections = r.speakers.sections ?? null;
       this.applyTurnMarks();
-      // 建議可能只改了段落種類：伺服器沒有讓分析作廢就留著
-      if (hasAnalysis && r.run?.stages?.analysis?.status === 'pending') this.#host.invalidateFrom('speakers');
-      this.#host.loadRuns();
+      // 建議可能只改了段落種類：伺服器沒有讓分析作廢就留著（applyRun 跟著伺服器）
+      this.#host.applyRun(r.run);
       this.setSaveStatus(r.suggested ? `已加入 ${r.suggested} 個建議` : '這份逐字稿沒有說話者辨識的結果，所以沒有建議');
     } catch (err) {
       if (token !== this.#host.generation()) return;
@@ -365,8 +369,7 @@ export class Assignment {
         this.turnMarks = r.speakers.marks;
         this.sections = r.speakers.sections ?? null;
         this.applyTurnMarks();
-        if (hasAnalysis && r.run.stages.analysis?.status === 'pending') this.#host.invalidateFrom('speakers'); // 講者變了，伺服器已經把分析作廢
-        this.#host.loadRuns();
+        this.#host.applyRun(r.run); // 講者變了，伺服器已經把分析作廢：畫面跟著清掉
         const changed = before !== JSON.stringify([this.candidates, this.turnMarks]);
         this.setSaveStatus(
           !changed

@@ -23,7 +23,8 @@ beforeEach(() => {
     generation: () => 1,
     busyExcept: () => busy,
     hasAnalysis: () => analysed,
-    invalidateFrom: (s) => void calls.push(`invalidate ${s}`),
+    applyRun: (run) => void calls.push(`run ${JSON.stringify(run.stages)}`),
+    clearResults: () => void calls.push('clear results'),
     localStage: (s, st) => void calls.push(`stage ${s} ${st}`),
     loadRuns: () => void calls.push('loadRuns'),
     videoId: () => 'v',
@@ -51,7 +52,7 @@ test('the sample keeps its own speakers and cannot be edited', () => {
   expect([a.fixedSpeakers, a.turnMarks, a.canEdit]).toEqual([speakers.speakers, [], false]);
 });
 
-test('a mark change with an analysis asks first, then invalidates and saves after 0.6 s; a kind change does not ask', async () => {
+test('a mark change with an analysis asks first, then clears the results and saves after 0.6 s; a kind change does not ask', async () => {
   a.load(savedRunOf({ transcript: { cues }, speakers }));
   analysed = true;
   a.setMark(5, 'c1');
@@ -59,9 +60,9 @@ test('a mark change with an analysis asks first, then invalidates and saves afte
   expect(a.labelAt(5)).toBe('c2');
   a.confirmEdit();
   expect(a.labelAt(5)).toBe('c1');
-  expect(calls).toEqual(['invalidate speakers']);
+  expect(calls).toEqual(['clear results']);
   await vi.advanceTimersByTimeAsync(600);
-  expect(calls).toEqual(['invalidate speakers', 'PUT /api/runs/r1/speakers', 'loadRuns']);
+  expect(calls).toEqual(['clear results', 'PUT /api/runs/r1/speakers', 'loadRuns']);
   expect(a.saveStatus).toBe('已儲存');
   a.setSections([]);
   expect(a.editConfirm).toBe(false);

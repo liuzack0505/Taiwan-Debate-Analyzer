@@ -1,6 +1,6 @@
 // 兩個延後的存檔（講者 0.6 秒、使用者的修正 0.5 秒）：作廢之後，排隊中的舊內容不能再送出去
 // d：重新找講者時，排隊中的講者存檔不能之後被 flushSave 送出（會蓋掉新的換人點）
-// f：分析作廢時，排隊中的修正不能 0.5 秒後還送出
+// f：伺服器說分析作廢時，排隊中的修正不能 0.5 秒後還送出
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
@@ -37,10 +37,12 @@ test('d: a speaker save waiting when the speakers are found again is dropped, al
   expect(puts('speakers')).toBe(0);
 });
 
-test('f: corrections waiting when the analysis is reset are not sent', async () => {
+test('f: corrections waiting when the server resets the analysis are not sent', async () => {
+  app.catalog.runs = [{ id: 'r1', stages: { analysis: { status: 'done' } } }];
   app.results.labels.set('s1', { id: 's1', function: 'acclaim', functionConfidence: 1, functionProbs: {}, topic: 'policy', topicConfidence: 1, target: 'none', targetConfidence: 1, defenseType: 'not_defense', defenseConfidence: 1 } as Label);
   app.results.setOverride('s1', 'attack');
-  app.invalidateFrom('speakers');
+  app.applyRun({ id: 'r1', stages: { analysis: { status: 'pending' } } });
+  expect(app.results.labels.size).toBe(0);
   await vi.advanceTimersByTimeAsync(2000);
   await app.results.flushOverrides();
   expect(puts('overrides')).toBe(0);

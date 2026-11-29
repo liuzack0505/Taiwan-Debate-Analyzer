@@ -24,6 +24,7 @@ import { policyInputs, staleCandidates } from '../shared/policy.ts';
 import { analyzeInfo, redoExchangesInfo, speakersInfo, splitStatus, summaryInfo, type SplitState } from './step-info.ts';
 import type { Candidate, Cue, Label, Mark, Point, Progress, Segment, Sentence, SummaryFile, UnitLink } from '../shared/types.ts';
 import { Catalog, type RunSummary } from './catalog.svelte.ts';
+import { STAGES } from '../shared/stages.ts';
 import { liveView, type AnalysisView } from './analysis-view.ts';
 import { defaultStep, progressText, redoWarning, STEP_LABEL, type ResultsTab, type StepId, stepStates, type StepState } from './util.ts';
 import { StepJob, type LoadedRun } from './step-job.svelte.ts';
@@ -62,7 +63,7 @@ export class AppState {
   view = $state<'home' | 'new' | 'run' | 'settings' | 'explore'>('home'); // 現在在首頁、新分析頁（/new）、某一筆（/runs/<id>）、設定頁（/settings）還是某一筆的探索頁（/runs/<id>/explore）
   stepPick = $state<StepId | null>(null); // 網址（?step=）或使用者點的步驟；沒有就跟著「第一個還沒做完的步驟」走
   /** 分析紀錄和分區（client/catalog.svelte.ts） */
-  catalog = new Catalog({ api });
+  catalog = new Catalog({ api, onStages: (id, before, after) => this.#stagesChanged(id, before, after) });
 
   // 新分析頁的表單和開始轉錄（client/new-run.svelte.ts）
   newRun: NewRun = new NewRun({
@@ -85,7 +86,8 @@ export class AppState {
     generation: () => this.#loadToken,
     busyExcept: (stage) => this.busyExcept(stage),
     hasAnalysis: () => this.hasAnalysis,
-    invalidateFrom: (stage) => this.invalidateFrom(stage),
+    applyRun: (run) => this.applyRun(run),
+    clearResults: () => this.#clearResults(),
     localStage: (stage, status, error) => this.localStage(stage, status, error),
     loadRuns: () => void this.catalog.loadRuns(),
     videoId: () => this.source?.videoId,
@@ -131,7 +133,7 @@ export class AppState {
       setStage: (st) => this.localStage('units', st),
       describe: (p) => (p?.total ? `切分中 ${p.done ?? 0} / ${p.total} 輪` : '切分中…'),
       before: () => this.assignment.flushSave(),
-      after: () => this.invalidateFrom('units'),
+      onStarted: (run) => this.applyRun(run),
       onLoaded: this.#patchRun,
       onDone: (g) => {
         this.unitsFile = g.units ?? null;
@@ -148,9 +150,10 @@ export class AppState {
       failText: (e) => `分析中斷：${e}`,
       before: () => this.assignment.flushSave(),
       after: (b) => {
-        if (b.mode === 'restart') this.invalidateFrom('analysis');
+        if (b.mode === 'restart') this.#clearResults(); // 重跑：舊的分類不要了（伺服器已經刪掉），畫面也清掉
         if (b.mode === 'exchanges') this.results.dropExchanges(); // 伺服器已經拿掉舊的回應結果：畫面也不再顯示
       },
+      onStarted: (run) => this.applyRun(run),
       onLoaded: this.#patchRun,
       onDone: (g) => {
         this.results.apply(g);
@@ -174,6 +177,7 @@ export class AppState {
       after: (b) => {
         if (b.mode === 'restart') this.results.summary = null;
       },
+      onStarted: (run) => this.applyRun(run),
       onLoaded: this.#patchRun,
       onDone: (g) => {
         this.results.summary = g.summary ?? null;
@@ -313,12 +317,17 @@ export class AppState {
   localStage(stage: string, status: string, error?: string) {
     this.catalog.localStage(this.runId, stage, status, error);
   }
-  // 重做某一步（或改了它的內容）會讓後面的步驟作廢：伺服器已經清掉了，畫面也要馬上清掉，不能還留著舊的結果。
-  // 後面的步驟先標成還沒做；這一步在分析或之前，分析和政見摘要的結果（和它們的工作狀態）全部清掉
-  invalidateFrom(step: 'transcript' | 'speakers' | 'units' | 'analysis') {
-    const order = ['transcript', 'speakers', 'units', 'analysis', 'summary'];
-    for (const s of order.slice(order.indexOf(step) + 1)) this.localStage(s, 'pending');
-    this.#clearResults();
+  /** 伺服器回了這一筆（開始一步、存講者、重新建議…）：步驟狀態以它為準 */
+  applyRun(run: { id: string; stages: unknown }) {
+    this.catalog.patch(run.id, run.stages);
+  }
+  // 伺服器說目前這筆的步驟狀態變了：分析回到還沒做，表示伺服器已經把它作廢（結果檔刪了），畫面上的結果也清掉；
+  // 政見摘要回到還沒做也一樣。網頁不自己猜後面哪些步驟作廢
+  #stagesChanged(id: string, before: RunSummary['stages'], after: RunSummary['stages']) {
+    if (id !== this.runId) return;
+    const dropped = (s: 'analysis' | 'summary') => after?.[s]?.status === 'pending' && before?.[s]?.status !== 'pending';
+    if (dropped('analysis')) this.#clearResults();
+    else if (dropped('summary')) this.results.summary = null;
   }
   // 分析和政見摘要的結果、它們的工作狀態，和「顯示結果」都清掉
   #clearResults() {
@@ -332,7 +341,7 @@ export class AppState {
     return this.results.labels.size > 0 || this.results.partial || this.analysisStatus() === 'done';
   }
   // 目前這筆還沒做完的下一步：失敗或沒做的步驟可以從那一步繼續（前面做完的不會重做）
-  nextStage = (r: RunSummary | undefined) => (['transcript', 'speakers', 'units', 'analysis', 'summary'] as const).find((s) => r?.stages?.[s]?.status !== 'done');
+  nextStage = (r: RunSummary | undefined) => STAGES.find((s) => r?.stages?.[s]?.status !== 'done');
 
   async resume() {
     const r = this.currentRun;
@@ -348,11 +357,11 @@ export class AppState {
   // ---------- 步驟 1：來源 ----------
 
   // 重做這一步（這筆已經開著）：網址不變，頁面不會重新載入，要自己看著轉錄做完；做完會接著找候選人和建議的換人點。
-  // 在讀好分析清單之後才標：清單裡後面的步驟還是做完的
+  // 後面的步驟在伺服器上做完新的逐字稿時才作廢（之後讀清單時跟著伺服器）
   #transcribing(runId: string) {
     if (this.view === 'run' && this.runId === runId) {
       this.localStage('transcript', 'running');
-      this.invalidateFrom('transcript');
+      this.#clearResults(); // 新的逐字稿做好時伺服器會讓後面的步驟作廢；畫面上的結果現在就不再顯示
       this.assignment.dropTranscript(); // 新的逐字稿還沒好：舊的逐字稿和換人點清掉（候選人和對照逐字稿留著，轉錄進行中只是不能改）
       this.showSteps = false;
       this.#watchTranscript(runId);

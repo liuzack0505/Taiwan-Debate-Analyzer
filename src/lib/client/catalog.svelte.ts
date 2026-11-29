@@ -18,8 +18,11 @@ export class Catalog {
   collection = $state<string>(UNSORTED);
 
   #api: Api;
-  constructor({ api }: { api: Api }) {
+  #onStages: (id: string, before: RunSummary['stages'], after: RunSummary['stages']) => void;
+  /** onStages：伺服器說某一筆的步驟狀態變了（讀清單或讀到一筆時）；畫面用它跟著伺服器清掉作廢的結果 */
+  constructor({ api, onStages = () => {} }: { api: Api; onStages?: (id: string, before: RunSummary['stages'], after: RunSummary['stages']) => void }) {
     this.#api = api;
+    this.#onStages = onStages;
   }
 
   find(id: string | null): RunSummary | undefined {
@@ -29,8 +32,10 @@ export class Catalog {
   async loadRuns(): Promise<void> {
     try {
       const [r, s] = await Promise.all([this.#api('GET', '/api/runs'), this.#api('GET', '/api/collections')]);
+      const before = new Map(this.runs.map((x) => [x.id, x.stages]));
       this.runs = r.runs;
       this.collections = s.collections;
+      for (const x of this.runs) if (before.has(x.id)) this.#onStages(x.id, before.get(x.id), x.stages);
     } catch {}
   }
 
@@ -41,13 +46,16 @@ export class Catalog {
     this.collections = this.collections.map((s) => ({ ...s, runs: s.runs.filter((r) => r !== id) }));
   }
 
-  /** 讀到一筆的完整資料：清單裡這筆的步驟狀態跟著更新 */
+  /** 伺服器回了一筆的步驟狀態（讀到一筆、開始一步、存講者）：清單裡這筆跟著更新 */
   patch(runId: string, stages: unknown): void {
     const r = this.find(runId);
-    if (r) r.stages = stages;
+    if (!r) return;
+    const before = r.stages;
+    r.stages = stages;
+    this.#onStages(runId, before, stages);
   }
 
-  /** 這一筆的某一步剛剛開始／失敗：先在畫面上反映（之後 loadRuns 會用伺服器上的為準） */
+  /** 這一筆的某一步剛剛開始／失敗（只有網頁自己知道的，例如找候選人的請求）：先在畫面上反映（之後 loadRuns 會用伺服器上的為準） */
   localStage(runId: string | null, stage: string, status: string, error?: string): void {
     const r = this.find(runId);
     if (r?.stages) r.stages[stage] = { ...r.stages[stage], status, error: status === 'failed' ? error : undefined };

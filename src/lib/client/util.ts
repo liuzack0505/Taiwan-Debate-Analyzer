@@ -1,6 +1,7 @@
 // 網頁共用的小工具：呼叫 API、講者的標籤與顏色、進度文字。
 import { ROLE_NAME } from '../shared/candidates.ts';
 import { MOD } from '../shared/segment.ts';
+import { laterStages, STAGE_LABEL, STAGES } from '../shared/stages.ts';
 import type { Candidate, Progress } from '../shared/types.ts';
 
 // 候選人的顏色（設計稿的降低飽和度色票）刻意避開臺灣政黨的代表色（民進黨綠、國民黨藍、民眾黨白／青綠）
@@ -55,10 +56,9 @@ export function whoOf(candidates: Candidate[], id: string): Who {
   return labeled(candidates).find((x) => x.id === id) || { id, label: '未知', displayName: '未知', short: '?', color: GRAY, role: true };
 }
 
-export const STAGE_LABEL: Record<string, string> = { transcript: '影片來源', speakers: '講者與段落', units: '切分單位', analysis: '逐句分類', summary: '政見摘要' };
 export const STATE_LABEL: Record<string, string> = { pending: '待處理', running: '進行中', done: '完成', failed: '失敗' };
 export const KIND_LABEL: Record<string, string> = { youtube: 'YouTube', paste: '貼上的逐字稿', sample: '範例資料' };
-export const STAGES = ['transcript', 'speakers', 'units', 'analysis', 'summary'] as const;
+export { STAGE_LABEL, STAGES }; // 步驟的順序和名字在 shared/stages.ts
 
 const mb = (n: number) => `${(n / 1048576).toFixed(0)} MB`;
 const pct = (p: Progress) => (p.total ? `${Math.round(((p.done ?? 0) / p.total) * 100)}%` : '');
@@ -142,17 +142,10 @@ export function tileStatus(steps: StepState[]): { text: string; tone: 'done' | '
 }
 
 // 重做某一步之前要不要先問：後面有做完的步驟（會作廢）、影片來源（音訊會再送出）、講者與段落（會丟掉使用者標的候選人和換人點）。不用問就回 null
-const LATER_STAGES: Record<string, readonly (typeof STAGES)[number][]> = {
-  source: ['speakers', 'units', 'analysis', 'summary'],
-  speakers: ['units', 'analysis', 'summary'],
-  units: ['analysis', 'summary'],
-  analysis: ['summary'],
-  summary: [],
-};
 export function redoWarning(id: StepId, run: RunLike | undefined): string | null {
   const parts: string[] = [];
   if (id === 'source') parts.push('影片的音訊會再送一次到語音辨識服務');
-  const later = (LATER_STAGES[id] ?? []).filter((st) => statusOf(run, st) === 'done');
+  const later = laterStages(STEP_STAGE[id]).filter((st) => statusOf(run, st) === 'done');
   if (later.length) parts.push(`後面已完成的步驟（${later.map((st) => STAGE_LABEL[st]).join('、')}）會作廢`);
   return parts.length ? `${parts.join('，')}，要繼續嗎？` : null;
 }

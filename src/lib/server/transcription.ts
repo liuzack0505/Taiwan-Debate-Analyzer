@@ -1,6 +1,7 @@
 // 轉錄是伺服器上的背景工作（和 Jev 分析一樣）：由一次請求啟動，馬上回傳這筆的編號，之後不依賴任何瀏覽器連線。
 // 進度只放在記憶體（GET /api/runs/:id/progress 讀得到），結果存進 data/<uuid>/transcript.json。
 // 關掉網頁不會停止它；只有使用者按取消（cancelTranscription）或伺服器被停掉才會停。
+import { laterStages } from '../shared/stages.ts';
 import type { Candidate, Run } from '../shared/types.ts';
 import { badBody } from './http.ts';
 import * as runs from './runs.ts';
@@ -50,8 +51,10 @@ export async function startTranscription(b: TranscriptRequest): Promise<{ runId:
   const meta = got ? null : await getVideoMeta(videoId);
   const runId = got ? got.run.id : (await runs.createRun({ source: { kind: 'youtube', url: String(url), videoId, ...(meta?.title ? { title: meta.title } : {}) }, candidates, moderator })).id;
   const run = await startJob(runId, 'transcript', {
-    // 標成進行中之後才改對照逐字稿：別的步驟在跑（409）時什麼都不改
-    prepare: async () => {
+    // 標成進行中之後才改對照逐字稿：別的步驟在跑（409）時什麼都不改。
+    // 重做：後面的步驟一開始就作廢（不等轉錄做完；做完時也會作廢），和網頁一致（重做前已經問過使用者）
+    prepare: async (job) => {
+      if (got) for (const later of laterStages('transcript')) await job.reset(later);
       if (reference.trim()) await runs.setReference(runId, reference);
       else if (b.reference !== undefined && got) await runs.clearReference(runId); // 重做時把欄位清掉：不再用舊的對照逐字稿
     },

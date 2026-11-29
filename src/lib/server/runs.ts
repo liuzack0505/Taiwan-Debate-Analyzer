@@ -1,6 +1,7 @@
 // 每一次分析（run）存在 data/runs/<uuid>/ 裡（分區的清單在 data/collections.json，見 sections.ts）：run.json（來源、候選人、三個步驟的狀態）加上每個步驟完成時寫下的結果檔。
 // 只用檔案系統，沒有資料庫。所有寫入都是先寫暫存檔再 rename（中途當掉不會留下寫一半的檔案），
 // 同一個 run 的寫入排隊執行（狀態更新和結果不會互相覆蓋）。
+import { laterStages, STAGE_LABEL, STAGES } from '../shared/stages.ts';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -13,7 +14,7 @@ export const dataDir = () => path.resolve(process.env.DATA_DIR || path.join(proc
 // 每一筆分析的資料夾都在 data/runs/ 裡；資料夾不會因為分區改了而搬動
 export const runsDir = () => path.join(dataDir(), 'runs');
 
-export const STAGES: StageName[] = ['transcript', 'speakers', 'units', 'analysis', 'summary']; // 依序：抓逐字稿 → 講者 → 切分單位（使用者按了才做）→ Jev 分類 → 政見摘要（使用者要了才做）
+export { STAGES, STAGE_LABEL }; // 步驟的順序和名字在 shared/stages.ts
 export const STATUSES: StageStatus[] = ['pending', 'running', 'done', 'failed'];
 export const SOURCE_KINDS: SourceKind[] = ['youtube', 'paste', 'sample'];
 const FILES: Record<StageName, string> = { transcript: 'transcript.json', speakers: 'speakers.json', units: 'units.json', analysis: 'analysis.json', summary: 'summary.json' };
@@ -21,7 +22,6 @@ const VERSION = 1;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const INTERRUPTED = '伺服器重新啟動，這一步被中斷';
 // 錯誤訊息裡的步驟名稱，和網頁上的步驟名稱一樣
-export const STAGE_LABEL: Record<StageName, string> = { transcript: '影片來源', speakers: '講者與段落', units: '切分單位', analysis: '逐句分類', summary: '政見摘要' };
 
 export class RunError extends Error {
   status: number;
@@ -258,7 +258,7 @@ export async function listRuns(): Promise<RunSummary[]> {
 }
 
 function checkStage(stage: string): asserts stage is StageName {
-  if (!STAGES.includes(stage as StageName)) throw new RunError(`未知的步驟「${stage}」，只能是 ${STAGES.join('、')}`);
+  if (!(STAGES as readonly string[]).includes(stage)) throw new RunError(`未知的步驟「${stage}」，只能是 ${STAGES.join('、')}`);
 }
 
 // 狀態機（已在鎖裡）：running 記開始時間；done / failed 記結束時間；
@@ -283,7 +283,7 @@ async function applyStage(id: string, run: Run, stage: StageName, patch: StagePa
   if (status === 'failed') next.error = String(patch.error || '失敗').slice(0, 500);
   run.stages[stage] = next;
   if (status === 'done' && !keepLater) {
-    for (const later of STAGES.slice(STAGES.indexOf(stage) + 1)) {
+    for (const later of laterStages(stage)) {
       run.stages[later] = fresh();
       // 講者改了：切好的單位留著，沒有改到的輪次還用得上（refreshUnitsStage 再決定這一步算不算做完）
       if (!(stage === 'speakers' && later === 'units')) await rm(runPath(id, FILES[later]), { force: true });

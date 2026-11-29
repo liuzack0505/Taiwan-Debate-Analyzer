@@ -28,6 +28,8 @@ export interface StepJobOptions {
   before?: (body: StartBody) => Promise<void> | void;
   /** 伺服器接受開始之後、開始輪詢之前（清掉畫面上會作廢的結果…） */
   after?: (body: StartBody) => void;
+  /** 伺服器接受開始時回的這一筆（步驟狀態以它為準：這一步進行中，伺服器已經作廢的步驟） */
+  onStarted?: (run: { id: string; stages: unknown }) => void;
   /** 每次讀到完整的分析（更新分析清單裡這筆的步驟狀態） */
   onLoaded?: (g: LoadedRun) => void;
   /** 這一步不在跑了（做完、失敗、被取消）：套用結果 */
@@ -83,9 +85,10 @@ export class StepJob {
     this.error = '';
     try {
       await this.#o.before?.(body);
-      await this.#o.api('POST', `/api/runs/${runId}/${this.#o.stage}`, body);
+      const r = await this.#o.api('POST', `/api/runs/${runId}/${this.#o.stage}`, body);
       this.#o.after?.(body);
-      this.#o.setStage('running');
+      if (r?.run && this.#o.onStarted) this.#o.onStarted(r.run);
+      else this.#o.setStage('running');
       this.running = true;
     } catch (e) {
       this.error = (e as Error).message;
