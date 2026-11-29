@@ -125,10 +125,7 @@
     }
     return { ends, spans };
   });
-  const nameOf = (id: string) => {
-    const w = who(id);
-    return w.mod ? '主持人' : w.name || w.label;
-  };
+  const nameOf = (id: string) => who(id).displayName;
   const edgeLabel = (e: (typeof edges)[number]) => {
     const p = byId.get(e.from)!;
     const c = byId.get(e.to)!;

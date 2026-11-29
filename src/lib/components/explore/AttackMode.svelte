@@ -47,8 +47,7 @@
   const step = (by: number) => onIndex(stepIndex(index, by, items.length, 'wrap'));
   const nameOf = (id: string) => {
     if (id === 'other_actor') return '非候選人';
-    const w = who(id);
-    return w.mod ? '主持人' : w.name || w.label;
+    return who(id).displayName;
   };
 </script>
 

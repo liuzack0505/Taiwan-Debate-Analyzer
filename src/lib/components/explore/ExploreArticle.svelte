@@ -41,7 +41,6 @@
     onLeave?: (id: string) => void;
   } = $props();
 
-  const nameOf = (w: Who) => (w.mod ? '主持人' : w.name || w.label);
   const key = (e: KeyboardEvent, id: string) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
@@ -55,7 +54,7 @@
     {#if p.heading}<h2 class="ex-section" data-section={p.heading}>{L('section', p.heading)}</h2>{/if}
     {@const w = who(p.speaker)}
     <div class="ex-para" data-para={p.id} data-speaker={p.speaker} style="--c:{w.color}">
-      <p class="ex-who"><span class="dot"></span><span class="name">{nameOf(w)}</span><span class="time">{fmtTime(p.start)}</span></p>
+      <p class="ex-who"><span class="dot"></span><span class="name">{w.displayName}</span><span class="time">{fmtTime(p.start)}</span></p>
       <p class="ex-text">
         {#each p.units as u (u.id)}
           {@const fn = fnOf(u.id)}

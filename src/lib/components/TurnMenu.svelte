@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import { fmtTime, MOD, OTHER, SKIP } from '../shared/segment.ts';
   import type { Who } from '../client/util.ts';
+  import { ROLE_NAME } from '../shared/candidates.ts';
 
   // 「換人」選單：選這一句開始的發言者（主持人、某位候選人、其他、略過）
   let {
@@ -43,9 +44,9 @@
     if (!t.closest('#turn-menu') && !t.closest('#transcript .txt, #transcript .turn-head[data-first]')) onClose();
   }
   let items = $derived([
-    { id: MOD, label: '主持人', color: null as string | null },
+    { id: MOD, label: ROLE_NAME.mod, color: null as string | null },
     ...candidates.map((c) => ({ id: c.id, label: c.label, color: c.color as string | null })),
-    { id: OTHER, label: '其他', color: null },
+    { id: OTHER, label: ROLE_NAME.other, color: null },
     { id: SKIP, label: '略過（不分析）', color: null },
   ]);
 </script>

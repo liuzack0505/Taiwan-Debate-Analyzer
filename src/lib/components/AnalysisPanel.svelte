@@ -11,10 +11,7 @@
   let st = $derived(app.currentRun?.stages?.analysis);
   // 找交鋒時重問之後還是沒通過檢查的輪次（只在這一頁說，不發佈）
   let failedTurns = $derived((app.results.meta?.exchangeFailed ?? []) as { turn: number; speaker: string; units: string[] }[]);
-  const nameOf = (id: string) => {
-    const w = app.who(id);
-    return w.mod ? '主持人' : w.name || w.label;
-  };
+  const nameOf = (id: string) => app.who(id).displayName;
   let interrupted = $derived(st?.status === 'failed' && app.results.partial && app.results.labels.size > 0);
   let done = $derived(st?.status === 'done' && app.results.labels.size > 0 && !app.results.partial);
   let canStart = $derived(Boolean(app.analyzeInfo.items) && app.assignment.split.state === 'ok' && app.unitsDone);

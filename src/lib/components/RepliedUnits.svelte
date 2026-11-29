@@ -28,10 +28,7 @@
     const mark = column.querySelector<HTMLElement>('#replied-units mark');
     column.scrollTop = mark ? Math.max(0, mark.getBoundingClientRect().top - column.getBoundingClientRect().top + column.scrollTop - 48) : 0;
   });
-  const nameOf = (id: string) => {
-    const w = who(id);
-    return w.mod ? '主持人' : w.name || w.label;
-  };
+  const nameOf = (id: string) => who(id).displayName;
 </script>
 
 {#if shown.length}

@@ -15,7 +15,8 @@ import { ExploreController } from '../../src/lib/client/explore-controller.svelt
 import { createRawSnippet } from 'svelte';
 
 const COLORS: Record<string, string> = { c1: '#a', c2: '#b', mod: '#c' };
-const who = (id: string) => ({ id, label: id, short: id, color: COLORS[id] ?? '#d', name: { c1: '林志明', c2: '陳美玲' }[id], mod: id === 'mod' });
+const NAMES: Record<string, string> = { c1: '林志明', c2: '陳美玲', mod: '主持人' };
+const who = (id: string) => ({ id, label: id, short: id, color: COLORS[id] ?? '#d', name: NAMES[id], displayName: NAMES[id] ?? id, role: id === 'mod' });
 const L = (kind: string, key: string) => ({ section: { statement: '申論', cross: '交叉詰問' }, answered: { none: '沒有回答', reply: '有回答' } } as Record<string, Record<string, string>>)[kind]?.[key] ?? key;
 const u = (idx: number, speaker: string, text: string): Sentence => ({ id: `s${idx}`, idx, speaker, start: idx * 10, end: idx * 10 + 9, text, cue: idx });
 const units = [u(0, 'mod', '歡迎各位。'), u(1, 'c1', '我是一號。'), u(2, 'c1', '我的政見是蓋捷運。'), u(3, 'c2', '請問捷運錢從哪裡來？'), u(4, 'c1', '中央會補助。')];

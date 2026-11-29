@@ -41,10 +41,7 @@
   let rows = $derived(ctl.chains.map((c) => ({ id: c.id, title: c.title, size: c.ids.length })));
   let titleOf = $derived(new Map(ctl.chains.map((c) => [c.id, c.title])));
   const fnOf = (id: string) => analysis.eff(id);
-  const nameOf = (id: string) => {
-    const w = analysis.who(id);
-    return w.mod ? '主持人' : w.name || w.label;
-  };
+  const nameOf = (id: string) => analysis.who(id).displayName;
   let chain = $derived(ctl.chain);
   let inGraph = $derived(ctl.inGraph);
   let lit = $derived(ctl.lit);

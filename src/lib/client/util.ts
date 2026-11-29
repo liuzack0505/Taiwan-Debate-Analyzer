@@ -1,4 +1,5 @@
 // 網頁共用的小工具：呼叫 API、講者的標籤與顏色、進度文字。
+import { ROLE_NAME } from '../shared/candidates.ts';
 import { MOD } from '../shared/segment.ts';
 import type { Candidate, Progress } from '../shared/types.ts';
 
@@ -20,9 +21,12 @@ export interface Who {
   label: string;
   short: string;
   color: string;
+  /** 畫面上的名字：候選人的姓名（沒有就用標籤），其他講者用 ROLE_NAME（主持人、媒體提問人、略過內容）。元件直接印它 */
+  displayName: string;
   name?: string;
   number?: number | null;
-  mod?: boolean;
+  /** 不是候選人（主持人、媒體提問人、略過內容、未知）：灰色、不加號次 */
+  role?: boolean;
 }
 
 // 候選人的號次可能沒有（影片說明沒寫）：徽章改用發言順序，標籤只有名字
@@ -30,22 +34,25 @@ export function labeled(candidates: Candidate[]): (Who & { number: number | null
   return candidates.map((c, i) => {
     const name = String(c.name || '').trim();
     const num = c.number ?? null;
+    const label = num ? `${num}號${name ? ` ${name}` : ''}` : name || `候選人${i + 1}`;
     return {
       id: c.id,
       number: num,
       name,
-      label: num ? `${num}號${name ? ` ${name}` : ''}` : name || `候選人${i + 1}`,
+      displayName: name || label,
+      label,
       short: String(num ?? i + 1),
       color: PALETTE[i % PALETTE.length],
     };
   });
 }
 
+const GRAY = '#9a9ea8';
 export function whoOf(candidates: Candidate[], id: string): Who {
-  if (id === MOD) return { id: MOD, label: '主持人', short: '主持', color: '#9a9ea8', mod: true };
-  if (id === 'other') return { id, label: '其他', short: '其他', color: '#9a9ea8', mod: true };
-  if (id === 'trimmed') return { id, label: '略過內容', short: '略', color: '#9a9ea8', mod: true };
-  return labeled(candidates).find((x) => x.id === id) || { id, label: '未知', short: '?', color: '#9a9ea8', mod: true };
+  if (id === MOD) return { id: MOD, label: ROLE_NAME.mod, displayName: ROLE_NAME.mod, short: '主持', color: GRAY, role: true };
+  if (id === 'other') return { id, label: ROLE_NAME.other, displayName: ROLE_NAME.other, short: '提問', color: GRAY, role: true };
+  if (id === 'trimmed') return { id, label: ROLE_NAME.trimmed, displayName: ROLE_NAME.trimmed, short: '略', color: GRAY, role: true };
+  return labeled(candidates).find((x) => x.id === id) || { id, label: '未知', displayName: '未知', short: '?', color: GRAY, role: true };
 }
 
 export const STAGE_LABEL: Record<string, string> = { transcript: '影片來源', speakers: '講者與段落', units: '切分單位', analysis: '逐句分類', summary: '政見摘要' };

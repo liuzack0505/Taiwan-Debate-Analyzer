@@ -32,6 +32,10 @@ What one speaker says without another speaker in between. The UI calls it a roun
 - the **speaking order** (units with skipped ones dropped first, so "A, skipped, A" is one turn; used for "a direct reply").
 _Avoid_: segment (a segment is a range of cues with one speaker and a trimmed state, saved in `speakers.json`)
 
+**Media questioner**:
+The speaker id `other`: someone who is not a candidate or the moderator, usually a journalist who asks questions. Its name on screen and in prompts is 媒體提問人.
+_Avoid_: 其他 (as a speaker name), moderator
+
 **Mock mode**:
 The app with `MOCK=1`: it sends no paid request to any service (Jev, the language model, speech recognition), and every step uses its fallback.
 _Avoid_: test mode; and do not call a run without a Jev key "mock mode"

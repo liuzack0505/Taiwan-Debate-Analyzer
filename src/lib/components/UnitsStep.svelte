@@ -105,7 +105,7 @@
         data-turn={r.turn.cues[0]}
       >
         <div class="u-head">
-          <span class="b">{w.mod ? "" : w.short}</span><strong
+          <span class="b">{w.role ? "" : w.short}</span><strong
             >{w.name || w.label}</strong
           >
           {#if !r.split}<span class="sug-tag">還沒切</span

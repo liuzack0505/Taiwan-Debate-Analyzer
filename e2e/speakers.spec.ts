@@ -47,37 +47,37 @@ test('place, change, move and remove turn points; skipped lines are dimmed; a re
   await mark(page, 10, 'skip');
   await mark(page, 15, 'c2');
   await saved(page);
-  expect(await heads(page)).toEqual(['0:主持', '5:1', '10:其他', '15:2']);
+  expect(await heads(page)).toEqual(['0:主持', '5:1', '10:提問', '15:2']);
   await expect(page.locator('#turn-10')).toHaveClass(/trimmed/);
 
   // 在已經是換人點的那一句再選：改那一段的講者
   await mark(page, 5, 'c3');
-  expect(await heads(page)).toEqual(['0:主持', '5:3', '10:其他', '15:2']);
+  expect(await heads(page)).toEqual(['0:主持', '5:3', '10:提問', '15:2']);
 
   // 拖標題移動換人點：只能在前後兩個換人點之間
   // 逐字稿的框會捲動：先把要拖的那一段捲到框的最上面，目標那一句就在同一個畫面裡，拖的時候不會再捲
   const top = (n: number) => page.locator(`#turn-${n}`).evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await top(5);
   await page.locator('#turn-5 .turn-head').dragTo(line(page, 7));
-  expect(await heads(page)).toEqual(['0:主持', '7:3', '10:其他', '15:2']);
+  expect(await heads(page)).toEqual(['0:主持', '7:3', '10:提問', '15:2']);
   await top(7);
   await page.locator('#turn-7 .turn-head').dragTo(line(page, 12)); // 超過下一個換人點：不動
-  expect(await heads(page)).toEqual(['0:主持', '7:3', '10:其他', '15:2']);
+  expect(await heads(page)).toEqual(['0:主持', '7:3', '10:提問', '15:2']);
 
   // 點標題取消換人點：這一段併入前一段
   await page.click('#turn-15 .turn-head');
-  expect(await heads(page)).toEqual(['0:主持', '7:3', '10:其他']);
+  expect(await heads(page)).toEqual(['0:主持', '7:3', '10:提問']);
   await saved(page);
 
   // 第一段的標題：選一開始的發言者
   await page.click('#turn-0 .turn-head[data-first]');
   await page.click('#turn-menu [data-speaker="other"]');
-  expect(await heads(page)).toEqual(['0:其他', '7:3', '10:其他']);
+  expect(await heads(page)).toEqual(['0:提問', '7:3', '10:提問']);
   await saved(page);
 
   await page.reload();
   await expect(page.locator('#transcript .line')).toHaveCount(30);
-  expect(await heads(page)).toEqual(['0:其他', '7:3', '10:其他']);
+  expect(await heads(page)).toEqual(['0:提問', '7:3', '10:提問']);
   await expect(page.locator('#turn-10')).toHaveClass(/trimmed/);
   const sp = (await post('GET', `/api/runs/${id}`)).speakers;
   expect(sp.marks).toEqual([{ cue: 0, speaker: 'other' }, { cue: 7, speaker: 'c3' }, { cue: 10, speaker: 'skip' }]);

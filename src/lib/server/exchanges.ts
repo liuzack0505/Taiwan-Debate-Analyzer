@@ -7,6 +7,7 @@
 // setup 指到自己這一輪後面的單位），不通過就把原因告訴模型重問一次，還是不通過的欄位不用。
 // 提示詞只講原則，不放任何一場辯論的例子：它要能用在任何形式的辯論。好不好由使用者看圖決定
 import './env.ts';
+import { ROLE_NAME } from '../shared/candidates.ts';
 import { sectionAt, type Section, type SectionKind } from '../shared/exchanges.ts';
 import { exchangeTurns } from '../shared/turns.ts';
 import type { ReplyLink, Sentence, UnitLink } from '../shared/types.ts';
@@ -55,10 +56,9 @@ export type ExchangeUnit = Pick<Sentence, 'id' | 'speaker' | 'text' | 'cue'>;
 const isCandidate = (id: string) => /^c\d+$/.test(id);
 const SECTION_NAME: Record<SectionKind, string> = { statement: '申論或結論', cross: '交叉詰問', question: '媒體提問' };
 
-/** 說話者的名字（和量測一樣）：主持人、媒體提問人（other）、候選人的名字 */
+/** 說話者的名字（和量測一樣）：ROLE_NAME（主持人、媒體提問人），候選人的名字 */
 export const roleName = (candidates: { id: string; name?: string; label?: string }[]) => (speaker: string): string => {
-  if (speaker === 'mod') return '主持人';
-  if (speaker === 'other') return '媒體提問人';
+  if (ROLE_NAME[speaker]) return ROLE_NAME[speaker];
   const c = candidates.find((x) => x.id === speaker);
   return c?.name || c?.label || speaker;
 };

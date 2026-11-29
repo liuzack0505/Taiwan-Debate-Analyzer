@@ -18,7 +18,7 @@ export interface VoiceSegment {
   text: string;
 }
 
-/** 講者 id：'mod'（主持人）、'other'（其他）、'skip'（只用在標記）或候選人 id（c1、c2…） */
+/** 講者 id：'mod'（主持人）、'other'（媒體提問人）、'skip'（只用在標記）或候選人 id（c1、c2…） */
 export type SpeakerId = string;
 
 /** 換人點：從第 cue 句開始是 speaker。suggested 表示由影片說明的時間表或說話者辨識建議 */

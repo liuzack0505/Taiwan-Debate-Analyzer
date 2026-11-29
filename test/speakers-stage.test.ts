@@ -15,6 +15,7 @@ const stage = await import('../src/lib/server/speakers-stage.ts');
 const { cancelRequest } = await import('../src/lib/server/stage-jobs.ts');
 const { fakeModel, routeModel } = await import('./helpers/model.ts');
 type CallOptions = import('../src/lib/server/model-call.ts').CallOptions;
+type RunError = import('../src/lib/server/runs.ts').RunError;
 
 const cues = Array.from({ length: 6 }, (_, i) => ({ start: i * 5, end: i * 5 + 5, text: `這是第${i}句，主持人陳主持請王小明和李大華兩位候選人發言。` }));
 const saved = speakersFile({ candidates: [{ id: 'c1', number: 1, name: '王小明' }], speakers: cues.map(() => 'c1'), marks: [{ cue: 0, speaker: 'c1' }], modelCost: 0.5 });
@@ -40,10 +41,10 @@ async function runWith(kind: 'youtube' | 'sample', speakers = true) {
 
 test('suggest and rediscover refuse a sample run (403) and a run without speakers (409)', async () => {
   const sample = await runWith('sample');
-  await assert.rejects(stage.suggestAgain(sample), (e: runs.RunError) => e.status === 403 && /不能重新建議/.test(e.message));
-  await assert.rejects(stage.rediscover(sample), (e: runs.RunError) => e.status === 403 && /不能重新找/.test(e.message));
+  await assert.rejects(stage.suggestAgain(sample), (e: RunError) => e.status === 403 && /不能重新建議/.test(e.message));
+  await assert.rejects(stage.rediscover(sample), (e: RunError) => e.status === 403 && /不能重新找/.test(e.message));
   const bare = await runWith('youtube', false);
-  await assert.rejects(stage.rediscover(bare), (e: runs.RunError) => e.status === 409);
+  await assert.rejects(stage.rediscover(bare), (e: RunError) => e.status === 409);
 });
 
 test('rediscover adds the new candidates, keeps the old ones, and adds the cost to the saved cost', async () => {
@@ -70,7 +71,7 @@ test('rediscover can be cancelled: it stops the paid request and saves nothing',
   const pending = stage.rediscover(id);
   await started;
   assert.equal(cancelRequest(id), true);
-  await assert.rejects(pending, (e: runs.RunError) => e.status === 409 && e.message === '已取消');
+  await assert.rejects(pending, (e: RunError) => e.status === 409 && e.message === '已取消');
   const got = await runs.getRun(id);
   assert.deepEqual(got.speakers!.candidates.map((c) => c.name), ['王小明']);
   assert.equal(got.speakers!.modelCost, 0.5);

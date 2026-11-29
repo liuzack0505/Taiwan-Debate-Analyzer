@@ -156,7 +156,7 @@
     {@const unk = unknownAt.has(t.from)}
     {@const first = editable && t.from === 0}
     {@const removable = editable && t.from > 0 && pointAt.has(t.from)}
-    <section class="turn" class:mod={w.mod} class:trimmed={t.trimmed} class:suggested={sug} class:unknown={unk} style="--c:{w.color}" id="turn-{t.from}">
+    <section class="turn" class:mod={w.role} class:trimmed={t.trimmed} class:suggested={sug} class:unknown={unk} style="--c:{w.color}" id="turn-{t.from}">
       {#if removable}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
@@ -171,15 +171,15 @@
           onkeydown={(e) => headKey(e, t.from, false)}
           ondragstart={(e) => dragStart(e, t.from)}
         >
-          <span class="b">{w.short}</span><strong>{unk ? '未知講者' : w.mod ? '主持人' : w.name || w.label}</strong>{#if t.trimmed}<span class="trim-tag">略過{skipWhy(cues[t.from])}</span>{/if}{#if unk}{@render unknownTag(t.from)}{:else if sug}<span class="sug-tag">建議</span>{/if}{#if checkAt.has(t.from)}<span class="check-tag" title="前一輪也是候選人：可能少了主持人的一輪，或講者標錯">請檢查</span>{/if}<span class="tp-x">取消換人點</span><span class="span">{fmtTime(cues[t.from].start)}–{fmtTime(cues[t.to].end)}</span>
+          <span class="b">{w.short}</span><strong>{unk ? '未知講者' : w.displayName}</strong>{#if t.trimmed}<span class="trim-tag">略過{skipWhy(cues[t.from])}</span>{/if}{#if unk}{@render unknownTag(t.from)}{:else if sug}<span class="sug-tag">建議</span>{/if}{#if checkAt.has(t.from)}<span class="check-tag" title="前一輪也是候選人：可能少了主持人的一輪，或講者標錯">請檢查</span>{/if}<span class="tp-x">取消換人點</span><span class="span">{fmtTime(cues[t.from].start)}–{fmtTime(cues[t.to].end)}</span>
         </div>
       {:else if first}
         <div class="turn-head removable" data-first="1" role="button" tabindex="0" title="點一下選擇一開始的發言者" onclick={(e) => onPick(0, e.currentTarget)} onkeydown={(e) => headKey(e, 0, true)}>
-          <span class="b">{w.short}</span><strong>{unk ? '未知講者' : w.mod ? '主持人' : w.name || w.label}</strong>{#if t.trimmed}<span class="trim-tag">略過{skipWhy(cues[t.from])}</span>{/if}{#if unk}{@render unknownTag(t.from)}{:else if sug}<span class="sug-tag">建議</span>{/if}<span class="tp-x">選擇一開始的發言者</span><span class="span">{fmtTime(cues[t.from].start)}–{fmtTime(cues[t.to].end)}</span>
+          <span class="b">{w.short}</span><strong>{unk ? '未知講者' : w.displayName}</strong>{#if t.trimmed}<span class="trim-tag">略過{skipWhy(cues[t.from])}</span>{/if}{#if unk}{@render unknownTag(t.from)}{:else if sug}<span class="sug-tag">建議</span>{/if}<span class="tp-x">選擇一開始的發言者</span><span class="span">{fmtTime(cues[t.from].start)}–{fmtTime(cues[t.to].end)}</span>
         </div>
       {:else}
         <div class="turn-head">
-          <span class="b">{w.short}</span><strong>{unk ? '未知講者' : w.mod ? '主持人' : w.name || w.label}</strong>{#if t.trimmed}<span class="trim-tag">略過{skipWhy(cues[t.from])}</span>{/if}{#if unk}{@render unknownTag(t.from)}{:else if sug}<span class="sug-tag">建議</span>{/if}<span class="span">{fmtTime(cues[t.from].start)}–{fmtTime(cues[t.to].end)}</span>
+          <span class="b">{w.short}</span><strong>{unk ? '未知講者' : w.displayName}</strong>{#if t.trimmed}<span class="trim-tag">略過{skipWhy(cues[t.from])}</span>{/if}{#if unk}{@render unknownTag(t.from)}{:else if sug}<span class="sug-tag">建議</span>{/if}<span class="span">{fmtTime(cues[t.from].start)}–{fmtTime(cues[t.to].end)}</span>
         </div>
       {/if}
       {#each { length: t.to - t.from + 1 } as _, k (t.from + k)}

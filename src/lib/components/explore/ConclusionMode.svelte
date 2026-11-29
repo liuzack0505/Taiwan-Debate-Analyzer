@@ -59,10 +59,7 @@
   let cands = $derived(summary?.candidates ?? []);
   let di = $derived(dir);
   let direction = $derived(cand?.directions[dir] ?? null);
-  const nameOf = (id: string) => {
-    const w = who(id);
-    return w.mod ? '主持人' : w.name || w.label;
-  };
+  const nameOf = (id: string) => who(id).displayName;
 </script>
 
 {#if idea}

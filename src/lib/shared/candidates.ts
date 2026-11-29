@@ -49,5 +49,8 @@ export function candidateLabels(candidates: Pick<Candidate, 'id' | 'name' | 'num
   });
 }
 
-/** 講者的名稱（給模型讀的）：主持人、其他、略過內容，候選人用標籤 */
-export const speakerName = (cands: { id: string; label: string }[]) => (id: string): string => ({ mod: '主持人', other: '其他', trimmed: '略過內容' } as Record<string, string>)[id] ?? cands.find((c) => c.id === id)?.label ?? '未知';
+/** 不是候選人的講者的名稱：畫面、給模型讀的都用這一份 */
+export const ROLE_NAME: Readonly<Record<string, string>> = { mod: '主持人', other: '媒體提問人', trimmed: '略過內容' };
+
+/** 講者的名稱（給模型讀的）：ROLE_NAME，候選人用標籤 */
+export const speakerName = (cands: { id: string; label: string }[]) => (id: string): string => ROLE_NAME[id] ?? cands.find((c) => c.id === id)?.label ?? '未知';

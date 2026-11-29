@@ -196,7 +196,7 @@
         <button
           type="button"
           class={[
-            w.mod ? "mod" : "",
+            w.role ? "mod" : "",
             t.trimmed ? "trim" : "",
             suggestedAt.has(t.from) ? "suggested" : "",
           ]
