@@ -5,7 +5,7 @@ import './env.ts';
 import { SECTION_KINDS, type SectionKind } from '../shared/exchanges.ts';
 import { fmtTime, MOD, OTHER } from '../shared/segment.ts';
 import type { Candidate, Cue, Mark, VoiceSegment } from '../shared/types.ts';
-import { mapPool } from './jev.ts';
+import { pool } from './pool.ts';
 import { askChecked, modelName, ModelCallError, modelsOn, type ChatMessage } from './model-call.ts';
 import { splitConcurrency } from './unit-split.ts';
 import { marksFromTurns, voiceTurns, type TurnName, type VoiceTurn } from './voices.ts';
@@ -84,17 +84,17 @@ export async function nameTurns({ turns, candidates, moderator, description, sig
   let failed = 0;
   let cost = 0;
   await onProgress?.(0, starts.length);
-  const results = await mapPool(
+  const results = await pool(
     starts,
-    concurrency,
-    async (from) => {
+    { concurrency, signal },
+    async (from, batchSignal) => {
       const batch = turns.slice(from, from + TURN_BATCH);
       const numbers = batch.map((_, k) => from + k);
       const messages = buildTurnMessages({ batch, from, context: turns.slice(Math.max(0, from - TURN_CONTEXT), from), candidates, moderator, description });
       let out: TurnName[] | null = null;
       try {
         // 答案不能用就把它和原因送回去重問；還是不能用：這一批都不知道是誰
-        const r = await askChecked({ messages, check: (json) => ({ value: validateNames(json, numbers, ids), errors: [] }), retries, signal, model });
+        const r = await askChecked({ messages, check: (json) => ({ value: validateNames(json, numbers, ids), errors: [] }), retries, signal: batchSignal, model });
         cost += r.cost;
         if (!r.errors.length) out = r.value;
       } catch (e) {
@@ -103,10 +103,9 @@ export async function nameTurns({ turns, candidates, moderator, description, sig
       if (!out) failed++;
       await onProgress?.(++done, starts.length);
       return out ?? nothing(batch.length);
-    },
-    signal
+    }
   );
-  return { names: results.flatMap((r, b) => r ?? nothing(turns.slice(starts[b], starts[b] + TURN_BATCH).length)), model, failed, cost };
+  return { names: results.flat(), model, failed, cost };
 }
 
 /** 建議的換人點，和每一輪開頭的段落種類（cue → 種類） */

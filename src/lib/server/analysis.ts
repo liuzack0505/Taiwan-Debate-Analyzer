@@ -9,7 +9,8 @@ import { candidateLabels, speakerName } from '../shared/candidates.ts';
 import { analysedUnits, speakerCues, type AnalysisFile, type AnalysisMeta, type AnalysisSettings, type FailedTurn, type SpeakersFile, type TranscriptFile, type UnitSplitInfo } from '../shared/saved-run.ts';
 import type { Candidate, Cue, Label, Point, Run, Sentence, UnitLink } from '../shared/types.ts';
 import { exchangeView, type Section } from '../shared/exchanges.ts';
-import { classify, jevModel, mapPool, type ClassifyItem } from './jev.ts';
+import { classify, jevModel, type ClassifyItem } from './jev.ts';
+import { pool } from './pool.ts';
 import { settingNum } from './settings.ts';
 import { mockLinks } from './mock.ts';
 import { issuePoints, plainPoints } from './discussion-points.ts';
@@ -179,32 +180,18 @@ async function runJob({ job, cfg, labels, tokens, mode, groups, split, source, d
     const transcript = exchangeTranscript(index, (c) => cues[c].text, role);
     let doneTurns = 0;
     await job.progress(progressOf('exchange', 0, todoTurns.length));
-    // 一輪失敗（OpenRouter 自己重試之後還是不行）就停掉其他輪，分析失敗；做完的輪次已經存了，接續時只做剩下的
-    const stop = new AbortController();
-    const onAbort = () => stop.abort();
-    signal.addEventListener('abort', onAbort, { once: true });
-    let failure: unknown = null;
-    const one = async (t: ExchangeTurn) => {
-      if (stop.signal.aborted) return;
-      try {
-        const r = await exchangeTurn(t, transcript, index, role(t.speaker), { signal: stop.signal, model: cfg.exchangeModel! });
-        meta.modelCost += r.cost;
-        // 重問之後還是沒通過檢查的單位：連線不完整，記下是哪一輪，頁面會告訴使用者
-        if (r.bad.length) meta.exchangeFailed.push({ turn: index.turns.indexOf(t) + 1, speaker: t.speaker, units: r.bad });
-        // 別的輪失敗時已經回來的結果也存（花了錢）；工作要等每一輪都停了才結束，所以不會在失敗之後才寫
-        for (const [id, x] of r.links) links.set(id, x);
-        await save();
-        await job.progress(progressOf('exchange', ++doneTurns, todoTurns.length));
-      } catch (e) {
-        failure ??= e;
-        stop.abort();
-      }
-    };
-    await one(todoTurns[0]);
-    if (!failure) await mapPool(todoTurns.slice(1), cfg.exchangeConcurrency, one, stop.signal);
-    signal.removeEventListener('abort', onAbort);
-    signal.throwIfAborted();
-    if (failure) throw failure;
+    // 第一輪先單獨送（寫進快取）。一輪失敗（OpenRouter 自己重試之後還是不行）就停掉其他輪，分析失敗；
+    // 做完的輪次已經存了，接續時只做剩下的。工作池等每一輪都停了才丟出錯誤，所以不會在失敗之後才寫
+    await pool(todoTurns, { concurrency: cfg.exchangeConcurrency, warmFirst: true, signal }, async (t, turnSignal) => {
+      const r = await exchangeTurn(t, transcript, index, role(t.speaker), { signal: turnSignal, model: cfg.exchangeModel! });
+      meta.modelCost += r.cost;
+      // 重問之後還是沒通過檢查的單位：連線不完整，記下是哪一輪，頁面會告訴使用者
+      if (r.bad.length) meta.exchangeFailed.push({ turn: index.turns.indexOf(t) + 1, speaker: t.speaker, units: r.bad });
+      // 別的輪失敗時已經回來的結果也存（花了錢）
+      for (const [id, x] of r.links) links.set(id, x);
+      await save();
+      await job.progress(progressOf('exchange', ++doneTurns, todoTurns.length));
+    });
   }
   const view = exchangeView(sents, links);
 

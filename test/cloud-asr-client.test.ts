@@ -209,3 +209,22 @@ test('transcribeAudio stops when it is aborted', async () => {
   };
   await assert.rejects(transcribeAudio(silentWav(250), planChunks([], 250), { concurrency: 1, request, signal: ac.signal }), /已取消/);
 });
+
+test('one chunk fails: the chunks being sent are aborted, no other chunk is sent, and the error names the chunk', async () => {
+  const sent: number[] = [];
+  const aborted: number[] = [];
+  const request = async (w: Buffer, { signal }: { signal?: AbortSignal }) => {
+    const sec = Math.round(wavSeconds(w));
+    sent.push(sec);
+    if (sent.length === 1) {
+      await new Promise((r) => setTimeout(r, 5));
+      throw Object.assign(new Error('伺服器錯誤'), { status: 500 });
+    }
+    return new Promise<never>((_, reject) => signal?.addEventListener('abort', () => (aborted.push(sec), reject(new Error('aborted')))));
+  };
+  const chunks = planChunks([], 370); // 三段
+  assert.equal(chunks.length, 3);
+  await assert.rejects(transcribeAudio(silentWav(370), chunks, { concurrency: 2, request }), (e: CloudAsrError) => /第 0–120 秒轉錄失敗：伺服器錯誤/.test(e.message) && e.status === 500);
+  assert.equal(sent.length, 2);
+  assert.equal(aborted.length, 1);
+});

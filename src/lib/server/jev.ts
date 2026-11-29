@@ -3,6 +3,7 @@ import './env.ts';
 import { settingNum, settingText } from './settings.ts';
 import type { Candidate, Label } from '../shared/types.ts';
 import { mockClassify } from './mock.ts';
+import { pool } from './pool.ts';
 import { buildClassifyQuestions, type Question } from './questions.ts';
 
 const ENDPOINT = process.env.JEV_ENDPOINT || 'https://api.typesafe.ai/v1/systemone';
@@ -57,20 +58,6 @@ export async function callJev(state: Record<string, unknown>, questions: Record<
   throw new Error('Jev 持續回報流量過高（429/529），請稍後再試，或在設定頁調低「同時送出的分類請求」');
 }
 
-// signal 被中止後不再開始新的項目；已經做完的留在結果裡，沒做的位置是空的（undefined）
-export async function mapPool<T, R>(items: T[], limit: number, fn: (item: T, i: number) => Promise<R>, signal?: AbortSignal): Promise<(R | undefined)[]> {
-  const out: (R | undefined)[] = new Array(items.length);
-  let next = 0;
-  async function worker() {
-    while (next < items.length && !signal?.aborted) {
-      const i = next++;
-      out[i] = await fn(items[i], i);
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return out;
-}
-
 const pick = (a: JevAnswer | undefined) => ({ value: a?.choice ?? null, confidence: a?.confidence ?? 0 });
 
 // items: [{ id, speakerId, text, context: ["1號 林志明：……"] }]
@@ -95,7 +82,7 @@ export async function classify(items: ClassifyItem[], candidates: Candidate[], o
 
   let usage = 0;
   let model = jm;
-  const results = await mapPool(items, concurrency, async (it): Promise<Label> => {
+  const results = await pool(items, { concurrency, signal }, async (it): Promise<Label> => {
     const speaker = candidates.find((c) => c.id === it.speakerId);
     const state = {
       candidates: candidates.map((c) => c.label),
@@ -121,6 +108,6 @@ export async function classify(items: ClassifyItem[], candidates: Candidate[], o
       defenseType: pick(a.defense_type).value as string,
       defenseConfidence: pick(a.defense_type).confidence,
     };
-  }, signal);
+  });
   return { mode: 'jev', model, inputTokens: usage, results };
 }

@@ -1,5 +1,6 @@
 // 雲端語音辨識（OpenRouter 的 /audio/transcriptions）：把音訊切成約 2 分鐘的段落（切在安靜的地方），
 // 每段送去辨識，拿回帶標點的文字和每個字的時間。這個檔案同時有純函式（切段、切 wav、關鍵字清單），方便測試。
+import { pool } from './pool.ts';
 import { settingText } from './settings.ts';
 import { spawn } from 'node:child_process';
 import type { VoiceSegment } from '../shared/types.ts';
@@ -302,25 +303,26 @@ export interface AudioOptions {
 }
 
 export async function transcribeAudio(wav: Buffer, chunks: Span[], { phrases = [], concurrency = 3, onProgress = () => {}, onWarn = () => {}, signal, model, request = transcribeChunk }: AudioOptions = {}): Promise<{ chars: AsrChar[]; breaks: Set<number>; voices: VoiceSegment[]; cost: number }> {
-  const results: ChunkLike[] = new Array(chunks.length);
-  let next = 0;
+  // 一段失敗：其他段的請求也中止（不再花錢），等它們都停了才丟出這一段的錯誤
   let done = 0;
-  async function worker() {
-    while (next < chunks.length) {
-      if (signal?.aborted) throw new CloudAsrError('已取消');
-      const i = next++;
-      const { start, end } = chunks[i];
+  let results: ChunkLike[];
+  try {
+    results = await pool(chunks, { concurrency, signal }, async ({ start, end }, chunkSignal) => {
+      let r: ChunkLike;
       try {
-        results[i] = await request(wavSlice(wav, start, end), { phrases, signal, model });
+        r = await request(wavSlice(wav, start, end), { phrases, signal: chunkSignal, model });
       } catch (e) {
-        if (signal?.aborted) throw new CloudAsrError('已取消');
+        chunkSignal.throwIfAborted();
         const err = e as Error & { status?: number };
         throw new CloudAsrError(`第 ${Math.round(start)}–${Math.round(end)} 秒轉錄失敗：${err.message}`, err.status ?? 502);
       }
       onProgress({ stage: 'chunks', done: ++done, total: chunks.length });
-    }
+      return r;
+    });
+  } catch (e) {
+    if (signal?.aborted) throw new CloudAsrError('已取消');
+    throw e;
   }
-  await Promise.all(Array.from({ length: Math.min(concurrency, chunks.length) }, worker));
   const chars: AsrChar[] = [];
   const breaks = new Set<number>(); // 每一段最後一個字的索引
   const voices: VoiceSegment[] = []; // 說話者辨識：時間換成影片裡的秒數，記下是哪一段音訊

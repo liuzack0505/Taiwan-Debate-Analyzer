@@ -10,7 +10,8 @@ import { summarizeCandidate } from './policy-summary.ts';
 import * as runs from './runs.ts';
 import { settingNum } from './settings.ts';
 import { mockMode, modelName, ModelCallError, modelsOn } from './model-call.ts';
-import { startJob } from './stage-jobs.ts';
+import { pool } from './pool.ts';
+import { JobStopped, startJob } from './stage-jobs.ts';
 
 
 const progressOf = (done: number, total: number) => ({ phase: 'summary', done, total });
@@ -59,45 +60,30 @@ export async function startSummary(runId: string, { mode = 'restart' }: { mode?:
       if (mode === 'continue' && keep.length && !(await job.save((cur: SummaryFile | null) => cur ?? { model, at: new Date().toISOString(), candidates: keep, modelCost: keptCost }))) return;
       const results = new Map(keep.map((c) => [c.id, c]));
       let done = keep.length;
-      let reset = false; // 這一步被重設了：其他候選人也不再寫任何東西
-      // 候選人同時做（最多 concurrency 位）：每位是獨立的一次請求，完成一位就存一位
-      const one = async (p: (typeof perCandidate)[number]) => {
-        job.signal.throwIfAborted();
+      // 候選人同時做（最多 concurrency 位）：每位是獨立的一次請求，完成一位就存一位。
+      // 一位失敗記在結果裡、其他位照做；取消或這一步被重設（JobStopped）：其他位也停
+      const queue = perCandidate.filter((p) => !results.has(p.id));
+      await pool(queue, { concurrency, signal: job.signal }, async (p, signal) => {
         let entry: SummaryCandidate;
         let cost = 0;
         if (!p.inputs.length) entry = { id: p.id, inputIds: [], directions: [] }; // 沒有政見句子：不送請求
         else {
           try {
-            const r = await summarizeCandidate({ label: labelOf.get(p.id) || p.id, inputs: p.inputs, signal: job.signal, model });
+            const r = await summarizeCandidate({ label: labelOf.get(p.id) || p.id, inputs: p.inputs, signal, model });
             cost = r.cost;
             entry = { id: p.id, inputIds: r.inputIds, ...(r.truncated ? { truncated: true as const } : {}), directions: r.directions };
           } catch (e) {
-            job.signal.throwIfAborted();
+            signal.throwIfAborted();
             cost = (e as { cost?: number }).cost ?? 0;
             if (!(e instanceof ModelCallError)) console.error(e);
             entry = { id: p.id, inputIds: [], directions: [], error: (e as Error).message.slice(0, 300) };
           }
         }
-        job.signal.throwIfAborted();
-        if (reset || !(await job.save(withEntry(entry, cost)))) return void (reset = true);
+        signal.throwIfAborted();
+        if (!(await job.save(withEntry(entry, cost)))) throw new JobStopped();
         results.set(p.id, entry);
         await job.progress(progressOf(++done, total));
-      };
-      const queue = perCandidate.filter((p) => !results.has(p.id));
-      let cancelledErr: unknown;
-      await Promise.all(
-        Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
-          for (let p = queue.shift(); p && !reset && !cancelledErr; p = queue.shift()) {
-            try {
-              await one(p);
-            } catch (e) {
-              cancelledErr ??= e; // 取消：其他位的請求也已經中止，等它們都結束再丟出去
-            }
-          }
-        })
-      );
-      if (cancelledErr) throw cancelledErr;
-      if (reset) return;
+      });
       const failed = [...results.values()].filter((c) => c.error);
       if (failed.length) await job.fail(`${failed.length} 位候選人沒有做成：${failed[0].error}`);
       else await job.finish();

@@ -4,7 +4,7 @@
 // 還是不通過的欄位留著 Jev 的答案。網路、金鑰、取消直接丟出去：分析失敗，接續時只問還沒問過的。
 import './env.ts';
 import type { Label, RecheckField } from '../shared/types.ts';
-import { mapPool } from './jev.ts';
+import { pool } from './pool.ts';
 import type { Question } from './questions.ts';
 import { canExchange } from './exchanges.ts';
 import { askChecked, type ChatInput } from './model-call.ts';
@@ -116,26 +116,16 @@ export async function recheckAll(items: RecheckItem[], transcript: string, { sig
   const batches: RecheckItem[][] = [];
   for (let i = 0; i < items.length; i += batch) batches.push(items.slice(i, i + batch));
   if (!batches.length) return;
-  const stop = new AbortController();
-  const onAbort = () => stop.abort();
-  signal.addEventListener('abort', onAbort, { once: true });
-  let failure: unknown = null;
   let done = 0;
-  const one = async (b: RecheckItem[]) => {
-    if (stop.signal.aborted) return;
-    try {
-      const r = await recheckBatch(b, transcript, { signal: stop.signal, model });
+  try {
+    await pool(batches, { concurrency, warmFirst: true, signal }, async (b, batchSignal) => {
+      const r = await recheckBatch(b, transcript, { signal: batchSignal, model });
       await onBatch(r, ++done, batches.length);
-    } catch (e) {
-      failure ??= e;
-      stop.abort();
-    }
-  };
-  await one(batches[0]);
-  if (!failure) await mapPool(batches.slice(1), concurrency, one, stop.signal);
-  signal.removeEventListener('abort', onAbort);
-  if (signal.aborted) throw Object.assign(new Error('已取消'), { cancelled: true });
-  if (failure) throw failure;
+    });
+  } catch (e) {
+    if (signal.aborted) throw Object.assign(new Error('已取消'), { cancelled: true });
+    throw e;
+  }
 }
 
 // ---- 分類的四個欄位 ----

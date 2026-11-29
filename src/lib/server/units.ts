@@ -5,9 +5,9 @@ import './env.ts';
 import type { Cue, Run, SpeakerId } from '../shared/types.ts';
 import { candidateLabels, speakerName } from '../shared/candidates.ts';
 import { speakerCues, type SpeakersFile, type TranscriptFile } from '../shared/saved-run.ts';
-import { mapPool } from './jev.ts';
+import { pool } from './pool.ts';
 import * as runs from './runs.ts';
-import { runningJob, startJob } from './stage-jobs.ts';
+import { JobStopped, runningJob, startJob } from './stage-jobs.ts';
 import { turnKey as keyOf, unitPlan, unitsOf, type UnitPlan, type UnitsFile, type UnitTurn } from '../shared/units.ts';
 import { canSplit, splitConcurrency, splitModel, splitTurn } from './unit-split.ts';
 import { settingNum } from './settings.ts';
@@ -75,22 +75,15 @@ export async function startUnits(runId: string, { mode = 'changed' }: { mode?: U
       if (!(await job.save(() => ({ model, minUnitChars: minChars, turns: kept, modelCost: keptCost }) satisfies UnitsFile))) return;
       let done = turns.length - todo.length;
       await job.progress(progressOf(done, turns.length));
-      let reset = false; // 這一步被重設了：其他輪也不再寫任何東西
-      await mapPool(
-        todo,
-        concurrency,
-        async (t) => {
-          if (reset) return;
-          // 模擬模式或沒有金鑰：一句一個單位
-          const r = canSplit() ? await splitTurn(t, cues, name(t.speaker), { signal: job.signal, model: model ?? undefined }) : { starts: t.sentenceStarts, fallback: t.cues.length > 1, cost: 0 };
-          job.signal.throwIfAborted();
-          if (!(await job.save(withTurn({ speaker: t.speaker, from: t.cues[0], to: t.cues.at(-1)!, starts: r.starts, fallback: r.fallback }, r.cost)))) return void (reset = true);
-          await job.progress(progressOf(++done, turns.length));
-        },
-        job.signal
-      );
-      job.signal.throwIfAborted();
-      if (!reset) await job.finish();
+      // 這一步被重設了（job.save 回傳 false）：JobStopped 讓其他輪也停下來，什麼都不再寫
+      await pool(todo, { concurrency, signal: job.signal }, async (t, signal) => {
+        // 模擬模式或沒有金鑰：一句一個單位
+        const r = canSplit() ? await splitTurn(t, cues, name(t.speaker), { signal, model: model ?? undefined }) : { starts: t.sentenceStarts, fallback: t.cues.length > 1, cost: 0 };
+        signal.throwIfAborted();
+        if (!(await job.save(withTurn({ speaker: t.speaker, from: t.cues[0], to: t.cues.at(-1)!, starts: r.starts, fallback: r.fallback }, r.cost)))) throw new JobStopped();
+        await job.progress(progressOf(++done, turns.length));
+      });
+      await job.finish();
     },
   });
 }
