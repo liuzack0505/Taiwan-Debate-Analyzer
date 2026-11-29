@@ -4,25 +4,6 @@ import type { Candidate, Cue, Mark, Segment, Sentence, SpeakerId } from './types
 
 export const MOD = 'mod';
 
-export interface Turn {
-  speaker: SpeakerId;
-  from: number;
-  to: number;
-  trimmed: boolean;
-}
-
-// 連續同一位講者（而且「建議略過」狀態相同）的段落合成一個 turn。trimmed：每段 cue 是否被建議略過（可省略）
-export function turns(cues: Cue[], speakers: SpeakerId[], trimmed: boolean[] = []): Turn[] {
-  const out: Turn[] = [];
-  for (let i = 0; i < cues.length; i++) {
-    const last = out[out.length - 1];
-    const tr = Boolean(trimmed[i]);
-    if (last && last.speaker === speakers[i] && last.trimmed === tr) last.to = i;
-    else out.push({ speaker: speakers[i], from: i, to: i, trimmed: tr });
-  }
-  return out;
-}
-
 // 把 segments 裡標 trimmed 的範圍標在 cue 上（不刪任何 cue，只加 trimmed / trimReason）
 export function markTrimmed(cues: Cue[], segments: Pick<Segment, 'from' | 'to' | 'trimmed' | 'reason'>[] | null | undefined): Cue[] {
   const out = cues.slice();

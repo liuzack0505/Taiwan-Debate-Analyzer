@@ -1,7 +1,7 @@
 // 講者標記存檔前的整理：檢查候選人和換人點，算出每個 cue 的講者與段落，以及「講者有沒有變」的判斷。
 // 講者相關的路由共用（PUT /api/runs/:id/speakers、/suggest、/rediscover、POST /api/speakers）。
 import { fillKinds, validateSections, type Section, type SectionKind } from '../shared/exchanges.ts';
-import { turns } from '../shared/segment.ts';
+import { sectionTurns } from '../shared/turns.ts';
 import type { SavedRun, SpeakersFile } from '../shared/saved-run.ts';
 import type { Candidate, Cue, Mark } from '../shared/types.ts';
 import { badBody } from './http.ts';
@@ -58,9 +58,8 @@ export function assignment({ candidates, marks, cues, saved = {}, sections, kind
   };
 }
 
-// 段落清單的輪次：沒略過、有文字的每一輪發言（網頁的段落清單用同樣的輪次）
-export const kindTurns = (cues: Cue[], speakers: string[], segments: ReturnType<typeof segmentsFromMarks>) =>
-  turns(cues, speakers, trimmedFlags(segments, cues.length)).filter((t) => !t.trimmed && cues.slice(t.from, t.to + 1).some((c) => c.text.trim()));
+// 段落的輪次（shared/turns.ts）：網頁的段落清單用同樣的輪次
+const kindTurns = (cues: Cue[], speakers: string[], segments: ReturnType<typeof segmentsFromMarks>) => sectionTurns(cues, speakers, trimmedFlags(segments, cues.length));
 
 // 講者都沒變（例如只是確認了建議的標記，或只改了段落種類）就只更新檔案，不讓已完成的步驟作廢：
 // 分析的結果（單位、類別、交鋒）都不看段落；段落只用在標題和依段落的統計。這不是步驟的變動，別的步驟在跑時也可以存。

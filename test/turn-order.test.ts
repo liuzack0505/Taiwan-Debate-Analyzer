@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { turnOrderChecks } from '../src/lib/shared/turn-order.ts';
 import type { Section } from '../src/lib/shared/exchanges.ts';
-import type { Turn } from '../src/lib/shared/segment.ts';
+import type { Turn } from '../src/lib/shared/turns.ts';
 
 // 一串輪次：每輪 5 個 cue；H 主持人、O 媒體、1 和 2 候選人、x 略過
 const turnsOf = (spec: string): Turn[] =>

@@ -1,7 +1,8 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { getApp } from "../client/context.ts";
-  import { findCueIndex, fmtTime, turns } from "../shared/segment.ts";
+  import { findCueIndex, fmtTime } from "../shared/segment.ts";
+  import { sectionTurns as turnsForSections, turns } from "../shared/turns.ts";
   import { turnOrderChecks } from "../shared/turn-order.ts";
   import EditConfirm from "./EditConfirm.svelte";
   import StepHead from "./StepHead.svelte";
@@ -106,14 +107,9 @@
   let editable = $derived(app.assignment.canEdit);
   // 講者模型在跑：第一次的建議（找候選人和建議講者）或「重新建議」
   let running = $derived(app.assignment.split.state === "running" || app.assignment.suggesting);
-  // 段落：每一輪有內容、沒略過的發言，讓使用者分類
+  // 段落：每一輪有內容、沒略過的發言（shared/turns.ts 的段落輪次，和伺服器一樣），讓使用者分類
   let sectionTurns = $derived(
-    ts
-      .filter(
-        (t) =>
-          !t.trimmed &&
-          app.assignment.cues.slice(t.from, t.to + 1).some((c) => c.text.trim()),
-      )
+    turnsForSections(app.assignment.cues, app.assignment.speakers, app.assignment.cues.map((c) => Boolean(c.trimmed)))
       .map((t) => ({
         from: t.from,
         to: t.to,

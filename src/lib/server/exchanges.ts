@@ -8,6 +8,7 @@
 // 提示詞只講原則，不放任何一場辯論的例子：它要能用在任何形式的辯論。好不好由使用者看圖決定
 import './env.ts';
 import { sectionAt, type Section, type SectionKind } from '../shared/exchanges.ts';
+import { exchangeTurns } from '../shared/turns.ts';
 import type { ReplyLink, Sentence, UnitLink } from '../shared/types.ts';
 import { askChecked, modelsOn, type ChatInput } from './model-call.ts';
 import { settingNum, settingText } from './settings.ts';
@@ -110,23 +111,20 @@ function sentenceSpans(text: string, from: number, to: number, cueText: (cue: nu
 // units：全部的單位（依時間，略過的內容也在裡面，才算得出每個單位的 cue 範圍）；cues：逐字稿有幾個 cue；
 // cueText：每個 cue 的文字（有給才算得出被回應的句子的位置）
 export function exchangeIndex(units: ExchangeUnit[], cues: number, cueText?: (cue: number) => string): ExchangeIndex {
-  const turns: ExchangeTurn[] = [];
   const unitAt = new Map<number, string>();
   const speakerOf = new Map<string, string>();
   const spanAt = new Map<number, [number, number]>();
-  let open: ExchangeTurn | null = null;
+  const toOf = new Map<string, number>();
   units.forEach((u, k) => {
-    if (u.speaker === 'trimmed') {
-      open = null;
-      return;
-    }
+    if (u.speaker === 'trimmed') return;
     const to = (units[k + 1]?.cue ?? cues) - 1;
+    toOf.set(u.id, to);
     for (let c = u.cue; c <= to; c++) unitAt.set(c, u.id);
     if (cueText) sentenceSpans(u.text, u.cue, to, cueText, spanAt);
     speakerOf.set(u.id, u.speaker);
-    if (!open || open.speaker !== u.speaker) turns.push((open = { speaker: u.speaker, units: [] }));
-    open.units.push({ id: u.id, from: u.cue, to });
   });
+  // 一輪送一次請求：shared/turns.ts 的找交鋒輪次（略過的單位結束一輪）
+  const turns: ExchangeTurn[] = exchangeTurns(units).map((t) => ({ speaker: t.speaker, units: t.units.map((u) => ({ id: u.id, from: u.cue, to: toOf.get(u.id)! })) }));
   return { turns, unitAt, speakerOf, cues, spanAt };
 }
 

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { fmtTime, turnPointRange, turns } from '../shared/segment.ts';
+  import { fmtTime, turnPointRange } from '../shared/segment.ts';
+  import { turns } from '../shared/turns.ts';
   import type { Cue, Mark } from '../shared/types.ts';
   import type { Who } from '../client/util.ts';
 

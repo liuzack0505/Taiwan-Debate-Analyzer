@@ -2,6 +2,7 @@
 // 分析只存每個單位的連線（links）；討論線、要判斷的問題、判斷的依據、圖都在讀的時候從連線算，
 // 所以它們不會互相對不上。純函式，網頁、伺服器和公開網站共用，三邊算出一樣的結果。
 // 段落只用在標題和依段落的統計，不決定分析裡的任何事。
+import { speakingOrder } from './turns.ts';
 import type { Point, ReplyLink, Sentence, SpeakerId, UnitLink } from './types.ts';
 
 export type SectionKind = 'statement' | 'question' | 'cross';
@@ -118,13 +119,8 @@ export function exchangeView(all: readonly LinkUnit[], links: ReadonlyMap<string
     walk(id);
     return [...out].sort(byTime);
   };
-  // 輪次：同一個人連著說的單位是一輪
-  const turnOf = new Map<string, number>();
-  const turnSpeaker: string[] = [];
-  for (const u of kept) {
-    if (turnSpeaker.at(-1) !== u.speaker) turnSpeaker.push(u.speaker);
-    turnOf.set(u.id, turnSpeaker.length - 1);
-  }
+  // 輪次：誰接著誰說（shared/turns.ts 的 speakingOrder；略過的單位不打斷一輪）
+  const { turnOf, speakers: turnSpeaker } = speakingOrder(kept);
   // 直接的回應：對著對方最近的那一輪（中間對方沒有再說過話）。不是的話是「回頭提」：對方後來又說過話，這個單位回去講更早的那一輪
   const isDirect = (child: string, parent: string): boolean => {
     const sp = speakerOf.get(parent);

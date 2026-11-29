@@ -1,6 +1,7 @@
 // 每一步卡片上的說明文字（句數、輪數、花費的粗估）：純函式，AppState 用 $derived 呼叫，給它現在的狀態
 import { classifyEstimate, exchangeEstimate, formatEstimate, summaryEstimate, turnModelEstimate } from '../shared/estimates.ts';
 import { capInputs, policyInputs } from '../shared/policy.ts';
+import { exchangeTurns } from '../shared/turns.ts';
 import type { Candidate, Cue, Label, Sentence } from '../shared/types.ts';
 import type { Who } from './util.ts';
 
@@ -15,13 +16,12 @@ export function splitStatus(p: { split: SplitState; splitText: string; fixed: bo
   return '';
 }
 
-/** 找交鋒的粗估（OpenRouter）：整場逐字稿的字數、全部說話者的輪數；沒有交鋒模型（模擬）是空的 */
+/** 找交鋒的粗估（OpenRouter）：整場逐字稿的字數、全部說話者的輪數（shared/turns.ts 的 exchangeTurns）；沒有交鋒模型（模擬）是空的 */
 export function exchangeEstimateText(sents: readonly Sentence[], model: string | null | undefined): string {
   if (!model) return '';
-  const kept = sents.filter((s) => s.speaker !== 'trimmed');
-  const turns = kept.filter((s, k) => kept[k - 1]?.speaker !== s.speaker).length;
-  const chars = kept.reduce((n, s) => n + s.text.length, 0);
-  return formatEstimate(exchangeEstimate(chars, turns, model));
+  const turns = exchangeTurns(sents); // 伺服器一輪送一次請求：和它一樣分輪（略過的單位結束一輪）
+  const chars = turns.reduce((n, t) => n + t.units.reduce((m, s) => m + s.text.length, 0), 0);
+  return formatEstimate(exchangeEstimate(chars, turns.length, model));
 }
 
 /** 第 4 步的說明：送去分類的句數、不分析的句數，加上分類和找交鋒的粗估。講者還沒切好就只說要先切 */

@@ -23,6 +23,15 @@ _Avoid_: task, worker
 A piece of one speaker's turn that carries one meaning; what the analysis classifies.
 _Avoid_: sentence (a unit can hold several sentences), segment
 
+**Turn**:
+What one speaker says without another speaker in between. The UI calls it a round (輪). There are five kinds, all defined in `src/lib/shared/turns.ts`:
+- a **speaker turn** (cues; skipped cues form their own turns);
+- a **section turn** (a speaker turn that is not skipped and has text; section kinds are recorded on these);
+- a **split turn** (the non-empty cues the unit step splits; a skipped cue ends it);
+- an **exchange turn** (units; a skipped unit ends it; one exchange request each, and "第 N 輪" counts these);
+- the **speaking order** (units with skipped ones dropped first, so "A, skipped, A" is one turn; used for "a direct reply").
+_Avoid_: segment (a segment is a range of cues with one speaker and a trimmed state, saved in `speakers.json`)
+
 **Mock mode**:
 The app with `MOCK=1`: it sends no paid request to any service (Jev, the language model, speech recognition), and every step uses its fallback.
 _Avoid_: test mode; and do not call a run without a Jev key "mock mode"

@@ -1,34 +1,8 @@
-// 切分單位：一輪發言（同一位講者連續、有文字、沒略過的 cue）和每一輪切好的單位。純函式，網頁和伺服器共用。
+// 切分單位：每一輪發言（turns.ts 的 splitTurns）切好的單位。純函式，網頁和伺服器共用。
 // 一輪用「講者、第一個 cue、最後一個 cue」認；講者改了之後，對不上目前輪次的舊單位就不用
-import { buildSentences, MIN_UNIT_CHARS, unitStarts } from './segment.ts';
+import { buildSentences, MIN_UNIT_CHARS } from './segment.ts';
+import { splitTurns, type SplitTurn } from './turns.ts';
 import type { Cue, Sentence, SpeakerId } from './types.ts';
-
-const SKIP_SPEAKERS = new Set(['trimmed']); // 略過的內容不分析，也不切
-
-/** 一輪發言：同一位講者連續、有文字的 cue（編號是整份逐字稿的編號） */
-export interface SplitTurn {
-  speaker: SpeakerId;
-  cues: number[];
-  /** 第 3 版切出來的句子開頭（退回用） */
-  sentenceStarts: number[];
-}
-
-export function splitTurns(cues: Cue[], who: SpeakerId[], minChars?: number): SplitTurn[] {
-  const sentenceStarts = new Set(unitStarts(buildSentences(cues, who, { version: 3, minChars })));
-  const out: SplitTurn[] = [];
-  for (let i = 0; i < cues.length; i++) {
-    if (!cues[i].text.trim()) continue;
-    const last = out.at(-1);
-    if (last && last.speaker === who[i] && last.cues.at(-1) === prevNonEmpty(cues, i)) last.cues.push(i);
-    else out.push({ speaker: who[i], cues: [i], sentenceStarts: [] });
-  }
-  for (const t of out) t.sentenceStarts = t.cues.filter((i, k) => k === 0 || sentenceStarts.has(i));
-  return out.filter((t) => !SKIP_SPEAKERS.has(t.speaker));
-}
-function prevNonEmpty(cues: Cue[], i: number): number {
-  for (let k = i - 1; k >= 0; k--) if (cues[k].text.trim()) return k;
-  return -1;
-}
 
 /** 一輪發言切好的單位：starts 是每個單位開頭的 cue 編號；fallback 表示用了「一句一個單位」 */
 export interface UnitTurn {

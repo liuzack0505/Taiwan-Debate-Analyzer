@@ -3,6 +3,7 @@
   import type { PointChain } from '../shared/exchanges.ts';
   import { graphPath, layoutGraph, markSpans, stackGraph, type GraphBox } from '../shared/explore.ts';
   import { fmtTime } from '../shared/segment.ts';
+  import { speakingOrder } from '../shared/turns.ts';
   import type { Sentence } from '../shared/types.ts';
   import type { Who } from '../client/util.ts';
 
@@ -62,17 +63,8 @@
   };
   let ids = $derived(chain.ids.filter((id) => byId.has(id)));
   let heights = new SvelteMap<string, number>();
-  // 輪次：同一個人連著說的單位是一輪（從全部的單位算）
-  let turnOf = $derived.by(() => {
-    const out = new Map<string, number>();
-    let t = -1;
-    let prev: string | null = null;
-    for (const u of byId.values()) {
-      if (u.speaker !== prev) (t++, (prev = u.speaker));
-      out.set(u.id, t);
-    }
-    return out;
-  });
+  // 輪次：誰接著誰說（shared/turns.ts 的 speakingOrder，從全部的單位算）
+  let turnOf = $derived(speakingOrder(byId.values()).turnOf);
   const GAP = 8;
   const MIN_H = 80;
   let sg = $derived(stackGraph({ ids, edges: chain.edges }, (id) => turnOf.get(id) ?? -1));

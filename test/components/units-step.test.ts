@@ -11,7 +11,7 @@ const app = new AppState();
 const { whoOf } = await import('../../src/lib/client/util.ts');
 const { default: Transcript } = await import('../../src/lib/components/Transcript.svelte');
 const { default: UnitsStep } = await import('../../src/lib/components/UnitsStep.svelte');
-const { splitTurns } = await import('../../src/lib/shared/units.ts');
+const { splitTurns } = await import('../../src/lib/shared/turns.ts');
 
 const candidates = [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: 2, name: '乙' }];
 const who = (id: string) => whoOf(candidates, id);
