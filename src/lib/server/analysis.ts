@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { hasSentencePunctuation } from '../shared/segment.ts';
 import { candidateLabels, speakerName } from '../shared/candidates.ts';
-import { analysedUnits, speakerCues, type AnalysisFile, type AnalysisMeta, type AnalysisSettings, type FailedTurn, type SpeakersFile, type TranscriptFile, type UnitSplitInfo } from '../shared/saved-run.ts';
+import { analysedUnits, speakerCues, type AnalysisFile, type AnalysisMeta, type AnalysisSettings, type FailedTurn, type SavedRun, type SpeakersFile, type TranscriptFile, type UnitSplitInfo } from '../shared/saved-run.ts';
 import type { Candidate, Cue, Label, Point, Run, Sentence, UnitLink } from '../shared/types.ts';
 import { exchangeView, type Section } from '../shared/exchanges.ts';
 import { classify, jevModel, type ClassifyItem } from './jev.ts';
@@ -21,7 +21,7 @@ import * as runs from './runs.ts';
 
 export { candidateLabels, type AnalysisSettings, type FailedTurn };
 import { JobStopped, startJob, type Job } from './stage-jobs.ts';
-import { currentPlan } from './units.ts';
+import { unitPlan } from '../shared/units.ts';
 
 const BATCH_DELAY_MS = Number(process.env.ANALYSIS_BATCH_DELAY_MS || 0); // 只給測試用：讓批次慢下來才能在中途取消
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -216,12 +216,31 @@ async function runJob({ job, cfg, labels, tokens, mode, groups, split, source, d
 }
 
 // mode: 'restart' 從第 1 批重跑（丟掉舊結果）；'continue' 只做還沒做的（分類、回應的階段）；
-// 'continue' 只做還沒做的（分類、回應的階段）；
 // 'exchanges' 只重做交鋒的階段（交鋒、討論點）：單位、分類和使用者的修正都留著，不再問分類
-export const ANALYSIS_MODES = ['restart', 'continue', 'exchanges'];
-export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?: string } = {}): Promise<Run> {
-  if (!ANALYSIS_MODES.includes(mode)) throw new runs.RunError("mode 必須是 'restart'、'continue' 或 'exchanges'", 400);
-  const got = await runs.getRun(runId);
+export const ANALYSIS_MODES = ['restart', 'continue', 'exchanges'] as const;
+export type AnalysisMode = (typeof ANALYSIS_MODES)[number];
+const isMode = (m: string): m is AnalysisMode => (ANALYSIS_MODES as readonly string[]).includes(m);
+
+/** 這次分析要怎麼做：工作需要的一切（除了 job），和預期要分類幾個單位 */
+export type AnalysisPlan = Omit<JobInput, 'job'> & { expected: number };
+
+/** 重跑時「切分單位」還沒做完（有輪次沒有單位）。markPending：那一步標成做完，要改回還沒做，網頁才會帶使用者去那一步 */
+export class UnitsNotDone extends runs.RunError {
+  readonly markPending: boolean;
+  constructor(markPending: boolean) {
+    super('請先完成「切分單位」這一步', 409);
+    this.markPending = markPending;
+  }
+}
+
+/** 設定頁現在的分析設定（minUnitChars 是設定頁的值；切好的單位有自己的字數時用單位的） */
+export const currentSettings = (): AnalysisSettings => ({ jevModel: jevModel(), concurrency: settingNum('JEV_CONCURRENCY'), batch: settingNum('ANALYSIS_BATCH'), contextBefore: settingNum('CONTEXT_BEFORE'), contextAfter: settingNum('CONTEXT_AFTER'), minUnitChars: settingNum('MIN_UNIT_CHARS'), exchangeModel: canExchange() ? exchangeModel() : null, exchangeConcurrency: exchangeConcurrency(), lowConfidence: settingNum('LOW_CONFIDENCE') / 100, recheckModel: canRecheck() ? recheckModel() : null });
+
+/**
+ * 開始分析之前的所有決定：存好的檔案、模式和現在的設定 → 這次的計畫，或拒絕（RunError，409）。
+ * 純函式：不讀檔、不寫檔、不讀設定，所以每一種「模式 × 存好的狀態」都能直接測。
+ */
+export function planAnalysis(got: SavedRun, mode: AnalysisMode, current: AnalysisSettings): AnalysisPlan {
   const st = got.run.stages;
   if (st.transcript?.status !== 'done' || st.speakers?.status !== 'done' || !got.transcript || !got.speakers) throw new runs.RunError('請先完成抓字幕和切分講者', 409);
 
@@ -238,10 +257,10 @@ export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?
   }
   const source: BuildInput = { transcript: got.transcript, speakers: got.speakers };
   // 切分單位這一步現在的單位（重跑用它的分組；字數跟著切分單位那一步）
-  const plan = currentPlan(source, got.units);
-  // 這次分析的設定：接續時用原本那份（單位和前後文才一樣），重跑時從設定頁讀；短句字數跟著切分單位那一步
+  const plan = unitPlan(speakerCues(source.transcript, source.speakers), got.units, current.minUnitChars);
+  // 這次分析的設定：接續時用原本那份（單位和前後文才一樣），重跑時用現在的；短句字數跟著切分單位那一步
   // 只重做回應：單位和分類的前後文照這份分析的（單位才一樣），模型和流程參數用現在的（換模型、改設定就是要重做的原因）
-  const now: AnalysisSettings = { jevModel: jevModel(), concurrency: settingNum('JEV_CONCURRENCY'), batch: settingNum('ANALYSIS_BATCH'), contextBefore: settingNum('CONTEXT_BEFORE'), contextAfter: settingNum('CONTEXT_AFTER'), minUnitChars: plan.minChars, exchangeModel: canExchange() ? exchangeModel() : null, exchangeConcurrency: exchangeConcurrency(), lowConfidence: settingNum('LOW_CONFIDENCE') / 100, recheckModel: canRecheck() ? recheckModel() : null };
+  const now: AnalysisSettings = { ...current, minUnitChars: plan.minChars };
   const cfg: AnalysisSettings =
     mode === 'continue' && a?.settings
       ? a.settings
@@ -251,11 +270,7 @@ export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?
   // 重跑：分組來自「切分單位」這一步（每一輪都要有單位）
   if (mode === 'restart') {
     const fromStep = st.units?.status === 'done' ? plan.groups : null;
-    if (!fromStep) {
-      // 「切分單位」標成做完、但有輪次沒有單位：改回還沒做，網頁會帶使用者去那一步
-      if (st.units?.status === 'done') await runs.setStage(runId, 'units', { status: 'pending' });
-      throw new runs.RunError('請先完成「切分單位」這一步', 409);
-    }
+    if (!fromStep) throw new UnitsNotDone(st.units?.status === 'done');
     groups = fromStep;
     split = { turns: plan.asked, fallback: plan.fallback, model: got.units?.model ?? null };
   }
@@ -281,6 +296,19 @@ export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?
   // 接續：存好的回應結果留著，只做還沒做的（段落的種類不影響回應的結果）
   const done = mode === 'continue' && a ? { links: a.links, points: a.points, modelCost: a.meta?.modelCost, exchangeFailed: a.meta?.exchangeFailed } : undefined;
   const savedMeta = keep && a?.meta ? { mode: a.meta.mode, model: a.meta.model } : undefined;
+  return { cfg, labels, tokens, mode, groups: groups!, split, source, done, savedMeta, expected: built.items.length };
+}
+
+export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?: string } = {}): Promise<Run> {
+  if (!isMode(mode)) throw new runs.RunError("mode 必須是 'restart'、'continue' 或 'exchanges'", 400);
+  const got = await runs.getRun(runId);
+  let plan: AnalysisPlan;
+  try {
+    plan = planAnalysis(got, mode, currentSettings());
+  } catch (e) {
+    if (e instanceof UnitsNotDone && e.markPending) await runs.setStage(runId, 'units', { status: 'pending' });
+    throw e;
+  }
   return startJob(runId, 'analysis', {
     prepare: async (job) => {
       if (mode === 'restart') {
@@ -290,10 +318,9 @@ export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?
       }
       // 只重做回應：舊的回應結果先拿掉（分類、使用者的修正留著），取消之後就是一份可以接續的部分結果
       if (mode === 'exchanges') await job.save((cur) => (cur ? { ...cur, complete: false, links: [], points: undefined, meta: { ...cur.meta, modelCost: 0, exchangeFailed: [] } } : undefined));
-      await job.progress(progressOf('classify', labels.size, built.items.length));
+      await job.progress(progressOf('classify', plan.labels.size, plan.expected));
     },
-    work: (job) => runJob({ job, cfg, labels, tokens, mode, groups: groups!, split, source, done, savedMeta }),
-    failText: (m) => `${m}（已標記 ${labels.size} / 預期 ${built.items.length} 句）`,
+    work: (job) => runJob({ job, ...plan }),
+    failText: (m) => `${m}（已標記 ${plan.labels.size} / 預期 ${plan.expected} 句）`,
   });
 }
-
