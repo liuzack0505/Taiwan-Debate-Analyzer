@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { between, zoomAt, type Limits, type View } from '../utils/camera.ts';
+  import { between, zoomAt, type Limits, type View } from '../../shared/utils/camera.ts';
 
   // 可以拖曳移動、縮放的畫布（像 Figma）：拖曳或滾輪移動；Ctrl／⌘ + 滾輪或觸控板、觸控螢幕的兩指縮放，以指標為中心。
   // 內容放在一個用 transform 移動和縮放的「世界」裡；移動中才開 will-change，停下來後字會重新畫清楚

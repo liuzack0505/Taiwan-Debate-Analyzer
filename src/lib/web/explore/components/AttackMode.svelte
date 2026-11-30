@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { AttackItem } from '#lib/rule/attacks.ts';
+  import type { AttackItem } from '../../shared/utils/attacks.ts';
   import { preview } from '#lib/rule/text.ts';
   import { stepIndex } from '../../shared/utils/selection.ts';
   import { fmtTime } from '#lib/rule/segment.ts';

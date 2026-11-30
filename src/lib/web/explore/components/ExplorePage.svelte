@@ -3,12 +3,12 @@
   import type { AnalysisView, UnitCard as UnitCardFields } from '../../shared/utils/analysis-view.ts';
   import { ExploreCamera } from '../states/explore-camera.svelte.ts';
   import { ExploreController } from '../states/explore-controller.svelte.ts';
-  import type { Rect, Size } from '../utils/camera.ts';
+  import type { Rect, Size } from '../../shared/utils/camera.ts';
   import { edgePath, paragraphs, placeCard } from '../utils/explore-layout.ts';
   import { preview } from '#lib/rule/text.ts';
     import { fmtTime } from '#lib/rule/segment.ts';
   import Composition from '../../shared/components/Composition.svelte';
-  import Player from './Player.svelte';
+  import Player from '../../shared/components/Player.svelte';
   import TrackGraph from '../../shared/components/TrackGraph.svelte';
   import AttackMode from './AttackMode.svelte';
   import ChainMode from './ChainMode.svelte';

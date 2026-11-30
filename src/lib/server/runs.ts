@@ -252,7 +252,7 @@ export async function listRuns(): Promise<RunSummary[]> {
       out.push({ id, unreadable: true, error: (e as Error).message });
     }
   }
-  const { readIndex } = await import('./publish.ts'); // 索引整份清單只讀一次
+  const { readIndex } = await import('./publish-store.ts'); // 索引整份清單只讀一次
   const published = new Set((await readIndex().catch(() => [])).map((e) => e.id));
   for (const r of out) r.published = published.has(r.id);
   return out.sort((a, b) => (a.unreadable ? 1 : 0) - (b.unreadable ? 1 : 0) || String(b.createdAt).localeCompare(String(a.createdAt)));
@@ -409,9 +409,9 @@ export async function deleteRun(id: string): Promise<void> {
   const { cancelAll } = await import('./stage-jobs.ts'); // stage-jobs.ts 也用到這個檔案：用的時候才載入，避免互相引用
   cancelAll(id);
   live.delete(id);
-  const { unpublish } = await import('./publish.ts'); // publish.ts 也用到這個檔案：用的時候才載入，避免互相引用
+  const { unpublish } = await import('./publish-store.ts'); // publish-store.ts 也用到這個檔案：用的時候才載入，避免互相引用
   await unpublish(id);
-  const { dropRun } = await import('./collections.ts');
+  const { dropRun } = await import('./collection-store.ts');
   await dropRun(id);
   const prev = locks.get(id) || Promise.resolve();
   await prev.catch(() => {});

@@ -2,7 +2,7 @@
 // 沒有模型（模擬模式或沒有金鑰）時，每條線一個討論點，標題是它第一個單位開頭的字（plainPoints）。
 import { preview } from '#lib/rule/text.ts';
 import type { Point, Sentence } from '#lib/definition/type/unit.ts';
-import { exchangeModel } from './exchanges.ts';
+import { exchangeModel } from './exchange-pass.ts';
 import { askChecked, ModelCallError, type ChatInput } from '../model-call.ts';
 
 /** 標題最多幾個字（模型給的超過就截掉） */

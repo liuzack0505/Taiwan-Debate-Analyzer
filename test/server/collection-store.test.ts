@@ -1,4 +1,4 @@
-// 分區（collections.ts）：新增、改名、刪除、排順序、移動分析、名字的規則、刪除分析時拿掉，以及公開網站的 examples/collections.json
+// 分區（collection-store.ts）：新增、改名、刪除、排順序、移動分析、名字的規則、刪除分析時拿掉，以及公開網站的 examples/collections.json
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,7 +10,7 @@ const base = mkdtempSync(path.join(tmpdir(), 'debate-collections-'));
 process.env.DATA_DIR = path.join(base, 'data');
 process.env.EXAMPLES_DIR = path.join(base, 'examples');
 const runs = await import('#lib/server/runs.ts');
-const c = await import('#lib/server/collections.ts');
+const c = await import('#lib/server/collection-store.ts');
 
 const file = () => path.join(process.env.DATA_DIR!, 'collections.json');
 const publicFile = path.join(process.env.EXAMPLES_DIR!, 'collections.json');
@@ -122,7 +122,7 @@ test('the public file follows every change: same order and names, only published
   assert.deepEqual(pub(), [{ id: b.id, name: '乙', runs: [r1.id] }, { id: a.id, name: '甲二', runs: [r3.id] }]);
   await c.deleteCollection(b.id);
   assert.deepEqual(pub(), [{ id: a.id, name: '甲二', runs: [r3.id] }]);
-  const { unpublish } = await import('#lib/server/publish.ts');
+  const { unpublish } = await import('#lib/server/publish-store.ts');
   await unpublish(r3.id);
   assert.deepEqual(pub(), []);
 });

@@ -9,7 +9,7 @@ import path from 'node:path';
 import { runBundle, type Bundle } from '#lib/rule/publish.ts';
 import { analysedRun } from '#lib/rule/saved-run.ts';
 import * as runs from './runs.ts';
-import { readCollections, type Collection } from './collections.ts';
+import { readCollections, type Collection } from './collection-store.ts';
 
 export const examplesDir = () => path.resolve(process.env.EXAMPLES_DIR || path.join(process.cwd(), 'examples'));
 

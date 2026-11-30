@@ -1,8 +1,8 @@
 // 探索頁（全螢幕的畫布）用的純函式：逐字稿排成段落、正在播的單位、回應的連線、浮動卡片的位置。
-// 畫布的移動和縮放在 camera.ts。不碰畫面和瀏覽器，方便測試
+// 畫布的移動和縮放在 web/shared/utils/camera.ts。不碰畫面和瀏覽器，方便測試
 import { kindAt, type Section, type SectionKind } from '#lib/rule/exchanges.ts';
 import type { Sentence } from '#lib/definition/type/unit.ts';
-import { clamp, type Rect, type Size } from './camera.ts';
+import { clamp, type Rect, type Size } from '../../shared/utils/camera.ts';
 
 // ---- 段落 ----
 

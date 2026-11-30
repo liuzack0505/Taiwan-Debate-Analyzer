@@ -3,7 +3,7 @@
 // 公開網站用 bundleView(bundle)（src/public/lib/adapt.ts）：從資料包算一次，不會變。
 // 兩邊從同一份分析要給出一樣的值（test/web/shared/analysis-view.test.ts 檢查）。
 // 這個檔不 import AppState（公開網站的程式不能帶到它）
-import { attackPairs, type AttackItem } from '#lib/rule/attacks.ts';
+import { attackPairs, type AttackItem } from './attacks.ts';
 import type { ExchangeView, PointChain, Section } from '#lib/rule/exchanges.ts';
 import type { SummaryFile } from '#lib/definition/type/summary.ts';
 import type { Label, Sentence } from '#lib/definition/type/unit.ts';

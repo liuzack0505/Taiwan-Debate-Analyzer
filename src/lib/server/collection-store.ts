@@ -1,7 +1,7 @@
 // 分區：使用者把分析分成幾區（例如 2026地方選舉、2026公投），首頁一次只看一區。
 // 分區只是一份清單 data/collections.json（照使用者排的順序，每一區記它有哪些分析的編號）；分析的資料夾都在 data/runs/，不會搬動，
 // 所以分析進行中也能改名、刪除、移動。一筆分析最多在一區；不在任何一區的就是「未歸類」（不記在檔案裡，不能改名、不能刪）。
-// 每次改了都重寫公開網站用的 examples/collections.json（publish.ts），不用重新發佈。
+// 每次改了都重寫公開網站用的 examples/collections.json（publish-store.ts），不用重新發佈。
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -40,7 +40,7 @@ function change(fn: (list: Collection[]) => Collection[] | null): Promise<Collec
   });
   queue = next;
   return next.then(async (list) => {
-    const { syncPublicCollections } = await import('./publish.ts'); // publish.ts 也讀分區：用的時候才載入
+    const { syncPublicCollections } = await import('./publish-store.ts'); // publish-store.ts 也讀分區：用的時候才載入
     await syncPublicCollections();
     return list;
   });

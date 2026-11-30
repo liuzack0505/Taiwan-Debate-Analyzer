@@ -1,7 +1,7 @@
 // 粗估的常數對過 2026-11-06 TVBS 那場（逐字稿 28,975 字、92 輪）的實際花費
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { classifyEstimate, DEFAULT_TEXT_MODEL, formatEstimate, exchangeEstimate, summaryEstimate, transcriptionCost, turnModelEstimate, unitSplitEstimate } from '#lib/rule/estimates.ts';
+import { classifyEstimate, DEFAULT_TEXT_MODEL, formatEstimate, exchangeEstimate, summaryEstimate, transcriptionCost, turnModelEstimate, unitSplitEstimate } from '#lib/web/estimates.ts';
 
 const near = (got: number | null, want: number, tol = 0.35) => assert.ok(got !== null && Math.abs(got - want) <= want * tol, `${got} ≈ ${want}`);
 

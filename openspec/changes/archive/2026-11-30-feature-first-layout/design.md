@@ -139,3 +139,17 @@ Decided with the owner in a grilling session on 2026-11-30, after the layer-firs
 - To `test/web/main/`: home. To `test/web/setting/`: settings-page.
 - To `test/web/workspace/`: step-heads (all steps). `frame/`: step-banner. `source/`: new-page, new-run. `speakers/`: assignment, section-band. `units/`: units-step. `analysis/`: export, results, points-tab, publish-control, results-tabs, sentence-details.
 - To `test/web/explore/`: camera, explore-layout, explore-camera, explore-controller, explore-chain-review, explore-panel.
+
+## Follow-up after the review (2026-11-30)
+
+A placement check and a two-axis review found rows of the move table that broke decisions 2 and 4. They were corrected after the archive:
+
+- `rule/attacks.ts` → `web/shared/utils/attacks.ts`, `rule/estimates.ts` → `web/estimates.ts`, `rule/turn-order.ts` → `web/workspace/speakers/utils/turn-order.ts`: no backend code uses them.
+- `web/explore/components/Player.svelte` → `web/shared/components/`: the speakers step uses it too.
+- `web/explore/utils/camera.ts` → `web/shared/utils/`: `web/shared/utils/track-graph.ts` imports it.
+- Their tests follow; `units-step.test.ts` stays at `test/web/workspace/` because it covers two features.
+- Renamed to remove repeated names: `server/units.ts` → `units-job.ts`, `server/analysis/exchanges.ts` → `exchange-pass.ts`; `rowdrag.svelte.ts` → `row-drag.svelte.ts`.
+- `StageName` comes from `STAGES`; the Vitest projects are named `node` and `jsdom`.
+- Renamed so source file names are unique: `server/collections.ts` → `collection-store.ts` (its test too), `server/publish.ts` → `publish-store.ts`, `server/speakers/assignment.ts` → `assignment-save.ts` (it checks the speaker marks and saves `speakers.json`).
+- Source file names are now unique (SvelteKit route files aside), so the exception in decision 6 for the `exchanges.ts` pair no longer applies. There are no tests of `definition/`, so the `test/definition/` folder of decision 7 does not exist yet.
+- AGENT.md: the duplicate-name sentence, the files named for `centerColumn` and `unitCard`, the `test/definition/` mention, and the paths that named old files (`publish.ts`, `collections.ts`, `units.ts`, `exchanges.ts`) now match the tree. Its File map also says that `rule/` holds only code both sides use, and when a file goes to `web/shared/` or the `web/` root.

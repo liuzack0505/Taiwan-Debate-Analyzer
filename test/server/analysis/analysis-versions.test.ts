@@ -120,7 +120,7 @@ test('a transcript without sentence punctuation cannot start a new analysis', as
 
 test('with a language model, turns are split once; a continued analysis reuses the saved grouping and asks no more', async () => {
   const split = await import('#lib/server/unit-split.ts');
-  const links = await import('#lib/server/analysis/exchanges.ts');
+  const links = await import('#lib/server/analysis/exchange-pass.ts');
   const real = routes.split;
   const realLinks = routes.links;
   const fakeLinks = fakeExchangeChat();
@@ -194,7 +194,7 @@ test('the merge length is kept with the units: a changed setting does not change
 });
 
 test('the exchange pass: the first turn goes alone, then the others; the cost is saved; a failed turn stops the job and continue sends only the turns without links', async () => {
-  const links = await import('#lib/server/analysis/exchanges.ts');
+  const links = await import('#lib/server/analysis/exchange-pass.ts');
   const { exchangeView } = await import('#lib/rule/exchanges.ts');
   const { ModelCallError } = await import('#lib/server/model-call.ts');
   const realLinks = routes.links;

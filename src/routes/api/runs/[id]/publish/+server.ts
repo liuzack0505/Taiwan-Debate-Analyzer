@@ -1,6 +1,6 @@
 import type { RequestHandler } from './$types';
 import { respond } from '#lib/server/http.ts';
-import * as pub from '#lib/server/publish.ts';
+import * as pub from '#lib/server/publish-store.ts';
 import * as runs from '#lib/server/runs.ts';
 
 // 發佈到 examples 資料夾（公開網站的資料）：GET 看現在的狀態，POST 發佈（或重新發佈），DELETE 取消發佈

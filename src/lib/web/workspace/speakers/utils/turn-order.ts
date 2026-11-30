@@ -1,8 +1,8 @@
 // 檢查發言順序：主持人或媒體的一輪和候選人的一輪通常輪流出現，很少有兩位候選人直接接著講。
 // 這只是給使用者看的提醒（講者模型標錯、少了一輪主持人的話，或兩輪其實是同一輪），不擋任何步驟，也不改任何資料。
 // 純函式，網頁和測試共用。
-import { kindAt, type Section, type SectionKind } from './exchanges.ts';
-import type { Turn } from './turns.ts';
+import { kindAt, type Section, type SectionKind } from '#lib/rule/exchanges.ts';
+import type { Turn } from '#lib/rule/turns.ts';
 
 export interface TurnOrderCheck {
   /** 前一輪候選人的第一個 cue */

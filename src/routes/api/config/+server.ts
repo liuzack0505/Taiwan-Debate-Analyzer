@@ -5,7 +5,7 @@ import { DEFENSE_LABELS, FUNCTION_LABELS, SECTION_LABELS, TOPIC_LABELS } from '#
 import { modelName, modelsOn } from '#lib/server/model-call.ts';
 import { settingNum } from '#lib/server/settings.ts';
 import { canSplit, splitModel } from '#lib/server/unit-split.ts';
-import { canExchange, exchangeModel } from '#lib/server/analysis/exchanges.ts';
+import { canExchange, exchangeModel } from '#lib/server/analysis/exchange-pass.ts';
 
 export const GET: RequestHandler = () =>
   json({

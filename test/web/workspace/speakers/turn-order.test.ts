@@ -1,6 +1,7 @@
+// 發言順序的提醒（turn-order.ts）：輪流發言不提醒；兩位候選人接著講要提醒（沒分類的一輪也看，交叉詰問裡和它的邊上不算）；中間有略過、同一位候選人連著兩輪、主持人交給媒體都不提醒
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { turnOrderChecks } from '#lib/rule/turn-order.ts';
+import { turnOrderChecks } from '#lib/web/workspace/speakers/utils/turn-order.ts';
 import type { Section } from '#lib/rule/exchanges.ts';
 import type { Turn } from '#lib/rule/turns.ts';
 

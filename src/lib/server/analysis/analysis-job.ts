@@ -19,7 +19,7 @@ import { mockLinks } from './mock.ts';
 import { issuePoints, plainPoints } from './discussion-points.ts';
 import { buildClassifyQuestions, CONTEXT_AFTER, CONTEXT_BEFORE } from './questions.ts';
 import { applyLabelRecheck, canRecheck, lowFields, recheckAll, recheckModel, type RecheckItem } from './recheck.ts';
-import { canExchange, exchangeConcurrency, exchangeIndex, exchangeModel, exchangeTranscript, exchangeTurn, roleName, unitTranscript, type ExchangeTurn } from './exchanges.ts';
+import { canExchange, exchangeConcurrency, exchangeIndex, exchangeModel, exchangeTranscript, exchangeTurn, roleName, unitTranscript, type ExchangeTurn } from './exchange-pass.ts';
 import * as runs from '../runs.ts';
 
 export { candidateLabels, type AnalysisSettings, type FailedTurn };

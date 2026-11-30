@@ -9,8 +9,8 @@ import { full } from '../helpers/saved-run.ts';
 
 process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-units-')), 'data');
 const runs = await import('#lib/server/runs.ts');
-const { assignment } = await import('#lib/server/speakers/assignment.ts');
-const { startUnits } = await import('#lib/server/units.ts');
+const { assignment } = await import('#lib/server/speakers/assignment-save.ts');
+const { startUnits } = await import('#lib/server/units-job.ts');
 const { cancelJob, runningJob } = await import('#lib/server/stage-jobs.ts');
 const cancelUnits = (id: string) => cancelJob(id, 'units');
 const isSplittingUnits = (id: string) => runningJob(id) === 'units';

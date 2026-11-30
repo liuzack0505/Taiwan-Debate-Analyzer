@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { getApp } from '../../../context.ts';
-  import { RowDrag } from '../states/rowdrag.svelte.ts';
+  import { RowDrag } from '../states/row-drag.svelte.ts';
   import { nextNumber, validNumber } from '#lib/rule/candidates.ts';
   const app = getApp();
 

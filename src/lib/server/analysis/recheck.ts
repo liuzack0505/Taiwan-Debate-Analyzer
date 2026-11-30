@@ -6,7 +6,7 @@ import '../env.ts';
 import type { Label, RecheckField } from '#lib/definition/type/unit.ts';
 import { pool } from '../pool.ts';
 import type { Question } from './questions.ts';
-import { canExchange } from './exchanges.ts';
+import { canExchange } from './exchange-pass.ts';
 import { askChecked, type ChatInput } from '../model-call.ts';
 import { DEFAULT_TEXT_MODEL, settingText } from '../settings.ts';
 

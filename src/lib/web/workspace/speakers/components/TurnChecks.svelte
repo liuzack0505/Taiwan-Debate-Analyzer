@@ -1,7 +1,7 @@
 <script lang="ts">
   import { SECTION_LABELS } from '#lib/definition/label.ts';
   import { fmtTime } from '#lib/rule/segment.ts';
-  import type { TurnOrderCheck } from '#lib/rule/turn-order.ts';
+  import type { TurnOrderCheck } from '../utils/turn-order.ts';
   import type { Cue } from '#lib/definition/type/cue.ts';
   import type { Who } from '../../../util.ts';
 

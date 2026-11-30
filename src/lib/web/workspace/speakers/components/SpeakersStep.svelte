@@ -3,11 +3,11 @@
   import { getApp } from "../../../context.ts";
   import { findCueIndex, fmtTime } from "#lib/rule/segment.ts";
   import { sectionTurns as turnsForSections, turns } from "#lib/rule/turns.ts";
-  import { turnOrderChecks } from "#lib/rule/turn-order.ts";
+  import { turnOrderChecks } from "../utils/turn-order.ts";
   import EditConfirm from "./EditConfirm.svelte";
   import StepHead from "../../frame/StepHead.svelte";
   import SectionBand from "./SectionBand.svelte";
-  import Player from "../../../explore/components/Player.svelte";
+  import Player from "../../../shared/components/Player.svelte";
   import Transcript from "./Transcript.svelte";
   import TurnMenu from "./TurnMenu.svelte";
   import TurnChecks from "./TurnChecks.svelte";

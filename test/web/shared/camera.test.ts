@@ -1,7 +1,7 @@
 // 畫布的視角：縮放、移動、文章欄和討論點的圖放進空白、拖曳之後拉回來
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { between, boundsOf, centerColumn, centerOn, clampView, firstView, fitView, graphView, isPhone, READABLE_K, zoomAt } from '#lib/web/explore/utils/camera.ts';
+import { between, boundsOf, centerColumn, centerOn, clampView, firstView, fitView, graphView, isPhone, READABLE_K, zoomAt } from '#lib/web/shared/utils/camera.ts';
 
 test('view maths: fit, zoom around a point, clamp, center and ease', () => {
   const fit = fitView({ x: 0, y: 0, w: 1000, h: 4000 }, { w: 1000, h: 820 }, { pad: 10 });

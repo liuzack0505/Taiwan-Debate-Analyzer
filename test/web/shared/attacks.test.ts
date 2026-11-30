@@ -1,6 +1,6 @@
 // 攻擊矩陣每一格的內容：時間順序、回應（被攻擊的人回應這句攻擊的單位，任何類別）、沒有回應、空的一格、手動改類別
 import { expect, test } from 'vitest';
-import { attackPairs, attacksOf } from '#lib/rule/attacks.ts';
+import { attackPairs, attacksOf } from '#lib/web/shared/utils/attacks.ts';
 import type { Label, Sentence } from '#lib/definition/type/unit.ts';
 
 const s = (id: string, idx: number, speaker: string, start: number): Sentence => ({ id, idx, speaker, start, end: start + 3, text: `句子${id}`, cue: idx });

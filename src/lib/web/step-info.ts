@@ -1,5 +1,5 @@
 // 每一步卡片上的說明文字（句數、輪數、花費的粗估）：純函式，AppState 用 $derived 呼叫，給它現在的狀態
-import { classifyEstimate, exchangeEstimate, formatEstimate, summaryEstimate, turnModelEstimate } from '#lib/rule/estimates.ts';
+import { classifyEstimate, exchangeEstimate, formatEstimate, summaryEstimate, turnModelEstimate } from './estimates.ts';
 import { capInputs, policyInputs } from '#lib/rule/policy.ts';
 import { exchangeTurns } from '#lib/rule/turns.ts';
 import type { Cue } from '#lib/definition/type/cue.ts';

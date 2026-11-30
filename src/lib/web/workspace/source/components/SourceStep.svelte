@@ -8,7 +8,7 @@
   import Thumb from "./Thumb.svelte";
   import StepHead from "../../frame/StepHead.svelte";
   import { fmtTime } from "#lib/rule/segment.ts";
-  import { formatUsd, TRANSCRIBE_USD_PER_HOUR, transcriptionCost } from "#lib/rule/estimates.ts";
+  import { formatUsd, TRANSCRIBE_USD_PER_HOUR, transcriptionCost } from "../../../estimates.ts";
   const app = getApp();
   const job = app.jobs.transcript;
 

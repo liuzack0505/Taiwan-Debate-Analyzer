@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { attacksOf } from '#lib/rule/attacks.ts';
+  import { attacksOf } from '../utils/attacks.ts';
   import type { Sentence } from '#lib/definition/type/unit.ts';
   import type { AnalysisView } from '../utils/analysis-view.ts';
   import type { Who } from '../../util.ts';

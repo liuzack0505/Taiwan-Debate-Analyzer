@@ -1,7 +1,9 @@
 // 伺服器和網頁共用的資料形狀（和 data/<uuid>/ 裡存的檔案一致）：一筆分析（run）：來源、候選人、五個步驟的狀態、進度。
+import type { STAGES } from '../stages.ts';
 import type { Candidate } from './speaker.ts';
 
-export type StageName = 'transcript' | 'speakers' | 'units' | 'analysis' | 'summary';
+/** 五個步驟的名字：從 STAGES（definition/stages.ts）來，名字只寫在那裡 */
+export type StageName = (typeof STAGES)[number];
 
 export type StageStatus = 'pending' | 'running' | 'done' | 'failed';
 

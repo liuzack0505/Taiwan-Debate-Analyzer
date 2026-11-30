@@ -7,7 +7,7 @@ import type { Cue } from '#lib/definition/type/cue.ts';
 import type { Candidate, Mark } from '#lib/definition/type/speaker.ts';
 import { badBody } from '../http.ts';
 import * as runs from '../runs.ts';
-import { refreshUnitsStage } from '../units.ts';
+import { refreshUnitsStage } from '../units-job.ts';
 import { MOD, OTHER, SKIP, segmentsFromMarks, speakersFromMarks, trimmedFlags, trimmedSeconds, validateMarks } from './speaker-marks.ts';
 
 export const MAX_SAVED_CANDIDATES = 12;

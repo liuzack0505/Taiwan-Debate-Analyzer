@@ -1,7 +1,7 @@
 <script lang="ts">
   import { getApp } from "../../context.ts";
   import { fmtTime } from "#lib/rule/segment.ts";
-  import { formatEstimate, unitSplitEstimate } from "#lib/rule/estimates.ts";
+  import { formatEstimate, unitSplitEstimate } from "../../estimates.ts";
   import StepHead from "../frame/StepHead.svelte";
   import StepProgress from "../frame/StepProgress.svelte";
   import { SvelteSet } from "svelte/reactivity";

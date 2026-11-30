@@ -1,6 +1,6 @@
 import type { RequestHandler } from './$types';
 import { badBody, readBody, respond } from '#lib/server/http.ts';
-import * as collections from '#lib/server/collections.ts';
+import * as collections from '#lib/server/collection-store.ts';
 
 // PUT { collection }：把這筆分析移到這個分區；collection 是 null 就是移到未歸類
 export const PUT: RequestHandler = ({ params, request }) =>

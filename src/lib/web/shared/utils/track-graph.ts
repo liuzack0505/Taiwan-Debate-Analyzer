@@ -1,6 +1,6 @@
 // 討論點的圖（TrackGraph）：單位疊成一疊一疊、排成一層一層，和方塊之間的線。純函式
 import type { Chain, GraphEdge } from '#lib/rule/exchanges.ts';
-import type { Size } from '../../explore/utils/camera.ts';
+import type { Size } from './camera.ts';
 
 export interface GraphBox {
   x: number;

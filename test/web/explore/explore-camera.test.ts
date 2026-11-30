@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { ExploreCamera, PANEL_COVER, type CameraIO } from '#lib/web/explore/states/explore-camera.svelte.ts';
 import { ExploreController, type ExploreIO } from '#lib/web/explore/states/explore-controller.svelte.ts';
-import { READABLE_K, type Rect, type View } from '#lib/web/explore/utils/camera.ts';
+import { READABLE_K, type Rect, type View } from '#lib/web/shared/utils/camera.ts';
 import { exchangeView, pointChains } from '#lib/rule/exchanges.ts';
 import type { Sentence, UnitLink } from '#lib/definition/type/unit.ts';
 import { viewOf } from '../../helpers/analysis-view.ts';
