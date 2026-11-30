@@ -6,8 +6,8 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { runBundle, type Bundle } from '../shared/publish.ts';
-import { analysedRun } from '../shared/saved-run.ts';
+import { runBundle, type Bundle } from '#lib/shared/publish.ts';
+import { analysedRun } from '#lib/shared/saved-run.ts';
 import * as runs from './runs.ts';
 import { readCollections, type Collection } from './collections.ts';
 

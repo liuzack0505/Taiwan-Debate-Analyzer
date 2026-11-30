@@ -3,9 +3,9 @@
 // 不用 DOM：畫布和影片換成記下呼叫的假 ExploreIO
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { SvelteMap } from 'svelte/reactivity';
-import { CLICK_WAIT, ExploreController, PLAY_AGAIN, type ExploreIO } from '../../src/lib/client/explore-controller.svelte.ts';
-import { exchangeView, pointChains } from '../../src/lib/shared/exchanges.ts';
-import type { Sentence, SummaryFile, UnitLink } from '../../src/lib/shared/types.ts';
+import { CLICK_WAIT, ExploreController, PLAY_AGAIN, type ExploreIO } from '#lib/client/explore-controller.svelte.ts';
+import { exchangeView, pointChains } from '#lib/shared/exchanges.ts';
+import type { Sentence, SummaryFile, UnitLink } from '#lib/shared/types.ts';
 import { viewOf } from '../helpers/analysis-view.ts';
 
 const u = (idx: number, speaker: string): Sentence => ({ id: `s${idx}`, idx, speaker, start: idx * 10, end: idx * 10 + 9, text: `第${idx}句`, cue: idx });

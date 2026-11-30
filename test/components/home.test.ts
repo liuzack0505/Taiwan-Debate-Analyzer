@@ -5,13 +5,13 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 const goto = vi.fn(async () => {});
 vi.mock('$app/navigation', () => ({ goto }));
 
-const { AppState } = await import('../../src/lib/client/app.svelte.ts');
-const { appContext } = await import('../../src/lib/client/context.ts');
+const { AppState } = await import('#lib/client/app.svelte.ts');
+const { appContext } = await import('#lib/client/context.ts');
 // 這個檔案自己的 AppState（不改全域的那一個），用 context 給元件
 const app = new AppState();
-const { default: HomeForm } = await import('../../src/lib/components/HomeForm.svelte');
-const { default: RunTile } = await import('../../src/lib/components/RunTile.svelte');
-const { default: RunTiles } = await import('../../src/lib/components/RunTiles.svelte');
+const { default: HomeForm } = await import('#lib/components/HomeForm.svelte');
+const { default: RunTile } = await import('#lib/components/RunTile.svelte');
+const { default: RunTiles } = await import('#lib/components/RunTiles.svelte');
 
 let target: HTMLElement;
 let comp: Record<string, unknown> | null = null;
@@ -123,7 +123,7 @@ test('tiles: the empty state, then one tile per run in the given (newest first) 
 });
 
 test('the home page shows the five steps as a plain numbered list with one line each, and none of them is a control', async () => {
-  const { default: HowSteps } = await import('../../src/lib/components/HowSteps.svelte');
+  const { default: HowSteps } = await import('#lib/components/HowSteps.svelte');
   comp = mount(HowSteps, { target, context: appContext(app) });
   flushSync();
   expect([...target.querySelectorAll('.how li p')].map((p) => p.textContent)).toEqual(['影片來源', '講者與段落', '切分單位', '逐句分類', '政見摘要']);

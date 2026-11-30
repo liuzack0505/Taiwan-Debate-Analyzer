@@ -2,7 +2,7 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
-const { Catalog } = await import('../../src/lib/client/catalog.svelte.ts');
+const { Catalog } = await import('#lib/client/catalog.svelte.ts');
 
 let calls: string[];
 let replies: Record<string, unknown>;

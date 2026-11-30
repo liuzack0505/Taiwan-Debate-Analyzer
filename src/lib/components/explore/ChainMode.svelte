@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { Sentence } from '../../shared/types.ts';
-  import type { Who } from '../../client/util.ts';
+  import type { Sentence } from '#lib/shared/types.ts';
+  import type { Who } from '#lib/client/util.ts';
   import RepliedUnits from '../RepliedUnits.svelte';
   import Switcher from './Switcher.svelte';
 

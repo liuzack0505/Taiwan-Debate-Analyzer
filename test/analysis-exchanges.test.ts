@@ -13,10 +13,10 @@ process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-exchang
 process.env.ANALYSIS_BATCH = '10';
 process.env.ANALYSIS_BATCH_DELAY_MS = '30';
 
-const runs = await import('../src/lib/server/runs.ts');
+const runs = await import('#lib/server/runs.ts');
 type FullRun = import('./helpers/saved-run.ts').FullRun;
-const { buildItems, startAnalysis } = await import('../src/lib/server/analysis.ts');
-const { exchangeView, sectionsFromTurns } = await import('../src/lib/shared/exchanges.ts');
+const { buildItems, startAnalysis } = await import('#lib/server/analysis.ts');
+const { exchangeView, sectionsFromTurns } = await import('#lib/shared/exchanges.ts');
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/taipei-debate-2026.json', import.meta.url), 'utf8')) as { turns: { row: number; speaker: string; text: string; act: string | null; section: 'statement' | 'cross' | 'question'; expectedParentRow: number | null }[] };
 const candidates = [
@@ -67,7 +67,7 @@ test('a media question and the cross-examination: links and points are saved, an
   const a = g.analysis;
   const built = buildItems({ transcript, speakers, groups: a.groups });
   const units = built.sents;
-  const links = new Map<string, import('../src/lib/shared/types.ts').UnitLink>(a.links);
+  const links = new Map<string, import('#lib/shared/types.ts').UnitLink>(a.links);
   // 每個單位（每一位說話者，主持人也算）都有一筆連線
   assert.equal(links.size, units.filter((u) => u.speaker !== 'trimmed').length);
   // 舊的結構都不存了：只有連線

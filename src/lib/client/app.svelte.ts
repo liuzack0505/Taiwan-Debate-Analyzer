@@ -13,18 +13,18 @@ import {
   segmentsFromMarks,
   SKIP,
   speakersFromMarks,
-} from '../shared/segment.ts';
-import { fillNumbers, moveCandidate, nextNumber } from '../shared/candidates.ts';
-import { trimEdit, withEdits, type LabelEdit } from '../shared/label-edits.ts';
-import { exchangeView, pointChains, pointsOf, type Section } from '../shared/exchanges.ts';
-import { unitPlan, type UnitPlan, type UnitsFile } from '../shared/units.ts';
+} from '#lib/shared/segment.ts';
+import { fillNumbers, moveCandidate, nextNumber } from '#lib/shared/candidates.ts';
+import { trimEdit, withEdits, type LabelEdit } from '#lib/shared/label-edits.ts';
+import { exchangeView, pointChains, pointsOf, type Section } from '#lib/shared/exchanges.ts';
+import { unitPlan, type UnitPlan, type UnitsFile } from '#lib/shared/units.ts';
 
 const EMPTY_PLAN: UnitPlan = { minChars: 0, turns: [], have: [], groups: null, complete: false, units: [], asked: 0, fallback: 0 };
-import { policyInputs, staleCandidates } from '../shared/policy.ts';
+import { policyInputs, staleCandidates } from '#lib/shared/policy.ts';
 import { analyzeInfo, redoExchangesInfo, speakersInfo, splitStatus, summaryInfo, type SplitState } from './step-info.ts';
-import type { Candidate, Cue, Label, Mark, Point, Progress, Segment, Sentence, SummaryFile, UnitLink } from '../shared/types.ts';
+import type { Candidate, Cue, Label, Mark, Point, Progress, Segment, Sentence, SummaryFile, UnitLink } from '#lib/shared/types.ts';
 import { Catalog, type RunSummary } from './catalog.svelte.ts';
-import { STAGES } from '../shared/stages.ts';
+import { STAGES } from '#lib/shared/stages.ts';
 import { liveView, type AnalysisView } from './analysis-view.ts';
 import { defaultStep, progressText, redoWarning, STEP_LABEL, type ResultsTab, type StepId, stepStates, type StepState } from './util.ts';
 import { StepJob, type LoadedRun } from './step-job.svelte.ts';
@@ -32,7 +32,7 @@ import { NewRun } from './new-run.svelte.ts';
 import { Assignment } from './assignment.svelte.ts';
 import { Results } from './results.svelte.ts';
 import { DebouncedSave } from './debounced-save.svelte.ts';
-import { unitsAsAnalysed, type SavedRun } from '../shared/saved-run.ts';
+import { unitsAsAnalysed, type SavedRun } from '#lib/shared/saved-run.ts';
 import { api, labeled, whoOf } from './util.ts';
 
 type Split = SplitState;

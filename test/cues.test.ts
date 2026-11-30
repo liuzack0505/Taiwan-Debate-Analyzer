@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { cuesFromChars, toTraditional } from '../src/lib/server/cues.ts';
+import { cuesFromChars, toTraditional } from '#lib/server/cues.ts';
 
 // 把「文字（含標點）」做成 chars：每個字 0.1 秒，從 t0 開始
 function charsOf(text: string, t0 = 0) {

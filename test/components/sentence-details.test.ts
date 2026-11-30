@@ -1,9 +1,9 @@
 // 發言清單的細項欄位：依類別顯示主題／攻擊對象／防禦方式（可以改，onEdit）
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { labeled, whoOf } from '../../src/lib/client/util.ts';
-import SentenceList from '../../src/lib/components/SentenceList.svelte';
-import type { Candidate, Label, Sentence } from '../../src/lib/shared/types.ts';
+import { labeled, whoOf } from '#lib/client/util.ts';
+import SentenceList from '#lib/components/SentenceList.svelte';
+import type { Candidate, Label, Sentence } from '#lib/shared/types.ts';
 
 const candidates: Candidate[] = [{ id: 'c1', number: 1, name: '林志明' }, { id: 'c2', number: 2, name: '陳美玲' }];
 const sent = (id: string, speaker = 'c1'): Sentence => ({ id, start: 1, end: 2, speaker, text: `句子${id}` }) as Sentence;

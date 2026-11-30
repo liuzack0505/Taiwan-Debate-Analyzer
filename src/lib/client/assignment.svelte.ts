@@ -1,11 +1,11 @@
 // 第 2 步「講者與段落」在網頁上的狀態：逐字稿（加上略過的標記）、候選人和主持人、使用者標的換人點、每個 cue 的講者、
 // 段落種類、找候選人和講者模型的建議、改了之後 0.6 秒才存的講者檔案，和「改了會讓分析作廢」的確認。
 // 換人點是唯一的來源：講者、段落和略過都從它算（applyTurnMarks）
-import { moveCandidate, nextNumber } from '../shared/candidates.ts';
-import type { Section } from '../shared/exchanges.ts';
-import type { SavedRun } from '../shared/saved-run.ts';
-import { markTrimmed, MOD, moveTurnPoint, placeTurnPoint, removeTurnPoint, segmentsFromMarks, speakersFromMarks } from '../shared/segment.ts';
-import type { Candidate, Cue, Mark, Segment } from '../shared/types.ts';
+import { moveCandidate, nextNumber } from '#lib/shared/candidates.ts';
+import type { Section } from '#lib/shared/exchanges.ts';
+import type { SavedRun } from '#lib/shared/saved-run.ts';
+import { markTrimmed, MOD, moveTurnPoint, placeTurnPoint, removeTurnPoint, segmentsFromMarks, speakersFromMarks } from '#lib/shared/segment.ts';
+import type { Candidate, Cue, Mark, Segment } from '#lib/shared/types.ts';
 import { DebouncedSave } from './debounced-save.svelte.ts';
 import { splitStatus, type SplitState } from './step-info.ts';
 import type { Api } from './step-job.svelte.ts';

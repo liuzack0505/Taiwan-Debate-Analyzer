@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
-  import type { AnalysisView, UnitCard as UnitCardFields } from '../../client/analysis-view.ts';
-  import { ExploreCamera } from '../../client/explore-camera.svelte.ts';
-  import { ExploreController } from '../../client/explore-controller.svelte.ts';
-  import type { Rect, Size } from '../../shared/camera.ts';
-  import { edgePath, paragraphs, placeCard } from '../../shared/explore.ts';
-  import { preview } from '../../shared/text.ts';
-    import { fmtTime } from '../../shared/segment.ts';
+  import type { AnalysisView, UnitCard as UnitCardFields } from '#lib/client/analysis-view.ts';
+  import { ExploreCamera } from '#lib/client/explore-camera.svelte.ts';
+  import { ExploreController } from '#lib/client/explore-controller.svelte.ts';
+  import type { Rect, Size } from '#lib/shared/camera.ts';
+  import { edgePath, paragraphs, placeCard } from '#lib/shared/explore.ts';
+  import { preview } from '#lib/shared/text.ts';
+    import { fmtTime } from '#lib/shared/segment.ts';
   import Composition from '../Composition.svelte';
   import Player from '../Player.svelte';
   import TrackGraph from '../TrackGraph.svelte';

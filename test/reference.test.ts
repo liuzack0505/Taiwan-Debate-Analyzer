@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { hasSentencePunctuation, parseReference, stripSpeakerLabel } from '../src/lib/shared/segment.ts';
+import { hasSentencePunctuation, parseReference, stripSpeakerLabel } from '#lib/shared/segment.ts';
 
 test('SRT: cues keep their start, end and text', () => {
   const srt = '1\n00:00:01,000 --> 00:00:03,500\n各位觀眾大家好。\n\n2\n00:00:04,000 --> 00:00:06,000\n歡迎收看。\n';

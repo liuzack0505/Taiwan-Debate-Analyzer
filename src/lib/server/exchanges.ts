@@ -7,10 +7,10 @@
 // setup 指到自己這一輪後面的單位），不通過就把原因告訴模型重問一次，還是不通過的欄位不用。
 // 提示詞只講原則，不放任何一場辯論的例子：它要能用在任何形式的辯論。好不好由使用者看圖決定
 import './env.ts';
-import { ROLE_NAME } from '../shared/candidates.ts';
-import { sectionAt, type Section, type SectionKind } from '../shared/exchanges.ts';
-import { exchangeTurns } from '../shared/turns.ts';
-import type { ReplyLink, Sentence, UnitLink } from '../shared/types.ts';
+import { ROLE_NAME } from '#lib/shared/candidates.ts';
+import { sectionAt, type Section, type SectionKind } from '#lib/shared/exchanges.ts';
+import { exchangeTurns } from '#lib/shared/turns.ts';
+import type { ReplyLink, Sentence, UnitLink } from '#lib/shared/types.ts';
 import { askChecked, modelsOn, type ChatInput } from './model-call.ts';
 import { settingNum, settingText } from './settings.ts';
 

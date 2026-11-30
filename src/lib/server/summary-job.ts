@@ -2,10 +2,10 @@
 // 一位候選人一位候選人做，每做完一位就存進 data/<uuid>/summary.json，所以取消、失敗或伺服器被停掉，已經做完的都還在。
 // 它只讀分析的結果（標記、類別、使用者手動改的類別），完全不改分析。
 import './env.ts';
-import { policyInputs } from '../shared/policy.ts';
-import type { Run, SummaryCandidate, SummaryFile } from '../shared/types.ts';
-import { candidateLabels } from '../shared/candidates.ts';
-import { analysedRun, effectiveLabels, unitsAsAnalysed } from '../shared/saved-run.ts';
+import { policyInputs } from '#lib/shared/policy.ts';
+import type { Run, SummaryCandidate, SummaryFile } from '#lib/shared/types.ts';
+import { candidateLabels } from '#lib/shared/candidates.ts';
+import { analysedRun, effectiveLabels, unitsAsAnalysed } from '#lib/shared/saved-run.ts';
 import { summarizeCandidate } from './policy-summary.ts';
 import * as runs from './runs.ts';
 import { settingNum } from './settings.ts';

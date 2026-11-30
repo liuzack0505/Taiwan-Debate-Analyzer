@@ -7,7 +7,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
-import type { Progress } from '../shared/types.ts';
+import type { Progress } from '#lib/shared/types.ts';
 
 export type OnProgress = (p: Progress) => void;
 

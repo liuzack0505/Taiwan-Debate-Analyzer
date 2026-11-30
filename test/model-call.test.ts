@@ -1,8 +1,8 @@
 // model-call.ts：假模型的接口、問了再檢查（答案不對就把它和原因送回去重問）、花費加總、什麼時候送請求
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'vitest';
-import { askChecked, chatFull, FIX_PROMPT, mockMode, ModelCallError, modelsOn, setModelAdapter } from '../src/lib/server/model-call.ts';
-import { isMock } from '../src/lib/server/jev.ts';
+import { askChecked, chatFull, FIX_PROMPT, mockMode, ModelCallError, modelsOn, setModelAdapter } from '#lib/server/model-call.ts';
+import { isMock } from '#lib/server/jev.ts';
 import { fakeModel, textOf } from './helpers/model.ts';
 
 const env = { ...process.env };

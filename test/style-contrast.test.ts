@@ -78,7 +78,7 @@ test('keyboard focus keeps a visible ring in the reading surfaces', () => {
 
 // 段落的記號只用灰色（不用色相），才不會看成候選人的顏色或強調色；每一種都和每位候選人的顏色差很多
 test('the section marks are grey and unlike every candidate colour', async () => {
-  const { PALETTE } = await import('../src/lib/client/util.ts');
+  const { PALETTE } = await import('#lib/client/util.ts');
   const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   for (const vars of [light, dark]) {
     for (const k of ['sec-statement', 'sec-ink']) {

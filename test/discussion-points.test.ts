@@ -2,12 +2,12 @@
 // 討論線的標題（分析不再用，函式還在）：給模型的討論線、請求、檢查、重問一次、沒有標題時用開頭的字、沒有模型時的討論線
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { cutTitle, finishPoints, issueInput, issuePoints, ISSUE_REQUEST, ISSUE_SYSTEM, plainPoints, POINT_TITLE_MAX, validateIssues, withContext } from '../src/lib/server/discussion-points.ts';
-import type { ChatAdapter as ChatFn } from '../src/lib/server/model-call.ts';
+import { cutTitle, finishPoints, issueInput, issuePoints, ISSUE_REQUEST, ISSUE_SYSTEM, plainPoints, POINT_TITLE_MAX, validateIssues, withContext } from '#lib/server/discussion-points.ts';
+import type { ChatAdapter as ChatFn } from '#lib/server/model-call.ts';
 import { usingModel } from './helpers/model.ts';
-import { ModelCallError } from '../src/lib/server/model-call.ts';
-import { exchangeView } from '../src/lib/shared/exchanges.ts';
-import type { Sentence, UnitLink } from '../src/lib/shared/types.ts';
+import { ModelCallError } from '#lib/server/model-call.ts';
+import { exchangeView } from '#lib/shared/exchanges.ts';
+import type { Sentence, UnitLink } from '#lib/shared/types.ts';
 
 const re = (...to: string[]): UnitLink => ({ replies: to.map((unit) => ({ unit, spans: [] })) });
 // other s0 問兩件事、c1 s1（午餐）s2（機場）、c2 s3（兩件事）、c1 s4 攻擊、c2 s5 回應、c1 s6 反應、c1 s7 沒人回應的問題、mod s8

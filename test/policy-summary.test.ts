@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import type { PolicyInput } from '../src/lib/shared/policy.ts';
-import { ModelCallError, type ChatInput } from '../src/lib/server/model-call.ts';
+import type { PolicyInput } from '#lib/shared/policy.ts';
+import { ModelCallError, type ChatInput } from '#lib/server/model-call.ts';
 import { textOf, usingModel } from './helpers/model.ts';
-import { MAX_CHARS, MAX_SENTENCES, buildMessages, capInputs, summarizeCandidate, validateSummary } from '../src/lib/server/policy-summary.ts';
+import { MAX_CHARS, MAX_SENTENCES, buildMessages, capInputs, summarizeCandidate, validateSummary } from '#lib/server/policy-summary.ts';
 
 const inp = (n: number, extra: Partial<PolicyInput> = {}): PolicyInput => ({ id: `s${n}`, time: n * 65, text: `第${n}句政見`, ...extra });
 const inputs = [inp(1), inp(2), inp(3)];
@@ -123,7 +123,7 @@ test('summarizeCandidate sends the capped sentences and reports them, and uses O
 });
 
 test('chatFull sends the model given in its options instead of the default', async () => {
-  const { chatFull } = await import('../src/lib/server/model-call.ts');
+  const { chatFull } = await import('#lib/server/model-call.ts');
   process.env.OPENROUTER_API_KEY = 'k';
   let body: { model?: string } = {};
   const fetchImpl = async (_url: string, init: { body: string }) => {

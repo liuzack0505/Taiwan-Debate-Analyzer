@@ -1,6 +1,6 @@
 // 假的「整理討論點」模型在最下面（fakePointsChat）。
 // 假的「找交鋒」模型：讀請求裡這一輪的 cue 範圍和單位開頭，回答每個單位的連線（預設都沒有連線，或用 pick 決定）；記下每個請求
-import type { CallOptions, ChatInput, ChatResult } from '../../src/lib/server/model-call.ts';
+import type { CallOptions, ChatInput, ChatResult } from '#lib/server/model-call.ts';
 
 export interface TurnAsk {
   /** 這一輪每個單位的 cue 範圍 */

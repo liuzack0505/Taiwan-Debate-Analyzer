@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getApp } from '../client/context.ts';
+  import { getApp } from '#lib/client/context.ts';
   import PolicySummary from './PolicySummary.svelte';
   import StepHead from './StepHead.svelte';
   import StepProgress from './StepProgress.svelte';

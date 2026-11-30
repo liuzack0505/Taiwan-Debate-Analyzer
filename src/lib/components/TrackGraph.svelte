@@ -1,12 +1,12 @@
 <script lang="ts">
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-  import type { PointChain } from '../shared/exchanges.ts';
-  import { graphPath, layoutGraph, stackGraph, type GraphBox } from '../shared/track-graph.ts';
-  import { markSpans } from '../shared/text.ts';
-  import { fmtTime } from '../shared/segment.ts';
-  import { speakingOrder } from '../shared/turns.ts';
-  import type { Sentence } from '../shared/types.ts';
-  import type { Who } from '../client/util.ts';
+  import type { PointChain } from '#lib/shared/exchanges.ts';
+  import { graphPath, layoutGraph, stackGraph, type GraphBox } from '#lib/shared/track-graph.ts';
+  import { markSpans } from '#lib/shared/text.ts';
+  import { fmtTime } from '#lib/shared/segment.ts';
+  import { speakingOrder } from '#lib/shared/turns.ts';
+  import type { Sentence } from '#lib/shared/types.ts';
+  import type { Who } from '#lib/client/util.ts';
 
   // 一條討論線畫成圖：一個方塊是一個單位（全文都看得到），一條線是一個回應（從被回應的單位到回應的單位），虛線是鋪陳。
   // 一個單位裡不同的問題被不同的單位回應：它下面有幾個方塊。一個單位回應兩個單位：它上面有兩條線。

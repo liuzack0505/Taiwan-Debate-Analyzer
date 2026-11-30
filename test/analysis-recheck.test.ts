@@ -34,20 +34,20 @@ process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-recheck
 process.env.ANALYSIS_BATCH = '10';
 after(() => fake.close());
 
-const runs = await import('../src/lib/server/runs.ts');
+const runs = await import('#lib/server/runs.ts');
 const { fakeModel, routeModel, textOf } = await import('./helpers/model.ts');
 type Routes = Parameters<typeof routeModel>[0];
 // 所有語言模型的請求都到這個假模型，依步驟交給 routes 裡的假模型（沒有給的步驟：像沒有金鑰一樣失敗）
 const routes: Routes = {};
 fakeModel(routeModel(routes));
 type FullRun = import('./helpers/saved-run.ts').FullRun;
-type Cue = import('../src/lib/shared/types.ts').Cue;
-type Candidate = import('../src/lib/shared/types.ts').Candidate;
-const { startAnalysis } = await import('../src/lib/server/analysis.ts');
-const links = await import('../src/lib/server/exchanges.ts');
-const pointsMod = await import('../src/lib/server/discussion-points.ts');
-const recheck = await import('../src/lib/server/recheck.ts');
-const split = await import('../src/lib/server/unit-split.ts');
+type Cue = import('#lib/shared/types.ts').Cue;
+type Candidate = import('#lib/shared/types.ts').Candidate;
+const { startAnalysis } = await import('#lib/server/analysis.ts');
+const links = await import('#lib/server/exchanges.ts');
+const pointsMod = await import('#lib/server/discussion-points.ts');
+const recheck = await import('#lib/server/recheck.ts');
+const split = await import('#lib/server/unit-split.ts');
 
 const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.meta.url), 'utf8')) as { cues: Cue[]; candidates: { name: string; number?: number | null }[] };
 const truth: string[] = JSON.parse(readFileSync(new URL('../scripts/sample-truth.json', import.meta.url), 'utf8'));

@@ -1,10 +1,10 @@
 // 講者模型：每個說話段的講者和段落種類。模型呼叫換成假的；沒有金鑰或模擬模式不送請求
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'vitest';
-import { DEFAULT_MODEL, modelName, ModelCallError, type ChatInput } from '../src/lib/server/model-call.ts';
+import { DEFAULT_MODEL, modelName, ModelCallError, type ChatInput } from '#lib/server/model-call.ts';
 import { textOf, usingModel } from './helpers/model.ts';
-import { buildTurnMessages, nameTurns, suggestTurns, TURN_BATCH, validateNames } from '../src/lib/server/turn-names.ts';
-import { voiceTurns, type VoiceTurn } from '../src/lib/server/voices.ts';
+import { buildTurnMessages, nameTurns, suggestTurns, TURN_BATCH, validateNames } from '#lib/server/turn-names.ts';
+import { voiceTurns, type VoiceTurn } from '#lib/server/voices.ts';
 import { tvbs } from './helpers/debate.ts';
 
 const cands = [{ id: 'c1', name: '沈伯洋' }, { id: 'c2', name: '蔣萬安' }];

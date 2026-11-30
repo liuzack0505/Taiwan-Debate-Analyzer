@@ -1,8 +1,8 @@
 // 下載的內容：JSON 帶著政見摘要，CSV 不變
 import { expect, test } from 'vitest';
-import { AppState } from '../../src/lib/client/app.svelte.ts';
-import { exportPayload, exportRows } from '../../src/lib/client/export.ts';
-import type { Label, Sentence, SummaryFile } from '../../src/lib/shared/types.ts';
+import { AppState } from '#lib/client/app.svelte.ts';
+import { exportPayload, exportRows } from '#lib/client/export.ts';
+import type { Label, Sentence, SummaryFile } from '#lib/shared/types.ts';
 
 const label = (id: string): Label => ({ id, function: 'acclaim', functionConfidence: 0.9, functionProbs: {}, topic: 'policy', topicConfidence: 0.9, target: 'none', targetConfidence: 0.9, defenseType: 'not_defense', defenseConfidence: 0.9 });
 function appWith(summary: SummaryFile | null) {

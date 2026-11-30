@@ -1,8 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import type { RunSummary } from '../client/catalog.svelte.ts';
-  import { getApp } from '../client/context.ts';
-  import { RUN_DRAG, COLLECTION_NAME_MAX, UNSORTED, type Group } from '../shared/collections.ts';
+  import type { RunSummary } from '#lib/client/catalog.svelte.ts';
+  import { getApp } from '#lib/client/context.ts';
+  import { RUN_DRAG, COLLECTION_NAME_MAX, UNSORTED, type Group } from '#lib/shared/collections.ts';
   const app = getApp();
 
   // 首頁左邊的分區清單：點一下看那一區；把分析卡片拖到分區名字上就移過去；拖分區名字改順序；

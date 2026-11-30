@@ -3,9 +3,9 @@
 // 用法：node --env-file=.env --experimental-strip-types scripts/measure-units.ts [--gold hand|claude]
 //   hand（預設）：人工切的 5 輪；claude：Claude 切的整場辯論（每一輪發言，包括主持人）。SPLIT_MODEL 可以換模型（預設 anthropic/claude-haiku-5.5）
 import { claudeUnits, debate as fixture, handUnits } from '../test/helpers/debate.ts';
-import { splitModel, splitTurn, type SplitTurn } from '../src/lib/server/unit-split.ts';
-import { buildSentences, unitStarts } from '../src/lib/shared/segment.ts';
-import type { Cue } from '../src/lib/shared/types.ts';
+import { splitModel, splitTurn, type SplitTurn } from '#lib/server/unit-split.ts';
+import { buildSentences, unitStarts } from '#lib/shared/segment.ts';
+import type { Cue } from '#lib/shared/types.ts';
 
 
 // 像雲端辨識那樣：每個標點後面切成一段

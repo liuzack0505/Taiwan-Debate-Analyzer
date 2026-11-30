@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Rect, Size, View } from '../../shared/camera.ts';
+  import type { Rect, Size, View } from '#lib/shared/camera.ts';
 
   // 小地圖：整個畫布縮小（寬和高各自縮放，長長的逐字稿也放得下）。段落是細條（講者顏色），段落種類是底色，
   // 選了的鏈或主張的單位有記號，框是目前看得到的地方；點或拖曳就把畫布移到那裡

@@ -3,15 +3,15 @@
 // 用真的 app 狀態，fetch 換成假的
 import { flushSync, mount, unmount } from 'svelte';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import type { Label, Sentence, UnitLink } from '../../src/lib/shared/types.ts';
-import { SECTION_LABELS } from '../../src/lib/shared/labels.ts';
+import type { Label, Sentence, UnitLink } from '#lib/shared/types.ts';
+import { SECTION_LABELS } from '#lib/shared/labels.ts';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
-const { AppState } = await import('../../src/lib/client/app.svelte.ts');
-const { appContext } = await import('../../src/lib/client/context.ts');
+const { AppState } = await import('#lib/client/app.svelte.ts');
+const { appContext } = await import('#lib/client/context.ts');
 // 這個檔案自己的 AppState（不改全域的那一個），用 context 給元件
 const app = new AppState();
-const { default: ExplorePage } = await import('../../src/lib/components/explore/ExplorePage.svelte');
+const { default: ExplorePage } = await import('#lib/components/explore/ExplorePage.svelte');
 
 // 林志明問（s0），陳美玲答兩句（s1、s2），林志明質疑第一句（s3），陳美玲再答（s4：回應 s3，也回應 s0，有兩個上層）。
 // s5 是林志明的攻擊，s6 回應它。s7 是沒有人回答的問題（一開始不在討論點裡）。

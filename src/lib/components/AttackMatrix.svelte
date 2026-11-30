@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { attacksOf } from '../shared/attacks.ts';
-  import type { Sentence } from '../shared/types.ts';
-  import type { AnalysisView } from '../client/analysis-view.ts';
-  import type { Who } from '../client/util.ts';
+  import { attacksOf } from '#lib/shared/attacks.ts';
+  import type { Sentence } from '#lib/shared/types.ts';
+  import type { AnalysisView } from '#lib/client/analysis-view.ts';
+  import type { Who } from '#lib/client/util.ts';
   import Badge from './Badge.svelte';
 
   // 「攻擊誰」矩陣：每一格是攻擊者攻擊對象的句數；有攻擊的格子可以點（onCell），selected 標出選到的格子。

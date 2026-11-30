@@ -1,10 +1,10 @@
 // 找候選人、講者模型和政見摘要用同一個模型：OPENROUTER_MODEL 改一次，三步都換；沒設就是 Claude Haiku 5.5
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'vitest';
-import { summarizeCandidate } from '../src/lib/server/policy-summary.ts';
-import { chatFull, setModelAdapter, type FetchLike } from '../src/lib/server/model-call.ts';
-import { identifyCandidates } from '../src/lib/server/speakers.ts';
-import { nameTurns } from '../src/lib/server/turn-names.ts';
+import { summarizeCandidate } from '#lib/server/policy-summary.ts';
+import { chatFull, setModelAdapter, type FetchLike } from '#lib/server/model-call.ts';
+import { identifyCandidates } from '#lib/server/speakers.ts';
+import { nameTurns } from '#lib/server/turn-names.ts';
 
 const keys = ['MOCK', 'TYPESAFE_API_KEY', 'OPENROUTER_API_KEY', 'OPENROUTER_MODEL'] as const;
 let saved: Record<string, string | undefined>;

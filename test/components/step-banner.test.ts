@@ -1,8 +1,8 @@
 // 步驟列：五個步驟、每步前面的圓形（打勾／實心／灰色／進行中／失敗）、沒有狀態文字、做完的步驟有重做
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { type StepId, stepStates } from '../../src/lib/client/util.ts';
-import StepBanner from '../../src/lib/components/StepBanner.svelte';
+import { type StepId, stepStates } from '#lib/client/util.ts';
+import StepBanner from '#lib/components/StepBanner.svelte';
 
 let target: HTMLElement;
 let comp: Record<string, unknown> | null = null;

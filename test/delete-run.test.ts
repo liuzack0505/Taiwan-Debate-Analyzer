@@ -10,8 +10,8 @@ import { loose } from './helpers/saved-run.ts';
 const base = mkdtempSync(path.join(tmpdir(), 'debate-delete-'));
 process.env.DATA_DIR = path.join(base, 'data');
 process.env.EXAMPLES_DIR = path.join(base, 'examples');
-const runs = await import('../src/lib/server/runs.ts');
-const { state } = await import('../src/lib/server/state.ts');
+const runs = await import('#lib/server/runs.ts');
+const { state } = await import('#lib/server/state.ts');
 
 const source = { kind: 'youtube' as const, url: 'https://youtu.be/dQw4w9WgXcQ', videoId: 'dQw4w9WgXcQ', title: 'T' };
 const folder = (id: string) => path.join(runs.runsDir(), id);

@@ -1,10 +1,10 @@
 // 政見摘要元件：只依傳進來的資料畫，按鈕和時間按鈕只回報（不呼叫 API）
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { AppState } from '../../src/lib/client/app.svelte.ts';
+import { AppState } from '#lib/client/app.svelte.ts';
 import { viewOf } from '../helpers/analysis-view.ts';
-import PolicySummary from '../../src/lib/components/PolicySummary.svelte';
-import type { Candidate, Sentence, SummaryFile } from '../../src/lib/shared/types.ts';
+import PolicySummary from '#lib/components/PolicySummary.svelte';
+import type { Candidate, Sentence, SummaryFile } from '#lib/shared/types.ts';
 
 const candidates: Candidate[] = [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: 2, name: '乙' }, { id: 'c3', number: 3, name: '丙' }];
 const sentences: Sentence[] = ['先蓋捷運', '增加托育中心', '補助租屋', '降低房價'].map((text, i) => ({ id: `s${i}`, idx: i, speaker: 'c1', start: 65 * (i + 1), end: 65 * (i + 1) + 5, text, cue: i }));

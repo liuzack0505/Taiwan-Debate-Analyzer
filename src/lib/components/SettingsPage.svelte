@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getApp } from '../client/context.ts';
-  import { api } from '../client/util.ts';
+  import { getApp } from '#lib/client/context.ts';
+  import { api } from '#lib/client/util.ts';
   const app = getApp();
 
   // 設定頁（依設計稿的「設定」）：API 金鑰、模型、流程參數三區，最後一列寫還有幾項沒存。

@@ -3,9 +3,9 @@
 // 會呼叫 OpenRouter（要 OPENROUTER_API_KEY 和 TYPESAFE_API_KEY，不能是模擬模式）。
 // 用法：node --experimental-strip-types scripts/measure-turns.ts [模型]
 import { debate, tvbs } from '../test/helpers/debate.ts';
-import { modelName } from '../src/lib/server/model-call.ts';
-import { canName, nameTurns } from '../src/lib/server/turn-names.ts';
-import { marksFromTurns, voiceTurns } from '../src/lib/server/voices.ts';
+import { modelName } from '#lib/server/model-call.ts';
+import { canName, nameTurns } from '#lib/server/turn-names.ts';
+import { marksFromTurns, voiceTurns } from '#lib/server/voices.ts';
 
 if (process.argv[2]) process.env.OPENROUTER_MODEL = process.argv[2];
 if (!canName()) throw new Error('沒有金鑰或在模擬模式：講者模型不會被呼叫');

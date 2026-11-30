@@ -1,8 +1,8 @@
 // 元件測試用的分析（AnalysisView）：只給測試要的欄位，其他用預設值補上
-import { attacksIn, type AnalysisView, type ViewLabel } from '../../src/lib/client/analysis-view.ts';
-import { labeled, whoOf } from '../../src/lib/client/util.ts';
-import { exchangeView } from '../../src/lib/shared/exchanges.ts';
-import type { Candidate, Sentence } from '../../src/lib/shared/types.ts';
+import { attacksIn, type AnalysisView, type ViewLabel } from '#lib/client/analysis-view.ts';
+import { labeled, whoOf } from '#lib/client/util.ts';
+import { exchangeView } from '#lib/shared/exchanges.ts';
+import type { Candidate, Sentence } from '#lib/shared/types.ts';
 
 export interface ViewOver extends Partial<Omit<AnalysisView, 'labels' | 'byId' | 'attacks'>> {
   /** 候選人（沒給 cands 和 who 就從這裡算） */

@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { fmtTime } from '../../shared/segment.ts';
-  import type { Paragraph } from '../../shared/explore.ts';
-  import type { Who } from '../../client/util.ts';
-  import { FN_VAR } from '../../client/util.ts';
-  import { tapTwice } from '../../client/double-tap.ts';
+  import { fmtTime } from '#lib/shared/segment.ts';
+  import type { Paragraph } from '#lib/shared/explore.ts';
+  import type { Who } from '#lib/client/util.ts';
+  import { FN_VAR } from '#lib/client/util.ts';
+  import { tapTwice } from '#lib/client/double-tap.ts';
 
   // 探索頁的逐字稿：像一篇文章，一段是一位講者連續說的話；段落種類換的地方有標題。
   // 每個單位是段落裡自己一行的文字，底線是它的類別顏色（只有候選人的單位有類別），可以點；連點兩下從那裡播影片（不會選到文字）。

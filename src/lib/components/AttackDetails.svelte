@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { fmtTime } from '../shared/segment.ts';
-  import type { AttackItem } from '../shared/attacks.ts';
-  import type { AnalysisView } from '../client/analysis-view.ts';
-  import { stepIndex } from '../shared/selection.ts';
-  import type { Who } from '../client/util.ts';
+  import { fmtTime } from '#lib/shared/segment.ts';
+  import type { AttackItem } from '#lib/shared/attacks.ts';
+  import type { AnalysisView } from '#lib/client/analysis-view.ts';
+  import { stepIndex } from '#lib/shared/selection.ts';
+  import type { Who } from '#lib/client/util.ts';
   import Badge from './Badge.svelte';
 
   // 矩陣某一格的詳細內容：這一格的攻擊一次看一句，附上對方的回應。只依傳進來的資料畫，不呼叫 API；

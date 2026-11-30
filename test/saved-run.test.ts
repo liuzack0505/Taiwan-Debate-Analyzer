@@ -11,14 +11,14 @@ import { analysisFile, full, savedRunOf, speakersFile } from './helpers/saved-ru
 process.env.MOCK = '1';
 process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-saved-run-')), 'data');
 
-const { analysedRun, effectiveLabels, speakerCues, unitsAsAnalysed } = await import('../src/lib/shared/saved-run.ts');
-const { marksFromSpeakers } = await import('../src/lib/shared/segment.ts');
-const runs = await import('../src/lib/server/runs.ts');
-const { buildItems, startAnalysis } = await import('../src/lib/server/analysis.ts');
-const { assignment } = await import('../src/lib/server/assignment.ts');
-type Cue = import('../src/lib/shared/types.ts').Cue;
-type Candidate = import('../src/lib/shared/types.ts').Candidate;
-type Label = import('../src/lib/shared/types.ts').Label;
+const { analysedRun, effectiveLabels, speakerCues, unitsAsAnalysed } = await import('#lib/shared/saved-run.ts');
+const { marksFromSpeakers } = await import('#lib/shared/segment.ts');
+const runs = await import('#lib/server/runs.ts');
+const { buildItems, startAnalysis } = await import('#lib/server/analysis.ts');
+const { assignment } = await import('#lib/server/assignment.ts');
+type Cue = import('#lib/shared/types.ts').Cue;
+type Candidate = import('#lib/shared/types.ts').Candidate;
+type Label = import('#lib/shared/types.ts').Label;
 
 const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.meta.url), 'utf8')) as { cues: Cue[]; candidates: { name: string; number?: number | null }[] };
 const truth: string[] = JSON.parse(readFileSync(new URL('../scripts/sample-truth.json', import.meta.url), 'utf8'));

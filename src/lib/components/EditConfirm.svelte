@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getApp } from '../client/context.ts';
+  import { getApp } from '#lib/client/context.ts';
   const app = getApp();
 
   // 「改動講者與段落會讓已完成的分析作廢」的確認列（改候選人或換人點時，這一筆已經有分析才會出現）。

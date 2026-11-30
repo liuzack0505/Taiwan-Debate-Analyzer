@@ -4,7 +4,7 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, test } from 'vitest';
-import { publicSettings, saveSettings, SETTINGS, settingKey, settingNum, settingText, updateEnvText, validateChanges } from '../src/lib/server/settings.ts';
+import { publicSettings, saveSettings, SETTINGS, settingKey, settingNum, settingText, updateEnvText, validateChanges } from '#lib/server/settings.ts';
 
 const names = SETTINGS.map((d) => d.env);
 let saved: Record<string, string | undefined>;

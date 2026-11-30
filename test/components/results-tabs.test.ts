@@ -1,17 +1,17 @@
 // 第 4 步的結果分成三個分頁：統計、單位、討論點。一次只顯示一個；方向鍵換分頁；分頁記在網址；「只看這 N 句」到單位分頁
 import { flushSync, mount, unmount } from 'svelte';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import type { Label, Sentence } from '../../src/lib/shared/types.ts';
-import { FUNCTION_LABELS, SECTION_LABELS } from '../../src/lib/shared/labels.ts';
+import type { Label, Sentence } from '#lib/shared/types.ts';
+import { FUNCTION_LABELS, SECTION_LABELS } from '#lib/shared/labels.ts';
 
 const goto = vi.fn(async (_url: string, _opts?: unknown) => {});
 vi.mock('$app/navigation', () => ({ goto: (url: string, opts?: unknown) => goto(url, opts) }));
-const { AppState } = await import('../../src/lib/client/app.svelte.ts');
-const { appContext } = await import('../../src/lib/client/context.ts');
+const { AppState } = await import('#lib/client/app.svelte.ts');
+const { appContext } = await import('#lib/client/context.ts');
 // 這個檔案自己的 AppState（不改全域的那一個），用 context 給元件
 const app = new AppState();
-const { default: Results } = await import('../../src/lib/components/Results.svelte');
-const { parseTab } = await import('../../src/lib/client/util.ts');
+const { default: Results } = await import('#lib/components/Results.svelte');
+const { parseTab } = await import('#lib/client/util.ts');
 
 const texts = ['請問捷運的錢從哪裡來？', '中央會補助。', '我的對手說錯了。', '我沒有說錯。'];
 const speakers = ['c1', 'c2', 'c1', 'c2'];

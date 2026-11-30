@@ -1,7 +1,7 @@
 // 討論點：讀全部的討論線（shared/exchanges.ts 的 tracks），請模型說出這場辯論爭了哪些事，每件事一個討論點（issuePoints）。
 // 沒有模型（模擬模式或沒有金鑰）時，每條線一個討論點，標題是它第一個單位開頭的字（plainPoints）。
-import { preview } from '../shared/text.ts';
-import type { Point, Sentence } from '../shared/types.ts';
+import { preview } from '#lib/shared/text.ts';
+import type { Point, Sentence } from '#lib/shared/types.ts';
 import { exchangeModel } from './exchanges.ts';
 import { askChecked, ModelCallError, type ChatInput } from './model-call.ts';
 

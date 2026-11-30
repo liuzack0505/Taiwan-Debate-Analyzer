@@ -1,8 +1,8 @@
 // 段落帶：每一輪發言一行，種類是存著的（講者模型建議的或使用者選的）；使用者改種類，交出整份段落（相鄰同一種併成一段，沒分類的不存）；不能分開一輪
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import SectionBand from '../../src/lib/components/SectionBand.svelte';
-import type { Section } from '../../src/lib/shared/exchanges.ts';
+import SectionBand from '#lib/components/SectionBand.svelte';
+import type { Section } from '#lib/shared/exchanges.ts';
 
 const cues = Array.from({ length: 10 }, (_, i) => ({ start: i * 10, end: i * 10 + 10, text: `第${i}段` }));
 const turns = [

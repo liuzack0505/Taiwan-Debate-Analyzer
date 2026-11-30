@@ -1,12 +1,12 @@
 // 回應的連線（src/lib/server/exchanges.ts）：輪次和 cue 的範圍、逐字稿、請求、檢查（cue 換成單位和句子的位置）、重問一次、模擬的連線、給複查的逐字稿
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { buildExchangeMessages, exchangeIndex, exchangeTranscript, exchangeTurn, EXCHANGE_REQUEST, EXCHANGE_SYSTEM, roleName, unitTranscript, validateTurn, type ExchangeUnit } from '../src/lib/server/exchanges.ts';
-import type { ChatAdapter as ChatFn } from '../src/lib/server/model-call.ts';
+import { buildExchangeMessages, exchangeIndex, exchangeTranscript, exchangeTurn, EXCHANGE_REQUEST, EXCHANGE_SYSTEM, roleName, unitTranscript, validateTurn, type ExchangeUnit } from '#lib/server/exchanges.ts';
+import type { ChatAdapter as ChatFn } from '#lib/server/model-call.ts';
 import { usingModel } from './helpers/model.ts';
-import { mockLinks } from '../src/lib/server/mock.ts';
-import { exchangeView } from '../src/lib/shared/exchanges.ts';
-import { ModelCallError } from '../src/lib/server/model-call.ts';
+import { mockLinks } from '#lib/server/mock.ts';
+import { exchangeView } from '#lib/shared/exchanges.ts';
+import { ModelCallError } from '#lib/server/model-call.ts';
 
 // cue：0-1 主持人 s0；2-3 甲 s1、4 甲 s2；5 略過 s3；6 甲 s4；7-8 乙 s5、9 乙 s6
 const units: ExchangeUnit[] = [

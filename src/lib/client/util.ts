@@ -1,8 +1,8 @@
 // 網頁共用的小工具：呼叫 API、講者的標籤與顏色、進度文字。
-import { ROLE_NAME } from '../shared/candidates.ts';
-import { MOD } from '../shared/segment.ts';
-import { laterStages, STAGE_LABEL, STAGES } from '../shared/stages.ts';
-import type { Candidate, Progress } from '../shared/types.ts';
+import { ROLE_NAME } from '#lib/shared/candidates.ts';
+import { MOD } from '#lib/shared/segment.ts';
+import { laterStages, STAGE_LABEL, STAGES } from '#lib/shared/stages.ts';
+import type { Candidate, Progress } from '#lib/shared/types.ts';
 
 // 候選人的顏色（設計稿的降低飽和度色票）刻意避開臺灣政黨的代表色（民進黨綠、國民黨藍、民眾黨白／青綠）
 export const PALETTE = ['#8b7bab', '#b8829a', '#6f93ab', '#a39a7a', '#8f8aa8', '#a98d8d', '#9c8f7a', '#7f93a3'];

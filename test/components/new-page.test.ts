@@ -7,8 +7,8 @@ const pageState = { url: new URL('http://localhost/new') };
 vi.mock('$app/navigation', () => ({ goto }));
 vi.mock('$app/state', () => ({ page: pageState }));
 
-const { AppState } = await import('../../src/lib/client/app.svelte.ts');
-const { appContext } = await import('../../src/lib/client/context.ts');
+const { AppState } = await import('#lib/client/app.svelte.ts');
+const { appContext } = await import('#lib/client/context.ts');
 // 這個檔案自己的 AppState（不改全域的那一個），用 context 給元件
 const app = new AppState();
 const { default: NewPage } = await import('../../src/routes/new/+page.svelte');

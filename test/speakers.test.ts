@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import type { ChatMessage } from '../src/lib/server/model-call.ts';
-import { chatFull, type ChatInput } from '../src/lib/server/model-call.ts';
+import type { ChatMessage } from '#lib/server/model-call.ts';
+import { chatFull, type ChatInput } from '#lib/server/model-call.ts';
 import { textOf, usingModel } from './helpers/model.ts';
-import { identifyCandidates, marksFromSpeakers, openingCues, segmentsFromMarks, speakersFromMarks, stripHonorific, trimmedFlags, trimmedSeconds, validateCandidates, validateMarks } from '../src/lib/server/speakers.ts';
+import { identifyCandidates, marksFromSpeakers, openingCues, segmentsFromMarks, speakersFromMarks, stripHonorific, trimmedFlags, trimmedSeconds, validateCandidates, validateMarks } from '#lib/server/speakers.ts';
 
 // 目標影片說明裡的時間表（原樣）
 const DESC = `主持人：李進勇 主任委員

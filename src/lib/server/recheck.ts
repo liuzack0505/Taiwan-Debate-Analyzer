@@ -3,7 +3,7 @@
 // 回答要通過檢查（每個項目剛好一次、問的欄位都有答案、答案是那一題的選項）；不通過就把原因告訴模型重問一次，
 // 還是不通過的欄位留著 Jev 的答案。網路、金鑰、取消直接丟出去：分析失敗，接續時只問還沒問過的。
 import './env.ts';
-import type { Label, RecheckField } from '../shared/types.ts';
+import type { Label, RecheckField } from '#lib/shared/types.ts';
 import { pool } from './pool.ts';
 import type { Question } from './questions.ts';
 import { canExchange } from './exchanges.ts';

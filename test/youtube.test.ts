@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { parseVideoId } from '../src/lib/server/youtube.ts';
+import { parseVideoId } from '#lib/server/youtube.ts';
 
 test('parseVideoId reads watch, short, live, shorts and embed links and a bare id', () => {
   assert.equal(parseVideoId('https://www.youtube.com/watch?v=abcdefghijk'), 'abcdefghijk');

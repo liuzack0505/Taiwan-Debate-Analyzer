@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'vitest';
-import { mergeSources, normalizeMarks } from '../src/lib/server/source.ts';
-import { parseReference } from '../src/lib/shared/segment.ts';
-import type { Cue } from '../src/lib/shared/types.ts';
+import { mergeSources, normalizeMarks } from '#lib/server/source.ts';
+import { parseReference } from '#lib/shared/segment.ts';
+import type { Cue } from '#lib/shared/types.ts';
 
 const MARKS = '，。？！、；：';
 // 把「文字（含標點）」做成雲端辨識的樣子：每個字 dt 秒，從 t0 開始
@@ -119,7 +119,7 @@ test('a real excerpt of the debate: the reference text and marks are kept, the t
 });
 
 test('buildTranscript reports its phases: chunks while transcribing, then align when a reference is merged', async () => {
-  const { buildTranscript } = await import('../src/lib/server/source.ts');
+  const { buildTranscript } = await import('#lib/server/source.ts');
   const { mkdtempSync, writeFileSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const path = (await import('node:path')).default;

@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { SECTION_KINDS, sectionAt, type Section, type SectionKind } from '../shared/exchanges.ts';
-  import type { AnalysisView } from '../client/analysis-view.ts';
-  import { FN, FN_VAR, type Who } from '../client/util.ts';
+  import { SECTION_KINDS, sectionAt, type Section, type SectionKind } from '#lib/shared/exchanges.ts';
+  import type { AnalysisView } from '#lib/client/analysis-view.ts';
+  import { FN, FN_VAR, type Who } from '#lib/client/util.ts';
   import Badge from './Badge.svelte';
 
   // 發言組成：每位候選人各類別的句數、比例和談政策的比例；有段落時可以只看某一種段落（only 可以綁定，讓外面也用同一個篩選）。

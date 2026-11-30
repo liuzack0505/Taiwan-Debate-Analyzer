@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { buildClassifyQuestions } from '../src/lib/server/questions.ts';
+import { buildClassifyQuestions } from '#lib/server/questions.ts';
 
 const cands = [
   { id: 'c1', label: '1號 甲' },
@@ -15,7 +15,7 @@ test('the classify questions no longer ask for evidence or a promise', () => {
 });
 
 test('Jev is not asked whether a unit is a question, whether a question was answered, or what a reaction does', async () => {
-  const Q = await import('../src/lib/server/questions.ts');
+  const Q = await import('#lib/server/questions.ts');
   const q = buildClassifyQuestions('c1', cands);
   assert.deepEqual(Object.keys(q), ['function', 'topic', 'target', 'defense_type']); // 沒有言語行為
   assert.equal('buildHostQuestions' in Q, false); // 主持人和媒體的單位不問 Jev
@@ -25,7 +25,7 @@ test('Jev is not asked whether a unit is a question, whether a question was answ
 });
 
 test('every value has a Chinese label', async () => {
-  const L = await import('../src/lib/shared/labels.ts');
+  const L = await import('#lib/shared/labels.ts');
   for (const gone of ['ANSWERED_LABELS', 'NON_REPLY_LABELS', 'REACTION_LABELS', 'VERDICT_ICONS']) assert.equal(gone in L, false, gone);
   assert.deepEqual(Object.keys(L.SECTION_LABELS), ['statement', 'question', 'cross']);
 });

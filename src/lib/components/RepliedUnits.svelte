@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { markSpans } from '../shared/text.ts';
-  import { fmtTime } from '../shared/segment.ts';
-  import type { Sentence } from '../shared/types.ts';
-  import type { Who } from '../client/util.ts';
+  import { markSpans } from '#lib/shared/text.ts';
+  import { fmtTime } from '#lib/shared/segment.ts';
+  import type { Sentence } from '#lib/shared/types.ts';
+  import type { Who } from '#lib/client/util.ts';
 
   // 「回應的是」：圖上選了的方塊（或線）回應的單位：講者、時間和全文，被回應的那幾句標出來。
   // 第 4 步的「討論點」分頁和探索頁的面板都用它，放在原本是清單的那一欄（column，高度固定）。

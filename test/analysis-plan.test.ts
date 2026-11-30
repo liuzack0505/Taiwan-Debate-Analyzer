@@ -3,14 +3,14 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, test } from 'vitest';
-import type { AnalysisFile, UnitsFile } from '../src/lib/shared/saved-run.ts';
-import type { Label, StageName, StageStatus } from '../src/lib/shared/types.ts';
+import type { AnalysisFile, UnitsFile } from '#lib/shared/saved-run.ts';
+import type { Label, StageName, StageStatus } from '#lib/shared/types.ts';
 import { analysisFile, savedRunOf, settings, speakersFile } from './helpers/saved-run.ts';
 
 process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-analysis-plan-')), 'data');
-const { buildItems, planAnalysis, UnitsNotDone } = await import('../src/lib/server/analysis.ts');
-const { splitTurns } = await import('../src/lib/shared/turns.ts');
-const { speakerCues } = await import('../src/lib/shared/saved-run.ts');
+const { buildItems, planAnalysis, UnitsNotDone } = await import('#lib/server/analysis.ts');
+const { splitTurns } = await import('#lib/shared/turns.ts');
+const { speakerCues } = await import('#lib/shared/saved-run.ts');
 
 // 主持人 0、甲 1–3、乙 4–5；每句都夠長
 const cues = Array.from({ length: 6 }, (_, i) => ({ start: i, end: i + 1, text: `這是第${i}句比較長的政見發言內容。` }));

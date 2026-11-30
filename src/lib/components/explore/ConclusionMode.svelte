@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { preview } from '../../shared/text.ts';
-  import { ideaKey } from '../../shared/selection.ts';
-  import { fmtTime } from '../../shared/segment.ts';
-  import type { Sentence, SummaryFile } from '../../shared/types.ts';
-  import type { Who } from '../../client/util.ts';
+  import { preview } from '#lib/shared/text.ts';
+  import { ideaKey } from '#lib/shared/selection.ts';
+  import { fmtTime } from '#lib/shared/segment.ts';
+  import type { Sentence, SummaryFile } from '#lib/shared/types.ts';
+  import type { Who } from '#lib/client/util.ts';
   import Switcher from './Switcher.svelte';
-  import { tapTwice } from '../../client/double-tap.ts';
+  import { tapTwice } from '#lib/client/double-tap.ts';
 
   // 面板的「結論」模式：用 ‹ › 換候選人、換政見方向（都是一個圈），列出那個方向的主張；點一項主張，畫布標出它依據的單位，
   // 面板換成這項主張和依據的單位（上一句、下一句、取消）。取消回到主張清單（畫布移回去由外面做）

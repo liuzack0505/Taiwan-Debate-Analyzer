@@ -1,8 +1,8 @@
 // 轉錄是伺服器上的背景工作（和 Jev 分析一樣）：由一次請求啟動，馬上回傳這筆的編號，之後不依賴任何瀏覽器連線。
 // 進度只放在記憶體（GET /api/runs/:id/progress 讀得到），結果存進 data/<uuid>/transcript.json。
 // 關掉網頁不會停止它；只有使用者按取消（cancelTranscription）或伺服器被停掉才會停。
-import { laterStages } from '../shared/stages.ts';
-import type { Candidate, Run } from '../shared/types.ts';
+import { laterStages } from '#lib/shared/stages.ts';
+import type { Candidate, Run } from '#lib/shared/types.ts';
 import { badBody } from './http.ts';
 import * as runs from './runs.ts';
 import { buildTranscript } from './source.ts';

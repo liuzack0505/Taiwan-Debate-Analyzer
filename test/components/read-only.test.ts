@@ -3,13 +3,13 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { labeled, whoOf } from '../../src/lib/client/util.ts';
-import SentenceList from '../../src/lib/components/SentenceList.svelte';
+import { labeled, whoOf } from '#lib/client/util.ts';
+import SentenceList from '#lib/components/SentenceList.svelte';
 import { viewOf } from '../helpers/analysis-view.ts';
-import Stats from '../../src/lib/components/Stats.svelte';
-import Transcript from '../../src/lib/components/Transcript.svelte';
-import { buildSentences, marksFromSpeakers } from '../../src/lib/shared/segment.ts';
-import type { Candidate, Cue, Label } from '../../src/lib/shared/types.ts';
+import Stats from '#lib/components/Stats.svelte';
+import Transcript from '#lib/components/Transcript.svelte';
+import { buildSentences, marksFromSpeakers } from '#lib/shared/segment.ts';
+import type { Candidate, Cue, Label } from '#lib/shared/types.ts';
 
 // 一筆「存好的」分析：範例資料的逐字稿和講者，每句都有標記結果
 const sample = JSON.parse(readFileSync(path.join(process.cwd(), 'static/sample.json'), 'utf8')) as { cues: Cue[]; candidates: { name: string; number?: number }[]; speakers: string[] };

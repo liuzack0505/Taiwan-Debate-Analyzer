@@ -1,6 +1,6 @@
 // 工作池（src/lib/server/pool.ts）：同時幾件、先送一件、一件失敗就停掉其他的並等它們結束、外面取消
 import { expect, test } from 'vitest';
-import { pool } from '../src/lib/server/pool.ts';
+import { pool } from '#lib/server/pool.ts';
 
 const tick = () => new Promise((r) => setTimeout(r, 1));
 /** 一件工作：等 signal 中止才結束（記下被中止），或等 ms 毫秒 */

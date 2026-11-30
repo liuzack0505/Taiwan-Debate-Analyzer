@@ -5,16 +5,16 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('no network'))));
 
-const { AppState } = await import('../../src/lib/client/app.svelte.ts');
-const { appContext } = await import('../../src/lib/client/context.ts');
+const { AppState } = await import('#lib/client/app.svelte.ts');
+const { appContext } = await import('#lib/client/context.ts');
 // 這個檔案自己的 AppState（不改全域的那一個），用 context 給元件
 const app = new AppState();
-const { default: SourceStep } = await import('../../src/lib/components/SourceStep.svelte');
-const { default: SpeakersStep } = await import('../../src/lib/components/SpeakersStep.svelte');
-const { default: UnitsStep } = await import('../../src/lib/components/UnitsStep.svelte');
-const { default: AnalysisPanel } = await import('../../src/lib/components/AnalysisPanel.svelte');
-const { default: SummaryStep } = await import('../../src/lib/components/SummaryStep.svelte');
-const { splitTurns } = await import('../../src/lib/shared/turns.ts');
+const { default: SourceStep } = await import('#lib/components/SourceStep.svelte');
+const { default: SpeakersStep } = await import('#lib/components/SpeakersStep.svelte');
+const { default: UnitsStep } = await import('#lib/components/UnitsStep.svelte');
+const { default: AnalysisPanel } = await import('#lib/components/AnalysisPanel.svelte');
+const { default: SummaryStep } = await import('#lib/components/SummaryStep.svelte');
+const { splitTurns } = await import('#lib/shared/turns.ts');
 
 const candidates = [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: 2, name: '乙' }];
 const cues = Array.from({ length: 12 }, (_, i) => ({ start: i * 5, end: i * 5 + 5, text: `這是第${i}句比較長的發言內容。` }));

@@ -7,7 +7,7 @@ import { loose } from './helpers/saved-run.ts';
 
 const base = mkdtempSync(path.join(tmpdir(), 'debate-runs-'));
 process.env.DATA_DIR = path.join(base, 'data');
-const store = await import('../src/lib/server/runs.ts');
+const store = await import('#lib/server/runs.ts');
 const { INTERRUPTED, createRun, runsDir, isRunId, listRuns, recoverInterrupted, setStage } = store;
 const { completeStage, updateStageFile, getRun } = loose(store); // 這裡只測檔案怎麼存：內容是隨便的
 

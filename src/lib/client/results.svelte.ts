@@ -2,11 +2,11 @@
 // （改過之後的標記、交鋒、討論點的鏈、探索頁的單位）。使用者的修正 0.5 秒後才存，分析作廢時排隊中的不送。
 // 政見摘要也在這裡：它一定和分析一起清掉
 import { SvelteMap } from 'svelte/reactivity';
-import { exchangeView, pointChains, pointsOf } from '../shared/exchanges.ts';
-import { trimEdit, withEdits, type LabelEdit } from '../shared/label-edits.ts';
-import { policyInputs, staleCandidates } from '../shared/policy.ts';
-import { unitsAsAnalysed, type AnalysisMeta, type SavedRun } from '../shared/saved-run.ts';
-import type { Candidate, Label, Point, Sentence, SummaryFile, UnitLink } from '../shared/types.ts';
+import { exchangeView, pointChains, pointsOf } from '#lib/shared/exchanges.ts';
+import { trimEdit, withEdits, type LabelEdit } from '#lib/shared/label-edits.ts';
+import { policyInputs, staleCandidates } from '#lib/shared/policy.ts';
+import { unitsAsAnalysed, type AnalysisMeta, type SavedRun } from '#lib/shared/saved-run.ts';
+import type { Candidate, Label, Point, Sentence, SummaryFile, UnitLink } from '#lib/shared/types.ts';
 import { DebouncedSave } from './debounced-save.svelte.ts';
 import type { Api } from './step-job.svelte.ts';
 

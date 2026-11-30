@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { STEP_IDS, STEP_LABEL } from '../client/util.ts';
+  import { STEP_IDS, STEP_LABEL } from '#lib/client/util.ts';
 
   // 首頁的五個步驟：只是說明（不是按鈕或連結，還沒有分析可以打開），所以是平的編號清單，沒有卡片、陰影或手指游標
   const NOTE: Record<string, string> = {

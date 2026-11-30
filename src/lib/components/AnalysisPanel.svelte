@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { getApp } from '../client/context.ts';
-  import { exportData } from '../client/export.ts';
+  import { getApp } from '#lib/client/context.ts';
+  import { exportData } from '#lib/client/export.ts';
   import PublishControl from './PublishControl.svelte';
   import StepHead from './StepHead.svelte';
   import StepProgress from './StepProgress.svelte';

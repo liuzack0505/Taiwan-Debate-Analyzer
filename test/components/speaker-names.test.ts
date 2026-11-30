@@ -1,10 +1,10 @@
 // 講者在畫面上的名字（Who.displayName）：不是候選人的講者用 ROLE_NAME，元件直接印它；伺服器給模型讀的名字用同一份
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, expect, test } from 'vitest';
-import { whoOf } from '../../src/lib/client/util.ts';
-import Badge from '../../src/lib/components/Badge.svelte';
-import { candidateLabels, ROLE_NAME, speakerName } from '../../src/lib/shared/candidates.ts';
-import { roleName } from '../../src/lib/server/exchanges.ts';
+import { whoOf } from '#lib/client/util.ts';
+import Badge from '#lib/components/Badge.svelte';
+import { candidateLabels, ROLE_NAME, speakerName } from '#lib/shared/candidates.ts';
+import { roleName } from '#lib/server/exchanges.ts';
 
 const candidates = [{ id: 'c1', number: 1, name: '王小明' }, { id: 'c2', number: 2, name: '' }];
 

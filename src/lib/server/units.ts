@@ -2,13 +2,13 @@
 // 每一輪發言（同一位講者連續、沒略過的 cue）問一次切單位的模型，每切好一輪就存進 data/<uuid>/units.json，所以取消、失敗都不會丟掉做完的。
 // 一輪用「講者、第一個 cue、最後一個 cue」認；講者改了之後，沒改到的輪次照樣用原本的單位，改到的要再切。
 import './env.ts';
-import type { Cue, Run, SpeakerId } from '../shared/types.ts';
-import { candidateLabels, speakerName } from '../shared/candidates.ts';
-import { speakerCues, type SpeakersFile, type TranscriptFile } from '../shared/saved-run.ts';
+import type { Cue, Run, SpeakerId } from '#lib/shared/types.ts';
+import { candidateLabels, speakerName } from '#lib/shared/candidates.ts';
+import { speakerCues, type SpeakersFile, type TranscriptFile } from '#lib/shared/saved-run.ts';
 import { pool } from './pool.ts';
 import * as runs from './runs.ts';
 import { JobStopped, runningJob, startJob } from './stage-jobs.ts';
-import { turnKey as keyOf, unitPlan, unitsOf, type UnitPlan, type UnitsFile, type UnitTurn } from '../shared/units.ts';
+import { turnKey as keyOf, unitPlan, unitsOf, type UnitPlan, type UnitsFile, type UnitTurn } from '#lib/shared/units.ts';
 import { canSplit, splitConcurrency, splitModel, splitTurn } from './unit-split.ts';
 import { settingNum } from './settings.ts';
 

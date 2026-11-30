@@ -1,10 +1,10 @@
 // 複查低信心（src/lib/server/recheck.ts）：問哪些欄位、請求、檢查、重問一次、留下通過的部分、答案放進欄位
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import type { Label } from '../src/lib/shared/types.ts';
-import { buildClassifyQuestions } from '../src/lib/server/questions.ts';
-import { applyLabelRecheck, buildRecheckMessages, lowFields, RECHECK_REQUEST, RECHECK_SYSTEM, recheckBatch, validateRecheck, type RecheckItem } from '../src/lib/server/recheck.ts';
-import { ModelCallError } from '../src/lib/server/model-call.ts';
+import type { Label } from '#lib/shared/types.ts';
+import { buildClassifyQuestions } from '#lib/server/questions.ts';
+import { applyLabelRecheck, buildRecheckMessages, lowFields, RECHECK_REQUEST, RECHECK_SYSTEM, recheckBatch, validateRecheck, type RecheckItem } from '#lib/server/recheck.ts';
+import { ModelCallError } from '#lib/server/model-call.ts';
 import { usingModel } from './helpers/model.ts';
 
 const label = (over: Partial<Label> = {}): Label => ({ id: 's1', function: 'attack', functionConfidence: 0.97, functionProbs: {}, topic: 'character', topicConfidence: 0.49, target: 'c1', targetConfidence: 0.85, defenseType: 'counter_attack', defenseConfidence: 0.93, ...over });

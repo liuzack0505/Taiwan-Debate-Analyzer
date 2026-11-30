@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { sectionAt, type SectionKind } from '../shared/exchanges.ts';
-  import type { AnalysisView } from '../client/analysis-view.ts';
-  import { cellOrFirst, clampIndex } from '../shared/selection.ts';
+  import { sectionAt, type SectionKind } from '#lib/shared/exchanges.ts';
+  import type { AnalysisView } from '#lib/client/analysis-view.ts';
+  import { cellOrFirst, clampIndex } from '#lib/shared/selection.ts';
   import AttackDetails from './AttackDetails.svelte';
   import AttackMatrix from './AttackMatrix.svelte';
   import Composition from './Composition.svelte';

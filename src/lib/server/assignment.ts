@@ -1,9 +1,9 @@
 // 講者標記存檔前的整理：檢查候選人和換人點，算出每個 cue 的講者與段落，以及「講者有沒有變」的判斷。
 // 講者這一步的動作（server/speakers-stage.ts）共用。
-import { fillKinds, validateSections, type Section, type SectionKind } from '../shared/exchanges.ts';
-import { sectionTurns } from '../shared/turns.ts';
-import type { SavedRun, SpeakersFile } from '../shared/saved-run.ts';
-import type { Candidate, Cue, Mark } from '../shared/types.ts';
+import { fillKinds, validateSections, type Section, type SectionKind } from '#lib/shared/exchanges.ts';
+import { sectionTurns } from '#lib/shared/turns.ts';
+import type { SavedRun, SpeakersFile } from '#lib/shared/saved-run.ts';
+import type { Candidate, Cue, Mark } from '#lib/shared/types.ts';
 import { badBody } from './http.ts';
 import * as runs from './runs.ts';
 import { refreshUnitsStage } from './units.ts';

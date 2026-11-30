@@ -11,13 +11,13 @@ process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-analysi
 process.env.ANALYSIS_BATCH = '10';
 process.env.ANALYSIS_BATCH_DELAY_MS = '40'; // 慢一點，測試才有辦法在中途取消
 
-const { buildSentences, segmentsFromMarks, speakersFromMarks, marksFromSpeakers } = await import('../src/lib/shared/segment.ts');
-const runs = await import('../src/lib/server/runs.ts');
+const { buildSentences, segmentsFromMarks, speakersFromMarks, marksFromSpeakers } = await import('#lib/shared/segment.ts');
+const runs = await import('#lib/server/runs.ts');
 type FullRun = import('./helpers/saved-run.ts').FullRun;
-type Cue = import('../src/lib/shared/types.ts').Cue;
-type Candidate = import('../src/lib/shared/types.ts').Candidate;
-const { buildItems, startAnalysis } = await import('../src/lib/server/analysis.ts');
-const { cancelJob, runningJob } = await import('../src/lib/server/stage-jobs.ts');
+type Cue = import('#lib/shared/types.ts').Cue;
+type Candidate = import('#lib/shared/types.ts').Candidate;
+const { buildItems, startAnalysis } = await import('#lib/server/analysis.ts');
+const { cancelJob, runningJob } = await import('#lib/server/stage-jobs.ts');
 const cancelAnalysis = (id: string) => cancelJob(id, 'analysis');
 const isAnalyzing = (id: string) => runningJob(id) === 'analysis';
 
@@ -197,7 +197,7 @@ test('the analysis uses the units of the unit step and refuses to start without 
   await assert.rejects(startAnalysis(bare), /切分單位/);
   assert.equal((full(await runs.getRun(bare))).run.stages.units.status, 'pending');
   // 每一輪一個單位：分析就用這個分組
-  const { currentPlan } = await import('../src/lib/server/units.ts');
+  const { currentPlan } = await import('#lib/server/units.ts');
   const { turns } = currentPlan({ transcript, speakers }, null);
   const file = { model: 'test', turns: turns.map((t) => ({ speaker: t.speaker, from: t.cues[0], to: t.cues.at(-1)!, starts: [t.cues[0]], fallback: false })) };
   await runs.completeStage(bare, 'units', file);

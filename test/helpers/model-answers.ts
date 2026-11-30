@@ -1,6 +1,6 @@
 // 假 OpenRouter 用的「最小但能用」的答案：分析的每一步（切分單位、講者模型、找交鋒、複查、討論點）各回一個通過檢查的答案，
 // 測試只想看別的步驟（找候選人、政見摘要、語音辨識）時，分析照樣能做完。不是這幾步的請求回 null，交給測試自己的假模型
-import type { ChatInput } from '../../src/lib/server/model-call.ts';
+import type { ChatInput } from '#lib/server/model-call.ts';
 import { pointsAsk, turnAsk } from './exchange-chat.ts';
 import { stepOf, textOf } from './model.ts';
 

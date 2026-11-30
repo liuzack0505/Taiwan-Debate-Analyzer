@@ -4,14 +4,14 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 
-const { AppState } = await import('../../src/lib/client/app.svelte.ts');
-const { appContext } = await import('../../src/lib/client/context.ts');
+const { AppState } = await import('#lib/client/app.svelte.ts');
+const { appContext } = await import('#lib/client/context.ts');
 // 這個檔案自己的 AppState（不改全域的那一個），用 context 給元件
 const app = new AppState();
-const { whoOf } = await import('../../src/lib/client/util.ts');
-const { default: Transcript } = await import('../../src/lib/components/Transcript.svelte');
-const { default: UnitsStep } = await import('../../src/lib/components/UnitsStep.svelte');
-const { splitTurns } = await import('../../src/lib/shared/turns.ts');
+const { whoOf } = await import('#lib/client/util.ts');
+const { default: Transcript } = await import('#lib/components/Transcript.svelte');
+const { default: UnitsStep } = await import('#lib/components/UnitsStep.svelte');
+const { splitTurns } = await import('#lib/shared/turns.ts');
 
 const candidates = [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: 2, name: '乙' }];
 const who = (id: string) => whoOf(candidates, id);

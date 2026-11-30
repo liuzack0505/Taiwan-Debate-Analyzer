@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { AnalysisView } from '../client/analysis-view.ts';
+  import type { AnalysisView } from '#lib/client/analysis-view.ts';
   import RepliedUnits from './RepliedUnits.svelte';
   import TrackGraph from './TrackGraph.svelte';
 

@@ -4,7 +4,7 @@ import { expect, test, vi } from 'vitest';
 const goto = vi.fn(async () => {});
 vi.mock('$app/navigation', () => ({ goto }));
 
-const { AppState } = await import('../../src/lib/client/app.svelte.ts');
+const { AppState } = await import('#lib/client/app.svelte.ts');
 
 const stages = (s: Record<string, string>) => Object.fromEntries(Object.entries(s).map(([k, v]) => [k, { status: v }]));
 function open(st: Record<string, string>, pick: Parameters<InstanceType<typeof AppState>['setStep']>[0] | null = null) {

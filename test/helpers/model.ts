@@ -1,6 +1,6 @@
 // 測試用的假模型：裝在 model-call.ts 的 adapter 上（所有呼叫語言模型的步驟都經過那裡），記下每個請求。
 // handler 回字串（沒有花費）或 { content, usage }；用完要 restore
-import { setModelAdapter, type CallOptions, type ChatInput, type ChatResult } from '../../src/lib/server/model-call.ts';
+import { setModelAdapter, type CallOptions, type ChatInput, type ChatResult } from '#lib/server/model-call.ts';
 
 export interface FakeCall {
   messages: ChatInput[];
@@ -56,7 +56,7 @@ export function routeModel(routes: Partial<Record<ModelStep, FakeHandler>>): Fak
     const step = stepOf(messages);
     const handler = step ? routes[step] : undefined;
     if (!handler) {
-      const { ModelCallError } = await import('../../src/lib/server/model-call.ts');
+      const { ModelCallError } = await import('#lib/server/model-call.ts');
       throw new ModelCallError(`測試沒有給「${step ?? '不認得的'}」這一步的假模型`, 503);
     }
     return handler(messages, opts, k);

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { fmtTime } from '../shared/segment.ts';
-  import type { AnalysisView } from '../client/analysis-view.ts';
+  import { fmtTime } from '#lib/shared/segment.ts';
+  import type { AnalysisView } from '#lib/client/analysis-view.ts';
   import Badge from './Badge.svelte';
 
   // 政見摘要：每位候選人最多三個政見方向，每個方向有幾項更具體的主張，每項主張附一個時間（依據的第一句，跳到那一句）。

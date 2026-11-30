@@ -7,11 +7,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll as after, beforeAll as before, test } from 'vitest';
 import { startApp, type RunningApp } from './helpers/app.ts';
-import type { SpeakersFile } from '../src/lib/shared/saved-run.ts';
-import type { VoiceSegment } from '../src/lib/shared/types.ts';
+import type { SpeakersFile } from '#lib/shared/saved-run.ts';
+import type { VoiceSegment } from '#lib/shared/types.ts';
 
 process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-turn-names-')), 'data');
-const runs = await import('../src/lib/server/runs.ts');
+const runs = await import('#lib/server/runs.ts');
 
 // 假的講者模型：依說話段的文字回答（「主持人」開頭是主持人，「賴」是 c2，「侯」是 c1，其他不知道）；種類都是 cross
 const requests: string[] = [];

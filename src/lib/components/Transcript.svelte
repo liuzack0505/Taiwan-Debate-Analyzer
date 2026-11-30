@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { fmtTime, turnPointRange } from '../shared/segment.ts';
-  import { turns } from '../shared/turns.ts';
-  import type { Cue, Mark } from '../shared/types.ts';
-  import type { Who } from '../client/util.ts';
+  import { fmtTime, turnPointRange } from '#lib/shared/segment.ts';
+  import { turns } from '#lib/shared/turns.ts';
+  import type { Cue, Mark } from '#lib/shared/types.ts';
+  import type { Who } from '#lib/client/util.ts';
 
   // 逐字稿：依講者分段，標出目前播放的那一句，可以跟著播放捲動。
   // editable = false（唯讀，例如之後的公開網站）時：沒有換人選單、標題不能點也不能拖，點文字只會跳到影片該處；這個元件本身從不呼叫 API

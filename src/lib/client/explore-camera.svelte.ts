@@ -8,8 +8,8 @@
 // - 討論點的圖量好了才移過去（控制器的 pending），放在空白裡、從圖的最上面或標出來的方塊開始。
 // - 使用者拖曳、縮放、全部顯示、小地圖：都留在看得到的那一區（逐字稿或圖），而且不再跟隨。
 import { untrack } from 'svelte';
-import { centerColumn, clampView, firstView, fitView, graphView, isPhone, READABLE_K, zoomAt, type Rect, type Size, type Space, type View } from '../shared/camera.ts';
-import type { GraphBox } from '../shared/track-graph.ts';
+import { centerColumn, clampView, firstView, fitView, graphView, isPhone, READABLE_K, zoomAt, type Rect, type Size, type Space, type View } from '#lib/shared/camera.ts';
+import type { GraphBox } from '#lib/shared/track-graph.ts';
 import type { ExploreController } from './explore-controller.svelte.ts';
 
 /** 相機從控制器讀的部分（測試可以給一個普通的物件） */

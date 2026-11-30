@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { getApp } from '../client/context.ts';
+  import { getApp } from '#lib/client/context.ts';
   const app = getApp();
 
   // 每一步最上面都一樣：影片標題、步驟名稱，然後一張卡片放這一步的說明（輸入、結果、粗估）、所有按鈕和提示／錯誤。

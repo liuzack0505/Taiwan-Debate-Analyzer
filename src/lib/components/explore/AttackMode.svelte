@@ -1,12 +1,12 @@
 <script lang="ts">
-  import type { AttackItem } from '../../shared/attacks.ts';
-  import { preview } from '../../shared/text.ts';
-  import { stepIndex } from '../../shared/selection.ts';
-  import { fmtTime } from '../../shared/segment.ts';
-  import type { AnalysisView } from '../../client/analysis-view.ts';
+  import type { AttackItem } from '#lib/shared/attacks.ts';
+  import { preview } from '#lib/shared/text.ts';
+  import { stepIndex } from '#lib/shared/selection.ts';
+  import { fmtTime } from '#lib/shared/segment.ts';
+  import type { AnalysisView } from '#lib/client/analysis-view.ts';
   import AttackMatrix from '../AttackMatrix.svelte';
   import Switcher from './Switcher.svelte';
-  import { tapTwice } from '../../client/double-tap.ts';
+  import { tapTwice } from '#lib/client/double-tap.ts';
 
   // 面板的「攻擊」模式：「攻擊誰」矩陣；點一格，面板換成這一格的攻擊（一次一句、上一句、下一句、回到表格），
   // 每一句附上回應它的單位（被攻擊的人連到這句攻擊的，任何類別，標出類別）。點攻擊句或回應，畫布就移到那裡

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'vitest';
-import { detectSilences, parseSilences, parseWav, planChunks, toWav, wavSeconds, wavSlice } from '../src/lib/server/cloud-asr.ts';
+import { detectSilences, parseSilences, parseWav, planChunks, toWav, wavSeconds, wavSlice } from '#lib/server/cloud-asr.ts';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'debate-cloud-asr-'));
 

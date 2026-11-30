@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { alignChars } from '../src/lib/server/align.ts';
+import { alignChars } from '#lib/server/align.ts';
 
 const matched = (map: Int32Array) => [...map].filter((x) => x >= 0).length;
 const isMonotonic = (map: Int32Array) => {

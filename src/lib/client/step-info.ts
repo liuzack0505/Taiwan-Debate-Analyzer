@@ -1,8 +1,8 @@
 // 每一步卡片上的說明文字（句數、輪數、花費的粗估）：純函式，AppState 用 $derived 呼叫，給它現在的狀態
-import { classifyEstimate, exchangeEstimate, formatEstimate, summaryEstimate, turnModelEstimate } from '../shared/estimates.ts';
-import { capInputs, policyInputs } from '../shared/policy.ts';
-import { exchangeTurns } from '../shared/turns.ts';
-import type { Candidate, Cue, Label, Sentence } from '../shared/types.ts';
+import { classifyEstimate, exchangeEstimate, formatEstimate, summaryEstimate, turnModelEstimate } from '#lib/shared/estimates.ts';
+import { capInputs, policyInputs } from '#lib/shared/policy.ts';
+import { exchangeTurns } from '#lib/shared/turns.ts';
+import type { Candidate, Cue, Label, Sentence } from '#lib/shared/types.ts';
 import type { Who } from './util.ts';
 
 export type SplitState = { state: 'idle' | 'running' | 'ok' | 'error'; error: string };

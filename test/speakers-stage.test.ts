@@ -10,12 +10,12 @@ import { speakersFile } from './helpers/saved-run.ts';
 process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-speakers-stage-')), 'data');
 process.env.OPENROUTER_API_KEY = 'test';
 
-const runs = await import('../src/lib/server/runs.ts');
-const stage = await import('../src/lib/server/speakers-stage.ts');
-const { cancelRequest } = await import('../src/lib/server/stage-jobs.ts');
+const runs = await import('#lib/server/runs.ts');
+const stage = await import('#lib/server/speakers-stage.ts');
+const { cancelRequest } = await import('#lib/server/stage-jobs.ts');
 const { fakeModel, routeModel } = await import('./helpers/model.ts');
-type CallOptions = import('../src/lib/server/model-call.ts').CallOptions;
-type RunError = import('../src/lib/server/runs.ts').RunError;
+type CallOptions = import('#lib/server/model-call.ts').CallOptions;
+type RunError = import('#lib/server/runs.ts').RunError;
 
 const cues = Array.from({ length: 6 }, (_, i) => ({ start: i * 5, end: i * 5 + 5, text: `這是第${i}句，主持人陳主持請王小明和李大華兩位候選人發言。` }));
 const saved = speakersFile({ candidates: [{ id: 'c1', number: 1, name: '王小明' }], speakers: cues.map(() => 'c1'), marks: [{ cue: 0, speaker: 'c1' }], modelCost: 0.5 });

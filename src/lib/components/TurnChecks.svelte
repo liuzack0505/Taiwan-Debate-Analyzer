@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { SECTION_LABELS } from '../shared/labels.ts';
-  import { fmtTime } from '../shared/segment.ts';
-  import type { TurnOrderCheck } from '../shared/turn-order.ts';
-  import type { Cue } from '../shared/types.ts';
-  import type { Who } from '../client/util.ts';
+  import { SECTION_LABELS } from '#lib/shared/labels.ts';
+  import { fmtTime } from '#lib/shared/segment.ts';
+  import type { TurnOrderCheck } from '#lib/shared/turn-order.ts';
+  import type { Cue } from '#lib/shared/types.ts';
+  import type { Who } from '#lib/client/util.ts';
 
   // 發言順序的提醒：主持人或媒體和候選人通常輪流發言，兩位候選人直接接著講的地方請使用者看一下。
   // 只是提醒：不擋下一步，「沒問題」只在這個畫面裡收起來（重新整理會再出現）

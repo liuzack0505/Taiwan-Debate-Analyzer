@@ -1,7 +1,7 @@
 // 攻擊矩陣每一格的內容：時間順序、回應（被攻擊的人回應這句攻擊的單位，任何類別）、沒有回應、空的一格、手動改類別
 import { expect, test } from 'vitest';
-import { attackPairs, attacksOf } from '../src/lib/shared/attacks.ts';
-import type { Label, Sentence } from '../src/lib/shared/types.ts';
+import { attackPairs, attacksOf } from '#lib/shared/attacks.ts';
+import type { Label, Sentence } from '#lib/shared/types.ts';
 
 const s = (id: string, idx: number, speaker: string, start: number): Sentence => ({ id, idx, speaker, start, end: start + 3, text: `句子${id}`, cue: idx });
 const lab = (id: string, fn: string, target = 'none'): [string, Label] => [id, { id, function: fn, functionConfidence: 0.9, functionProbs: {}, topic: 'policy', topicConfidence: 0.9, target, targetConfidence: 0.9, defenseType: fn === 'defense' ? 'denial' : 'not_defense', defenseConfidence: 0.9 }];

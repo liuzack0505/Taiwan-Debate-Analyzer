@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { getApp } from '../client/context.ts';
-  import { RESULTS_TABS, type ResultsTab } from '../client/util.ts';
+  import { getApp } from '#lib/client/context.ts';
+  import { RESULTS_TABS, type ResultsTab } from '#lib/client/util.ts';
   import PointsTab from './PointsTab.svelte';
   import SentenceList from './SentenceList.svelte';
   import Stats from './Stats.svelte';

@@ -1,6 +1,6 @@
 // 公開網站的資料：資料包 → 共用元件要的分析（bundleView）。連線的畫面和本機網站用同一支、從資料包的連線算；卡片的信心和複查來自資料包
 import { expect, test } from 'vitest';
-import { exchangeView } from '../src/lib/shared/exchanges.ts';
+import { exchangeView } from '#lib/shared/exchanges.ts';
 import { bundleView } from '../src/public/lib/adapt.ts';
 import { fixtureBundle, fixtureBundleExchanges } from './helpers/examples.ts';
 

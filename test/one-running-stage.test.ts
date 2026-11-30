@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, test } from 'vitest';
-import type { Mark } from '../src/lib/shared/types.ts';
+import type { Mark } from '#lib/shared/types.ts';
 import { splitUnits } from './helpers/units.ts';
 import { analysisFile, full, loose } from './helpers/saved-run.ts';
 
@@ -33,11 +33,11 @@ process.env.ANALYSIS_BATCH = '1';
 process.env.ANALYSIS_BATCH_DELAY_MS = '40';
 process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-one-stage-')), 'data');
 
-const runs = await import('../src/lib/server/runs.ts');
-const { assignment, save } = await import('../src/lib/server/assignment.ts');
-const { startAnalysis } = await import('../src/lib/server/analysis.ts');
-const { startUnits } = await import('../src/lib/server/units.ts');
-const { cancelJob, runningJob } = await import('../src/lib/server/stage-jobs.ts');
+const runs = await import('#lib/server/runs.ts');
+const { assignment, save } = await import('#lib/server/assignment.ts');
+const { startAnalysis } = await import('#lib/server/analysis.ts');
+const { startUnits } = await import('#lib/server/units.ts');
+const { cancelJob, runningJob } = await import('#lib/server/stage-jobs.ts');
 const cancelAnalysis = (id: string) => cancelJob(id, 'analysis');
 const isAnalyzing = (id: string) => runningJob(id) === 'analysis';
 const cancelUnits = (id: string) => cancelJob(id, 'units');

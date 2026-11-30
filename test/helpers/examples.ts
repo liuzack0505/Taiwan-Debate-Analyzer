@@ -2,8 +2,8 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { buildBundle, type Bundle } from '../../src/lib/shared/publish.ts';
-import type { Candidate, Label, Sentence, SummaryFile, UnitLink } from '../../src/lib/shared/types.ts';
+import { buildBundle, type Bundle } from '#lib/shared/publish.ts';
+import type { Candidate, Label, Sentence, SummaryFile, UnitLink } from '#lib/shared/types.ts';
 
 // 第一筆和第二筆：沒有分析交鋒；第三筆：有交鋒
 export const FIXTURE_IDS = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333'];

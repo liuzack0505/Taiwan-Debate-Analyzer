@@ -8,9 +8,9 @@ import { afterEach, test, vi } from 'vitest';
 import { full, speakersFile, summaryFile } from './helpers/saved-run.ts';
 
 process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-stage-jobs-')), 'data');
-const runs = await import('../src/lib/server/runs.ts');
-const { cancelAll, cancelJob, cancelRequest, JobStopped, runInRequest, runningJob, startJob, trackRequest } = await import('../src/lib/server/stage-jobs.ts');
-const { state } = await import('../src/lib/server/state.ts');
+const runs = await import('#lib/server/runs.ts');
+const { cancelAll, cancelJob, cancelRequest, JobStopped, runInRequest, runningJob, startJob, trackRequest } = await import('#lib/server/stage-jobs.ts');
+const { state } = await import('#lib/server/state.ts');
 
 const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
 afterEach(() => errors.mockClear());

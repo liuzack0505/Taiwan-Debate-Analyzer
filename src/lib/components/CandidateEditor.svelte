@@ -1,9 +1,9 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { getApp } from '../client/context.ts';
-  import { PALETTE } from '../client/util.ts';
-  import { RowDrag } from '../client/rowdrag.svelte.ts';
-  import { moveCandidate, nextNumber } from '../shared/candidates.ts';
+  import { getApp } from '#lib/client/context.ts';
+  import { PALETTE } from '#lib/client/util.ts';
+  import { RowDrag } from '#lib/client/rowdrag.svelte.ts';
+  import { moveCandidate, nextNumber } from '#lib/shared/candidates.ts';
   const app = getApp();
 
   // 轉錄前確認候選人（還沒轉錄，不建立紀錄）：可以改名字、號次、刪掉或自己加

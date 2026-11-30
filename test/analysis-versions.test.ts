@@ -34,17 +34,17 @@ process.env.ANALYSIS_BATCH = '10';
 process.env.ANALYSIS_BATCH_DELAY_MS = '40';
 after(() => fake.close());
 
-const runs = await import('../src/lib/server/runs.ts');
+const runs = await import('#lib/server/runs.ts');
 const { fakeModel, routeModel, textOf } = await import('./helpers/model.ts');
 type Routes = Parameters<typeof routeModel>[0];
 // 所有語言模型的請求都到這個假模型，依步驟交給 routes 裡的假模型（沒有給的步驟：像沒有金鑰一樣失敗）
 const routes: Routes = {};
 fakeModel(routeModel(routes));
 type FullRun = import('./helpers/saved-run.ts').FullRun;
-type Cue = import('../src/lib/shared/types.ts').Cue;
-type Candidate = import('../src/lib/shared/types.ts').Candidate;
-const { buildItems, startAnalysis } = await import('../src/lib/server/analysis.ts');
-const { cancelJob } = await import('../src/lib/server/stage-jobs.ts');
+type Cue = import('#lib/shared/types.ts').Cue;
+type Candidate = import('#lib/shared/types.ts').Candidate;
+const { buildItems, startAnalysis } = await import('#lib/server/analysis.ts');
+const { cancelJob } = await import('#lib/server/stage-jobs.ts');
 const cancelAnalysis = (id: string) => cancelJob(id, 'analysis');
 const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.meta.url), 'utf8')) as { cues: Cue[]; candidates: { name: string; number?: number | null }[]; speakers: string[] };
 const truth: string[] = JSON.parse(readFileSync(new URL('../scripts/sample-truth.json', import.meta.url), 'utf8'));
@@ -119,8 +119,8 @@ test('a transcript without sentence punctuation cannot start a new analysis', as
 });
 
 test('with a language model, turns are split once; a continued analysis reuses the saved grouping and asks no more', async () => {
-  const split = await import('../src/lib/server/unit-split.ts');
-  const links = await import('../src/lib/server/exchanges.ts');
+  const split = await import('#lib/server/unit-split.ts');
+  const links = await import('#lib/server/exchanges.ts');
   const real = routes.split;
   const realLinks = routes.links;
   const fakeLinks = fakeExchangeChat();
@@ -185,7 +185,7 @@ test('the merge length is kept with the units: a changed setting does not change
   const g = await waitFor(id, (x) => x.run.stages.analysis.status === 'done', 'done');
   assert.equal(g.units.minUnitChars, 10);
   assert.equal(g.analysis.settings.minUnitChars, 10);
-  const { unitsAsAnalysed } = await import('../src/lib/shared/saved-run.ts');
+  const { unitsAsAnalysed } = await import('#lib/shared/saved-run.ts');
   const ids = (minChars: number) => buildItems({ transcript, speakers, groups: g.analysis.groups, minChars }).sents.map((u) => u.id + u.text);
   process.env.MIN_UNIT_CHARS = '30';
   assert.deepEqual(unitsAsAnalysed(g).map((u) => u.id + u.text), ids(10), 'rebuilt with the saved value, not the new setting');
@@ -194,12 +194,12 @@ test('the merge length is kept with the units: a changed setting does not change
 });
 
 test('the exchange pass: the first turn goes alone, then the others; the cost is saved; a failed turn stops the job and continue sends only the turns without links', async () => {
-  const links = await import('../src/lib/server/exchanges.ts');
-  const { exchangeView } = await import('../src/lib/shared/exchanges.ts');
-  const { ModelCallError } = await import('../src/lib/server/model-call.ts');
+  const links = await import('#lib/server/exchanges.ts');
+  const { exchangeView } = await import('#lib/shared/exchanges.ts');
+  const { ModelCallError } = await import('#lib/server/model-call.ts');
   const realLinks = routes.links;
   // 整理討論點：整場一個請求，送全部的線（只有一個單位的線也送）；第一次失敗（分析失敗），接續時只再送這一個請求
-  const pointsMod = await import('../src/lib/server/discussion-points.ts');
+  const pointsMod = await import('#lib/server/discussion-points.ts');
   const realPoints = routes.points;
   const pointCalls: { input: string; tracks: string[][]; messages: number; last: string; extra: unknown }[] = [];
   let pointAnswer: (() => string) | null = null;
@@ -260,7 +260,7 @@ test('the exchange pass: the first turn goes alone, then the others; the cost is
     assert.equal(again.calls.length, turns.length - doneTurns.length); // 只送沒有連線的輪次
     assert.deepEqual(new Set(again.calls.map((c) => c.units[0].from)), new Set(turns.filter((t) => !doneTurns.includes(t)).map((t) => t.units[0].from)));
     // 再接續：找交鋒一輪都不再送，整理討論點的請求再送一次；模型只把第一條線放進討論點，其他的線各自是一個討論點，標題是第一個單位開頭的字
-    const tracks = exchangeView(built.sents, new Map<string, import('../src/lib/shared/types.ts').UnitLink>(noPoints.analysis.links)).tracks();
+    const tracks = exchangeView(built.sents, new Map<string, import('#lib/shared/types.ts').UnitLink>(noPoints.analysis.links)).tracks();
     assert.equal(tracks.length, turns.length); // 每一輪一條線
     const asked = tracks.filter((t) => t.length > 1);
     assert.ok(asked.length > 1 && asked.length < tracks.length, `${asked.length} of ${tracks.length} tracks have two or more units`);

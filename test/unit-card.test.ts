@@ -1,7 +1,7 @@
 // 滑鼠停在單位上的卡片（本機網站）：模型的分類和信心、使用者改過的值、複查模型改過的欄位
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { unitCard } from '../src/lib/client/analysis-view.ts';
+import { unitCard } from '#lib/client/analysis-view.ts';
 
 test('unitCard: the classification of the model with its confidences, and the values the user changed', () => {
   const l = { id: 'u1', function: 'attack', functionConfidence: 0.92, functionProbs: {}, topic: 'policy', topicConfidence: 0.81, target: 'c2', targetConfidence: 0.7, defenseType: 'none', defenseConfidence: 0.9 };

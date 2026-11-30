@@ -1,7 +1,7 @@
 // 文字的小工具：前幾個字、標出來的範圍
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { markSpans, preview } from '../src/lib/shared/text.ts';
+import { markSpans, preview } from '#lib/shared/text.ts';
 
 test('preview keeps the first words', () => {
   assert.equal(preview('短的'), '短的');

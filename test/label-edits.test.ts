@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { parseEdits, trimEdit, withEdits } from '../src/lib/shared/label-edits.ts';
-import type { Label } from '../src/lib/shared/types.ts';
+import { parseEdits, trimEdit, withEdits } from '#lib/shared/label-edits.ts';
+import type { Label } from '#lib/shared/types.ts';
 
 const label = (id: string, o: Partial<Label> = {}): Label => ({ id, function: 'attack', functionConfidence: 0.9, functionProbs: {}, topic: 'policy', topicConfidence: 0.9, target: 'c2', targetConfidence: 0.9, defenseType: 'not_defense', defenseConfidence: 0.9, ...o });
 

@@ -167,7 +167,7 @@ test('a bundle that fails to write leaves the old file and the index as they wer
   const beforeIndex = readFileSync(path.join(examples, 'index.json'), 'utf8');
   process.env.DATA_DIR = dataDir;
   process.env.EXAMPLES_DIR = examples;
-  const pub = await import('../src/lib/server/publish.ts');
+  const pub = await import('#lib/server/publish.ts');
   const real = pub.deps.write;
   pub.deps.write = async (file) => {
     if (file.endsWith(`${id}.json`)) throw new Error('disk full');

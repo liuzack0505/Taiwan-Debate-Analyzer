@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { getApp } from '../client/context.ts';
-  import { groupByCollection, UNSORTED, UNSORTED_NAME } from '../shared/collections.ts';
+  import { getApp } from '#lib/client/context.ts';
+  import { groupByCollection, UNSORTED, UNSORTED_NAME } from '#lib/shared/collections.ts';
   import RunTile from './RunTile.svelte';
   import CollectionList from './CollectionList.svelte';
   const app = getApp();

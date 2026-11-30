@@ -6,8 +6,8 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll as after, beforeAll as before, test } from 'vitest';
-import { marksFromSpeakers } from '../src/lib/server/speakers.ts';
-import type { Cue } from '../src/lib/shared/types.ts';
+import { marksFromSpeakers } from '#lib/server/speakers.ts';
+import type { Cue } from '#lib/shared/types.ts';
 import { startApp, type RunningApp } from './helpers/app.ts';
 import { splitUnitsOver } from './helpers/units.ts';
 

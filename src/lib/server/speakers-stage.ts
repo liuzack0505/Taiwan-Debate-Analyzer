@@ -12,9 +12,9 @@ import { suggestTurns } from './turn-names.ts';
 import { refreshUnitsStage } from './units.ts';
 import { getVideoMeta, type VideoMeta } from './videometa.ts';
 import { parseVideoId } from './youtube.ts';
-import { marksFromSpeakers } from '../shared/segment.ts';
-import type { SavedRun, SpeakersFile } from '../shared/saved-run.ts';
-import type { Candidate, Cue, Run, VoiceSegment } from '../shared/types.ts';
+import { marksFromSpeakers } from '#lib/shared/segment.ts';
+import type { SavedRun, SpeakersFile } from '#lib/shared/saved-run.ts';
+import type { Candidate, Cue, Run, VoiceSegment } from '#lib/shared/types.ts';
 
 const MAX_SPEAKER_CUES = 6000;
 

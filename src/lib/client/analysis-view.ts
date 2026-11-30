@@ -3,9 +3,9 @@
 // 公開網站用 bundleView(bundle)（src/public/lib/adapt.ts）：從資料包算一次，不會變。
 // 兩邊從同一份分析要給出一樣的值（test/components/analysis-view.test.ts 檢查）。
 // 這個檔不 import AppState（公開網站的程式不能帶到它）
-import { attackPairs, type AttackItem } from '../shared/attacks.ts';
-import type { ExchangeView, PointChain, Section } from '../shared/exchanges.ts';
-import type { Label, Sentence, SummaryFile } from '../shared/types.ts';
+import { attackPairs, type AttackItem } from '#lib/shared/attacks.ts';
+import type { ExchangeView, PointChain, Section } from '#lib/shared/exchanges.ts';
+import type { Label, Sentence, SummaryFile } from '#lib/shared/types.ts';
 import type { Who } from './util.ts';
 
 /** 元件從標記讀的欄位（改過細節之後的）。類別只從 eff 讀 */

@@ -1,8 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { getApp } from '../client/context.ts';
-  import { RowDrag } from '../client/rowdrag.svelte.ts';
-  import { nextNumber, validNumber } from '../shared/candidates.ts';
+  import { getApp } from '#lib/client/context.ts';
+  import { RowDrag } from '#lib/client/rowdrag.svelte.ts';
+  import { nextNumber, validNumber } from '#lib/shared/candidates.ts';
   const app = getApp();
 
   // 一筆已經存好的分析，第 1 步的「候選人」卡片：和新分析頁一樣的列（號次圓圈、姓名、號次、刪除），加入候選人、再找一次。

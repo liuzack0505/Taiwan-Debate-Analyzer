@@ -1,9 +1,9 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { getApp } from "../client/context.ts";
-  import { findCueIndex, fmtTime } from "../shared/segment.ts";
-  import { sectionTurns as turnsForSections, turns } from "../shared/turns.ts";
-  import { turnOrderChecks } from "../shared/turn-order.ts";
+  import { getApp } from "#lib/client/context.ts";
+  import { findCueIndex, fmtTime } from "#lib/shared/segment.ts";
+  import { sectionTurns as turnsForSections, turns } from "#lib/shared/turns.ts";
+  import { turnOrderChecks } from "#lib/shared/turn-order.ts";
   import EditConfirm from "./EditConfirm.svelte";
   import StepHead from "./StepHead.svelte";
   import SectionBand from "./SectionBand.svelte";

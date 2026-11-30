@@ -7,7 +7,7 @@ export const CONTEXT_AFTER = 2; // 也附上後面幾句：一句可能只是一
 // 每個單位回應誰、有沒有要對方回答不問 Jev：由 OpenRouter 上的模型讀整場逐字稿決定（src/lib/server/exchanges.ts）。
 // Jev 不判斷「是不是問題」
 
-export { DEFENSE_LABELS, FUNCTION_LABELS, SECTION_LABELS, TOPIC_LABELS } from '../shared/labels.ts';
+export { DEFENSE_LABELS, FUNCTION_LABELS, SECTION_LABELS, TOPIC_LABELS } from '#lib/shared/labels.ts';
 
 // 每句話一次問完所有問題（Jev 會平行回答，多問幾題幾乎不增加時間）
 export interface Question {

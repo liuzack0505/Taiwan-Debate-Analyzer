@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { COLLECTION_NAME_MAX, UNSORTED_NAME, type Collection } from '../shared/collections.ts';
+import { COLLECTION_NAME_MAX, UNSORTED_NAME, type Collection } from '#lib/shared/collections.ts';
 import * as runs from './runs.ts';
 
 export type { Collection };

@@ -1,7 +1,7 @@
 // 選擇的規則：一個圈、夾在範圍裡、兩端停住、主張的鍵、單位在哪些討論點、統計的矩陣選哪一格
 import { expect, test } from 'vitest';
-import { cellOrFirst, clampIndex, currentPoint, cycle, ideaKey, ideaOf, parseIdeaKey, pointForUnit, pointsOfUnit, stepIndex, wrap } from '../src/lib/shared/selection.ts';
-import type { SummaryFile } from '../src/lib/shared/types.ts';
+import { cellOrFirst, clampIndex, currentPoint, cycle, ideaKey, ideaOf, parseIdeaKey, pointForUnit, pointsOfUnit, stepIndex, wrap } from '#lib/shared/selection.ts';
+import type { SummaryFile } from '#lib/shared/types.ts';
 
 test('wrap loops both ways and gives 0 for nothing', () => {
   expect([wrap(3, 3), wrap(-1, 3), wrap(4, 3), wrap(0, 0)]).toEqual([0, 2, 1, 0]);

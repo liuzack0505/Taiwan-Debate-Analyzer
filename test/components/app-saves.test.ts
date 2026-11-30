@@ -13,8 +13,8 @@ vi.stubGlobal(
     return { ok: true, status: 200, json: async () => body };
   })
 );
-const { AppState } = await import('../../src/lib/client/app.svelte.ts');
-type Label = import('../../src/lib/shared/types.ts').Label;
+const { AppState } = await import('#lib/client/app.svelte.ts');
+type Label = import('#lib/shared/types.ts').Label;
 
 let app: InstanceType<typeof AppState>;
 beforeEach(() => {

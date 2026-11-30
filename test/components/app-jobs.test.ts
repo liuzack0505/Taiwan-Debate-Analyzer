@@ -13,7 +13,7 @@ vi.stubGlobal(
     return { ok: true, status: 200, json: async () => body };
   })
 );
-const { AppState } = await import('../../src/lib/client/app.svelte.ts');
+const { AppState } = await import('#lib/client/app.svelte.ts');
 
 const cues = Array.from({ length: 8 }, (_, i) => ({ start: i * 5, end: i * 5 + 5, text: `第${i}句。` }));
 const speakers = { candidates: [{ id: 'c1', number: 1, name: '甲' }], marks: [{ cue: 4, speaker: 'c1' }], speakers: cues.map((_, i) => (i < 4 ? 'mod' : 'c1')), segments: [] };

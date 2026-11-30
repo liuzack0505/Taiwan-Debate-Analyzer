@@ -1,12 +1,12 @@
 // 每一次分析（run）存在 data/runs/<uuid>/ 裡（分區的清單在 data/collections.json，見 sections.ts）：run.json（來源、候選人、三個步驟的狀態）加上每個步驟完成時寫下的結果檔。
 // 只用檔案系統，沒有資料庫。所有寫入都是先寫暫存檔再 rename（中途當掉不會留下寫一半的檔案），
 // 同一個 run 的寫入排隊執行（狀態更新和結果不會互相覆蓋）。
-import { laterStages, STAGE_LABEL, STAGES } from '../shared/stages.ts';
+import { laterStages, STAGE_LABEL, STAGES } from '#lib/shared/stages.ts';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { SavedRun, StageFiles } from '../shared/saved-run.ts';
-import type { Candidate, Progress, Run, RunSource, SourceKind, StageName, StageState, StageStatus } from '../shared/types.ts';
+import type { SavedRun, StageFiles } from '#lib/shared/saved-run.ts';
+import type { Candidate, Progress, Run, RunSource, SourceKind, StageName, StageState, StageStatus } from '#lib/shared/types.ts';
 import { state } from './state.ts';
 
 // 預設放在啟動網站的資料夾（npm start / npm run dev 都在專案資料夾執行）裡的 data/；建置後的程式碼在 build/ 裡，不能用程式檔的位置算

@@ -4,11 +4,11 @@
 import './env.ts'; // 這個模組載入時就讀設定，要先讀 .env
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { hasSentencePunctuation } from '../shared/segment.ts';
-import { candidateLabels, speakerName } from '../shared/candidates.ts';
-import { analysedUnits, speakerCues, type AnalysisFile, type AnalysisMeta, type AnalysisSettings, type FailedTurn, type SavedRun, type SpeakersFile, type TranscriptFile, type UnitSplitInfo } from '../shared/saved-run.ts';
-import type { Candidate, Cue, Label, Point, Run, Sentence, UnitLink } from '../shared/types.ts';
-import { exchangeView, type Section } from '../shared/exchanges.ts';
+import { hasSentencePunctuation } from '#lib/shared/segment.ts';
+import { candidateLabels, speakerName } from '#lib/shared/candidates.ts';
+import { analysedUnits, speakerCues, type AnalysisFile, type AnalysisMeta, type AnalysisSettings, type FailedTurn, type SavedRun, type SpeakersFile, type TranscriptFile, type UnitSplitInfo } from '#lib/shared/saved-run.ts';
+import type { Candidate, Cue, Label, Point, Run, Sentence, UnitLink } from '#lib/shared/types.ts';
+import { exchangeView, type Section } from '#lib/shared/exchanges.ts';
 import { classify, jevModel, type ClassifyItem } from './jev.ts';
 import { pool } from './pool.ts';
 import { settingNum } from './settings.ts';
@@ -21,7 +21,7 @@ import * as runs from './runs.ts';
 
 export { candidateLabels, type AnalysisSettings, type FailedTurn };
 import { JobStopped, startJob, type Job } from './stage-jobs.ts';
-import { unitPlan } from '../shared/units.ts';
+import { unitPlan } from '#lib/shared/units.ts';
 
 const BATCH_DELAY_MS = Number(process.env.ANALYSIS_BATCH_DELAY_MS || 0); // 只給測試用：讓批次慢下來才能在中途取消
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
