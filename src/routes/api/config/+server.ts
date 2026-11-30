@@ -1,11 +1,11 @@
 import type { RequestHandler } from './$types';
 import { json } from '@sveltejs/kit';
-import { isMock, jevModel } from '#lib/server/jev.ts';
-import { DEFENSE_LABELS, FUNCTION_LABELS, SECTION_LABELS, TOPIC_LABELS } from '#lib/server/questions.ts';
+import { isMock, jevModel } from '#lib/server/analysis/jev.ts';
+import { DEFENSE_LABELS, FUNCTION_LABELS, SECTION_LABELS, TOPIC_LABELS } from '#lib/server/analysis/questions.ts';
 import { modelName, modelsOn } from '#lib/server/model-call.ts';
 import { settingNum } from '#lib/server/settings.ts';
 import { canSplit, splitModel } from '#lib/server/unit-split.ts';
-import { canExchange, exchangeModel } from '#lib/server/exchanges.ts';
+import { canExchange, exchangeModel } from '#lib/server/analysis/exchanges.ts';
 
 export const GET: RequestHandler = () =>
   json({

@@ -3,12 +3,12 @@
 // 關掉網頁不會停止它；只有使用者按取消（cancelTranscription）或伺服器被停掉才會停。
 import { laterStages } from '#lib/shared/stages.ts';
 import type { Candidate, Run } from '#lib/shared/types.ts';
-import { badBody } from './http.ts';
-import * as runs from './runs.ts';
+import { badBody } from '../http.ts';
+import * as runs from '../runs.ts';
 import { buildTranscript } from './source.ts';
-import { startJob } from './stage-jobs.ts';
-import { getVideoMeta } from './videometa.ts';
-import { parseVideoId } from './youtube.ts';
+import { startJob } from '../stage-jobs.ts';
+import { getVideoMeta } from '../youtube/videometa.ts';
+import { parseVideoId } from '#lib/shared/youtube.ts';
 
 const MAX_SAVED_CANDIDATES = 12;
 

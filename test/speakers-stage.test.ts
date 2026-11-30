@@ -1,4 +1,4 @@
-// 講者這一步的動作（src/lib/server/speakers-stage.ts），直接呼叫、不開 HTTP 伺服器：
+// 講者這一步的動作（src/lib/server/speakers/speakers-stage.ts），直接呼叫、不開 HTTP 伺服器：
 // 檢查（範例、還沒有講者）、重新找的合併和花費、取消重新找（什麼都不存）、沒有 runId 的第一次建議
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
@@ -11,7 +11,7 @@ process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-speaker
 process.env.OPENROUTER_API_KEY = 'test';
 
 const runs = await import('#lib/server/runs.ts');
-const stage = await import('#lib/server/speakers-stage.ts');
+const stage = await import('#lib/server/speakers/speakers-stage.ts');
 const { cancelRequest } = await import('#lib/server/stage-jobs.ts');
 const { fakeModel, routeModel } = await import('./helpers/model.ts');
 type CallOptions = import('#lib/server/model-call.ts').CallOptions;

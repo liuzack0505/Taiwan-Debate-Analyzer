@@ -104,7 +104,7 @@ test('editing a server file while an analysis and a transcription run does not l
   for (let i = 0; i < 100 && (await api('GET', `/api/runs/${id}/progress`)).body.progress?.done === undefined; i++) await sleep(100);
 
   // 改一個兩邊都會用到的伺服器檔案（內容一樣，只是存一次），讓 Vite 重新載入伺服器的模組
-  const file = path.join(ROOT, 'src/lib/server/questions.ts');
+  const file = path.join(ROOT, 'src/lib/server/analysis/questions.ts');
   writeFileSync(file, readFileSync(file, 'utf8'));
   await sleep(1500);
   assert.match(log, /questions\.ts/, 'vite saw the change');

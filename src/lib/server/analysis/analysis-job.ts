@@ -1,7 +1,7 @@
 // Jev 分析是伺服器上的背景工作：由一次請求啟動，之後不依賴任何瀏覽器連線。
 // 每一批分類完就把目前的標記存進 data/<uuid>/analysis.json（complete: false），
 // 所以取消、失敗或伺服器被停掉，已經做完的批次都還在，可以接續或重跑。
-import './env.ts'; // 這個模組載入時就讀設定，要先讀 .env
+import '../env.ts'; // 這個模組載入時就讀設定，要先讀 .env
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { hasSentencePunctuation } from '#lib/shared/segment.ts';
@@ -10,17 +10,17 @@ import { analysedUnits, speakerCues, type AnalysisFile, type AnalysisMeta, type 
 import type { Candidate, Cue, Label, Point, Run, Sentence, UnitLink } from '#lib/shared/types.ts';
 import { exchangeView, type Section } from '#lib/shared/exchanges.ts';
 import { classify, jevModel, type ClassifyItem } from './jev.ts';
-import { pool } from './pool.ts';
-import { settingNum } from './settings.ts';
+import { pool } from '../pool.ts';
+import { settingNum } from '../settings.ts';
 import { mockLinks } from './mock.ts';
 import { issuePoints, plainPoints } from './discussion-points.ts';
 import { buildClassifyQuestions, CONTEXT_AFTER, CONTEXT_BEFORE } from './questions.ts';
 import { applyLabelRecheck, canRecheck, lowFields, recheckAll, recheckModel, type RecheckItem } from './recheck.ts';
 import { canExchange, exchangeConcurrency, exchangeIndex, exchangeModel, exchangeTranscript, exchangeTurn, roleName, unitTranscript, type ExchangeTurn } from './exchanges.ts';
-import * as runs from './runs.ts';
+import * as runs from '../runs.ts';
 
 export { candidateLabels, type AnalysisSettings, type FailedTurn };
-import { JobStopped, startJob, type Job } from './stage-jobs.ts';
+import { JobStopped, startJob, type Job } from '../stage-jobs.ts';
 import { unitPlan } from '#lib/shared/units.ts';
 
 const BATCH_DELAY_MS = Number(process.env.ANALYSIS_BATCH_DELAY_MS || 0); // 只給測試用：讓批次慢下來才能在中途取消

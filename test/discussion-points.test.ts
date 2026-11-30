@@ -1,8 +1,8 @@
-// 討論點（src/lib/server/discussion-points.ts）：依議題分討論點（分析用的：給模型的線、檢查、重問一次、沒放進去的單位、只有一個單位的線、補上被回應的話）；
+// 討論點（src/lib/server/analysis/discussion-points.ts）：依議題分討論點（分析用的：給模型的線、檢查、重問一次、沒放進去的單位、只有一個單位的線、補上被回應的話）；
 // 討論線的標題（分析不再用，函式還在）：給模型的討論線、請求、檢查、重問一次、沒有標題時用開頭的字、沒有模型時的討論線
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { cutTitle, finishPoints, issueInput, issuePoints, ISSUE_REQUEST, ISSUE_SYSTEM, plainPoints, POINT_TITLE_MAX, validateIssues, withContext } from '#lib/server/discussion-points.ts';
+import { cutTitle, finishPoints, issueInput, issuePoints, ISSUE_REQUEST, ISSUE_SYSTEM, plainPoints, POINT_TITLE_MAX, validateIssues, withContext } from '#lib/server/analysis/discussion-points.ts';
 import type { ChatAdapter as ChatFn } from '#lib/server/model-call.ts';
 import { usingModel } from './helpers/model.ts';
 import { ModelCallError } from '#lib/server/model-call.ts';

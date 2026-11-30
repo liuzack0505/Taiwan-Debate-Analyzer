@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, test } from 'vitest';
 import type { Progress } from '#lib/shared/types.ts';
-import { buildKeywordHints, charsFromResponse, CloudAsrError, MAX_HINTS, planChunks, transcribeAudio, transcribeChunk, wavSeconds } from '#lib/server/cloud-asr.ts';
+import { buildKeywordHints, charsFromResponse, CloudAsrError, MAX_HINTS, planChunks, transcribeAudio, transcribeChunk, wavSeconds } from '#lib/server/transcript/cloud-asr.ts';
 
 // 16 kHz 單聲道 16-bit 的靜音 wav（只需要長度對）
 function silentWav(seconds: number) {

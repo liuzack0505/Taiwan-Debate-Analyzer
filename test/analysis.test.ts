@@ -16,7 +16,7 @@ const runs = await import('#lib/server/runs.ts');
 type FullRun = import('./helpers/saved-run.ts').FullRun;
 type Cue = import('#lib/shared/types.ts').Cue;
 type Candidate = import('#lib/shared/types.ts').Candidate;
-const { buildItems, startAnalysis } = await import('#lib/server/analysis.ts');
+const { buildItems, startAnalysis } = await import('#lib/server/analysis/analysis-job.ts');
 const { cancelJob, runningJob } = await import('#lib/server/stage-jobs.ts');
 const cancelAnalysis = (id: string) => cancelJob(id, 'analysis');
 const isAnalyzing = (id: string) => runningJob(id) === 'analysis';

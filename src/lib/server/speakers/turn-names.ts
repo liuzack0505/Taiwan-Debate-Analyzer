@@ -1,13 +1,13 @@
 // 講者模型：讀說話者辨識的每個說話段（時間、第幾段音訊、說話者編號、文字），加上候選人、主持人和影片說明，
 // 判斷每個說話段是誰（候選人、主持人或其他人）和它是哪一種段落（申論、提問、交叉詰問）。
 // 答案不能用（不是已知的講者、少了編號）就當成不知道，交給使用者選。沒有金鑰或模擬模式不送任何請求。
-import './env.ts';
+import '../env.ts';
 import { SECTION_KINDS, type SectionKind } from '#lib/shared/exchanges.ts';
 import { fmtTime, MOD, OTHER } from '#lib/shared/segment.ts';
 import type { Candidate, Cue, Mark, VoiceSegment } from '#lib/shared/types.ts';
-import { pool } from './pool.ts';
-import { askChecked, modelName, ModelCallError, modelsOn, type ChatMessage } from './model-call.ts';
-import { splitConcurrency } from './unit-split.ts';
+import { pool } from '../pool.ts';
+import { askChecked, modelName, ModelCallError, modelsOn, type ChatMessage } from '../model-call.ts';
+import { splitConcurrency } from '../unit-split.ts';
 import { marksFromTurns, voiceTurns, type TurnName, type VoiceTurn } from './voices.ts';
 
 // 講者模型和找候選人、政見摘要是同一個模型：modelName()（OPENROUTER_MODEL，設定頁可以改）

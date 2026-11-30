@@ -3,7 +3,7 @@
 //   時間：對照逐字稿有時間就用它（cue 裡面依字數內插），否則用雲端每個字的時間（兩份文字逐字對齊）；
 //   標點：對照逐字稿有句子標點就用它，否則用雲端辨識的標點。
 // 雲端那邊是 { chars: [{ ch, start, end, mark }], breaks }（簡體）；對照逐字稿是 parseReference 的結果（再加上 hasPunctuation）。
-import { mockMode } from './model-call.ts';
+import { mockMode } from '../model-call.ts';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -11,12 +11,12 @@ import { hasSentencePunctuation, parseReference, type ParsedReference } from '#l
 import type { Candidate, Cue, Progress, VoiceSegment } from '#lib/shared/types.ts';
 import { alignChars } from './align.ts';
 import { buildKeywordHints, CloudAsrError, detectSilences, MARKS, planChunks, STRONG_MARKS, toWav, transcribeAudio, transcribeModel, wavSeconds, type AudioOptions } from './cloud-asr.ts';
-import { settingNum } from './settings.ts';
+import { settingNum } from '../settings.ts';
 import { cuesFromChars, toTraditional, type AsrChar } from './cues.ts';
-import { getVideoMeta, type VideoMeta } from './videometa.ts';
-import { parseVideoId } from './youtube.ts';
-import { stripHonorific } from './speakers.ts';
-import { downloadAudio } from './ytdlp.ts';
+import { getVideoMeta, type VideoMeta } from '../youtube/videometa.ts';
+import { parseVideoId } from '#lib/shared/youtube.ts';
+import { stripHonorific } from '../speakers/speaker-marks.ts';
+import { downloadAudio } from '../youtube/ytdlp.ts';
 
 type OnProgress = (p: Progress) => void;
 interface StreamChar {

@@ -1,9 +1,9 @@
-import { mockMode } from './model-call.ts';
-import './env.ts';
-import { settingNum, settingText } from './settings.ts';
+import { mockMode } from '../model-call.ts';
+import '../env.ts';
+import { settingNum, settingText } from '../settings.ts';
 import type { Candidate, Label } from '#lib/shared/types.ts';
 import { mockClassify } from './mock.ts';
-import { pool } from './pool.ts';
+import { pool } from '../pool.ts';
 import { buildClassifyQuestions, type Question } from './questions.ts';
 
 const ENDPOINT = process.env.JEV_ENDPOINT || 'https://api.typesafe.ai/v1/systemone';

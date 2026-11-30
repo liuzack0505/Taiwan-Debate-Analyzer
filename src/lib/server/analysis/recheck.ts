@@ -2,13 +2,13 @@
 // 讀整場逐字稿後重選。問題和選項用 questions.ts 裡給 Jev 的那一份（不另寫一份），只問信心低的欄位。
 // 回答要通過檢查（每個項目剛好一次、問的欄位都有答案、答案是那一題的選項）；不通過就把原因告訴模型重問一次，
 // 還是不通過的欄位留著 Jev 的答案。網路、金鑰、取消直接丟出去：分析失敗，接續時只問還沒問過的。
-import './env.ts';
+import '../env.ts';
 import type { Label, RecheckField } from '#lib/shared/types.ts';
-import { pool } from './pool.ts';
+import { pool } from '../pool.ts';
 import type { Question } from './questions.ts';
 import { canExchange } from './exchanges.ts';
-import { askChecked, type ChatInput } from './model-call.ts';
-import { DEFAULT_TEXT_MODEL, settingText } from './settings.ts';
+import { askChecked, type ChatInput } from '../model-call.ts';
+import { DEFAULT_TEXT_MODEL, settingText } from '../settings.ts';
 
 export const DEFAULT_RECHECK_MODEL = DEFAULT_TEXT_MODEL;
 /** 複查的模型（設定頁的「複查低信心」）；分析開始時讀一次 */

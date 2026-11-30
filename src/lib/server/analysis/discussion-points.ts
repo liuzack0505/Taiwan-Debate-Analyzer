@@ -3,7 +3,7 @@
 import { preview } from '#lib/shared/text.ts';
 import type { Point, Sentence } from '#lib/shared/types.ts';
 import { exchangeModel } from './exchanges.ts';
-import { askChecked, ModelCallError, type ChatInput } from './model-call.ts';
+import { askChecked, ModelCallError, type ChatInput } from '../model-call.ts';
 
 /** 標題最多幾個字（模型給的超過就截掉） */
 export const POINT_TITLE_MAX = 20;

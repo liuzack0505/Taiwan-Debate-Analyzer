@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'vitest';
-import { mergeSources, normalizeMarks } from '#lib/server/source.ts';
+import { mergeSources, normalizeMarks } from '#lib/server/transcript/source.ts';
 import { parseReference } from '#lib/shared/segment.ts';
 import type { Cue } from '#lib/shared/types.ts';
 
@@ -119,7 +119,7 @@ test('a real excerpt of the debate: the reference text and marks are kept, the t
 });
 
 test('buildTranscript reports its phases: chunks while transcribing, then align when a reference is merged', async () => {
-  const { buildTranscript } = await import('#lib/server/source.ts');
+  const { buildTranscript } = await import('#lib/server/transcript/source.ts');
   const { mkdtempSync, writeFileSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const path = (await import('node:path')).default;

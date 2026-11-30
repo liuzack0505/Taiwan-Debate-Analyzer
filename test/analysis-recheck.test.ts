@@ -43,10 +43,10 @@ fakeModel(routeModel(routes));
 type FullRun = import('./helpers/saved-run.ts').FullRun;
 type Cue = import('#lib/shared/types.ts').Cue;
 type Candidate = import('#lib/shared/types.ts').Candidate;
-const { startAnalysis } = await import('#lib/server/analysis.ts');
-const links = await import('#lib/server/exchanges.ts');
-const pointsMod = await import('#lib/server/discussion-points.ts');
-const recheck = await import('#lib/server/recheck.ts');
+const { startAnalysis } = await import('#lib/server/analysis/analysis-job.ts');
+const links = await import('#lib/server/analysis/exchanges.ts');
+const pointsMod = await import('#lib/server/analysis/discussion-points.ts');
+const recheck = await import('#lib/server/analysis/recheck.ts');
 const split = await import('#lib/server/unit-split.ts');
 
 const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.meta.url), 'utf8')) as { cues: Cue[]; candidates: { name: string; number?: number | null }[] };

@@ -1,4 +1,4 @@
-import './env.ts'; // 這個模組載入時就讀設定，要先讀 .env
+import '../env.ts'; // 這個模組載入時就讀設定，要先讀 .env
 import { spawn } from 'node:child_process';
 import { createWriteStream, existsSync } from 'node:fs';
 import { chmod, mkdir, rename, rm } from 'node:fs/promises';

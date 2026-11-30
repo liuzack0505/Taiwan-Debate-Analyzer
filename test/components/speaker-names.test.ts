@@ -4,7 +4,7 @@ import { afterEach, expect, test } from 'vitest';
 import { whoOf } from '#lib/client/util.ts';
 import Badge from '#lib/components/Badge.svelte';
 import { candidateLabels, ROLE_NAME, speakerName } from '#lib/shared/candidates.ts';
-import { roleName } from '#lib/server/exchanges.ts';
+import { roleName } from '#lib/server/analysis/exchanges.ts';
 
 const candidates = [{ id: 'c1', number: 1, name: '王小明' }, { id: 'c2', number: 2, name: '' }];
 

@@ -43,7 +43,7 @@ fakeModel(routeModel(routes));
 type FullRun = import('./helpers/saved-run.ts').FullRun;
 type Cue = import('#lib/shared/types.ts').Cue;
 type Candidate = import('#lib/shared/types.ts').Candidate;
-const { buildItems, startAnalysis } = await import('#lib/server/analysis.ts');
+const { buildItems, startAnalysis } = await import('#lib/server/analysis/analysis-job.ts');
 const { cancelJob } = await import('#lib/server/stage-jobs.ts');
 const cancelAnalysis = (id: string) => cancelJob(id, 'analysis');
 const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.meta.url), 'utf8')) as { cues: Cue[]; candidates: { name: string; number?: number | null }[]; speakers: string[] };
@@ -120,7 +120,7 @@ test('a transcript without sentence punctuation cannot start a new analysis', as
 
 test('with a language model, turns are split once; a continued analysis reuses the saved grouping and asks no more', async () => {
   const split = await import('#lib/server/unit-split.ts');
-  const links = await import('#lib/server/exchanges.ts');
+  const links = await import('#lib/server/analysis/exchanges.ts');
   const real = routes.split;
   const realLinks = routes.links;
   const fakeLinks = fakeExchangeChat();
@@ -194,12 +194,12 @@ test('the merge length is kept with the units: a changed setting does not change
 });
 
 test('the exchange pass: the first turn goes alone, then the others; the cost is saved; a failed turn stops the job and continue sends only the turns without links', async () => {
-  const links = await import('#lib/server/exchanges.ts');
+  const links = await import('#lib/server/analysis/exchanges.ts');
   const { exchangeView } = await import('#lib/shared/exchanges.ts');
   const { ModelCallError } = await import('#lib/server/model-call.ts');
   const realLinks = routes.links;
   // 整理討論點：整場一個請求，送全部的線（只有一個單位的線也送）；第一次失敗（分析失敗），接續時只再送這一個請求
-  const pointsMod = await import('#lib/server/discussion-points.ts');
+  const pointsMod = await import('#lib/server/analysis/discussion-points.ts');
   const realPoints = routes.points;
   const pointCalls: { input: string; tracks: string[][]; messages: number; last: string; extra: unknown }[] = [];
   let pointAnswer: (() => string) | null = null;

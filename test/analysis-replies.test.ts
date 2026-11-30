@@ -46,7 +46,7 @@ process.env.ANALYSIS_BATCH_DELAY_MS = '30';
 
 const runs = await import('#lib/server/runs.ts');
 type FullRun = import('./helpers/saved-run.ts').FullRun;
-const { startAnalysis } = await import('#lib/server/analysis.ts');
+const { startAnalysis } = await import('#lib/server/analysis/analysis-job.ts');
 const { cancelJob, runningJob } = await import('#lib/server/stage-jobs.ts');
 const cancelAnalysis = (id: string) => cancelJob(id, 'analysis');
 const isAnalyzing = (id: string) => runningJob(id) === 'analysis';

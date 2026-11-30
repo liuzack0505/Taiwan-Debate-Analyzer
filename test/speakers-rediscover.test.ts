@@ -7,7 +7,7 @@ import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { afterAll as after, beforeAll as before, test } from 'vitest';
 import { startApp, type RunningApp } from './helpers/app.ts';
-import { marksFromSpeakers } from '#lib/server/speakers.ts';
+import { marksFromSpeakers } from '#lib/server/speakers/speaker-marks.ts';
 import { splitUnitsOver } from './helpers/units.ts';
 
 const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.meta.url), 'utf8')) as { cues: { text: string; start: number }[]; candidates: { name: string; number?: number | null }[] };

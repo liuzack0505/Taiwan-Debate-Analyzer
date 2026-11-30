@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'vitest';
 import { askChecked, chatFull, FIX_PROMPT, mockMode, ModelCallError, modelsOn, setModelAdapter } from '#lib/server/model-call.ts';
-import { isMock } from '#lib/server/jev.ts';
+import { isMock } from '#lib/server/analysis/jev.ts';
 import { fakeModel, textOf } from './helpers/model.ts';
 
 const env = { ...process.env };

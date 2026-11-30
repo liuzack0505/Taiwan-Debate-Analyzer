@@ -34,8 +34,8 @@ process.env.ANALYSIS_BATCH_DELAY_MS = '40';
 process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-one-stage-')), 'data');
 
 const runs = await import('#lib/server/runs.ts');
-const { assignment, save } = await import('#lib/server/assignment.ts');
-const { startAnalysis } = await import('#lib/server/analysis.ts');
+const { assignment, save } = await import('#lib/server/speakers/assignment.ts');
+const { startAnalysis } = await import('#lib/server/analysis/analysis-job.ts');
 const { startUnits } = await import('#lib/server/units.ts');
 const { cancelJob, runningJob } = await import('#lib/server/stage-jobs.ts');
 const cancelAnalysis = (id: string) => cancelJob(id, 'analysis');

@@ -1,7 +1,7 @@
 // 說話者辨識 → 說話段和換人點：純函式，不呼叫模型。名字由講者模型給（這裡直接給答案）
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { marksFromTurns, voiceTurns, type TurnName } from '#lib/server/voices.ts';
+import { marksFromTurns, voiceTurns, type TurnName } from '#lib/server/speakers/voices.ts';
 import type { Cue, VoiceSegment } from '#lib/shared/types.ts';
 import { tvbs } from './helpers/debate.ts';
 

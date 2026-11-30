@@ -1,5 +1,5 @@
 import { getInnertube } from './innertube.ts';
-import { state } from './state.ts';
+import { state } from '../state.ts';
 
 const TTL = 10 * 60 * 1000;
 const cache = state.metaCache;

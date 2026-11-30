@@ -6,13 +6,13 @@
 // 回答要通過檢查（這一輪的每個單位剛好一次、依序；asks 是 true 或 false；replies 指到這個單位之前、別人說的話；
 // setup 指到自己這一輪後面的單位），不通過就把原因告訴模型重問一次，還是不通過的欄位不用。
 // 提示詞只講原則，不放任何一場辯論的例子：它要能用在任何形式的辯論。好不好由使用者看圖決定
-import './env.ts';
+import '../env.ts';
 import { ROLE_NAME } from '#lib/shared/candidates.ts';
 import { sectionAt, type Section, type SectionKind } from '#lib/shared/exchanges.ts';
 import { exchangeTurns } from '#lib/shared/turns.ts';
 import type { ReplyLink, Sentence, UnitLink } from '#lib/shared/types.ts';
-import { askChecked, modelsOn, type ChatInput } from './model-call.ts';
-import { settingNum, settingText } from './settings.ts';
+import { askChecked, modelsOn, type ChatInput } from '../model-call.ts';
+import { settingNum, settingText } from '../settings.ts';
 
 /** 找回應連線的模型（設定頁的「找交鋒」）；分析開始時讀一次。討論線的標題也用這個模型 */
 export const exchangeModel = (): string => settingText('EXCHANGE_MODEL');

@@ -1,5 +1,5 @@
 import type { RequestHandler } from './$types';
-import { startAnalysis } from '#lib/server/analysis.ts';
+import { startAnalysis } from '#lib/server/analysis/analysis-job.ts';
 import { readBody, respond } from '#lib/server/http.ts';
 
 // 分析（Jev 分類）是伺服器上的背景工作：這個請求只負責啟動（回 202），之後網頁只讀狀態，關掉網頁不會影響它。

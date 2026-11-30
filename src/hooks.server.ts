@@ -1,6 +1,6 @@
 import '#lib/server/env.ts';
 import type { ServerInit } from '@sveltejs/kit/hooks';
-import { isMock, jevModel } from '#lib/server/jev.ts';
+import { isMock, jevModel } from '#lib/server/analysis/jev.ts';
 import { mockMode, modelsOn } from '#lib/server/model-call.ts';
 import { recoverInterrupted } from '#lib/server/runs.ts';
 import { state } from '#lib/server/state.ts';

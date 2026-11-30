@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'vitest';
 import { DEFAULT_MODEL, modelName, ModelCallError, type ChatInput } from '#lib/server/model-call.ts';
 import { textOf, usingModel } from './helpers/model.ts';
-import { buildTurnMessages, nameTurns, suggestTurns, TURN_BATCH, validateNames } from '#lib/server/turn-names.ts';
-import { voiceTurns, type VoiceTurn } from '#lib/server/voices.ts';
+import { buildTurnMessages, nameTurns, suggestTurns, TURN_BATCH, validateNames } from '#lib/server/speakers/turn-names.ts';
+import { voiceTurns, type VoiceTurn } from '#lib/server/speakers/voices.ts';
 import { tvbs } from './helpers/debate.ts';
 
 const cands = [{ id: 'c1', name: '沈伯洋' }, { id: 'c2', name: '蔣萬安' }];

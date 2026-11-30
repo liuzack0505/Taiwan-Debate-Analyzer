@@ -1,10 +1,10 @@
-// 回應的連線（src/lib/server/exchanges.ts）：輪次和 cue 的範圍、逐字稿、請求、檢查（cue 換成單位和句子的位置）、重問一次、模擬的連線、給複查的逐字稿
+// 回應的連線（src/lib/server/analysis/exchanges.ts）：輪次和 cue 的範圍、逐字稿、請求、檢查（cue 換成單位和句子的位置）、重問一次、模擬的連線、給複查的逐字稿
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { buildExchangeMessages, exchangeIndex, exchangeTranscript, exchangeTurn, EXCHANGE_REQUEST, EXCHANGE_SYSTEM, roleName, unitTranscript, validateTurn, type ExchangeUnit } from '#lib/server/exchanges.ts';
+import { buildExchangeMessages, exchangeIndex, exchangeTranscript, exchangeTurn, EXCHANGE_REQUEST, EXCHANGE_SYSTEM, roleName, unitTranscript, validateTurn, type ExchangeUnit } from '#lib/server/analysis/exchanges.ts';
 import type { ChatAdapter as ChatFn } from '#lib/server/model-call.ts';
 import { usingModel } from './helpers/model.ts';
-import { mockLinks } from '#lib/server/mock.ts';
+import { mockLinks } from '#lib/server/analysis/mock.ts';
 import { exchangeView } from '#lib/shared/exchanges.ts';
 import { ModelCallError } from '#lib/server/model-call.ts';
 

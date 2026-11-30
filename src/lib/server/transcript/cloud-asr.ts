@@ -1,7 +1,7 @@
 // 雲端語音辨識（OpenRouter 的 /audio/transcriptions）：把音訊切成約 2 分鐘的段落（切在安靜的地方），
 // 每段送去辨識，拿回帶標點的文字和每個字的時間。這個檔案同時有純函式（切段、切 wav、關鍵字清單），方便測試。
-import { pool } from './pool.ts';
-import { settingText } from './settings.ts';
+import { pool } from '../pool.ts';
+import { settingText } from '../settings.ts';
 import { spawn } from 'node:child_process';
 import type { VoiceSegment } from '#lib/shared/types.ts';
 import ffmpegPath from 'ffmpeg-static';

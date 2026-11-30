@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'vitest';
 import { summarizeCandidate } from '#lib/server/policy-summary.ts';
 import { chatFull, setModelAdapter, type FetchLike } from '#lib/server/model-call.ts';
-import { identifyCandidates } from '#lib/server/speakers.ts';
-import { nameTurns } from '#lib/server/turn-names.ts';
+import { identifyCandidates } from '#lib/server/speakers/speaker-marks.ts';
+import { nameTurns } from '#lib/server/speakers/turn-names.ts';
 
 const keys = ['MOCK', 'TYPESAFE_API_KEY', 'OPENROUTER_API_KEY', 'OPENROUTER_MODEL'] as const;
 let saved: Record<string, string | undefined>;

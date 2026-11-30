@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { mergeCandidates, mergeSuggestedMarks } from '#lib/server/speakers.ts';
+import { mergeCandidates, mergeSuggestedMarks } from '#lib/server/speakers/speaker-marks.ts';
 
 const found = (...names: string[]) => names.map((name, i) => ({ name, number: i + 1 }));
 

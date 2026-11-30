@@ -4,8 +4,8 @@
 // 用法：node --experimental-strip-types scripts/measure-turns.ts [模型]
 import { debate, tvbs } from '../test/helpers/debate.ts';
 import { modelName } from '#lib/server/model-call.ts';
-import { canName, nameTurns } from '#lib/server/turn-names.ts';
-import { marksFromTurns, voiceTurns } from '#lib/server/voices.ts';
+import { canName, nameTurns } from '#lib/server/speakers/turn-names.ts';
+import { marksFromTurns, voiceTurns } from '#lib/server/speakers/voices.ts';
 
 if (process.argv[2]) process.env.OPENROUTER_MODEL = process.argv[2];
 if (!canName()) throw new Error('沒有金鑰或在模擬模式：講者模型不會被呼叫');

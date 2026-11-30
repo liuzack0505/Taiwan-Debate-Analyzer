@@ -1,8 +1,8 @@
 // 講者由換人點（marks）決定；這裡是 marks 的驗證與換算、把建議併進已存的標記，
 // 以及用語言模型找候選人（呼叫模型的部分在 model-call.ts）。
 
-import './env.ts'; // 這個模組載入時就讀設定，要先讀 .env
-import { askChecked, ModelCallError, type ChatMessage } from './model-call.ts';
+import '../env.ts'; // 這個模組載入時就讀設定，要先讀 .env
+import { askChecked, ModelCallError, type ChatMessage } from '../model-call.ts';
 import { MOD, OTHER, SKIP } from '#lib/shared/segment.ts';
 import type { Candidate, Cue, Mark, Progress, SpeakerId } from '#lib/shared/types.ts';
 

@@ -8,7 +8,7 @@ import type { Label, StageName, StageStatus } from '#lib/shared/types.ts';
 import { analysisFile, savedRunOf, settings, speakersFile } from './helpers/saved-run.ts';
 
 process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-analysis-plan-')), 'data');
-const { buildItems, planAnalysis, UnitsNotDone } = await import('#lib/server/analysis.ts');
+const { buildItems, planAnalysis, UnitsNotDone } = await import('#lib/server/analysis/analysis-job.ts');
 const { splitTurns } = await import('#lib/shared/turns.ts');
 const { speakerCues } = await import('#lib/shared/saved-run.ts');
 

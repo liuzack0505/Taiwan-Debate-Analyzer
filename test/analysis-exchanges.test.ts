@@ -15,7 +15,7 @@ process.env.ANALYSIS_BATCH_DELAY_MS = '30';
 
 const runs = await import('#lib/server/runs.ts');
 type FullRun = import('./helpers/saved-run.ts').FullRun;
-const { buildItems, startAnalysis } = await import('#lib/server/analysis.ts');
+const { buildItems, startAnalysis } = await import('#lib/server/analysis/analysis-job.ts');
 const { exchangeView, sectionsFromTurns } = await import('#lib/shared/exchanges.ts');
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/taipei-debate-2026.json', import.meta.url), 'utf8')) as { turns: { row: number; speaker: string; text: string; act: string | null; section: 'statement' | 'cross' | 'question'; expectedParentRow: number | null }[] };

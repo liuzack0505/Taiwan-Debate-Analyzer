@@ -9,8 +9,8 @@ process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-summary
 process.env.OPENROUTER_API_KEY = 'test';
 
 const runs = await import('#lib/server/runs.ts');
-const { buildItems } = await import('#lib/server/analysis.ts');
-const { startAnalysis } = await import('#lib/server/analysis.ts');
+const { buildItems } = await import('#lib/server/analysis/analysis-job.ts');
+const { startAnalysis } = await import('#lib/server/analysis/analysis-job.ts');
 const { startSummary } = await import('#lib/server/summary-job.ts');
 const { fakeModel, textOf } = await import('./helpers/model.ts');
 type ChatInput = import('#lib/server/model-call.ts').ChatInput;
