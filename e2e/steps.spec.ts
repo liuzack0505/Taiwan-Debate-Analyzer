@@ -95,7 +95,7 @@ test('the policy summary is its own step after the analysis; redo asks only when
   // 範例資料沒有影片：影片來源沒有「重新轉錄」（YouTube 的重新轉錄要先問，見 source.spec.ts）
   await page.click('[data-step="source"]');
   await expect(page.locator('#redo-source')).toHaveCount(0);
-  // 範例資料的講者不能改：講者與段落沒有「重新建議」（要先問的規則見 test/components/app-steps.test.ts）
+  // 範例資料的講者不能改：講者與段落沒有「重新建議」（要先問的規則見 test/web/app-steps.test.ts）
   await page.click('[data-step="speakers"]');
   await expect(page.locator('#suggest')).toHaveCount(0);
   // 政見摘要：不用問，直接重做

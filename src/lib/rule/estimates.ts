@@ -1,6 +1,6 @@
 // 每一步的粗估：token 數和花費（美元）。只用頁面已經有的數字（字數、句數、輪數），不呼叫任何服務。
 // 語言模型的價錢用 Claude Haiku 5.5（OpenRouter：輸入每百萬 token US$0.10、輸出 US$0.50）；
-// 這一步用的不是 Haiku 5.5 時只給 token 數。常數對過 2026-11-06 TVBS 那場的實際花費（test/estimates.test.ts）。
+// 這一步用的不是 Haiku 5.5 時只給 token 數。常數對過 2026-11-06 TVBS 那場的實際花費（test/rule/estimates.test.ts）。
 
 export const DEFAULT_TEXT_MODEL = 'anthropic/claude-haiku-5.5';
 const HAIKU_IN = 0.1 / 1e6;

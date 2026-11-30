@@ -1,4 +1,4 @@
-// 另一個行程裡不斷讀同一個檔案（test/runs-write.test.ts 用；放在 scripts/ 是因為 test/ 底下的檔案會被當成測試）：argv = [檔案, 每次讀完休息幾毫秒]；收到 'stop' 回報讀了幾次、幾次不是完整 JSON
+// 另一個行程裡不斷讀同一個檔案（test/server/runs-write.test.ts 用；放在 scripts/ 是因為 test/ 底下的檔案會被當成測試）：argv = [檔案, 每次讀完休息幾毫秒]；收到 'stop' 回報讀了幾次、幾次不是完整 JSON
 import { readFile } from 'node:fs/promises';
 
 const [file, pause] = process.argv.slice(2);

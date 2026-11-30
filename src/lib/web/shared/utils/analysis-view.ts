@@ -1,7 +1,7 @@
 // 一份分析給共用元件看的樣子（統計、發言組成、攻擊矩陣、政見摘要、討論點、探索頁）。
 // 本機網站用 liveView(app)：每一項都是讀的時候才從 AppState 取值，跟著狀態變；
 // 公開網站用 bundleView(bundle)（src/public/lib/adapt.ts）：從資料包算一次，不會變。
-// 兩邊從同一份分析要給出一樣的值（test/components/analysis-view.test.ts 檢查）。
+// 兩邊從同一份分析要給出一樣的值（test/web/shared/analysis-view.test.ts 檢查）。
 // 這個檔不 import AppState（公開網站的程式不能帶到它）
 import { attackPairs, type AttackItem } from '#lib/rule/attacks.ts';
 import type { ExchangeView, PointChain, Section } from '#lib/rule/exchanges.ts';
