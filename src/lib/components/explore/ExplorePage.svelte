@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import type { AnalysisView, UnitCard as UnitCardFields } from '../../client/analysis-view.ts';
+  import { ExploreCamera } from '../../client/explore-camera.svelte.ts';
   import { ExploreController } from '../../client/explore-controller.svelte.ts';
-  import { centerColumn, clampView, firstView, fitView, graphView, isPhone, READABLE_K, zoomAt, type Rect, type Size, type Space, type View } from '../../shared/camera.ts';
+  import type { Rect, Size } from '../../shared/camera.ts';
   import { edgePath, paragraphs, placeCard } from '../../shared/explore.ts';
   import { preview } from '../../shared/text.ts';
-  import type { GraphBox } from '../../shared/track-graph.ts';
-  import { fmtTime } from '../../shared/segment.ts';
+    import { fmtTime } from '../../shared/segment.ts';
   import Composition from '../Composition.svelte';
   import Player from '../Player.svelte';
   import TrackGraph from '../TrackGraph.svelte';
@@ -32,7 +32,7 @@
 
   // ---- 選了什麼、怎麼換：都在控制器（client/explore-controller.svelte.ts）；這一頁管畫布、量位置、卡片和小地圖 ----
   const ctl = new ExploreController(() => analysis, {
-    move: (to) => ('unit' in to ? moveToUnit(to.unit) : followTo(to.follow, to.always)),
+    move: (to) => ('unit' in to ? cam.moveToUnit(to.unit) : cam.follow(to.follow, to.always)),
     seek: (t) => Boolean(player?.seek(t)),
     pause: () => player?.pause(),
     unpick: () => graph?.unpick(),
@@ -59,60 +59,30 @@
   let videoId = $derived(analysis.videoId);
   let player = $state<ReturnType<typeof Player> | null>(null);
 
-  // ---- 畫布：視角、量好的位置 ----
-  let view = $state<View>({ x: 0, y: 0, k: 1 });
+  // ---- 畫布：視角和移動在相機（client/explore-camera.svelte.ts）；這一頁量位置交給它 ----
   let canvas = $state<ReturnType<typeof ExploreCanvas> | null>(null);
   let viewport = $state<HTMLDivElement | null>(null);
   let layout = $state<HTMLDivElement | null>(null);
-  let vp = $state<Size>({ w: 1, h: 1 });
-  let world = $state<Size>({ w: 1, h: 1 });
-  let unitBox = $state(new Map<string, Rect>());
-  let paraBox = $state<{ id: string; speaker: string; heading?: string; rect: Rect }[]>([]);
-  let article = $state<Rect>({ x: 0, y: 0, w: 720, h: 1 });
-  let ready = $state(false);
-  let starting = false;
-  let panelOpen = $state(true);
-  let phone = $derived(isPhone(vp.w));
-  // 面板展開時蓋住畫布左邊：移到某個單位時，文章欄放在面板右邊和小地圖左邊的中間（手機的面板在下面）
-  let leftCover = $derived(panelOpen && !phone && vp.w > 1000 ? 432 : 0);
-  // 畫布上沒被蓋住的地方：左邊扣掉展開的面板，右邊扣掉小地圖，手機的下面扣掉抽屜（量現在的位置）
-  function freeSpace(): Space {
-    const map = viewport?.parentElement?.querySelector<HTMLElement>('#ex-minimap');
-    const right = phone ? vp.w : vp.w - (map?.offsetWidth ? map.offsetWidth + 32 : 16);
-    let bottom = vp.h;
-    const sheet = phone ? viewport?.parentElement?.querySelector<HTMLElement>('#explore-panel') : null;
-    if (sheet && viewport) bottom = Math.max(vp.h * 0.3, sheet.getBoundingClientRect().top - viewport.getBoundingClientRect().top - 8);
-    return { left: leftCover, right, top: 0, bottom };
-  }
-
-  // ---- 討論點的圖這一區：在文章欄的右邊，和這個討論點的第一個單位一樣高 ----
-  const GRAPH_GAP = 320;
-  const GRAPH_PAD = 24;
-  let gBoxes = $state<ReadonlyMap<string, GraphBox>>(new Map());
-  let gSize = $state<Size>({ w: 1, h: 1 });
-  // 量好的是哪一個討論點的圖
-  let gFor = $state('');
-  let gAt = $derived.by(() => {
-    const first = chain?.ids.flatMap((id) => unitBox.get(id) ?? [])[0];
-    return { x: article.x + article.w + GRAPH_GAP, y: first?.y ?? 0 };
+  const cam = new ExploreCamera(ctl, {
+    animate: (to, ms) => canvas?.animateTo(to, ms),
+    stop: () => canvas?.stop(),
+    overlays: () => {
+      const map = viewport?.parentElement?.querySelector<HTMLElement>('#ex-minimap');
+      const sheet = viewport?.parentElement?.querySelector<HTMLElement>('#explore-panel');
+      const sheetTop = sheet && viewport ? sheet.getBoundingClientRect().top - viewport.getBoundingClientRect().top : null;
+      return { map: map?.offsetWidth ?? 0, sheetTop };
+    },
   });
-  const boxOf = (id: string): Rect | null => {
-    const b = gBoxes.get(id);
-    return b ? { x: gAt.x + b.x, y: gAt.y + b.y, w: b.w, h: b.h } : null;
-  };
-  let graphRect = $derived<Rect>({ x: gAt.x, y: gAt.y, w: gSize.w, h: gSize.h });
-  // 看得到的那一區的範圍：拖曳、縮放和「全部顯示」都在它裡面
-  let sectionRect = $derived<Rect>(inGraph ? graphRect : { x: 0, y: 0, w: world.w, h: world.h });
-  const bound = (v: View) => (ready ? clampView(v, sectionRect, freeSpace()) : v);
-
-  let fitK = $derived(fitView(sectionRect, vp, { max: 1 }).k);
-  let limits = $derived({ min: Math.min(0.5, fitK * 0.9), max: 2.5 });
+  let paraBox = $state<{ id: string; speaker: string; heading?: string; rect: Rect }[]>([]);
+  let starting = false;
+  let phone = $derived(cam.phone);
+  const GRAPH_PAD = 24;
 
   // 量每個單位（第一行）、段落和文章欄在畫布上的位置；換版面寬度、字型載入或內容變了才需要再量
   function measure() {
     if (!layout) return;
     const base = layout.getBoundingClientRect();
-    const k = view.k;
+    const k = cam.view.k;
     const toWorld = (r: DOMRect): Rect => ({ x: (r.left - base.left) / k, y: (r.top - base.top) / k, w: r.width / k, h: r.height / k });
     const units = new Map<string, Rect>();
     for (const el of layout.querySelectorAll<HTMLElement>('[data-unit]')) {
@@ -124,14 +94,17 @@
       return { id: el.dataset.para!, speaker: el.dataset.speaker!, heading: p?.heading, rect: toWorld(el.getBoundingClientRect()) };
     });
     const a = layout.querySelector('#ex-article');
-    if (a) article = toWorld(a.getBoundingClientRect());
-    unitBox = units;
-    world = { w: layout.offsetWidth, h: layout.offsetHeight };
+    if (a) cam.article = toWorld(a.getBoundingClientRect());
+    cam.units = units;
+    cam.world = { w: layout.offsetWidth, h: layout.offsetHeight };
   }
+  const measureViewport = () => {
+    if (viewport) cam.vp = { w: viewport.clientWidth, h: viewport.clientHeight };
+  };
 
   onMount(() => {
     const ro = new ResizeObserver(() => {
-      if (viewport) vp = { w: viewport.clientWidth, h: viewport.clientHeight };
+      measureViewport();
       measure();
     });
     if (viewport) ro.observe(viewport);
@@ -146,100 +119,42 @@
       window.removeEventListener('keydown', key);
     };
   });
-  // 內容變了（打開這一筆）就重新量；第一次量好之後，把文章的寬度放進面板右邊的空間、從最上面開始
+  // 內容變了（打開這一筆）就重新量；第一次量好之後，相機放好第一個視角
   $effect(() => {
     void paras;
     void tick().then(() => {
       measure();
-      if (!ready && !starting && viewport && world.w > 1) {
+      if (!cam.ready && !starting && viewport && cam.world.w > 1) {
         starting = true;
-        vp = { w: viewport.clientWidth, h: viewport.clientHeight };
-        // 等小地圖和手機的版面依視窗大小畫好，再把文章欄放進面板和小地圖中間（不跑到小地圖下面），不超過 100%
+        measureViewport();
+        // 等小地圖和手機的版面依視窗大小畫好，再放（文章欄不跑到小地圖下面）
         void tick().then(() => {
           measure();
-          view = firstView({ x: article.x, w: article.w }, freeSpace(), { pad: phone ? 16 : 24 });
-          ready = true;
+          cam.start();
         });
       }
     });
   });
 
-  // ---- 移動 ----
-  // 文章欄兩邊留的空白：左邊要放得下回應的連線（畫在欄的左邊），兩邊一樣寬，欄才會在正中間。手機的連線彎得比較小，留得也少
-  let columnPad = $derived(phone ? 40 : 72);
-  // 移到一個單位：文章欄放在面板右邊和小地圖左邊的正中間，縮放到欄寬剛好放進去（但不小於看得清楚的縮放），這個單位在空白的高度中間
-  function columnAt(id: string): View | null {
-    const b = unitBox.get(id);
-    if (!b) return null;
-    return centerColumn({ x: article.x, w: article.w }, b.y + b.h / 2, freeSpace(), limits, { pad: columnPad, minK: READABLE_K });
-  }
-  function moveToUnit(id: string) {
-    const v = columnAt(id);
-    if (v) canvas?.animateTo(v);
-  }
-  // 全部顯示：整篇文章放進沒被蓋住的空間（面板右邊、小地圖左邊、手機的抽屜上面）
-  function fitAll() {
-    ctl.userMoved();
-    const s = freeSpace();
-    const v = fitView(sectionRect, { w: s.right - s.left, h: s.bottom - s.top }, { max: 1 });
-    canvas?.animateTo({ ...v, x: v.x + s.left, y: v.y + s.top });
-  }
-  const zoomBy = (f: number) => {
-    ctl.userMoved();
-    canvas?.animateTo(zoomAt(view, { x: vp.w / 2, y: vp.h / 2 }, f, limits), 180);
-  };
-  // 跟隨：正在播的單位不在面板右邊看得到的地方，就移過去（和從面板移動一樣：文章欄在面板和小地圖中間）
-  function inView(r: Rect) {
-    const s = freeSpace();
-    const top = r.y * view.k + view.y;
-    const bottom = (r.y + r.h) * view.k + view.y;
-    const left = r.x * view.k + view.x;
-    return top >= s.top + 40 && bottom <= s.bottom - 40 && left >= s.left && left < s.right;
-  }
-  function followTo(id: string, always = false) {
-    const b = unitBox.get(id);
-    const v = columnAt(id);
-    if (!b || !v || inGraph || (!always && inView(b))) return;
-    canvas?.animateTo(v);
-  }
-  // 鍵盤把焦點移到一個單位：不在沒被蓋住的地方（例如在手機的抽屜下面）就把它移到那裡的高度中間，縮放不變。
-  // 滑鼠點的單位本來就在眼前，畫布不動
+  // 鍵盤把焦點移到一個單位：相機決定要不要移。滑鼠點的單位本來就在眼前，畫布不動
   function focusIn(e: FocusEvent) {
     const el = e.target as HTMLElement;
     const id = el.dataset?.unit;
-    if (!id || !el.matches(':focus-visible')) return;
-    const b = unitBox.get(id);
-    if (!b || inView(b)) return;
-    ctl.userMoved();
-    const s = freeSpace();
-    const left = b.x * view.k + view.x;
-    if (left < s.left || left >= s.right) return moveToUnit(id);
-    canvas?.animateTo({ ...view, y: (s.top + s.bottom) / 2 - (b.y + b.h / 2) * view.k });
+    if (id && el.matches(':focus-visible')) cam.focusUnit(id);
   }
   // 只在正在播的單位換了的時候跟過去（打開跟隨不算：那是按鈕自己移，或連點的那一句本來就在眼前）
   $effect(() => {
     const id = ctl.playingId;
     untrack(() => {
-      if (id && ctl.follow && ready) followTo(id);
+      if (id && ctl.follow) cam.follow(id);
     });
   });
   // 收起面板就暫停影片
   $effect(() => {
-    if (!panelOpen) untrack(() => player?.pause());
+    if (!cam.panelOpen) untrack(() => player?.pause());
   });
-
-  // ---- 討論點的圖量好了才移過去（控制器的 pending） ----
-  $effect(() => {
-    const p = ctl.pending;
-    if (!p || !chain || gFor !== chain.id || !ready || !gBoxes.size) return;
-    untrack(() => {
-      const unit = ctl.takePending()?.unit ?? null;
-      const all = [...gBoxes.values()];
-      const top = all.reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x < a.x) ? b : a));
-      const first = { x: gAt.x + top.x, y: gAt.y + top.y, w: top.w, h: top.h };
-      canvas?.animateTo(graphView(graphRect, first, unit ? boxOf(unit) : null, freeSpace(), limits, { pad: phone ? 16 : 32 }));
-    });
-  });
+  // 討論點的圖量好了才移過去（控制器的 pending）
+  $effect(() => cam.showPendingGraph());
   // ---- 連線 ----
   // child 回應 parent
   type Edge = { key: string; d: string; mid: { x: number; y: number }; child: string; parent: string };
@@ -250,10 +165,10 @@
     return [];
   });
   let edges = $derived.by<Edge[]>(() => {
-    const x0 = article.x - 14;
+    const x0 = cam.article.x - 14;
     return pairs.flatMap(([id, p]) => {
-      const a = unitBox.get(id);
-      const b = unitBox.get(p);
+      const a = cam.units.get(id);
+      const b = cam.units.get(p);
       const c = byId.get(id);
       const pu = byId.get(p);
       if (!a || !b || !c || !pu) return [];
@@ -284,7 +199,7 @@
       // 放在這一句開頭的下面；下面放不下就放上面；不超出視窗，也不蓋到展開的面板
       const W = 300;
       const H = card.fn.changed || card.topic.changed || card.fn.jev || card.topic.jev ? 190 : 140;
-      const panel = panelOpen && !phone ? document.getElementById('explore-panel')?.getBoundingClientRect() : null;
+      const panel = cam.panelOpen && !phone ? document.getElementById('explore-panel')?.getBoundingClientRect() : null;
       const minLeft = panel ? panel.right + 8 : 8;
       const left = Math.max(minLeft, Math.min(r.left, window.innerWidth - W - 8));
       unitTip = r.bottom + 8 + H <= window.innerHeight ? { id, left, top: r.bottom + 8, card } : { id, left, bottom: window.innerHeight - r.top + 8, card };
@@ -295,7 +210,7 @@
   }
   // 畫布動了（拖曳、滾輪、縮放、從面板移動、跟隨）就收起來，也不再等著打開
   $effect(() => {
-    void view;
+    void cam.view;
     untrack(() => (tipTimer || unitTip) && hideTip());
   });
   onMount(() => () => (hideTip(), ctl.dispose()));
@@ -324,30 +239,25 @@
     showAt(edge, r.left + r.width / 2, r.top + r.height / 2);
   }
 
-  let marks = $derived(lit ? [...lit].flatMap((id) => unitBox.get(id) ?? []) : []);
+  let marks = $derived(lit ? [...lit].flatMap((id) => cam.units.get(id) ?? []) : []);
   let bands = $derived.by(() => {
     const heads = paraBox.filter((p) => p.heading);
-    return heads.map((p, i) => ({ y: p.rect.y, h: (heads[i + 1]?.rect.y ?? world.h) - p.rect.y, kind: p.heading!, label: analysis.L('section', p.heading!) }));
+    return heads.map((p, i) => ({ y: p.rect.y, h: (heads[i + 1]?.rect.y ?? cam.world.h) - p.rect.y, kind: p.heading!, label: analysis.L('section', p.heading!) }));
   });
-  function jump(p: { x: number; y: number }) {
-    ctl.userMoved();
-    canvas?.stop();
-    view = bound({ ...view, x: vp.w / 2 - p.x * view.k, y: vp.h / 2 - p.y * view.k });
-  }
   // 小地圖畫看得到的那一區：圖這一區是每個方塊（講者的顏色），四邊留一點空白
-  let mapAt = $derived(inGraph ? { x: gAt.x - GRAPH_PAD, y: gAt.y - GRAPH_PAD } : { x: 0, y: 0 });
-  let mapWorld = $derived<Size>(inGraph ? { w: gSize.w + 2 * GRAPH_PAD, h: gSize.h + 2 * GRAPH_PAD } : world);
+  let mapAt = $derived(inGraph ? { x: cam.graphAt.x - GRAPH_PAD, y: cam.graphAt.y - GRAPH_PAD } : { x: 0, y: 0 });
+  let mapWorld = $derived<Size>(inGraph ? { w: cam.graph.size.w + 2 * GRAPH_PAD, h: cam.graph.size.h + 2 * GRAPH_PAD } : cam.world);
   const inMap = (r: Rect): Rect => ({ ...r, x: r.x - mapAt.x, y: r.y - mapAt.y });
   let mapParas = $derived(
     inGraph
-      ? [...gBoxes].flatMap(([id, b]) => (byId.get(id) ? [{ rect: { x: b.x + GRAPH_PAD, y: b.y + GRAPH_PAD, w: b.w, h: b.h }, color: analysis.who(byId.get(id)!.speaker).color }] : []))
+      ? [...cam.graph.boxes].flatMap(([id, b]) => (byId.get(id) ? [{ rect: { x: b.x + GRAPH_PAD, y: b.y + GRAPH_PAD, w: b.w, h: b.h }, color: analysis.who(byId.get(id)!.speaker).color }] : []))
       : paraBox.map((p) => ({ rect: p.rect, color: analysis.who(p.speaker).color })),
   );
   let mapPlaying = $derived.by(() => {
     const playingId = ctl.playingId;
     if (!playingId) return null;
-    if (!inGraph) return unitBox.get(playingId) ?? null;
-    const b = boxOf(playingId);
+    if (!inGraph) return cam.units.get(playingId) ?? null;
+    const b = cam.boxOf(playingId);
     return b ? inMap(b) : null;
   });
 </script>
@@ -374,10 +284,10 @@
     <a class="ex-back" href={backHref} id="explore-back"><span aria-hidden="true">←</span><span class="lbl">{backLabel}</span></a>
     <h1 title={title}>{title || '探索'}</h1>
     <div class="ex-zoom" role="group" aria-label="縮放">
-      <button type="button" class="zb" id="zoom-out" aria-label="縮小" onclick={() => zoomBy(0.8)}>−</button>
-      <span class="pct" id="zoom-pct">{Math.round(view.k * 100)}%</span>
-      <button type="button" class="zb" id="zoom-in" aria-label="放大" onclick={() => zoomBy(1.25)}>＋</button>
-      <button type="button" class="zb fit" id="fit-all" aria-label="全部顯示" onclick={fitAll}
+      <button type="button" class="zb" id="zoom-out" aria-label="縮小" onclick={() => cam.zoomBy(0.8)}>−</button>
+      <span class="pct" id="zoom-pct">{Math.round(cam.view.k * 100)}%</span>
+      <button type="button" class="zb" id="zoom-in" aria-label="放大" onclick={() => cam.zoomBy(1.25)}>＋</button>
+      <button type="button" class="zb fit" id="fit-all" aria-label="全部顯示" onclick={() => cam.fitAll()}
         ><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg><span class="lbl">全部顯示</span></button
       >
     </div>
@@ -385,11 +295,11 @@
 
   <div class="ex-main">
     <div class="ex-stage">
-      <ExploreCanvas bind:this={canvas} bind:view bind:viewport {limits} {bound} onBackground={() => ctl.cancel()} onUserMove={() => ctl.userMoved()}>
+      <ExploreCanvas bind:this={canvas} bind:view={cam.view} bind:viewport limits={cam.limits} bound={(v) => cam.bound(v)} onBackground={() => ctl.cancel()} onUserMove={() => ctl.userMoved()}>
         <div class="ex-layout" bind:this={layout} onfocusin={focusIn}>
           <div class="ex-sec" id="ex-transcript" class:off={inGraph} inert={inGraph}>
           <ExploreArticle {paras} who={analysis.who} L={analysis.L} {fnOf} {lit} focusId={ctl.focusId} playingId={ctl.playingId} inChain={(id) => ctl.mode === 'chains' && ctl.pointsOf.has(id)} onUnit={(id) => ctl.clickUnit(id)} onPlay={(id) => ctl.play(id)} onHover={hoverUnit} onLeave={leaveUnit} />
-          <svg class="ex-lines" width={world.w} height={world.h} aria-hidden={edges.length ? undefined : 'true'}>
+          <svg class="ex-lines" width={cam.world.w} height={cam.world.h} aria-hidden={edges.length ? undefined : 'true'}>
             <defs>
               <marker id="ex-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" /></marker>
             </defs>
@@ -413,7 +323,7 @@
           </div>
           {#if chain}
             {@const c = chain}
-            <div class="ex-sec ex-graph" id="ex-graph" data-point={c.id} class:off={!inGraph} inert={!inGraph} style="left:{gAt.x}px; top:{gAt.y}px">
+            <div class="ex-sec ex-graph" id="ex-graph" data-point={c.id} class:off={!inGraph} inert={!inGraph} style="left:{cam.graphAt.x}px; top:{cam.graphAt.y}px">
               {#key c.id}
                 <TrackGraph
                   bind:this={graph}
@@ -428,7 +338,7 @@
                   refTitle={(id) => titleOf.get(id) ?? ''}
                   onJump={(point, unit) => ctl.showPoint(point, unit)}
                   onLocate={(id) => ctl.locate(id)}
-                  onLayout={(boxes, size) => ((gBoxes = boxes), (gSize = size), (gFor = c.id))}
+                  onLayout={(boxes, size) => (cam.graph = { for: c.id, boxes, size })}
                 />
               {/key}
             </div>
@@ -436,7 +346,7 @@
         </div>
       </ExploreCanvas>
 
-      <ExplorePanel mode={ctl.mode} onMode={(m) => ctl.setMode(m)} bind:open={panelOpen} video={videoId ? videoPart : undefined}>
+      <ExplorePanel mode={ctl.mode} onMode={(m) => ctl.setMode(m)} bind:open={cam.panelOpen} video={videoId ? videoPart : undefined}>
         {#snippet children(open)}
           {#if ctl.mode === 'composition'}
             <Switcher id="section" prevLabel="上一種段落" nextLabel="下一種段落" onPrev={analysis.sections?.length ? () => ctl.turnSection(-1) : undefined} onNext={analysis.sections?.length ? () => ctl.turnSection(1) : undefined}>
@@ -459,7 +369,7 @@
         {/snippet}
       </ExplorePanel>
 
-      {#if !phone}<ExploreMinimap world={mapWorld} {vp} view={{ k: view.k, x: view.x + mapAt.x * view.k, y: view.y + mapAt.y * view.k }} paras={mapParas} bands={inGraph ? [] : bands} marks={inGraph ? [] : marks} playing={mapPlaying} onJump={(p) => jump({ x: p.x + mapAt.x, y: p.y + mapAt.y })} />{/if}
+      {#if !phone}<ExploreMinimap world={mapWorld} vp={cam.vp} view={{ k: cam.view.k, x: cam.view.x + mapAt.x * cam.view.k, y: cam.view.y + mapAt.y * cam.view.k }} paras={mapParas} bands={inGraph ? [] : bands} marks={inGraph ? [] : marks} playing={mapPlaying} onJump={(p) => cam.jump({ x: p.x + mapAt.x, y: p.y + mapAt.y })} />{/if}
     </div>
   </div>
 
