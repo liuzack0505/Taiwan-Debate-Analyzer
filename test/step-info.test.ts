@@ -1,7 +1,7 @@
 // 每一步卡片上的說明文字：純函式，給狀態就算出文字
 import { expect, test } from 'vitest';
-import { analyzeInfo, exchangeEstimateText, redoExchangesInfo, speakersInfo, splitStatus, summaryInfo } from '#lib/client/step-info.ts';
-import { whoOf } from '#lib/client/util.ts';
+import { analyzeInfo, exchangeEstimateText, redoExchangesInfo, speakersInfo, splitStatus, summaryInfo } from '#lib/web/step-info.ts';
+import { whoOf } from '#lib/web/util.ts';
 import type { Label, Sentence } from '#lib/definition/type/unit.ts';
 
 const candidates = [{ id: 'c1', number: 1, name: '甲' }];

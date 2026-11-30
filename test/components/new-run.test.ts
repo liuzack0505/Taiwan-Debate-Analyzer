@@ -4,7 +4,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 
 const goto = vi.fn(async () => {});
 vi.mock('$app/navigation', () => ({ goto }));
-const { NewRun } = await import('#lib/client/new-run.svelte.ts');
+const { NewRun } = await import('#lib/web/workspace/source/states/new-run.svelte.ts');
 
 let events: string[];
 let gen: number;

@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import { getApp } from '#lib/client/context.ts';
+  import { getApp } from '#lib/web/context.ts';
   import { parseVideoId } from '#lib/rule/youtube.ts';
   const app = getApp();
 

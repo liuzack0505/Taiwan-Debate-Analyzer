@@ -7,11 +7,11 @@ import type { Label, Sentence, UnitLink } from '#lib/definition/type/unit.ts';
 import { SECTION_LABELS } from '#lib/definition/label.ts';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
-const { AppState } = await import('#lib/client/app.svelte.ts');
-const { appContext } = await import('#lib/client/context.ts');
+const { AppState } = await import('#lib/web/app.svelte.ts');
+const { appContext } = await import('#lib/web/context.ts');
 // 這個檔案自己的 AppState（不改全域的那一個），用 context 給元件
 const app = new AppState();
-const { default: PointsTab } = await import('#lib/components/PointsTab.svelte');
+const { default: PointsTab } = await import('#lib/web/workspace/analysis/components/PointsTab.svelte');
 
 // 主持人問（s0，沒有人回應）。林志明問兩件事（s1），陳美玲答第一件（s2，回應 s1 的第一句）、再說一句（s3，回應整個 s1），
 // 林志明追問（s4，對 s2 的反應），陳美玲再答（s5：回應 s4，也回應 s1 的第二句，所以有兩個上層）。

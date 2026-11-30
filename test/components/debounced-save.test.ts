@@ -1,6 +1,6 @@
 // 延後的存檔：只送最後一次、flush 馬上送、cancel 之後不送、「已儲存」只給最後一次、計時器送失敗回報 onError
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { DebouncedSave } from '#lib/client/debounced-save.svelte.ts';
+import { DebouncedSave } from '#lib/web/debounced-save.svelte.ts';
 
 let sent: [string, number][];
 let fail: boolean;

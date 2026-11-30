@@ -3,7 +3,7 @@
 // 不用 DOM：畫布和影片換成記下呼叫的假 ExploreIO
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { SvelteMap } from 'svelte/reactivity';
-import { CLICK_WAIT, ExploreController, PLAY_AGAIN, type ExploreIO } from '#lib/client/explore-controller.svelte.ts';
+import { CLICK_WAIT, ExploreController, PLAY_AGAIN, type ExploreIO } from '#lib/web/explore/states/explore-controller.svelte.ts';
 import { exchangeView, pointChains } from '#lib/rule/exchanges.ts';
 import type { SummaryFile } from '#lib/definition/type/summary.ts';
 import type { Sentence, UnitLink } from '#lib/definition/type/unit.ts';

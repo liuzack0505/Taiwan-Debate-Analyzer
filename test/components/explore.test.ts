@@ -2,17 +2,17 @@
 // 發言組成（段落篩選）、攻擊（矩陣的一格、一次一句、回到表格）
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
-import { paragraphs } from '#lib/shared/explore.ts';
+import { paragraphs } from '#lib/web/explore/utils/explore-layout.ts';
 import type { SummaryFile } from '#lib/definition/type/summary.ts';
 import type { Label, Sentence } from '#lib/definition/type/unit.ts';
-import ExploreArticle from '#lib/components/explore/ExploreArticle.svelte';
-import ExplorePanel from '#lib/components/explore/ExplorePanel.svelte';
-import ChainMode from '#lib/components/explore/ChainMode.svelte';
-import ConclusionMode from '#lib/components/explore/ConclusionMode.svelte';
-import AttackMode from '#lib/components/explore/AttackMode.svelte';
-import Composition from '#lib/components/Composition.svelte';
+import ExploreArticle from '#lib/web/explore/components/ExploreArticle.svelte';
+import ExplorePanel from '#lib/web/explore/components/ExplorePanel.svelte';
+import ChainMode from '#lib/web/explore/components/ChainMode.svelte';
+import ConclusionMode from '#lib/web/explore/components/ConclusionMode.svelte';
+import AttackMode from '#lib/web/explore/components/AttackMode.svelte';
+import Composition from '#lib/web/shared/components/Composition.svelte';
 import { viewOf } from '../helpers/analysis-view.ts';
-import { ExploreController } from '#lib/client/explore-controller.svelte.ts';
+import { ExploreController } from '#lib/web/explore/states/explore-controller.svelte.ts';
 import { createRawSnippet } from 'svelte';
 
 const COLORS: Record<string, string> = { c1: '#a', c2: '#b', mod: '#c' };

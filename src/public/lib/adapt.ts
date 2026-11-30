@@ -1,7 +1,7 @@
 // 資料包（公開網站讀到的檔案）→ 共用元件要的分析（AnalysisView，唯讀，算一次）。
 // 只有這個檔知道資料包的格式。資料包都當成現在的格式讀（第 6 版）
-import { attacksIn, type AnalysisView, type ViewLabel } from '#lib/client/analysis-view.ts';
-import { labeled, whoOf } from '#lib/client/util.ts';
+import { attacksIn, type AnalysisView, type ViewLabel } from '#lib/web/shared/utils/analysis-view.ts';
+import { labeled, whoOf } from '#lib/web/util.ts';
 import { DEFENSE_LABELS, FUNCTION_LABELS, SECTION_LABELS, TOPIC_LABELS } from '#lib/definition/label.ts';
 import { exchangeView, pointChains } from '#lib/rule/exchanges.ts';
 import type { Bundle, BundleSure } from '#lib/rule/publish.ts';

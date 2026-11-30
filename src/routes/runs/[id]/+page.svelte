@@ -1,8 +1,8 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { page } from '$app/state';
-  import { getApp } from '#lib/client/context.ts';
-  import { parseStep, parseTab } from '#lib/client/util.ts';
+  import { getApp } from '#lib/web/context.ts';
+  import { parseStep, parseTab } from '#lib/web/util.ts';
   const app = getApp();
 
   let { data } = $props();

@@ -1,9 +1,9 @@
 // 政見摘要元件：只依傳進來的資料畫，按鈕和時間按鈕只回報（不呼叫 API）
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { AppState } from '#lib/client/app.svelte.ts';
+import { AppState } from '#lib/web/app.svelte.ts';
 import { viewOf } from '../helpers/analysis-view.ts';
-import PolicySummary from '#lib/components/PolicySummary.svelte';
+import PolicySummary from '#lib/web/shared/components/PolicySummary.svelte';
 import type { Candidate } from '#lib/definition/type/speaker.ts';
 import type { SummaryFile } from '#lib/definition/type/summary.ts';
 import type { Sentence } from '#lib/definition/type/unit.ts';

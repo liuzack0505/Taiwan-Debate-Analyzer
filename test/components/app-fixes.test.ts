@@ -15,7 +15,7 @@ vi.stubGlobal(
     return { ok: true, status: 200, json: async () => body };
   })
 );
-const { AppState } = await import('#lib/client/app.svelte.ts');
+const { AppState } = await import('#lib/web/app.svelte.ts');
 
 const cues = Array.from({ length: 8 }, (_, i) => ({ start: i * 5, end: i * 5 + 5, text: `第${i}句。` }));
 const candidates = [{ id: 'c1', number: 1, name: '甲' }];

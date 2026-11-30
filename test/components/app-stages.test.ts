@@ -15,7 +15,7 @@ vi.stubGlobal(
   'fetch',
   vi.fn(async (url: string, init?: { method?: string }) => ({ ok: true, status: 200, json: async () => replies[`${init?.method ?? 'GET'} ${url}`] ?? {} }))
 );
-const { AppState } = await import('#lib/client/app.svelte.ts');
+const { AppState } = await import('#lib/web/app.svelte.ts');
 type Label = import('#lib/definition/type/unit.ts').Label;
 
 let app: InstanceType<typeof AppState>;

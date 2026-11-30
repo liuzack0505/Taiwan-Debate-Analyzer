@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { getApp } from '#lib/client/context.ts';
-  import ExplorePage from '#lib/components/explore/ExplorePage.svelte';
+  import { getApp } from '#lib/web/context.ts';
+  import ExplorePage from '#lib/web/explore/components/ExplorePage.svelte';
   const app = getApp();
 
   let { data } = $props();

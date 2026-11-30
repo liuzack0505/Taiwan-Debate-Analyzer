@@ -1,6 +1,6 @@
 // 元件測試用的分析（AnalysisView）：只給測試要的欄位，其他用預設值補上
-import { attacksIn, type AnalysisView, type ViewLabel } from '#lib/client/analysis-view.ts';
-import { labeled, whoOf } from '#lib/client/util.ts';
+import { attacksIn, type AnalysisView, type ViewLabel } from '#lib/web/shared/utils/analysis-view.ts';
+import { labeled, whoOf } from '#lib/web/util.ts';
 import { exchangeView } from '#lib/rule/exchanges.ts';
 import type { Candidate } from '#lib/definition/type/speaker.ts';
 import type { Sentence } from '#lib/definition/type/unit.ts';

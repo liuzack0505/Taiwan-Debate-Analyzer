@@ -5,15 +5,15 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('no network'))));
 
-const { AppState } = await import('#lib/client/app.svelte.ts');
-const { appContext } = await import('#lib/client/context.ts');
+const { AppState } = await import('#lib/web/app.svelte.ts');
+const { appContext } = await import('#lib/web/context.ts');
 // 這個檔案自己的 AppState（不改全域的那一個），用 context 給元件
 const app = new AppState();
-const { default: SourceStep } = await import('#lib/components/SourceStep.svelte');
-const { default: SpeakersStep } = await import('#lib/components/SpeakersStep.svelte');
-const { default: UnitsStep } = await import('#lib/components/UnitsStep.svelte');
-const { default: AnalysisPanel } = await import('#lib/components/AnalysisPanel.svelte');
-const { default: SummaryStep } = await import('#lib/components/SummaryStep.svelte');
+const { default: SourceStep } = await import('#lib/web/workspace/source/components/SourceStep.svelte');
+const { default: SpeakersStep } = await import('#lib/web/workspace/speakers/components/SpeakersStep.svelte');
+const { default: UnitsStep } = await import('#lib/web/workspace/units/UnitsStep.svelte');
+const { default: AnalysisPanel } = await import('#lib/web/workspace/analysis/components/AnalysisPanel.svelte');
+const { default: SummaryStep } = await import('#lib/web/workspace/summary/SummaryStep.svelte');
 const { splitTurns } = await import('#lib/rule/turns.ts');
 
 const candidates = [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: 2, name: '乙' }];

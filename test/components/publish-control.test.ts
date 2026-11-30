@@ -3,11 +3,11 @@ import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
-const { AppState } = await import('#lib/client/app.svelte.ts');
-const { appContext } = await import('#lib/client/context.ts');
+const { AppState } = await import('#lib/web/app.svelte.ts');
+const { appContext } = await import('#lib/web/context.ts');
 // 這個檔案自己的 AppState（不改全域的那一個），用 context 給元件
 const app = new AppState();
-const { default: PublishControl } = await import('#lib/components/PublishControl.svelte');
+const { default: PublishControl } = await import('#lib/web/workspace/analysis/components/PublishControl.svelte');
 
 let target: HTMLElement;
 let comp: Record<string, unknown> | null = null;

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { page } from '$app/state';
-  import { getApp } from '#lib/client/context.ts';
+  import { getApp } from '#lib/web/context.ts';
   const app = getApp();
 
   // 找不到或編號不對：不打開任何一筆，連回首頁

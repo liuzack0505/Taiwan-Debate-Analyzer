@@ -3,7 +3,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { viewOf } from '../helpers/analysis-view.ts';
-import Stats from '#lib/components/Stats.svelte';
+import Stats from '#lib/web/shared/components/Stats.svelte';
 import type { Candidate } from '#lib/definition/type/speaker.ts';
 import type { Label, Sentence } from '#lib/definition/type/unit.ts';
 

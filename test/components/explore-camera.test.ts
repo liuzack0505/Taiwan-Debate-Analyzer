@@ -1,9 +1,9 @@
-// 探索頁的相機（client/explore-camera.svelte.ts）：沒被蓋住的空白、移到單位、跟隨、鍵盤焦點、全部顯示和縮放、小地圖、
+// 探索頁的相機（web/explore/states/explore-camera.svelte.ts）：沒被蓋住的空白、移到單位、跟隨、鍵盤焦點、全部顯示和縮放、小地圖、
 // 討論點的圖量好了才移過去。不用 DOM：量好的位置直接給，畫布換成記下視角的假 CameraIO
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { ExploreCamera, PANEL_COVER, type CameraIO } from '#lib/client/explore-camera.svelte.ts';
-import { ExploreController, type ExploreIO } from '#lib/client/explore-controller.svelte.ts';
-import { READABLE_K, type Rect, type View } from '#lib/shared/camera.ts';
+import { ExploreCamera, PANEL_COVER, type CameraIO } from '#lib/web/explore/states/explore-camera.svelte.ts';
+import { ExploreController, type ExploreIO } from '#lib/web/explore/states/explore-controller.svelte.ts';
+import { READABLE_K, type Rect, type View } from '#lib/web/explore/utils/camera.ts';
 import { exchangeView, pointChains } from '#lib/rule/exchanges.ts';
 import type { Sentence, UnitLink } from '#lib/definition/type/unit.ts';
 import { viewOf } from '../helpers/analysis-view.ts';

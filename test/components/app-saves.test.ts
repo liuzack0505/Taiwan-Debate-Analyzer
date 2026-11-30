@@ -13,7 +13,7 @@ vi.stubGlobal(
     return { ok: true, status: 200, json: async () => body };
   })
 );
-const { AppState } = await import('#lib/client/app.svelte.ts');
+const { AppState } = await import('#lib/web/app.svelte.ts');
 type Label = import('#lib/definition/type/unit.ts').Label;
 
 let app: InstanceType<typeof AppState>;

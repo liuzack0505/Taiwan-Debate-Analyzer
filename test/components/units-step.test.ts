@@ -4,13 +4,13 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 
-const { AppState } = await import('#lib/client/app.svelte.ts');
-const { appContext } = await import('#lib/client/context.ts');
+const { AppState } = await import('#lib/web/app.svelte.ts');
+const { appContext } = await import('#lib/web/context.ts');
 // 這個檔案自己的 AppState（不改全域的那一個），用 context 給元件
 const app = new AppState();
-const { whoOf } = await import('#lib/client/util.ts');
-const { default: Transcript } = await import('#lib/components/Transcript.svelte');
-const { default: UnitsStep } = await import('#lib/components/UnitsStep.svelte');
+const { whoOf } = await import('#lib/web/util.ts');
+const { default: Transcript } = await import('#lib/web/workspace/speakers/components/Transcript.svelte');
+const { default: UnitsStep } = await import('#lib/web/workspace/units/UnitsStep.svelte');
 const { splitTurns } = await import('#lib/rule/turns.ts');
 
 const candidates = [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: 2, name: '乙' }];

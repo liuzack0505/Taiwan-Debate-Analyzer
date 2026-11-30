@@ -5,7 +5,7 @@ import { analysisFile, savedRunOf, settings, speakersFile } from '../helpers/sav
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, status: 200, json: async () => (url.endsWith('/progress') ? { running: false } : url === '/api/runs' ? { runs: [] } : {}) })));
-const { AppState } = await import('#lib/client/app.svelte.ts');
+const { AppState } = await import('#lib/web/app.svelte.ts');
 const { effectiveLabels, unitsAsAnalysed } = await import('#lib/rule/saved-run.ts');
 type Label = import('#lib/definition/type/unit.ts').Label;
 

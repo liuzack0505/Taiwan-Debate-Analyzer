@@ -1,5 +1,5 @@
 <script lang="ts">
-  import '#lib/styles/app.css';
+  import '#lib/web/app.css';
   import { page } from '$app/state';
   import { href } from '../lib/paths.ts';
 

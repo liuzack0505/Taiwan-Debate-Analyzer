@@ -1,7 +1,7 @@
 // 下載的內容：JSON 帶著政見摘要，CSV 不變
 import { expect, test } from 'vitest';
-import { AppState } from '#lib/client/app.svelte.ts';
-import { exportPayload, exportRows } from '#lib/client/export.ts';
+import { AppState } from '#lib/web/app.svelte.ts';
+import { exportPayload, exportRows } from '#lib/web/workspace/analysis/utils/export.ts';
 import type { SummaryFile } from '#lib/definition/type/summary.ts';
 import type { Label, Sentence } from '#lib/definition/type/unit.ts';
 

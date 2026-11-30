@@ -1,6 +1,6 @@
 // 五個步驟的狀態：和伺服器記的五個步驟一一對應，首頁卡片和步驟列共用
 import { expect, test } from 'vitest';
-import { defaultStep, parseStep, redoWarning, STAGE_LABEL, STEP_LABEL, stepStates } from '#lib/client/util.ts';
+import { defaultStep, parseStep, redoWarning, STAGE_LABEL, STEP_LABEL, stepStates } from '#lib/web/util.ts';
 
 const run = (s: Record<string, string>) => ({ stages: Object.fromEntries(Object.entries(s).map(([k, v]) => [k, { status: v }])) });
 const done = (...k: string[]) => Object.fromEntries(k.map((x) => [x, 'done']));

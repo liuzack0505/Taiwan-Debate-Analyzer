@@ -1,8 +1,8 @@
 // 發言清單的細項欄位：依類別顯示主題／攻擊對象／防禦方式（可以改，onEdit）
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { labeled, whoOf } from '#lib/client/util.ts';
-import SentenceList from '#lib/components/SentenceList.svelte';
+import { labeled, whoOf } from '#lib/web/util.ts';
+import SentenceList from '#lib/web/workspace/analysis/components/SentenceList.svelte';
 import type { Candidate } from '#lib/definition/type/speaker.ts';
 import type { Label, Sentence } from '#lib/definition/type/unit.ts';
 

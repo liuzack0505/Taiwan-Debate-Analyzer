@@ -1,7 +1,7 @@
 // 一個步驟的工作在網頁這邊（step-job.svelte.ts）：輪詢進度、空檔、做完、失敗、換了分析、停止、開始、取消。
 // 轉錄、切分單位、逐句分類、政見摘要都用同一個，所以這些只在這裡測一次（假的 api、假的計時器）
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { StepJob, type StepJobOptions } from '#lib/client/step-job.svelte.ts';
+import { StepJob, type StepJobOptions } from '#lib/web/step-job.svelte.ts';
 
 type Reply = unknown | (() => unknown);
 let replies: Record<string, Reply[]>;

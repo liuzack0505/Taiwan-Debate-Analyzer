@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 
 const { SETTINGS, publicSettings } = await import('#lib/server/settings.ts');
-const { default: SettingsPage } = await import('#lib/components/SettingsPage.svelte');
+const { default: SettingsPage } = await import('#lib/web/setting/SettingsPage.svelte');
 
 let target: HTMLElement;
 let c: ReturnType<typeof mount>;

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Bundle } from '#lib/rule/publish.ts';
-  import PolicySummary from '#lib/components/PolicySummary.svelte';
-  import Stats from '#lib/components/Stats.svelte';
+  import PolicySummary from '#lib/web/shared/components/PolicySummary.svelte';
+  import Stats from '#lib/web/shared/components/Stats.svelte';
   import { href } from '../lib/paths.ts';
   import { bundleView } from '../lib/adapt.ts';
 

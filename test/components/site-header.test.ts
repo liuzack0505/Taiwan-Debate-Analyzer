@@ -1,7 +1,7 @@
 // 每一頁的頂部細條：只有名字，連到首頁，沒有 Jev 連線狀態
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import SiteHeader from '#lib/components/SiteHeader.svelte';
+import SiteHeader from '#lib/web/SiteHeader.svelte';
 
 let target: HTMLElement;
 beforeEach(() => {

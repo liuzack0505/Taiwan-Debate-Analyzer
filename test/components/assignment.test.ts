@@ -1,7 +1,7 @@
 // 講者與段落的狀態：讀進一筆（有講者、沒有講者、沒有逐字稿、範例）、換人點換算成講者、
 // 有分析時改講者要先確認（只改段落種類不用）、有別的步驟在跑就不改、改了 0.6 秒後存
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { Assignment, type AssignmentHost } from '#lib/client/assignment.svelte.ts';
+import { Assignment, type AssignmentHost } from '#lib/web/workspace/speakers/states/assignment.svelte.ts';
 import { savedRunOf, speakersFile } from '../helpers/saved-run.ts';
 
 const cues = Array.from({ length: 6 }, (_, i) => ({ start: i * 5, end: i * 5 + 5, text: `第${i}句。` }));

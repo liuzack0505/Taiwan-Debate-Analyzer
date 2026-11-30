@@ -6,12 +6,12 @@ import { FUNCTION_LABELS, SECTION_LABELS } from '#lib/definition/label.ts';
 
 const goto = vi.fn(async (_url: string, _opts?: unknown) => {});
 vi.mock('$app/navigation', () => ({ goto: (url: string, opts?: unknown) => goto(url, opts) }));
-const { AppState } = await import('#lib/client/app.svelte.ts');
-const { appContext } = await import('#lib/client/context.ts');
+const { AppState } = await import('#lib/web/app.svelte.ts');
+const { appContext } = await import('#lib/web/context.ts');
 // 這個檔案自己的 AppState（不改全域的那一個），用 context 給元件
 const app = new AppState();
-const { default: Results } = await import('#lib/components/Results.svelte');
-const { parseTab } = await import('#lib/client/util.ts');
+const { default: Results } = await import('#lib/web/workspace/analysis/components/Results.svelte');
+const { parseTab } = await import('#lib/web/util.ts');
 
 const texts = ['請問捷運的錢從哪裡來？', '中央會補助。', '我的對手說錯了。', '我沒有說錯。'];
 const speakers = ['c1', 'c2', 'c1', 'c2'];
