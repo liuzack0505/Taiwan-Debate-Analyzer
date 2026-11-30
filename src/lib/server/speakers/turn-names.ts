@@ -2,9 +2,10 @@
 // 判斷每個說話段是誰（候選人、主持人或其他人）和它是哪一種段落（申論、提問、交叉詰問）。
 // 答案不能用（不是已知的講者、少了編號）就當成不知道，交給使用者選。沒有金鑰或模擬模式不送任何請求。
 import '../env.ts';
-import { SECTION_KINDS, type SectionKind } from '#lib/shared/exchanges.ts';
-import { fmtTime, MOD, OTHER } from '#lib/shared/segment.ts';
-import type { Candidate, Cue, Mark, VoiceSegment } from '#lib/shared/types.ts';
+import { SECTION_KINDS, type SectionKind } from '#lib/rule/exchanges.ts';
+import { fmtTime, MOD, OTHER } from '#lib/rule/segment.ts';
+import type { Cue, VoiceSegment } from '#lib/definition/type/cue.ts';
+import type { Candidate, Mark } from '#lib/definition/type/speaker.ts';
 import { pool } from '../pool.ts';
 import { askChecked, modelName, ModelCallError, modelsOn, type ChatMessage } from '../model-call.ts';
 import { splitConcurrency } from '../unit-split.ts';

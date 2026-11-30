@@ -8,7 +8,8 @@
 // - exchangeTurns：找交鋒的輪次。連續同一位講者的單位；略過的單位結束一輪、自己不算。伺服器一輪送一次請求，「第 N 輪」就是它的編號。
 // - speakingOrder：誰接著誰說。先拿掉略過的單位再分輪，所以「甲、略過、甲」是同一輪。判斷「直接回應」和圖上疊方塊用它。
 import { buildSentences, unitStarts } from './segment.ts';
-import type { Cue, SpeakerId } from './types.ts';
+import type { Cue } from '#lib/definition/type/cue.ts';
+import type { SpeakerId } from '#lib/definition/type/speaker.ts';
 
 export interface Turn {
   speaker: SpeakerId;

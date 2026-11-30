@@ -4,7 +4,8 @@ import { SvelteMap } from 'svelte/reactivity';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { viewOf } from '../helpers/analysis-view.ts';
 import Stats from '#lib/components/Stats.svelte';
-import type { Candidate, Label, Sentence } from '#lib/shared/types.ts';
+import type { Candidate } from '#lib/definition/type/speaker.ts';
+import type { Label, Sentence } from '#lib/definition/type/unit.ts';
 
 const candidates: Candidate[] = [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: 2, name: '乙' }, { id: 'c3', number: 3, name: '丙' }];
 const sent = (id: string, idx: number, speaker: string, start: number, text: string): Sentence => ({ id, idx, speaker, start, end: start + 3, text, cue: idx });

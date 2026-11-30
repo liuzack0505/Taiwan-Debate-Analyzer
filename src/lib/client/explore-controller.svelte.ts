@@ -1,7 +1,7 @@
 // 探索頁選了什麼、怎麼換（不管畫布怎麼畫）：模式、選了的討論點／主張／攻擊格、焦點單位、段落篩選、看得到的是逐字稿還是圖、
 // 結論面板的候選人和方向、點單位的等待（連點兩下是播影片）、播影片和跟隨。
 // 讀一份 AnalysisView（兩個網站都一樣），不 import app。要移畫布、播影片、收起卡片都經過 ExploreIO（頁面算位置）
-import { SECTION_KINDS, type SectionKind } from '#lib/shared/exchanges.ts';
+import { SECTION_KINDS, type SectionKind } from '#lib/rule/exchanges.ts';
 import { unitAt } from '#lib/shared/explore.ts';
 import { currentPoint, cycle, ideaOf, pointForUnit, pointsOfUnit, wrap, clampIndex } from '#lib/shared/selection.ts';
 import type { AnalysisView } from './analysis-view.ts';

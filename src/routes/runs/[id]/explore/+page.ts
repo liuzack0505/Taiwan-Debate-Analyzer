@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import type { SavedRun } from '#lib/shared/saved-run.ts';
+import type { SavedRun } from '#lib/rule/saved-run.ts';
 import type { PageLoad } from './$types';
 
 // 探索頁：和這一筆的頁面讀一樣的完整資料

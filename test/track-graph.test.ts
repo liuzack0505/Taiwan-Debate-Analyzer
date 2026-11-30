@@ -1,9 +1,9 @@
 // 討論點的圖：回應鏈的層、疊成一疊、排成一層一層、方塊之間的線
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { exchangeView, pointChains } from '#lib/shared/exchanges.ts';
+import { exchangeView, pointChains } from '#lib/rule/exchanges.ts';
 import { graphPath, layoutGraph, stackGraph } from '#lib/shared/track-graph.ts';
-import type { Sentence, UnitLink } from '#lib/shared/types.ts';
+import type { Sentence, UnitLink } from '#lib/definition/type/unit.ts';
 
 const u = (idx: number, speaker: string, text: string, cue = idx): Sentence => ({ id: `s${idx}`, idx, speaker, start: idx * 10, end: idx * 10 + 9, text, cue });
 

@@ -1,7 +1,7 @@
 // 複查低信心（src/lib/server/analysis/recheck.ts）：問哪些欄位、請求、檢查、重問一次、留下通過的部分、答案放進欄位
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import type { Label } from '#lib/shared/types.ts';
+import type { Label } from '#lib/definition/type/unit.ts';
 import { buildClassifyQuestions } from '#lib/server/analysis/questions.ts';
 import { applyLabelRecheck, buildRecheckMessages, lowFields, RECHECK_REQUEST, RECHECK_SYSTEM, recheckBatch, validateRecheck, type RecheckItem } from '#lib/server/analysis/recheck.ts';
 import { ModelCallError } from '#lib/server/model-call.ts';

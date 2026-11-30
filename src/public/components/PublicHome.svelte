@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
-  import { groupByCollection, OTHER, OTHER_NAME, type Collection } from "#lib/shared/collections.ts";
+  import { groupByCollection, OTHER, OTHER_NAME, type Collection } from "#lib/rule/collections.ts";
   import type { IndexEntry } from "../lib/data.ts";
   import PublicCard from "./PublicCard.svelte";
 

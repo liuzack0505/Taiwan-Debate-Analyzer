@@ -1,8 +1,8 @@
 // 第 4 步的結果分成三個分頁：統計、單位、討論點。一次只顯示一個；方向鍵換分頁；分頁記在網址；「只看這 N 句」到單位分頁
 import { flushSync, mount, unmount } from 'svelte';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import type { Label, Sentence } from '#lib/shared/types.ts';
-import { FUNCTION_LABELS, SECTION_LABELS } from '#lib/shared/labels.ts';
+import type { Label, Sentence } from '#lib/definition/type/unit.ts';
+import { FUNCTION_LABELS, SECTION_LABELS } from '#lib/definition/label.ts';
 
 const goto = vi.fn(async (_url: string, _opts?: unknown) => {});
 vi.mock('$app/navigation', () => ({ goto: (url: string, opts?: unknown) => goto(url, opts) }));

@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { fmtTime, turnPointRange } from '#lib/shared/segment.ts';
-  import { turns } from '#lib/shared/turns.ts';
-  import type { Cue, Mark } from '#lib/shared/types.ts';
+  import { fmtTime, turnPointRange } from '#lib/rule/segment.ts';
+  import { turns } from '#lib/rule/turns.ts';
+  import type { Cue } from '#lib/definition/type/cue.ts';
+  import type { Mark } from '#lib/definition/type/speaker.ts';
   import type { Who } from '#lib/client/util.ts';
 
   // 逐字稿：依講者分段，標出目前播放的那一句，可以跟著播放捲動。

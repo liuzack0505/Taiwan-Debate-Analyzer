@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { findCueIndex } from '#lib/shared/segment.ts';
+import { findCueIndex } from '#lib/rule/segment.ts';
 
 const cues = [
   { start: 1, end: 3 },
@@ -18,10 +18,10 @@ test('findCueIndex', () => {
   assert.equal(findCueIndex(cues, 999), 2);
 });
 
-import type { Mark } from '#lib/shared/types.ts';
+import type { Mark } from '#lib/definition/type/speaker.ts';
 
 // ---- 換人點（只看換人點的操作）----
-import { placeTurnPoint, removeTurnPoint, tidyMarks, speakersFromMarks as spOf } from '#lib/shared/segment.ts';
+import { placeTurnPoint, removeTurnPoint, tidyMarks, speakersFromMarks as spOf } from '#lib/rule/segment.ts';
 
 const runs = (marks: Mark[], n: number) => {
   const sp = spOf(marks, n);
@@ -65,7 +65,7 @@ test('turn point: skip works like a speaker, a replaced point loses its suggeste
   assert.deepEqual(tidyMarks([{ cue: 9, speaker: 'X' }, { cue: 3, speaker: 'mod' }, { cue: 5, speaker: 'X' }]), [{ cue: 5, speaker: 'X' }]);
 });
 
-import { moveTurnPoint, turnPointRange } from '#lib/shared/segment.ts';
+import { moveTurnPoint, turnPointRange } from '#lib/rule/segment.ts';
 test('moveTurnPoint: moves a turn point between its neighbors, keeps the speaker, and ignores anything outside that range', () => {
   const m = [{ cue: 100, speaker: 'X', suggested: true }, { cue: 200, speaker: 'mod' }]; // H 0-99 | X 100-199 | H 200-299
   assert.deepEqual(turnPointRange(m, 300, 100), { lo: 0, hi: 200 });

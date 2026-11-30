@@ -1,5 +1,7 @@
 // 政見摘要要送給模型的句子，以及摘要是否過時。伺服器（組請求、存 inputIds）和網頁（判斷過時）用同一支，兩邊才會算出一樣的結果。
-import type { Candidate, Label, Sentence, SummaryFile } from './types.ts';
+import type { Candidate } from '#lib/definition/type/speaker.ts';
+import type { SummaryFile } from '#lib/definition/type/summary.ts';
+import type { Label, Sentence } from '#lib/definition/type/unit.ts';
 
 /** 送給模型的一句話 */
 export interface PolicyInput {

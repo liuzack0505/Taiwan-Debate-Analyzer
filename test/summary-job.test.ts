@@ -17,10 +17,10 @@ type ChatInput = import('#lib/server/model-call.ts').ChatInput;
 const { cancelJob, runningJob } = await import('#lib/server/stage-jobs.ts');
 const cancelSummary = (id: string) => cancelJob(id, 'summary');
 const isSummarizing = (id: string) => runningJob(id) === 'summary';
-type Cue = import('#lib/shared/types.ts').Cue;
-type Candidate = import('#lib/shared/types.ts').Candidate;
-type Label = import('#lib/shared/types.ts').Label;
-type LabelEdit = import('#lib/shared/label-edits.ts').LabelEdit;
+type Cue = import('#lib/definition/type/cue.ts').Cue;
+type Candidate = import('#lib/definition/type/speaker.ts').Candidate;
+type Label = import('#lib/definition/type/unit.ts').Label;
+type LabelEdit = import('#lib/rule/label-edits.ts').LabelEdit;
 
 const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.meta.url), 'utf8')) as { cues: Cue[]; candidates: { name: string; number?: number | null }[] };
 const truth: string[] = JSON.parse(readFileSync(new URL('../scripts/sample-truth.json', import.meta.url), 'utf8'));

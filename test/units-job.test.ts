@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, test } from 'vitest';
-import type { Mark } from '#lib/shared/types.ts';
+import type { Mark } from '#lib/definition/type/speaker.ts';
 import { full } from './helpers/saved-run.ts';
 
 process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-units-')), 'data');

@@ -6,8 +6,8 @@ import { analysisFile, savedRunOf, settings, speakersFile } from '../helpers/sav
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, status: 200, json: async () => (url.endsWith('/progress') ? { running: false } : url === '/api/runs' ? { runs: [] } : {}) })));
 const { AppState } = await import('#lib/client/app.svelte.ts');
-const { effectiveLabels, unitsAsAnalysed } = await import('#lib/shared/saved-run.ts');
-type Label = import('#lib/shared/types.ts').Label;
+const { effectiveLabels, unitsAsAnalysed } = await import('#lib/rule/saved-run.ts');
+type Label = import('#lib/definition/type/unit.ts').Label;
 
 const cues = Array.from({ length: 12 }, (_, i) => ({ start: i * 5, end: i * 5 + 5, text: `這是第${i}句比較長的一句話。` }));
 const candidates = [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: 2, name: '乙' }];

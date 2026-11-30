@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { SECTION_LABELS } from '#lib/shared/labels.ts';
-  import { fmtTime } from '#lib/shared/segment.ts';
-  import type { TurnOrderCheck } from '#lib/shared/turn-order.ts';
-  import type { Cue } from '#lib/shared/types.ts';
+  import { SECTION_LABELS } from '#lib/definition/label.ts';
+  import { fmtTime } from '#lib/rule/segment.ts';
+  import type { TurnOrderCheck } from '#lib/rule/turn-order.ts';
+  import type { Cue } from '#lib/definition/type/cue.ts';
   import type { Who } from '#lib/client/util.ts';
 
   // 發言順序的提醒：主持人或媒體和候選人通常輪流發言，兩位候選人直接接著講的地方請使用者看一下。

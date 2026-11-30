@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { beforeEach, test } from 'vitest';
-import { groupByCollection } from '#lib/shared/collections.ts';
+import { groupByCollection } from '#lib/rule/collections.ts';
 
 const base = mkdtempSync(path.join(tmpdir(), 'debate-collections-'));
 process.env.DATA_DIR = path.join(base, 'data');

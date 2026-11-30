@@ -1,7 +1,7 @@
 // 分析紀錄和分區（首頁、側欄、每一筆所在的分區）：伺服器上的清單，加上「這一步剛開始／失敗」先畫在畫面上（localStage），
 // 下一次 loadRuns 以伺服器為準。失敗的寫入丟出錯誤，讓側欄或卡片顯示
 import { goto } from '$app/navigation';
-import { UNSORTED, type Collection } from '#lib/shared/collections.ts';
+import { UNSORTED, type Collection } from '#lib/rule/collections.ts';
 import type { Api } from './step-job.svelte.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

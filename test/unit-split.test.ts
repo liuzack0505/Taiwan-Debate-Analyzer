@@ -4,8 +4,8 @@ import { test } from 'vitest';
 import { buildSplitMessages, canSplit, DEFAULT_SPLIT_MODEL, splitModel, splitTurn, splitTurns, validateSplit, type SplitTurn } from '#lib/server/unit-split.ts';
 import { textOf, usingModel } from './helpers/model.ts';
 import { ModelCallError } from '#lib/server/model-call.ts';
-import { buildSentences } from '#lib/shared/segment.ts';
-import type { Cue } from '#lib/shared/types.ts';
+import { buildSentences } from '#lib/rule/segment.ts';
+import type { Cue } from '#lib/definition/type/cue.ts';
 
 // 把一段文字切成像雲端辨識那樣的 cue：每個標點後面切
 const toCues = (text: string, from = 0): Cue[] =>

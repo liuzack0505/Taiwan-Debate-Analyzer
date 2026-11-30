@@ -1,6 +1,6 @@
 // 「誰攻擊誰」矩陣的每一格是哪幾句話，以及被攻擊的人怎麼回應。網頁和公開網站都用這一支算，不呼叫 API。
-// 回應來自交鋒（shared/exchanges.ts 的 repliesTo）：被攻擊的候選人回應或反應這句攻擊的單位，不管它的類別。
-import type { Label, Sentence } from './types.ts';
+// 回應來自交鋒（rule/exchanges.ts 的 repliesTo）：被攻擊的候選人回應或反應這句攻擊的單位，不管它的類別。
+import type { Label, Sentence } from '#lib/definition/type/unit.ts';
 
 /** 一句攻擊，和回應它的單位（依時間順序，可能沒有） */
 export interface AttackItem {

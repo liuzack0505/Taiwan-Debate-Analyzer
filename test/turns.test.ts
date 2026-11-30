@@ -1,6 +1,6 @@
-// 輪次的每一種（shared/turns.ts）：同一份有略過、有空 cue 的逐字稿，每一種都照自己的規則分輪
+// 輪次的每一種（rule/turns.ts）：同一份有略過、有空 cue 的逐字稿，每一種都照自己的規則分輪
 import { expect, test } from 'vitest';
-import { exchangeTurns, sectionTurns, speakingOrder, splitTurns, turns } from '#lib/shared/turns.ts';
+import { exchangeTurns, sectionTurns, speakingOrder, splitTurns, turns } from '#lib/rule/turns.ts';
 
 // 0–1 主持人；2 甲；3 空的（甲）；4 甲；5 甲（略過）；6–7 甲；8 乙
 const text = ['主持人開場說明今天的規則。', '請一號候選人發言。', '我是一號候選人甲。', '', '我要談交通政策。', '這段被略過了不要分析。', '接著談住宅政策。', '謝謝大家的支持。', '我是二號候選人乙。'];

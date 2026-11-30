@@ -13,18 +13,22 @@ import {
   segmentsFromMarks,
   SKIP,
   speakersFromMarks,
-} from '#lib/shared/segment.ts';
-import { fillNumbers, moveCandidate, nextNumber } from '#lib/shared/candidates.ts';
-import { trimEdit, withEdits, type LabelEdit } from '#lib/shared/label-edits.ts';
-import { exchangeView, pointChains, pointsOf, type Section } from '#lib/shared/exchanges.ts';
-import { unitPlan, type UnitPlan, type UnitsFile } from '#lib/shared/units.ts';
+} from '#lib/rule/segment.ts';
+import { fillNumbers, moveCandidate, nextNumber } from '#lib/rule/candidates.ts';
+import { trimEdit, withEdits, type LabelEdit } from '#lib/rule/label-edits.ts';
+import { exchangeView, pointChains, pointsOf, type Section } from '#lib/rule/exchanges.ts';
+import { unitPlan, type UnitPlan, type UnitsFile } from '#lib/rule/units.ts';
 
 const EMPTY_PLAN: UnitPlan = { minChars: 0, turns: [], have: [], groups: null, complete: false, units: [], asked: 0, fallback: 0 };
-import { policyInputs, staleCandidates } from '#lib/shared/policy.ts';
+import { policyInputs, staleCandidates } from '#lib/rule/policy.ts';
 import { analyzeInfo, redoExchangesInfo, speakersInfo, splitStatus, summaryInfo, type SplitState } from './step-info.ts';
-import type { Candidate, Cue, Label, Mark, Point, Progress, Segment, Sentence, SummaryFile, UnitLink } from '#lib/shared/types.ts';
+import type { Cue } from '#lib/definition/type/cue.ts';
+import type { Progress } from '#lib/definition/type/run.ts';
+import type { Candidate, Mark, Segment } from '#lib/definition/type/speaker.ts';
+import type { SummaryFile } from '#lib/definition/type/summary.ts';
+import type { Label, Point, Sentence, UnitLink } from '#lib/definition/type/unit.ts';
 import { Catalog, type RunSummary } from './catalog.svelte.ts';
-import { STAGES } from '#lib/shared/stages.ts';
+import { STAGES } from '#lib/definition/stages.ts';
 import { liveView, type AnalysisView } from './analysis-view.ts';
 import { defaultStep, progressText, redoWarning, STEP_LABEL, type ResultsTab, type StepId, stepStates, type StepState } from './util.ts';
 import { StepJob, type LoadedRun } from './step-job.svelte.ts';
@@ -32,7 +36,7 @@ import { NewRun } from './new-run.svelte.ts';
 import { Assignment } from './assignment.svelte.ts';
 import { Results } from './results.svelte.ts';
 import { DebouncedSave } from './debounced-save.svelte.ts';
-import { unitsAsAnalysed, type SavedRun } from '#lib/shared/saved-run.ts';
+import { unitsAsAnalysed, type SavedRun } from '#lib/rule/saved-run.ts';
 import { api, labeled, whoOf } from './util.ts';
 
 type Split = SplitState;
@@ -456,7 +460,7 @@ export class AppState {
   // 分析用的講者：略過的 cue 一律當成 'trimmed'，不是候選人，所以不會被送去分類
   analysisSpeakers = () => this.assignment.analysisSpeakers();
 
-  // 這一筆現在的單位（shared/units.ts 的 unitPlan）：要切的輪次、每一輪對上的單位、分組。講者改了之後，改到的輪次就沒有單位
+  // 這一筆現在的單位（rule/units.ts 的 unitPlan）：要切的輪次、每一輪對上的單位、分組。講者改了之後，改到的輪次就沒有單位
   // 短句併入鄰句的字數：切好的單位用切的時候存的值，還沒切就用設定頁現在的值
   unitPlan = $derived(this.showSteps ? unitPlan({ cues: this.assignment.cues, who: this.analysisSpeakers() }, this.unitsFile, this.config?.minUnitChars ?? MIN_UNIT_CHARS) : EMPTY_PLAN);
 

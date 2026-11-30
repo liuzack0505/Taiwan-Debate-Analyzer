@@ -7,10 +7,10 @@
 // setup 指到自己這一輪後面的單位），不通過就把原因告訴模型重問一次，還是不通過的欄位不用。
 // 提示詞只講原則，不放任何一場辯論的例子：它要能用在任何形式的辯論。好不好由使用者看圖決定
 import '../env.ts';
-import { ROLE_NAME } from '#lib/shared/candidates.ts';
-import { sectionAt, type Section, type SectionKind } from '#lib/shared/exchanges.ts';
-import { exchangeTurns } from '#lib/shared/turns.ts';
-import type { ReplyLink, Sentence, UnitLink } from '#lib/shared/types.ts';
+import { ROLE_NAME } from '#lib/rule/candidates.ts';
+import { sectionAt, type Section, type SectionKind } from '#lib/rule/exchanges.ts';
+import { exchangeTurns } from '#lib/rule/turns.ts';
+import type { ReplyLink, Sentence, UnitLink } from '#lib/definition/type/unit.ts';
 import { askChecked, modelsOn, type ChatInput } from '../model-call.ts';
 import { settingNum, settingText } from '../settings.ts';
 
@@ -123,7 +123,7 @@ export function exchangeIndex(units: ExchangeUnit[], cues: number, cueText?: (cu
     if (cueText) sentenceSpans(u.text, u.cue, to, cueText, spanAt);
     speakerOf.set(u.id, u.speaker);
   });
-  // 一輪送一次請求：shared/turns.ts 的找交鋒輪次（略過的單位結束一輪）
+  // 一輪送一次請求：rule/turns.ts 的找交鋒輪次（略過的單位結束一輪）
   const turns: ExchangeTurn[] = exchangeTurns(units).map((t) => ({ speaker: t.speaker, units: t.units.map((u) => ({ id: u.id, from: u.cue, to: toOf.get(u.id)! })) }));
   return { turns, unitAt, speakerOf, cues, spanAt };
 }

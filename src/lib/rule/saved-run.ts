@@ -5,7 +5,11 @@ import { buildSentences, CURRENT_UNITS, markTrimmed } from './segment.ts';
 import { withEdits, type LabelEdit } from './label-edits.ts';
 import type { Section } from './exchanges.ts';
 import type { UnitsFile } from './units.ts';
-import type { Candidate, Cue, Label, Mark, Point, Run, Segment, Sentence, SpeakerId, StageName, SummaryFile, UnitLink, VoiceSegment } from './types.ts';
+import type { Cue, VoiceSegment } from '#lib/definition/type/cue.ts';
+import type { Run, StageName } from '#lib/definition/type/run.ts';
+import type { Candidate, Mark, Segment, SpeakerId } from '#lib/definition/type/speaker.ts';
+import type { SummaryFile } from '#lib/definition/type/summary.ts';
+import type { Label, Point, Sentence, UnitLink } from '#lib/definition/type/unit.ts';
 
 export type { UnitsFile };
 

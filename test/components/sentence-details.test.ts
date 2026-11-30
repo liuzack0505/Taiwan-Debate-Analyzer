@@ -3,7 +3,8 @@ import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { labeled, whoOf } from '#lib/client/util.ts';
 import SentenceList from '#lib/components/SentenceList.svelte';
-import type { Candidate, Label, Sentence } from '#lib/shared/types.ts';
+import type { Candidate } from '#lib/definition/type/speaker.ts';
+import type { Label, Sentence } from '#lib/definition/type/unit.ts';
 
 const candidates: Candidate[] = [{ id: 'c1', number: 1, name: '林志明' }, { id: 'c2', number: 2, name: '陳美玲' }];
 const sent = (id: string, speaker = 'c1'): Sentence => ({ id, start: 1, end: 2, speaker, text: `句子${id}` }) as Sentence;

@@ -14,7 +14,7 @@ const { default: SpeakersStep } = await import('#lib/components/SpeakersStep.sve
 const { default: UnitsStep } = await import('#lib/components/UnitsStep.svelte');
 const { default: AnalysisPanel } = await import('#lib/components/AnalysisPanel.svelte');
 const { default: SummaryStep } = await import('#lib/components/SummaryStep.svelte');
-const { splitTurns } = await import('#lib/shared/turns.ts');
+const { splitTurns } = await import('#lib/rule/turns.ts');
 
 const candidates = [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: 2, name: '乙' }];
 const cues = Array.from({ length: 12 }, (_, i) => ({ start: i * 5, end: i * 5 + 5, text: `這是第${i}句比較長的發言內容。` }));

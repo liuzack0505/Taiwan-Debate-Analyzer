@@ -3,9 +3,9 @@
 import { pool } from '../pool.ts';
 import { settingText } from '../settings.ts';
 import { spawn } from 'node:child_process';
-import type { VoiceSegment } from '#lib/shared/types.ts';
+import type { VoiceSegment } from '#lib/definition/type/cue.ts';
 import ffmpegPath from 'ffmpeg-static';
-import type { Progress } from '#lib/shared/types.ts';
+import type { Progress } from '#lib/definition/type/run.ts';
 import type { AsrChar } from './cues.ts';
 
 export interface Span {

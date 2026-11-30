@@ -1,9 +1,10 @@
 // 說話者辨識（雲端轉錄的 voices）→ 換人點。純函式，不呼叫任何模型。
 // 說話者編號只在同一段音訊（piece）裡有意義：每一段裡換了編號、還有每一段的開頭，都是一個「說話段」（voice turn）。
 // 每個說話段是誰、是哪一種段落，由講者模型決定（turn-names.ts）；這裡把名字換成換人點：和前一段同一位講者就併在一起。
-import type { SectionKind } from '#lib/shared/exchanges.ts';
-import { MOD, OTHER } from '#lib/shared/segment.ts';
-import type { Cue, Mark, SpeakerId, VoiceSegment } from '#lib/shared/types.ts';
+import type { SectionKind } from '#lib/rule/exchanges.ts';
+import { MOD, OTHER } from '#lib/rule/segment.ts';
+import type { Cue, VoiceSegment } from '#lib/definition/type/cue.ts';
+import type { Mark, SpeakerId } from '#lib/definition/type/speaker.ts';
 
 /** 太短的段（例如「嗯，」）不算換人 */
 export const FILLER_SECONDS = 1;

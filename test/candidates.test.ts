@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { fillNumbers, moveCandidate, nextNumber, validNumber } from '#lib/shared/candidates.ts';
+import { fillNumbers, moveCandidate, nextNumber, validNumber } from '#lib/rule/candidates.ts';
 
 const row = (name: string, number: number | string | null) => ({ name, number });
 

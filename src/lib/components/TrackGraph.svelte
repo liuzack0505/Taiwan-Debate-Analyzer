@@ -1,11 +1,11 @@
 <script lang="ts">
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-  import type { PointChain } from '#lib/shared/exchanges.ts';
+  import type { PointChain } from '#lib/rule/exchanges.ts';
   import { graphPath, layoutGraph, stackGraph, type GraphBox } from '#lib/shared/track-graph.ts';
-  import { markSpans } from '#lib/shared/text.ts';
-  import { fmtTime } from '#lib/shared/segment.ts';
-  import { speakingOrder } from '#lib/shared/turns.ts';
-  import type { Sentence } from '#lib/shared/types.ts';
+  import { markSpans } from '#lib/rule/text.ts';
+  import { fmtTime } from '#lib/rule/segment.ts';
+  import { speakingOrder } from '#lib/rule/turns.ts';
+  import type { Sentence } from '#lib/definition/type/unit.ts';
   import type { Who } from '#lib/client/util.ts';
 
   // 一條討論線畫成圖：一個方塊是一個單位（全文都看得到），一條線是一個回應（從被回應的單位到回應的單位），虛線是鋪陳。
@@ -64,7 +64,7 @@
   };
   let ids = $derived(chain.ids.filter((id) => byId.has(id)));
   let heights = new SvelteMap<string, number>();
-  // 輪次：誰接著誰說（shared/turns.ts 的 speakingOrder，從全部的單位算）
+  // 輪次：誰接著誰說（rule/turns.ts 的 speakingOrder，從全部的單位算）
   let turnOf = $derived(speakingOrder(byId.values()).turnOf);
   const GAP = 8;
   const MIN_H = 80;

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll as after, beforeAll as before, test } from 'vitest';
-import type { Cue } from '#lib/shared/types.ts';
+import type { Cue } from '#lib/definition/type/cue.ts';
 import { startApp, type RunningApp } from './helpers/app.ts';
 
 const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.meta.url), 'utf8')) as { cues: Cue[]; candidates: { name: string; number?: number | null }[] };

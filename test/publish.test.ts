@@ -1,7 +1,9 @@
 // 公開網站的資料包：類別（含手動修正）、連結、只放公開頁面要顯示的欄位
 import { expect, test } from 'vitest';
-import { buildBundle, type Bundle } from '#lib/shared/publish.ts';
-import type { Candidate, Label, Sentence, SummaryFile, UnitLink } from '#lib/shared/types.ts';
+import { buildBundle, type Bundle } from '#lib/rule/publish.ts';
+import type { Candidate } from '#lib/definition/type/speaker.ts';
+import type { SummaryFile } from '#lib/definition/type/summary.ts';
+import type { Label, Sentence, UnitLink } from '#lib/definition/type/unit.ts';
 
 const candidates: Candidate[] = [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: null, name: '乙' }];
 const s = (id: string, idx: number, speaker: string, start: number, text: string): Sentence => ({ id, idx, speaker, start, end: start + 4, text, cue: idx });

@@ -50,7 +50,7 @@ const { startAnalysis } = await import('#lib/server/analysis/analysis-job.ts');
 const { cancelJob, runningJob } = await import('#lib/server/stage-jobs.ts');
 const cancelAnalysis = (id: string) => cancelJob(id, 'analysis');
 const isAnalyzing = (id: string) => runningJob(id) === 'analysis';
-const { sectionsFromTurns } = await import('#lib/shared/exchanges.ts');
+const { sectionsFromTurns } = await import('#lib/rule/exchanges.ts');
 const { PUT } = await import('../src/routes/api/runs/[id]/speakers/+server.ts');
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/taipei-debate-2026.json', import.meta.url), 'utf8')) as { turns: { speaker: string; text: string; section: 'statement' | 'cross' | 'question' }[] };

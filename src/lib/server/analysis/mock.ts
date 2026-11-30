@@ -1,6 +1,7 @@
 // 模擬模式：沒有 TYPESAFE_API_KEY 時使用的關鍵字分類器。
 // 只用來測試介面流程，結果不具分析價值。
-import type { Candidate, Label, Sentence, UnitLink } from '#lib/shared/types.ts';
+import type { Candidate } from '#lib/definition/type/speaker.ts';
+import type { Label, Sentence, UnitLink } from '#lib/definition/type/unit.ts';
 
 function hash(s: string): number {
   let h = 2166136261;

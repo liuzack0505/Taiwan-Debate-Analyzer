@@ -2,7 +2,7 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import SectionBand from '#lib/components/SectionBand.svelte';
-import type { Section } from '#lib/shared/exchanges.ts';
+import type { Section } from '#lib/rule/exchanges.ts';
 
 const cues = Array.from({ length: 10 }, (_, i) => ({ start: i * 10, end: i * 10 + 10, text: `第${i}段` }));
 const turns = [

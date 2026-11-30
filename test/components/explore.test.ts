@@ -3,7 +3,8 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
 import { paragraphs } from '#lib/shared/explore.ts';
-import type { Label, Sentence, SummaryFile } from '#lib/shared/types.ts';
+import type { SummaryFile } from '#lib/definition/type/summary.ts';
+import type { Label, Sentence } from '#lib/definition/type/unit.ts';
 import ExploreArticle from '#lib/components/explore/ExploreArticle.svelte';
 import ExplorePanel from '#lib/components/explore/ExplorePanel.svelte';
 import ChainMode from '#lib/components/explore/ChainMode.svelte';

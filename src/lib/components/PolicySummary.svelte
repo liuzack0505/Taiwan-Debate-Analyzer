@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { fmtTime } from '#lib/shared/segment.ts';
+  import { fmtTime } from '#lib/rule/segment.ts';
   import type { AnalysisView } from '#lib/client/analysis-view.ts';
   import Badge from './Badge.svelte';
 

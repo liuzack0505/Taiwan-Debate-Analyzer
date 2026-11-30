@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { marksFromTurns, voiceTurns, type TurnName } from '#lib/server/speakers/voices.ts';
-import type { Cue, VoiceSegment } from '#lib/shared/types.ts';
+import type { Cue, VoiceSegment } from '#lib/definition/type/cue.ts';
 import { tvbs } from './helpers/debate.ts';
 
 // 每 2 秒一個 cue

@@ -1,14 +1,14 @@
 <script lang="ts">
   import { getApp } from "#lib/client/context.ts";
   import { VIA_LABEL } from "#lib/client/util.ts";
-  import { parseVideoId } from "#lib/shared/youtube.ts";
+  import { parseVideoId } from "#lib/rule/youtube.ts";
   import CandidateEditor from "./CandidateEditor.svelte";
   import EditConfirm from "./EditConfirm.svelte";
   import SavedCandidates from "./SavedCandidates.svelte";
   import Thumb from "./Thumb.svelte";
   import StepHead from "./StepHead.svelte";
-  import { fmtTime } from "#lib/shared/segment.ts";
-  import { formatUsd, TRANSCRIBE_USD_PER_HOUR, transcriptionCost } from "#lib/shared/estimates.ts";
+  import { fmtTime } from "#lib/rule/segment.ts";
+  import { formatUsd, TRANSCRIBE_USD_PER_HOUR, transcriptionCost } from "#lib/rule/estimates.ts";
   const app = getApp();
   const job = app.jobs.transcript;
 

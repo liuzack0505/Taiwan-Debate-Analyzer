@@ -1,6 +1,6 @@
 import type { RequestHandler } from './$types';
 import { badBody, readBody, respond } from '#lib/server/http.ts';
-import { parseEdits } from '#lib/shared/label-edits.ts';
+import { parseEdits } from '#lib/rule/label-edits.ts';
 import * as runs from '#lib/server/runs.ts';
 
 const isPair = (x: unknown) => Array.isArray(x) && x.length === 2 && x.every((v) => typeof v === 'string');

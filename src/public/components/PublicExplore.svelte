@@ -1,6 +1,6 @@
 <script lang="ts">
   import ExplorePage from '#lib/components/explore/ExplorePage.svelte';
-  import type { Bundle } from '#lib/shared/publish.ts';
+  import type { Bundle } from '#lib/rule/publish.ts';
   import { bundleView } from '../lib/adapt.ts';
   import { href } from '../lib/paths.ts';
 

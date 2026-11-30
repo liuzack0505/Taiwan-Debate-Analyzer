@@ -2,8 +2,8 @@
 // 一個問題（含它的幾個面向）、一個主張或一個回答。單位只能在 cue 的邊界開始，文字一個字都不改。
 // 結果要剛好依序蓋住這一輪的每個 cue，不對就把原因告訴模型重問一次，還是不對（或沒有金鑰、模型失敗）就退回「一句一個單位」。
 import './env.ts';
-import type { Cue } from '#lib/shared/types.ts';
-import type { SplitTurn } from '#lib/shared/turns.ts';
+import type { Cue } from '#lib/definition/type/cue.ts';
+import type { SplitTurn } from '#lib/rule/turns.ts';
 import { askChecked, ModelCallError, modelsOn, type ChatMessage } from './model-call.ts';
 import { DEFAULT_TEXT_MODEL, settingNum, settingText } from './settings.ts';
 
@@ -13,7 +13,7 @@ export const DEFAULT_SPLIT_MODEL = DEFAULT_TEXT_MODEL;
 export const splitModel = (): string => settingText('SPLIT_MODEL');
 /** 同時切幾輪（設定頁的「同時切分的輪數」）；每一步開始時讀一次 */
 export const splitConcurrency = (): number => settingNum('UNIT_SPLIT_CONCURRENCY');
-export { splitTurns, type SplitTurn } from '#lib/shared/turns.ts';
+export { splitTurns, type SplitTurn } from '#lib/rule/turns.ts';
 
 export function buildSplitMessages(turn: SplitTurn, cues: Cue[], speakerLabel: string): ChatMessage[] {
   const system = `你要把一位講者的一輪發言，切成「單位」。一個單位只做一件事：

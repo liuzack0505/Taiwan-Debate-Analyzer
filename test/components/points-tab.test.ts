@@ -3,8 +3,8 @@
 // 連線是唯讀的：沒有勾選單、標題欄、「這不是回應」。用真的 app 狀態，fetch 換成假的
 import { flushSync, mount, unmount } from 'svelte';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import type { Label, Sentence, UnitLink } from '#lib/shared/types.ts';
-import { SECTION_LABELS } from '#lib/shared/labels.ts';
+import type { Label, Sentence, UnitLink } from '#lib/definition/type/unit.ts';
+import { SECTION_LABELS } from '#lib/definition/label.ts';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 const { AppState } = await import('#lib/client/app.svelte.ts');

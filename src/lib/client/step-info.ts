@@ -1,8 +1,10 @@
 // 每一步卡片上的說明文字（句數、輪數、花費的粗估）：純函式，AppState 用 $derived 呼叫，給它現在的狀態
-import { classifyEstimate, exchangeEstimate, formatEstimate, summaryEstimate, turnModelEstimate } from '#lib/shared/estimates.ts';
-import { capInputs, policyInputs } from '#lib/shared/policy.ts';
-import { exchangeTurns } from '#lib/shared/turns.ts';
-import type { Candidate, Cue, Label, Sentence } from '#lib/shared/types.ts';
+import { classifyEstimate, exchangeEstimate, formatEstimate, summaryEstimate, turnModelEstimate } from '#lib/rule/estimates.ts';
+import { capInputs, policyInputs } from '#lib/rule/policy.ts';
+import { exchangeTurns } from '#lib/rule/turns.ts';
+import type { Cue } from '#lib/definition/type/cue.ts';
+import type { Candidate } from '#lib/definition/type/speaker.ts';
+import type { Label, Sentence } from '#lib/definition/type/unit.ts';
 import type { Who } from './util.ts';
 
 export type SplitState = { state: 'idle' | 'running' | 'ok' | 'error'; error: string };
@@ -16,7 +18,7 @@ export function splitStatus(p: { split: SplitState; splitText: string; fixed: bo
   return '';
 }
 
-/** 找交鋒的粗估（OpenRouter）：整場逐字稿的字數、全部說話者的輪數（shared/turns.ts 的 exchangeTurns）；沒有交鋒模型（模擬）是空的 */
+/** 找交鋒的粗估（OpenRouter）：整場逐字稿的字數、全部說話者的輪數（rule/turns.ts 的 exchangeTurns）；沒有交鋒模型（模擬）是空的 */
 export function exchangeEstimateText(sents: readonly Sentence[], model: string | null | undefined): string {
   if (!model) return '';
   const turns = exchangeTurns(sents); // 伺服器一輪送一次請求：和它一樣分輪（略過的單位結束一輪）

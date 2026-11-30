@@ -4,11 +4,14 @@
 import '../env.ts'; // 這個模組載入時就讀設定，要先讀 .env
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { hasSentencePunctuation } from '#lib/shared/segment.ts';
-import { candidateLabels, speakerName } from '#lib/shared/candidates.ts';
-import { analysedUnits, speakerCues, type AnalysisFile, type AnalysisMeta, type AnalysisSettings, type FailedTurn, type SavedRun, type SpeakersFile, type TranscriptFile, type UnitSplitInfo } from '#lib/shared/saved-run.ts';
-import type { Candidate, Cue, Label, Point, Run, Sentence, UnitLink } from '#lib/shared/types.ts';
-import { exchangeView, type Section } from '#lib/shared/exchanges.ts';
+import { hasSentencePunctuation } from '#lib/rule/segment.ts';
+import { candidateLabels, speakerName } from '#lib/rule/candidates.ts';
+import { analysedUnits, speakerCues, type AnalysisFile, type AnalysisMeta, type AnalysisSettings, type FailedTurn, type SavedRun, type SpeakersFile, type TranscriptFile, type UnitSplitInfo } from '#lib/rule/saved-run.ts';
+import type { Cue } from '#lib/definition/type/cue.ts';
+import type { Run } from '#lib/definition/type/run.ts';
+import type { Candidate } from '#lib/definition/type/speaker.ts';
+import type { Label, Point, Sentence, UnitLink } from '#lib/definition/type/unit.ts';
+import { exchangeView, type Section } from '#lib/rule/exchanges.ts';
 import { classify, jevModel, type ClassifyItem } from './jev.ts';
 import { pool } from '../pool.ts';
 import { settingNum } from '../settings.ts';
@@ -21,13 +24,13 @@ import * as runs from '../runs.ts';
 
 export { candidateLabels, type AnalysisSettings, type FailedTurn };
 import { JobStopped, startJob, type Job } from '../stage-jobs.ts';
-import { unitPlan } from '#lib/shared/units.ts';
+import { unitPlan } from '#lib/rule/units.ts';
 
 const BATCH_DELAY_MS = Number(process.env.ANALYSIS_BATCH_DELAY_MS || 0); // 只給測試用：讓批次慢下來才能在中途取消
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 // 從這筆分析存好的逐字稿與講者結果，建出要分類的單位（第 4 版，一件事一個單位；和網頁看到的是同一份）、前後文和指紋。
-// groups：每個單位開頭的 cue 編號（沒有就是一句一個單位）。單位本身在 shared/saved-run.ts 算（analysedUnits）
+// groups：每個單位開頭的 cue 編號（沒有就是一句一個單位）。單位本身在 rule/saved-run.ts 算（analysedUnits）
 export interface BuildInput {
   transcript: Pick<TranscriptFile, 'cues'>;
   speakers: Pick<SpeakersFile, 'candidates' | 'speakers' | 'segments' | 'sections'>;
@@ -91,7 +94,7 @@ async function runJob({ job, cfg, labels, tokens, mode, groups, split, source, d
   const jev = { signal, model: cfg.jevModel, concurrency: cfg.concurrency };
   const candPayload = cands.map(({ id, number, name: n, label }) => ({ id, number, name: n, label }));
   const meta: AnalysisMeta = { mode: savedMeta?.mode ?? mode, model: savedMeta?.model, tokens, at: undefined, exchangeModel: cfg.exchangeModel, modelCost: done?.modelCost ?? 0, exchangeFailed: done?.exchangeFailed ?? [] };
-  // 回應的階段：每個單位的連線和討論點。只存連線；討論線的單位從連線算（shared/exchanges.ts）
+  // 回應的階段：每個單位的連線和討論點。只存連線；討論線的單位從連線算（rule/exchanges.ts）
   const links = new Map<string, UnitLink>(done?.links ?? []);
   // 討論點：有這個欄位（空的也算）就是做完了，接續時不再問
   let points: Point[] | null = done?.points ?? null;

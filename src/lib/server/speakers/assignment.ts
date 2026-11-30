@@ -1,9 +1,10 @@
 // 講者標記存檔前的整理：檢查候選人和換人點，算出每個 cue 的講者與段落，以及「講者有沒有變」的判斷。
 // 講者這一步的動作（server/speakers/speakers-stage.ts）共用。
-import { fillKinds, validateSections, type Section, type SectionKind } from '#lib/shared/exchanges.ts';
-import { sectionTurns } from '#lib/shared/turns.ts';
-import type { SavedRun, SpeakersFile } from '#lib/shared/saved-run.ts';
-import type { Candidate, Cue, Mark } from '#lib/shared/types.ts';
+import { fillKinds, validateSections, type Section, type SectionKind } from '#lib/rule/exchanges.ts';
+import { sectionTurns } from '#lib/rule/turns.ts';
+import type { SavedRun, SpeakersFile } from '#lib/rule/saved-run.ts';
+import type { Cue } from '#lib/definition/type/cue.ts';
+import type { Candidate, Mark } from '#lib/definition/type/speaker.ts';
 import { badBody } from '../http.ts';
 import * as runs from '../runs.ts';
 import { refreshUnitsStage } from '../units.ts';
@@ -58,7 +59,7 @@ export function assignment({ candidates, marks, cues, saved = {}, sections, kind
   };
 }
 
-// 段落的輪次（shared/turns.ts）：網頁的段落清單用同樣的輪次
+// 段落的輪次（rule/turns.ts）：網頁的段落清單用同樣的輪次
 const kindTurns = (cues: Cue[], speakers: string[], segments: ReturnType<typeof segmentsFromMarks>) => sectionTurns(cues, speakers, trimmedFlags(segments, cues.length));
 
 // 講者都沒變（例如只是確認了建議的標記，或只改了段落種類）就只更新檔案，不讓已完成的步驟作廢：

@@ -3,7 +3,8 @@
 // 所以它們不會互相對不上。純函式，網頁、伺服器和公開網站共用，三邊算出一樣的結果。
 // 段落只用在標題和依段落的統計，不決定分析裡的任何事。
 import { speakingOrder } from './turns.ts';
-import type { Point, ReplyLink, Sentence, SpeakerId, UnitLink } from './types.ts';
+import type { SpeakerId } from '#lib/definition/type/speaker.ts';
+import type { Point, ReplyLink, Sentence, UnitLink } from '#lib/definition/type/unit.ts';
 
 export type SectionKind = 'statement' | 'question' | 'cross';
 export const SECTION_KINDS: SectionKind[] = ['statement', 'question', 'cross'];
@@ -119,7 +120,7 @@ export function exchangeView(all: readonly LinkUnit[], links: ReadonlyMap<string
     walk(id);
     return [...out].sort(byTime);
   };
-  // 輪次：誰接著誰說（shared/turns.ts 的 speakingOrder；略過的單位不打斷一輪）
+  // 輪次：誰接著誰說（rule/turns.ts 的 speakingOrder；略過的單位不打斷一輪）
   const { turnOf, speakers: turnSpeaker } = speakingOrder(kept);
   // 直接的回應：對著對方最近的那一輪（中間對方沒有再說過話）。不是的話是「回頭提」：對方後來又說過話，這個單位回去講更早的那一輪
   const isDirect = (child: string, parent: string): boolean => {

@@ -4,8 +4,8 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { ExploreCamera, PANEL_COVER, type CameraIO } from '#lib/client/explore-camera.svelte.ts';
 import { ExploreController, type ExploreIO } from '#lib/client/explore-controller.svelte.ts';
 import { READABLE_K, type Rect, type View } from '#lib/shared/camera.ts';
-import { exchangeView, pointChains } from '#lib/shared/exchanges.ts';
-import type { Sentence, UnitLink } from '#lib/shared/types.ts';
+import { exchangeView, pointChains } from '#lib/rule/exchanges.ts';
+import type { Sentence, UnitLink } from '#lib/definition/type/unit.ts';
 import { viewOf } from '../helpers/analysis-view.ts';
 
 const u = (idx: number, speaker: string): Sentence => ({ id: `s${idx}`, idx, speaker, start: idx * 10, end: idx * 10 + 9, text: `第${idx}句`, cue: idx });

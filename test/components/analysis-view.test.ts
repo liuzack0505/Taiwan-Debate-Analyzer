@@ -2,15 +2,17 @@
 // 要給出一樣的單位、類別、主題、段落、討論線、討論點、攻擊和回應、政見摘要和候選人。卡片不比（每個網站有自己的卡片）
 import { afterEach, expect, test, vi } from 'vitest';
 import type { AnalysisView } from '#lib/client/analysis-view.ts';
-import { sectionAt } from '#lib/shared/exchanges.ts';
-import type { Label, Segment, SummaryFile, UnitLink } from '#lib/shared/types.ts';
+import { sectionAt } from '#lib/rule/exchanges.ts';
+import type { Segment } from '#lib/definition/type/speaker.ts';
+import type { SummaryFile } from '#lib/definition/type/summary.ts';
+import type { Label, UnitLink } from '#lib/definition/type/unit.ts';
 import { analysisFile, savedRunOf, settings, speakersFile } from '../helpers/saved-run.ts';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, status: 200, json: async () => (url.endsWith('/progress') ? { running: false } : url === '/api/runs' ? { runs: [] } : {}) })));
 const { AppState } = await import('#lib/client/app.svelte.ts');
-const { runBundle } = await import('#lib/shared/publish.ts');
-const { analysedRun } = await import('#lib/shared/saved-run.ts');
+const { runBundle } = await import('#lib/rule/publish.ts');
+const { analysedRun } = await import('#lib/rule/saved-run.ts');
 const { bundleView } = await import('../../src/public/lib/adapt.ts');
 
 // 一個 cue 一個單位。s0 是開場前略過的內容；主持人問（s1），兩位候選人互相攻擊和回應，

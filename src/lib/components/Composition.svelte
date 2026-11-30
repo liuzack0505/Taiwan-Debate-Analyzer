@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { SECTION_KINDS, sectionAt, type Section, type SectionKind } from '#lib/shared/exchanges.ts';
+  import { SECTION_KINDS, sectionAt, type Section, type SectionKind } from '#lib/rule/exchanges.ts';
   import type { AnalysisView } from '#lib/client/analysis-view.ts';
   import { FN, FN_VAR, type Who } from '#lib/client/util.ts';
   import Badge from './Badge.svelte';

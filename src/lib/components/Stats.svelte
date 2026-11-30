@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { sectionAt, type SectionKind } from '#lib/shared/exchanges.ts';
+  import { sectionAt, type SectionKind } from '#lib/rule/exchanges.ts';
   import type { AnalysisView } from '#lib/client/analysis-view.ts';
   import { cellOrFirst, clampIndex } from '#lib/shared/selection.ts';
   import AttackDetails from './AttackDetails.svelte';

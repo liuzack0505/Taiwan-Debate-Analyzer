@@ -1,7 +1,7 @@
 // 公開網站讀資料：瀏覽器用 fetch 讀 examples/ 裡的檔案；建置（預先產生頁面）時直接讀檔案。只讀，沒有任何寫入或 API
 import { href } from './paths.ts';
-import type { Bundle } from '#lib/shared/publish.ts';
-import { collectionOf, OTHER, OTHER_NAME, type Collection } from '#lib/shared/collections.ts';
+import type { Bundle } from '#lib/rule/publish.ts';
+import { collectionOf, OTHER, OTHER_NAME, type Collection } from '#lib/rule/collections.ts';
 
 export interface IndexEntry {
   id: string;

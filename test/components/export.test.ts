@@ -2,7 +2,8 @@
 import { expect, test } from 'vitest';
 import { AppState } from '#lib/client/app.svelte.ts';
 import { exportPayload, exportRows } from '#lib/client/export.ts';
-import type { Label, Sentence, SummaryFile } from '#lib/shared/types.ts';
+import type { SummaryFile } from '#lib/definition/type/summary.ts';
+import type { Label, Sentence } from '#lib/definition/type/unit.ts';
 
 const label = (id: string): Label => ({ id, function: 'acclaim', functionConfidence: 0.9, functionProbs: {}, topic: 'policy', topicConfidence: 0.9, target: 'none', targetConfidence: 0.9, defenseType: 'not_defense', defenseConfidence: 0.9 });
 function appWith(summary: SummaryFile | null) {

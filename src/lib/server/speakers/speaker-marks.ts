@@ -3,11 +3,13 @@
 
 import '../env.ts'; // 這個模組載入時就讀設定，要先讀 .env
 import { askChecked, ModelCallError, type ChatMessage } from '../model-call.ts';
-import { MOD, OTHER, SKIP } from '#lib/shared/segment.ts';
-import type { Candidate, Cue, Mark, Progress, SpeakerId } from '#lib/shared/types.ts';
+import { MOD, OTHER, SKIP } from '#lib/rule/segment.ts';
+import type { Cue } from '#lib/definition/type/cue.ts';
+import type { Progress } from '#lib/definition/type/run.ts';
+import type { Candidate, Mark, SpeakerId } from '#lib/definition/type/speaker.ts';
 
-// 換算（speakersFromMarks 等）在 src/lib/shared/segment.ts，網頁和伺服器共用；這裡重新匯出
-export { MOD, OTHER, SKIP, SKIP_REASON, candidateName, marksFromSpeakers, segmentsFromMarks, speakersFromMarks, trimmedFlags, trimmedSeconds } from '#lib/shared/segment.ts';
+// 換算（speakersFromMarks 等）在 src/lib/rule/segment.ts，網頁和伺服器共用；這裡重新匯出
+export { MOD, OTHER, SKIP, SKIP_REASON, candidateName, marksFromSpeakers, segmentsFromMarks, speakersFromMarks, trimmedFlags, trimmedSeconds } from '#lib/rule/segment.ts';
 const META_MAX_CHARS = 3000;
 
 

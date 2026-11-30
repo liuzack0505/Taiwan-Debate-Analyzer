@@ -1,7 +1,7 @@
 // 使用者在逐句清單改的細節（主題、攻擊對象、防禦方式）。類別另外存在 overrides。
 // 模型原本的判斷不動：這裡只放「和模型不一樣」的欄位；伺服器、網頁和發佈都用 withEdits 等函式取得改過後的值。
 // 修正的鍵是單位編號（s12）。交鋒的結構（連線、討論點）是唯讀的，不能改
-import type { Label } from './types.ts';
+import type { Label } from '#lib/definition/type/unit.ts';
 
 export interface LabelEdit {
   topic?: string;

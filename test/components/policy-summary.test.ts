@@ -4,7 +4,9 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { AppState } from '#lib/client/app.svelte.ts';
 import { viewOf } from '../helpers/analysis-view.ts';
 import PolicySummary from '#lib/components/PolicySummary.svelte';
-import type { Candidate, Sentence, SummaryFile } from '#lib/shared/types.ts';
+import type { Candidate } from '#lib/definition/type/speaker.ts';
+import type { SummaryFile } from '#lib/definition/type/summary.ts';
+import type { Sentence } from '#lib/definition/type/unit.ts';
 
 const candidates: Candidate[] = [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: 2, name: '乙' }, { id: 'c3', number: 3, name: '丙' }];
 const sentences: Sentence[] = ['先蓋捷運', '增加托育中心', '補助租屋', '降低房價'].map((text, i) => ({ id: `s${i}`, idx: i, speaker: 'c1', start: 65 * (i + 1), end: 65 * (i + 1) + 5, text, cue: i }));

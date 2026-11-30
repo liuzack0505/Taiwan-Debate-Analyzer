@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Bundle } from '#lib/shared/publish.ts';
+  import type { Bundle } from '#lib/rule/publish.ts';
   import PolicySummary from '#lib/components/PolicySummary.svelte';
   import Stats from '#lib/components/Stats.svelte';
   import { href } from '../lib/paths.ts';

@@ -1,6 +1,6 @@
 // 候選人的號次：沒填的自動補上，拖曳換順序時號次跟著順序走。純函式，新分析頁和已存的分析共用
 
-import type { Candidate } from './types.ts';
+import type { Candidate } from '#lib/definition/type/speaker.ts';
 
 export type Num = number | string | null | undefined;
 

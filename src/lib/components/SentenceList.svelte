@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { fmtTime } from '#lib/shared/segment.ts';
-  import type { Label, RecheckField, Sentence } from '#lib/shared/types.ts';
+  import { fmtTime } from '#lib/rule/segment.ts';
+  import type { Label, RecheckField, Sentence } from '#lib/definition/type/unit.ts';
   import { FN, FN_VAR, type Who } from '#lib/client/util.ts';
-  import { DEFENSE_OPTIONS, HOST, NO_TARGET, OTHER_ACTOR, TOPIC_OPTIONS, type LabelEdit } from '#lib/shared/label-edits.ts';
+  import { DEFENSE_OPTIONS, HOST, NO_TARGET, OTHER_ACTOR, TOPIC_OPTIONS, type LabelEdit } from '#lib/rule/label-edits.ts';
   import Badge from './Badge.svelte';
 
   const RECHECK_NAMES: Record<RecheckField, string> = { function: '類別', topic: '主題', target: '對象', defenseType: '防禦方式' };

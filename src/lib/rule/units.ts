@@ -2,7 +2,9 @@
 // 一輪用「講者、第一個 cue、最後一個 cue」認；講者改了之後，對不上目前輪次的舊單位就不用
 import { buildSentences, MIN_UNIT_CHARS } from './segment.ts';
 import { splitTurns, type SplitTurn } from './turns.ts';
-import type { Cue, Sentence, SpeakerId } from './types.ts';
+import type { Cue } from '#lib/definition/type/cue.ts';
+import type { SpeakerId } from '#lib/definition/type/speaker.ts';
+import type { Sentence } from '#lib/definition/type/unit.ts';
 
 /** 一輪發言切好的單位：starts 是每個單位開頭的 cue 編號；fallback 表示用了「一句一個單位」 */
 export interface UnitTurn {

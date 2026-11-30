@@ -1,9 +1,9 @@
 <script lang="ts">
-  import type { Section, SectionKind } from '#lib/shared/exchanges.ts';
-  import { kindAt, SECTION_KINDS, sectionsFromTurns } from '#lib/shared/exchanges.ts';
-  import { SECTION_LABELS } from '#lib/shared/labels.ts';
-  import { fmtTime } from '#lib/shared/segment.ts';
-  import type { Cue } from '#lib/shared/types.ts';
+  import type { Section, SectionKind } from '#lib/rule/exchanges.ts';
+  import { kindAt, SECTION_KINDS, sectionsFromTurns } from '#lib/rule/exchanges.ts';
+  import { SECTION_LABELS } from '#lib/definition/label.ts';
+  import { fmtTime } from '#lib/rule/segment.ts';
+  import type { Cue } from '#lib/definition/type/cue.ts';
 
   // 段落：每一輪發言（同一位講者連續說的話）一行，種類是講者模型建議的或使用者選的（申論、提問、交叉詰問），使用者可以改。
   // 一輪發言不能分開：一輪就是兩個換人點之間。整行可以點：跳到逐字稿的那一句。

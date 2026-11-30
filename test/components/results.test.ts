@@ -2,7 +2,7 @@
 // 只看候選人的單位判斷分類做完了沒有、只重做交鋒時拿掉連線和討論點
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { Results } from '#lib/client/results.svelte.ts';
-import type { Label } from '#lib/shared/types.ts';
+import type { Label } from '#lib/definition/type/unit.ts';
 import { analysisFile, savedRunOf, settings, speakersFile } from '../helpers/saved-run.ts';
 
 const cues = Array.from({ length: 6 }, (_, i) => ({ start: i * 5, end: i * 5 + 5, text: `這是第${i}句比較長的一句話。` }));

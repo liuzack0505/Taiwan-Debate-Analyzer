@@ -2,10 +2,12 @@
 // 只有這個檔知道資料包的格式。資料包都當成現在的格式讀（第 6 版）
 import { attacksIn, type AnalysisView, type ViewLabel } from '#lib/client/analysis-view.ts';
 import { labeled, whoOf } from '#lib/client/util.ts';
-import { DEFENSE_LABELS, FUNCTION_LABELS, SECTION_LABELS, TOPIC_LABELS } from '#lib/shared/labels.ts';
-import { exchangeView, pointChains } from '#lib/shared/exchanges.ts';
-import type { Bundle, BundleSure } from '#lib/shared/publish.ts';
-import type { Candidate, Sentence, SummaryFile, UnitLink } from '#lib/shared/types.ts';
+import { DEFENSE_LABELS, FUNCTION_LABELS, SECTION_LABELS, TOPIC_LABELS } from '#lib/definition/label.ts';
+import { exchangeView, pointChains } from '#lib/rule/exchanges.ts';
+import type { Bundle, BundleSure } from '#lib/rule/publish.ts';
+import type { Candidate } from '#lib/definition/type/speaker.ts';
+import type { SummaryFile } from '#lib/definition/type/summary.ts';
+import type { Sentence, UnitLink } from '#lib/definition/type/unit.ts';
 
 const NAMES: Record<string, Record<string, string>> = { function: FUNCTION_LABELS, topic: TOPIC_LABELS, defense: DEFENSE_LABELS, section: SECTION_LABELS };
 

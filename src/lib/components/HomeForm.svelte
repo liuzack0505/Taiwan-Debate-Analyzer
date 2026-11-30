@@ -1,7 +1,7 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { getApp } from '#lib/client/context.ts';
-  import { parseVideoId } from '#lib/shared/youtube.ts';
+  import { parseVideoId } from '#lib/rule/youtube.ts';
   const app = getApp();
 
   let url = $state('');

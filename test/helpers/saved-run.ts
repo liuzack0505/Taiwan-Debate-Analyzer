@@ -1,7 +1,8 @@
 // 測試用的存檔：合法的預設值（分析、講者、摘要），和「這些檔案都在」的讀法。
 // 這個檔案不載入 runs.ts（測試要先設好 DATA_DIR 才載入它）
-import type { AnalysisFile, SavedRun, SpeakersFile, StageFiles } from '#lib/shared/saved-run.ts';
-import type { Run, StageName, StageStatus, SummaryFile } from '#lib/shared/types.ts';
+import type { AnalysisFile, SavedRun, SpeakersFile, StageFiles } from '#lib/rule/saved-run.ts';
+import type { Run, StageName, StageStatus } from '#lib/definition/type/run.ts';
+import type { SummaryFile } from '#lib/definition/type/summary.ts';
 
 /** 測試讀到的一筆：測試自己知道哪些檔案在，所以當成都在 */
 export type FullRun = Omit<SavedRun, StageName> & { [S in StageName]: StageFiles[S] };

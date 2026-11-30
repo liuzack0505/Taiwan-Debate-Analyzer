@@ -1,7 +1,7 @@
 // 字元串 → 字幕（cue）：在每個標點後面切，cue 的文字保留它結尾的標點，時間取自它自己的字。
 // 簡體 → 繁體的轉換在切好 cue 之後做（一個 cue 一個 cue 轉），這樣就算詞組轉換改變了字數，時間也還在對的 cue 上。
 import { Converter } from 'opencc-js/cn2t';
-import type { Cue } from '#lib/shared/types.ts';
+import type { Cue } from '#lib/definition/type/cue.ts';
 
 // 台灣標準寫法（opencc 的 tw：只換字，不換詞組）：「台積電」會寫成「臺積電」，和人工逐字稿一樣（它寫「臺」179 次、「台」0 次）
 const toTw = Converter({ from: 'cn', to: 'tw' });

@@ -1,7 +1,7 @@
 // 伺服器記憶體裡的狀態，全部放在 globalThis 上的同一個物件：開發模式下 Vite 改了檔案會重新載入伺服器的模組，
 // 新的模組拿到的還是同一份狀態，所以進行中的工作、它的進度和每筆分析的寫入佇列都不會不見或重複。
 // 正式執行時只有一個行程，這個物件只會建立一次。
-import type { Progress, StageName } from '#lib/shared/types.ts';
+import type { Progress, StageName } from '#lib/definition/type/run.ts';
 
 export interface LiveProgress {
   stage: StageName;

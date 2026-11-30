@@ -1,4 +1,4 @@
-// 發佈：把一筆做完的分析整理成公開網站用的資料包（shared/publish.ts），存到 examples/<id>.json，
+// 發佈：把一筆做完的分析整理成公開網站用的資料包（rule/publish.ts），存到 examples/<id>.json，
 // 並記在 examples/index.json（最新的在前面）。examples 資料夾在啟動網站的資料夾裡，EXAMPLES_DIR 可以換地方。
 // 檔案都是先寫暫存檔再 rename（writeJson）：寫到一半失敗，舊檔不變；索引最後才寫，所以索引只列寫完整的資料包。
 // examples/collections.json 是公開網站的分區（data/collections.json 只留發佈了的分析、沒有發佈分析的分區不列），發佈、取消發佈和改分區時都重寫。
@@ -6,8 +6,8 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { runBundle, type Bundle } from '#lib/shared/publish.ts';
-import { analysedRun } from '#lib/shared/saved-run.ts';
+import { runBundle, type Bundle } from '#lib/rule/publish.ts';
+import { analysedRun } from '#lib/rule/saved-run.ts';
 import * as runs from './runs.ts';
 import { readCollections, type Collection } from './collections.ts';
 

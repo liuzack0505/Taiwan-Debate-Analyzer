@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'vitest';
 import { mergeSources, normalizeMarks } from '#lib/server/transcript/source.ts';
-import { parseReference } from '#lib/shared/segment.ts';
-import type { Cue } from '#lib/shared/types.ts';
+import { parseReference } from '#lib/rule/segment.ts';
+import type { Cue } from '#lib/definition/type/cue.ts';
 
 const MARKS = '，。？！、；：';
 // 把「文字（含標點）」做成雲端辨識的樣子：每個字 dt 秒，從 t0 開始

@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'vitest';
-import { buildSentences, CURRENT_UNITS, MIN_UNIT_CHARS, unitStarts } from '#lib/shared/segment.ts';
-import type { Cue } from '#lib/shared/types.ts';
+import { buildSentences, CURRENT_UNITS, MIN_UNIT_CHARS, unitStarts } from '#lib/rule/segment.ts';
+import type { Cue } from '#lib/definition/type/cue.ts';
 
 const cue = (i: number, text: string): Cue => ({ start: i * 2, end: i * 2 + 2, text });
 // 一輪提問：先講政績（兩句），再問兩個問題；第二個問題的那句前面還有一段評論

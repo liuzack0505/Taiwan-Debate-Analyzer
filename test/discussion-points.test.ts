@@ -6,8 +6,8 @@ import { cutTitle, finishPoints, issueInput, issuePoints, ISSUE_REQUEST, ISSUE_S
 import type { ChatAdapter as ChatFn } from '#lib/server/model-call.ts';
 import { usingModel } from './helpers/model.ts';
 import { ModelCallError } from '#lib/server/model-call.ts';
-import { exchangeView } from '#lib/shared/exchanges.ts';
-import type { Sentence, UnitLink } from '#lib/shared/types.ts';
+import { exchangeView } from '#lib/rule/exchanges.ts';
+import type { Sentence, UnitLink } from '#lib/definition/type/unit.ts';
 
 const re = (...to: string[]): UnitLink => ({ replies: to.map((unit) => ({ unit, spans: [] })) });
 // other s0 問兩件事、c1 s1（午餐）s2（機場）、c2 s3（兩件事）、c1 s4 攻擊、c2 s5 回應、c1 s6 反應、c1 s7 沒人回應的問題、mod s8

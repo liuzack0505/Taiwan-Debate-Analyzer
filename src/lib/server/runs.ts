@@ -1,12 +1,13 @@
 // 每一次分析（run）存在 data/runs/<uuid>/ 裡（分區的清單在 data/collections.json，見 sections.ts）：run.json（來源、候選人、三個步驟的狀態）加上每個步驟完成時寫下的結果檔。
 // 只用檔案系統，沒有資料庫。所有寫入都是先寫暫存檔再 rename（中途當掉不會留下寫一半的檔案），
 // 同一個 run 的寫入排隊執行（狀態更新和結果不會互相覆蓋）。
-import { laterStages, STAGE_LABEL, STAGES } from '#lib/shared/stages.ts';
+import { laterStages, STAGE_LABEL, STAGES } from '#lib/definition/stages.ts';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { SavedRun, StageFiles } from '#lib/shared/saved-run.ts';
-import type { Candidate, Progress, Run, RunSource, SourceKind, StageName, StageState, StageStatus } from '#lib/shared/types.ts';
+import type { SavedRun, StageFiles } from '#lib/rule/saved-run.ts';
+import type { Progress, Run, RunSource, SourceKind, StageName, StageState, StageStatus } from '#lib/definition/type/run.ts';
+import type { Candidate } from '#lib/definition/type/speaker.ts';
 import { state } from './state.ts';
 
 // 預設放在啟動網站的資料夾（npm start / npm run dev 都在專案資料夾執行）裡的 data/；建置後的程式碼在 build/ 裡，不能用程式檔的位置算
@@ -14,7 +15,7 @@ export const dataDir = () => path.resolve(process.env.DATA_DIR || path.join(proc
 // 每一筆分析的資料夾都在 data/runs/ 裡；資料夾不會因為分區改了而搬動
 export const runsDir = () => path.join(dataDir(), 'runs');
 
-export { STAGES, STAGE_LABEL }; // 步驟的順序和名字在 shared/stages.ts
+export { STAGES, STAGE_LABEL }; // 步驟的順序和名字在 definition/stages.ts
 export const STATUSES: StageStatus[] = ['pending', 'running', 'done', 'failed'];
 export const SOURCE_KINDS: SourceKind[] = ['youtube', 'paste', 'sample'];
 const FILES: Record<StageName, string> = { transcript: 'transcript.json', speakers: 'speakers.json', units: 'units.json', analysis: 'analysis.json', summary: 'summary.json' };
@@ -192,7 +193,7 @@ function withLive(id: string, run: Run): Run {
   return { ...run, stages: { ...run.stages, [e.stage]: { ...run.stages[e.stage], progress: e.progress } } };
 }
 
-// 完整資料：run.json 加上已經存在的各步驟結果檔（形狀在 shared/saved-run.ts）。
+// 完整資料：run.json 加上已經存在的各步驟結果檔（形狀在 rule/saved-run.ts）。
 // units.json 在講者改過後可能有對不上目前輪次的舊項目
 export type { SavedRun, StageFiles };
 

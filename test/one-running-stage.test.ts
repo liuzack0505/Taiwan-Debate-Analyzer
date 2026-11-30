@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, test } from 'vitest';
-import type { Mark } from '#lib/shared/types.ts';
+import type { Mark } from '#lib/definition/type/speaker.ts';
 import { splitUnits } from './helpers/units.ts';
 import { analysisFile, full, loose } from './helpers/saved-run.ts';
 

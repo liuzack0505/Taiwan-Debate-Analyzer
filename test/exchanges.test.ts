@@ -1,8 +1,8 @@
 // 段落、回應的連線（討論線）、討論線的圖
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { pointChains, pointsOf, defaultSections, exchangeView, kindAt, sectionAt, sectionsFromTurns, validateSections, fillKinds } from '#lib/shared/exchanges.ts';
-import type { Sentence, UnitLink } from '#lib/shared/types.ts';
+import { pointChains, pointsOf, defaultSections, exchangeView, kindAt, sectionAt, sectionsFromTurns, validateSections, fillKinds } from '#lib/rule/exchanges.ts';
+import type { Sentence, UnitLink } from '#lib/definition/type/unit.ts';
 
 let n = 0;
 const u = (speaker: string, text = '一段話。'): Sentence => {

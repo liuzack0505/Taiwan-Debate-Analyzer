@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll as after, beforeAll as before, test } from 'vitest';
 import { marksFromSpeakers } from '#lib/server/speakers/speaker-marks.ts';
-import type { Cue } from '#lib/shared/types.ts';
+import type { Cue } from '#lib/definition/type/cue.ts';
 import { startApp, type RunningApp } from './helpers/app.ts';
 import { splitUnitsOver } from './helpers/units.ts';
 

@@ -1,8 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { fmtTime, MOD, OTHER, SKIP } from '#lib/shared/segment.ts';
+  import { fmtTime, MOD, OTHER, SKIP } from '#lib/rule/segment.ts';
   import type { Who } from '#lib/client/util.ts';
-  import { ROLE_NAME } from '#lib/shared/candidates.ts';
+  import { ROLE_NAME } from '#lib/rule/candidates.ts';
 
   // 「換人」選單：選這一句開始的發言者（主持人、某位候選人、其他、略過）
   let {

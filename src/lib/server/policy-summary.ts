@@ -1,11 +1,11 @@
-// 政見摘要：把每位候選人自己的政見句子（見 shared/policy.ts）送給語言模型，請它整理成最多三個政見方向，
+// 政見摘要：把每位候選人自己的政見句子（見 rule/policy.ts）送給語言模型，請它整理成最多三個政見方向，
 // 每個方向底下有幾項更具體的主張，每項主張都要引用它依據的句子。這個檔案是提示詞、驗證和單一候選人的呼叫；
 // 背景工作（一位一位做、存檔、取消）在 summary-job.ts。
 import './env.ts';
-import { capInputs, type PolicyInput } from '#lib/shared/policy.ts';
-export { capInputs, MAX_CHARS, MAX_SENTENCES } from '#lib/shared/policy.ts';
-import { fmtTime } from '#lib/shared/segment.ts';
-import type { SummaryDirection } from '#lib/shared/types.ts';
+import { capInputs, type PolicyInput } from '#lib/rule/policy.ts';
+export { capInputs, MAX_CHARS, MAX_SENTENCES } from '#lib/rule/policy.ts';
+import { fmtTime } from '#lib/rule/segment.ts';
+import type { SummaryDirection } from '#lib/definition/type/summary.ts';
 import { askChecked, modelName, ModelCallError, type ChatMessage } from './model-call.ts';
 
 export const MAX_DIRECTIONS = 3;

@@ -14,7 +14,7 @@ vi.stubGlobal(
   })
 );
 const { AppState } = await import('#lib/client/app.svelte.ts');
-type Label = import('#lib/shared/types.ts').Label;
+type Label = import('#lib/definition/type/unit.ts').Label;
 
 let app: InstanceType<typeof AppState>;
 beforeEach(() => {

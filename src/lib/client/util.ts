@@ -1,8 +1,9 @@
 // 網頁共用的小工具：呼叫 API、講者的標籤與顏色、進度文字。
-import { ROLE_NAME } from '#lib/shared/candidates.ts';
-import { MOD } from '#lib/shared/segment.ts';
-import { laterStages, STAGE_LABEL, STAGES } from '#lib/shared/stages.ts';
-import type { Candidate, Progress } from '#lib/shared/types.ts';
+import { ROLE_NAME } from '#lib/rule/candidates.ts';
+import { MOD } from '#lib/rule/segment.ts';
+import { laterStages, STAGE_LABEL, STAGES } from '#lib/definition/stages.ts';
+import type { Progress } from '#lib/definition/type/run.ts';
+import type { Candidate } from '#lib/definition/type/speaker.ts';
 
 // 候選人的顏色（設計稿的降低飽和度色票）刻意避開臺灣政黨的代表色（民進黨綠、國民黨藍、民眾黨白／青綠）
 export const PALETTE = ['#8b7bab', '#b8829a', '#6f93ab', '#a39a7a', '#8f8aa8', '#a98d8d', '#9c8f7a', '#7f93a3'];
@@ -58,7 +59,7 @@ export function whoOf(candidates: Candidate[], id: string): Who {
 
 export const STATE_LABEL: Record<string, string> = { pending: '待處理', running: '進行中', done: '完成', failed: '失敗' };
 export const KIND_LABEL: Record<string, string> = { youtube: 'YouTube', paste: '貼上的逐字稿', sample: '範例資料' };
-export { STAGE_LABEL, STAGES }; // 步驟的順序和名字在 shared/stages.ts
+export { STAGE_LABEL, STAGES }; // 步驟的順序和名字在 definition/stages.ts
 
 const mb = (n: number) => `${(n / 1048576).toFixed(0)} MB`;
 const pct = (p: Progress) => (p.total ? `${Math.round(((p.done ?? 0) / p.total) * 100)}%` : '');

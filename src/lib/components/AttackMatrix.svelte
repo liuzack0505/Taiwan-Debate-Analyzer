@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { attacksOf } from '#lib/shared/attacks.ts';
-  import type { Sentence } from '#lib/shared/types.ts';
+  import { attacksOf } from '#lib/rule/attacks.ts';
+  import type { Sentence } from '#lib/definition/type/unit.ts';
   import type { AnalysisView } from '#lib/client/analysis-view.ts';
   import type { Who } from '#lib/client/util.ts';
   import Badge from './Badge.svelte';

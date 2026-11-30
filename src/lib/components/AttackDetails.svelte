@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { fmtTime } from '#lib/shared/segment.ts';
-  import type { AttackItem } from '#lib/shared/attacks.ts';
+  import { fmtTime } from '#lib/rule/segment.ts';
+  import type { AttackItem } from '#lib/rule/attacks.ts';
   import type { AnalysisView } from '#lib/client/analysis-view.ts';
   import { stepIndex } from '#lib/shared/selection.ts';
   import type { Who } from '#lib/client/util.ts';

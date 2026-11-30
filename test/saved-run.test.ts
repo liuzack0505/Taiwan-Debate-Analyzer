@@ -1,4 +1,4 @@
-// 存檔的形狀和從存檔算的東西（shared/saved-run.ts）：略過的 cue、分析的單位（和分析分類時一模一樣）、有效類別、
+// 存檔的形狀和從存檔算的東西（rule/saved-run.ts）：略過的 cue、分析的單位（和分析分類時一模一樣）、有效類別、
 // 「分析做完了」的判斷、範例資料的講者檔，和伺服器的模組沒有互相載入（環）
 import assert from 'node:assert/strict';
 import fs, { mkdtempSync, readFileSync } from 'node:fs';
@@ -11,14 +11,14 @@ import { analysisFile, full, savedRunOf, speakersFile } from './helpers/saved-ru
 process.env.MOCK = '1';
 process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-saved-run-')), 'data');
 
-const { analysedRun, effectiveLabels, speakerCues, unitsAsAnalysed } = await import('#lib/shared/saved-run.ts');
-const { marksFromSpeakers } = await import('#lib/shared/segment.ts');
+const { analysedRun, effectiveLabels, speakerCues, unitsAsAnalysed } = await import('#lib/rule/saved-run.ts');
+const { marksFromSpeakers } = await import('#lib/rule/segment.ts');
 const runs = await import('#lib/server/runs.ts');
 const { buildItems, startAnalysis } = await import('#lib/server/analysis/analysis-job.ts');
 const { assignment } = await import('#lib/server/speakers/assignment.ts');
-type Cue = import('#lib/shared/types.ts').Cue;
-type Candidate = import('#lib/shared/types.ts').Candidate;
-type Label = import('#lib/shared/types.ts').Label;
+type Cue = import('#lib/definition/type/cue.ts').Cue;
+type Candidate = import('#lib/definition/type/speaker.ts').Candidate;
+type Label = import('#lib/definition/type/unit.ts').Label;
 
 const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.meta.url), 'utf8')) as { cues: Cue[]; candidates: { name: string; number?: number | null }[] };
 const truth: string[] = JSON.parse(readFileSync(new URL('../scripts/sample-truth.json', import.meta.url), 'utf8'));

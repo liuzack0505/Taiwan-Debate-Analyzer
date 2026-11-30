@@ -1,6 +1,8 @@
 // 講者分段、斷句與逐字稿解析。網頁與伺服器共用（也不用任何 Node 功能）。
 // 講者由使用者的換人點（marks）決定，這裡不用規則或模型切分。
-import type { Candidate, Cue, Mark, Segment, Sentence, SpeakerId } from './types.ts';
+import type { Cue } from '#lib/definition/type/cue.ts';
+import type { Candidate, Mark, Segment, SpeakerId } from '#lib/definition/type/speaker.ts';
+import type { Sentence } from '#lib/definition/type/unit.ts';
 
 export const MOD = 'mod';
 

@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { preview } from '#lib/shared/text.ts';
+  import { preview } from '#lib/rule/text.ts';
   import { ideaKey } from '#lib/shared/selection.ts';
-  import { fmtTime } from '#lib/shared/segment.ts';
-  import type { Sentence, SummaryFile } from '#lib/shared/types.ts';
+  import { fmtTime } from '#lib/rule/segment.ts';
+  import type { SummaryFile } from '#lib/definition/type/summary.ts';
+  import type { Sentence } from '#lib/definition/type/unit.ts';
   import type { Who } from '#lib/client/util.ts';
   import Switcher from './Switcher.svelte';
   import { tapTwice } from '#lib/client/double-tap.ts';

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { fmtTime } from '#lib/shared/segment.ts';
+  import { fmtTime } from '#lib/rule/segment.ts';
   import { href } from '../lib/paths.ts';
   import type { IndexEntry } from '../lib/data.ts';
 

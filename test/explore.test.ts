@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { edgePath, paragraphs, placeCard, unitAt } from '#lib/shared/explore.ts';
-import type { Sentence } from '#lib/shared/types.ts';
+import type { Sentence } from '#lib/definition/type/unit.ts';
 
 const u = (idx: number, speaker: string, text: string, cue = idx): Sentence => ({ id: `s${idx}`, idx, speaker, start: idx * 10, end: idx * 10 + 9, text, cue });
 

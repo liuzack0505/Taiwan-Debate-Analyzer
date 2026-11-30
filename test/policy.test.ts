@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { policyInputs, staleCandidates } from '#lib/shared/policy.ts';
-import type { Label, Sentence, SummaryFile } from '#lib/shared/types.ts';
+import { policyInputs, staleCandidates } from '#lib/rule/policy.ts';
+import type { SummaryFile } from '#lib/definition/type/summary.ts';
+import type { Label, Sentence } from '#lib/definition/type/unit.ts';
 
 const sent = (idx: number, speaker: string, text = `第${idx}句`): Sentence => ({ id: `s${idx}`, idx, speaker, start: idx * 10, end: idx * 10 + 5, text, cue: idx });
 const label = (fn: string, topic: string, extra: Partial<Label> = {}): Label => ({

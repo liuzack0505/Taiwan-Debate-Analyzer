@@ -24,7 +24,7 @@ A piece of one speaker's turn that carries one meaning; what the analysis classi
 _Avoid_: sentence (a unit can hold several sentences), segment
 
 **Turn**:
-What one speaker says without another speaker in between. The UI calls it a round (輪). There are five kinds, all defined in `src/lib/shared/turns.ts`:
+What one speaker says without another speaker in between. The UI calls it a round (輪). There are five kinds, all defined in `src/lib/rule/turns.ts`:
 - a **speaker turn** (cues; skipped cues form their own turns);
 - a **section turn** (a speaker turn that is not skipped and has text; section kinds are recorded on these);
 - a **split turn** (the non-empty cues the unit step splits; a skipped cue ends it);

@@ -8,8 +8,10 @@ import SentenceList from '#lib/components/SentenceList.svelte';
 import { viewOf } from '../helpers/analysis-view.ts';
 import Stats from '#lib/components/Stats.svelte';
 import Transcript from '#lib/components/Transcript.svelte';
-import { buildSentences, marksFromSpeakers } from '#lib/shared/segment.ts';
-import type { Candidate, Cue, Label } from '#lib/shared/types.ts';
+import { buildSentences, marksFromSpeakers } from '#lib/rule/segment.ts';
+import type { Cue } from '#lib/definition/type/cue.ts';
+import type { Candidate } from '#lib/definition/type/speaker.ts';
+import type { Label } from '#lib/definition/type/unit.ts';
 
 // 一筆「存好的」分析：範例資料的逐字稿和講者，每句都有標記結果
 const sample = JSON.parse(readFileSync(path.join(process.cwd(), 'static/sample.json'), 'utf8')) as { cues: Cue[]; candidates: { name: string; number?: number }[]; speakers: string[] };

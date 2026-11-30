@@ -2,19 +2,21 @@
 // 每一輪發言（同一位講者連續、沒略過的 cue）問一次切單位的模型，每切好一輪就存進 data/<uuid>/units.json，所以取消、失敗都不會丟掉做完的。
 // 一輪用「講者、第一個 cue、最後一個 cue」認；講者改了之後，沒改到的輪次照樣用原本的單位，改到的要再切。
 import './env.ts';
-import type { Cue, Run, SpeakerId } from '#lib/shared/types.ts';
-import { candidateLabels, speakerName } from '#lib/shared/candidates.ts';
-import { speakerCues, type SpeakersFile, type TranscriptFile } from '#lib/shared/saved-run.ts';
+import type { Cue } from '#lib/definition/type/cue.ts';
+import type { Run } from '#lib/definition/type/run.ts';
+import type { SpeakerId } from '#lib/definition/type/speaker.ts';
+import { candidateLabels, speakerName } from '#lib/rule/candidates.ts';
+import { speakerCues, type SpeakersFile, type TranscriptFile } from '#lib/rule/saved-run.ts';
 import { pool } from './pool.ts';
 import * as runs from './runs.ts';
 import { JobStopped, runningJob, startJob } from './stage-jobs.ts';
-import { turnKey as keyOf, unitPlan, unitsOf, type UnitPlan, type UnitsFile, type UnitTurn } from '#lib/shared/units.ts';
+import { turnKey as keyOf, unitPlan, unitsOf, type UnitPlan, type UnitsFile, type UnitTurn } from '#lib/rule/units.ts';
 import { canSplit, splitConcurrency, splitModel, splitTurn } from './unit-split.ts';
 import { settingNum } from './settings.ts';
 
 export { unitsOf, type UnitsFile, type UnitTurn };
 
-/** 這一筆現在的單位（shared/units.ts 的 unitPlan），加上切的時候要的 cue 和講者名字。
+/** 這一筆現在的單位（rule/units.ts 的 unitPlan），加上切的時候要的 cue 和講者名字。
  *  file 給 null：不管存好的單位（全部重切）；字數用設定頁現在的值 */
 export function currentPlan(source: { transcript: Pick<TranscriptFile, 'cues'>; speakers: Pick<SpeakersFile, 'candidates' | 'speakers' | 'segments'> }, file: UnitsFile | null | undefined): UnitPlan & { cues: Cue[]; name: (id: SpeakerId) => string } {
   const sc = speakerCues(source.transcript, source.speakers);

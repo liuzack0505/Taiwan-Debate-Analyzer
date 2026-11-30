@@ -11,11 +11,11 @@ process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-analysi
 process.env.ANALYSIS_BATCH = '10';
 process.env.ANALYSIS_BATCH_DELAY_MS = '40'; // 慢一點，測試才有辦法在中途取消
 
-const { buildSentences, segmentsFromMarks, speakersFromMarks, marksFromSpeakers } = await import('#lib/shared/segment.ts');
+const { buildSentences, segmentsFromMarks, speakersFromMarks, marksFromSpeakers } = await import('#lib/rule/segment.ts');
 const runs = await import('#lib/server/runs.ts');
 type FullRun = import('./helpers/saved-run.ts').FullRun;
-type Cue = import('#lib/shared/types.ts').Cue;
-type Candidate = import('#lib/shared/types.ts').Candidate;
+type Cue = import('#lib/definition/type/cue.ts').Cue;
+type Candidate = import('#lib/definition/type/speaker.ts').Candidate;
 const { buildItems, startAnalysis } = await import('#lib/server/analysis/analysis-job.ts');
 const { cancelJob, runningJob } = await import('#lib/server/stage-jobs.ts');
 const cancelAnalysis = (id: string) => cancelJob(id, 'analysis');

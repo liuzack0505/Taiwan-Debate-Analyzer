@@ -1,8 +1,8 @@
 // 這一筆現在的單位（unitPlan）：字數的規則、每一輪對上的單位、分組、還沒切的輪次用句子、切的計數
 import { expect, test } from 'vitest';
-import { buildSentences, MIN_UNIT_CHARS } from '#lib/shared/segment.ts';
-import { splitTurns } from '#lib/shared/turns.ts';
-import { unitPlan, unitsMinChars, type UnitsFile } from '#lib/shared/units.ts';
+import { buildSentences, MIN_UNIT_CHARS } from '#lib/rule/segment.ts';
+import { splitTurns } from '#lib/rule/turns.ts';
+import { unitPlan, unitsMinChars, type UnitsFile } from '#lib/rule/units.ts';
 
 // 主持人 0–1、甲 2–5、略過 6、甲 7–8；每句都夠長，不會被併掉
 const cues = Array.from({ length: 9 }, (_, i) => ({ start: i, end: i + 1, text: `這是第${i}句比較長的發言內容。` }));

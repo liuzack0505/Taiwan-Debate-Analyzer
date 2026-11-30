@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { markSpans } from '#lib/shared/text.ts';
-  import { fmtTime } from '#lib/shared/segment.ts';
-  import type { Sentence } from '#lib/shared/types.ts';
+  import { markSpans } from '#lib/rule/text.ts';
+  import { fmtTime } from '#lib/rule/segment.ts';
+  import type { Sentence } from '#lib/definition/type/unit.ts';
   import type { Who } from '#lib/client/util.ts';
 
   // 「回應的是」：圖上選了的方塊（或線）回應的單位：講者、時間和全文，被回應的那幾句標出來。

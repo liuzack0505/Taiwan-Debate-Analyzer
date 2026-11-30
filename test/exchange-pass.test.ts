@@ -5,7 +5,7 @@ import { buildExchangeMessages, exchangeIndex, exchangeTranscript, exchangeTurn,
 import type { ChatAdapter as ChatFn } from '#lib/server/model-call.ts';
 import { usingModel } from './helpers/model.ts';
 import { mockLinks } from '#lib/server/analysis/mock.ts';
-import { exchangeView } from '#lib/shared/exchanges.ts';
+import { exchangeView } from '#lib/rule/exchanges.ts';
 import { ModelCallError } from '#lib/server/model-call.ts';
 
 // cue：0-1 主持人 s0；2-3 甲 s1、4 甲 s2；5 略過 s3；6 甲 s4；7-8 乙 s5、9 乙 s6

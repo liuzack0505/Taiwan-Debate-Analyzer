@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import type { PolicyInput } from '#lib/shared/policy.ts';
+import type { PolicyInput } from '#lib/rule/policy.ts';
 import { ModelCallError, type ChatInput } from '#lib/server/model-call.ts';
 import { textOf, usingModel } from './helpers/model.ts';
 import { MAX_CHARS, MAX_SENTENCES, buildMessages, capInputs, summarizeCandidate, validateSummary } from '#lib/server/policy-summary.ts';

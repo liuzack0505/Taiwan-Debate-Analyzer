@@ -11,10 +11,12 @@ import { runInRequest, trackRequest } from '../stage-jobs.ts';
 import { suggestTurns } from './turn-names.ts';
 import { refreshUnitsStage } from '../units.ts';
 import { getVideoMeta, type VideoMeta } from '../youtube/videometa.ts';
-import { parseVideoId } from '#lib/shared/youtube.ts';
-import { marksFromSpeakers } from '#lib/shared/segment.ts';
-import type { SavedRun, SpeakersFile } from '#lib/shared/saved-run.ts';
-import type { Candidate, Cue, Run, VoiceSegment } from '#lib/shared/types.ts';
+import { parseVideoId } from '#lib/rule/youtube.ts';
+import { marksFromSpeakers } from '#lib/rule/segment.ts';
+import type { SavedRun, SpeakersFile } from '#lib/rule/saved-run.ts';
+import type { Cue, VoiceSegment } from '#lib/definition/type/cue.ts';
+import type { Run } from '#lib/definition/type/run.ts';
+import type { Candidate } from '#lib/definition/type/speaker.ts';
 
 const MAX_SPEAKER_CUES = 6000;
 

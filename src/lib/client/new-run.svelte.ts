@@ -1,8 +1,8 @@
 // 新分析頁（/new?url=）和第 1 步的開始轉錄：影片網址、自動找的候選人（使用者可以改）、狀態文字、
 // 開始轉錄（伺服器馬上回傳這筆的編號，轉錄在背景做）和範例資料。還沒按開始轉錄就沒有紀錄
 import { goto } from '$app/navigation';
-import { fillNumbers } from '#lib/shared/candidates.ts';
-import type { Candidate } from '#lib/shared/types.ts';
+import { fillNumbers } from '#lib/rule/candidates.ts';
+import type { Candidate } from '#lib/definition/type/speaker.ts';
 import type { Api } from './step-job.svelte.ts';
 
 export interface NewRunHost {

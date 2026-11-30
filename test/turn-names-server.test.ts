@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll as after, beforeAll as before, test } from 'vitest';
 import { startApp, type RunningApp } from './helpers/app.ts';
-import type { SpeakersFile } from '#lib/shared/saved-run.ts';
-import type { VoiceSegment } from '#lib/shared/types.ts';
+import type { SpeakersFile } from '#lib/rule/saved-run.ts';
+import type { VoiceSegment } from '#lib/definition/type/cue.ts';
 
 process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-turn-names-')), 'data');
 const runs = await import('#lib/server/runs.ts');

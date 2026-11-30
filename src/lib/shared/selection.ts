@@ -1,7 +1,7 @@
 // 選擇的規則（純函式）：一個圈的上一個／下一個、索引夾在範圍裡、主張的鍵、單位在哪些討論點、矩陣選哪一格。
 // 統計、探索頁的面板和控制器都用這一支，同一條規則只有一份。統計和探索頁故意不一樣的地方是選項（ends）
-import type { PointChain } from './exchanges.ts';
-import type { SummaryFile } from './types.ts';
+import type { PointChain } from '#lib/rule/exchanges.ts';
+import type { SummaryFile } from '#lib/definition/type/summary.ts';
 
 /** 一個圈裡的位置：最後一個的下一個是第一個；沒有東西是 0 */
 export const wrap = (i: number, n: number): number => (n > 0 ? ((i % n) + n) % n : 0);

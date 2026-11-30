@@ -3,8 +3,8 @@
 // 順序：標成進行中（有任何步驟在跑就 409，見 runs.ts）→ 登記 → prepare（失敗就標成失敗、取消登記、把錯誤丟回請求）
 // → 回應請求，work 在背景繼續 → 做完（job.finish）或失敗（丟錯誤；取消時是「已取消」）→ 取消登記。
 // 工作只能透過 job 寫這筆分析：每一次寫入都只在這一步還在跑的時候才寫，所以被重設的步驟不會再把結果寫回去。
-import type { StageFiles } from '#lib/shared/saved-run.ts';
-import type { Progress, Run, StageName } from '#lib/shared/types.ts';
+import type { StageFiles } from '#lib/rule/saved-run.ts';
+import type { Progress, Run, StageName } from '#lib/definition/type/run.ts';
 import * as runs from './runs.ts';
 import { state } from './state.ts';
 

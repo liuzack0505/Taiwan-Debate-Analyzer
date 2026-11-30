@@ -7,7 +7,7 @@
   import SpeakersStep from './SpeakersStep.svelte';
   import UnitsStep from './UnitsStep.svelte';
   import StepBanner from './StepBanner.svelte';
-  import { collectionOf, UNSORTED, UNSORTED_NAME } from '#lib/shared/collections.ts';
+  import { collectionOf, UNSORTED, UNSORTED_NAME } from '#lib/rule/collections.ts';
   const app = getApp();
 
   let step = $derived(app.step);

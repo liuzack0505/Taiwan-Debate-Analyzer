@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest';
 import { analyzeInfo, exchangeEstimateText, redoExchangesInfo, speakersInfo, splitStatus, summaryInfo } from '#lib/client/step-info.ts';
 import { whoOf } from '#lib/client/util.ts';
-import type { Label, Sentence } from '#lib/shared/types.ts';
+import type { Label, Sentence } from '#lib/definition/type/unit.ts';
 
 const candidates = [{ id: 'c1', number: 1, name: '甲' }];
 const who = (id: string) => whoOf(candidates, id);

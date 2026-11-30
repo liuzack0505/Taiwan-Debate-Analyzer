@@ -5,7 +5,9 @@
 import type { Section } from './exchanges.ts';
 import type { LabelEdits } from './label-edits.ts';
 import { effectiveLabels, unitsAsAnalysed, type AnalysedRun } from './saved-run.ts';
-import type { Candidate, Label, Point, Sentence, SummaryFile, UnitLink } from './types.ts';
+import type { Candidate } from '#lib/definition/type/speaker.ts';
+import type { SummaryFile } from '#lib/definition/type/summary.ts';
+import type { Label, Point, Sentence, UnitLink } from '#lib/definition/type/unit.ts';
 
 // 第 5 版：每個單位的連線（links：對著哪些單位的哪幾句說、有沒有要對方回答、為哪個單位鋪陳）；
 // 討論線的圖、攻擊的回應都由公開網站從連線算（和 app 同一支）。

@@ -25,7 +25,7 @@ test('Jev is not asked whether a unit is a question, whether a question was answ
 });
 
 test('every value has a Chinese label', async () => {
-  const L = await import('#lib/shared/labels.ts');
+  const L = await import('#lib/definition/label.ts');
   for (const gone of ['ANSWERED_LABELS', 'NON_REPLY_LABELS', 'REACTION_LABELS', 'VERDICT_ICONS']) assert.equal(gone in L, false, gone);
   assert.deepEqual(Object.keys(L.SECTION_LABELS), ['statement', 'question', 'cross']);
 });

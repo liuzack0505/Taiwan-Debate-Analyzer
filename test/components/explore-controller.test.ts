@@ -4,8 +4,9 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { SvelteMap } from 'svelte/reactivity';
 import { CLICK_WAIT, ExploreController, PLAY_AGAIN, type ExploreIO } from '#lib/client/explore-controller.svelte.ts';
-import { exchangeView, pointChains } from '#lib/shared/exchanges.ts';
-import type { Sentence, SummaryFile, UnitLink } from '#lib/shared/types.ts';
+import { exchangeView, pointChains } from '#lib/rule/exchanges.ts';
+import type { SummaryFile } from '#lib/definition/type/summary.ts';
+import type { Sentence, UnitLink } from '#lib/definition/type/unit.ts';
 import { viewOf } from '../helpers/analysis-view.ts';
 
 const u = (idx: number, speaker: string): Sentence => ({ id: `s${idx}`, idx, speaker, start: idx * 10, end: idx * 10 + 9, text: `第${idx}句`, cue: idx });

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { fmtTime } from '#lib/shared/segment.ts';
+  import { fmtTime } from '#lib/rule/segment.ts';
   import type { Paragraph } from '#lib/shared/explore.ts';
   import type { Who } from '#lib/client/util.ts';
   import { FN_VAR } from '#lib/client/util.ts';

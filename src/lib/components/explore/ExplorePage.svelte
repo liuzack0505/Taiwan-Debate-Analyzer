@@ -5,8 +5,8 @@
   import { ExploreController } from '#lib/client/explore-controller.svelte.ts';
   import type { Rect, Size } from '#lib/shared/camera.ts';
   import { edgePath, paragraphs, placeCard } from '#lib/shared/explore.ts';
-  import { preview } from '#lib/shared/text.ts';
-    import { fmtTime } from '#lib/shared/segment.ts';
+  import { preview } from '#lib/rule/text.ts';
+    import { fmtTime } from '#lib/rule/segment.ts';
   import Composition from '../Composition.svelte';
   import Player from '../Player.svelte';
   import TrackGraph from '../TrackGraph.svelte';
