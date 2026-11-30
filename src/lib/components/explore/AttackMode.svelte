@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { AttackItem } from '../../shared/attacks.ts';
-  import { preview } from '../../shared/explore.ts';
+  import { preview } from '../../shared/text.ts';
   import { stepIndex } from '../../shared/selection.ts';
   import { fmtTime } from '../../shared/segment.ts';
   import type { AnalysisView } from '../../client/analysis-view.ts';

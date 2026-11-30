@@ -5,7 +5,6 @@
 // 這個檔不 import AppState（公開網站的程式不能帶到它）
 import { attackPairs, type AttackItem } from '../shared/attacks.ts';
 import type { ExchangeView, PointChain, Section } from '../shared/exchanges.ts';
-import { unitCard, type CardField } from '../shared/explore.ts';
 import type { Label, Sentence, SummaryFile } from '../shared/types.ts';
 import type { Who } from './util.ts';
 
@@ -13,6 +12,35 @@ import type { Who } from './util.ts';
 export type ViewLabel = Pick<Label, 'topic' | 'target' | 'defenseType'>;
 
 /** 滑鼠停在單位上的卡片：類別和主題。每個網站有自己的卡片 */
+/** 浮動卡片的一項：顯示的值（使用者改過就是使用者的）、模型的答案和信心、有沒有改過 */
+export interface CardField {
+  value: string;
+  model: string;
+  /** 模型的信心；公開網站的資料沒有 */
+  conf?: number;
+  changed: boolean;
+  /** 複查模型重選後和 Jev 不一樣時，Jev 原本的答案（信心 conf 是 Jev 的）；公開網站的資料沒有 */
+  jev?: string;
+  /** 公開網站：複查模型看過這一欄（卡片寫「Haiku已複查」，不寫重選前的答案） */
+  rechecked?: boolean;
+}
+/** 複查模型把這個欄位改成和 Jev 不一樣的答案：Jev 原本的答案 */
+const jevOf = (l: Label, f: 'function' | 'topic'): { jev?: string } => (l.recheck?.[f] !== undefined && l.recheck[f] !== l[f] ? { jev: l.recheck[f] } : {});
+/** 滑鼠停在單位上的卡片內容：只有 Jev 分類那一次的類別和主題；沒有分類（主持人、其他人）就是 null */
+export function unitCard(
+  id: string,
+  { labels, overrides, edits }: { labels: ReadonlyMap<string, Label>; overrides: ReadonlyMap<string, string>; edits: ReadonlyMap<string, { topic?: string }> },
+): { fn: CardField; topic: CardField } | null {
+  const l = labels.get(id);
+  if (!l) return null;
+  const fn = overrides.get(id);
+  const topic = edits.get(id)?.topic;
+  return {
+    fn: { value: fn ?? l.function, model: l.function, conf: l.functionConfidence, changed: fn !== undefined && fn !== l.function, ...jevOf(l, 'function') },
+    topic: { value: topic ?? l.topic, model: l.topic, conf: l.topicConfidence, changed: topic !== undefined && topic !== l.topic, ...jevOf(l, 'topic') },
+  };
+}
+
 export interface UnitCard {
   fn: CardField;
   topic: CardField;

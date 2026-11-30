@@ -2,7 +2,10 @@
   import { onMount, tick, untrack } from 'svelte';
   import type { AnalysisView, UnitCard as UnitCardFields } from '../../client/analysis-view.ts';
   import { ExploreController } from '../../client/explore-controller.svelte.ts';
-  import { centerColumn, clampView, edgePath, firstView, fitView, graphView, isPhone, paragraphs, placeCard, preview, READABLE_K, zoomAt, type GraphBox, type Rect, type Size, type Space, type View } from '../../shared/explore.ts';
+  import { centerColumn, clampView, firstView, fitView, graphView, isPhone, READABLE_K, zoomAt, type Rect, type Size, type Space, type View } from '../../shared/camera.ts';
+  import { edgePath, paragraphs, placeCard } from '../../shared/explore.ts';
+  import { preview } from '../../shared/text.ts';
+  import type { GraphBox } from '../../shared/track-graph.ts';
   import { fmtTime } from '../../shared/segment.ts';
   import Composition from '../Composition.svelte';
   import Player from '../Player.svelte';

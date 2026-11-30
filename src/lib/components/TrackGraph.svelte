@@ -1,7 +1,8 @@
 <script lang="ts">
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import type { PointChain } from '../shared/exchanges.ts';
-  import { graphPath, layoutGraph, markSpans, stackGraph, type GraphBox } from '../shared/explore.ts';
+  import { graphPath, layoutGraph, stackGraph, type GraphBox } from '../shared/track-graph.ts';
+  import { markSpans } from '../shared/text.ts';
   import { fmtTime } from '../shared/segment.ts';
   import { speakingOrder } from '../shared/turns.ts';
   import type { Sentence } from '../shared/types.ts';

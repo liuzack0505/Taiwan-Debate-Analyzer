@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { markSpans } from '../shared/explore.ts';
+  import { markSpans } from '../shared/text.ts';
   import { fmtTime } from '../shared/segment.ts';
   import type { Sentence } from '../shared/types.ts';
   import type { Who } from '../client/util.ts';

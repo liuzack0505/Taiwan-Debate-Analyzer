@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { preview } from '../../shared/explore.ts';
+  import { preview } from '../../shared/text.ts';
   import { ideaKey } from '../../shared/selection.ts';
   import { fmtTime } from '../../shared/segment.ts';
   import type { Sentence, SummaryFile } from '../../shared/types.ts';
