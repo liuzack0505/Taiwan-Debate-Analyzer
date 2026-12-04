@@ -274,5 +274,5 @@ are excluded from analysis via `analysisSpeakers()`. The candidate names the use
 - `npm run check`, `npm test` and `npm run test:e2e` pass.
 - `npm run build && npm start`, load 範例資料, run 開始分析 in mock mode, and confirm results render with no
   console errors.
-- If you changed questions or thresholds, note it in the README and keep `src/lib/server/analysis/questions.ts` the
+- If you changed questions or thresholds, note it in AGENT.md and keep `src/lib/server/analysis/questions.ts` the
   single source of truth.

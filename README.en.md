@@ -2,74 +2,135 @@
 
 [繁體中文](README.md) | **English**
 
-This service analyzes the policy presentations and debates of Taiwanese elections. You give a YouTube video link. The service changes the video into a transcript and cuts the transcript into units. A unit does one thing (one question, one claim or one answer); it can be several sentences or part of one. The Jev model uses Benoit's functional theory of political campaign discourse to classify each unit as acclaim, attack, defense or other. The service shows the speech of each candidate, who attacks who, how each candidate answers criticism, and which earlier words each unit replies to. These replies are grouped into discussion points. The service does not judge whether a question was answered: you read the exchange in a discussion point and judge it yourself.
+This project uses large language models (LLMs) and the Jev classification model to analyze each policy presentation or debate and give a short report on it.
 
 ## Installation
 
-You must have Node.js 22.17 or later.
+You need Node.js 22.17 or later. To install:
 
 ```bash
 npm install
 cp .env.example .env
-npm run build
-npm start
+npm run dev
 ```
 
-Put two API keys in `.env`:
+When it starts, open the site at <http://localhost:5173/>.
 
-- `TYPESAFE_API_KEY`: for Jev classification. Get it from [TypeSafe](https://console.typesafe.ai).
-- `OPENROUTER_API_KEY`: for the candidate search, the transcription, cutting each turn into units, finding what each unit replies to, and the policy summary. Get it from [OpenRouter](https://openrouter.ai/keys). Without it, each sentence is one unit and the reply links are only a rough fake from the turn order.
+To run an analysis, you must also put the API keys in `.env`:
 
-You can also fill in the keys later on the settings page. Then open <http://localhost:3000> in your browser. For development, use `npm run dev`. The page updates when you change the code.
+- `TYPESAFE_API_KEY`: Jev uses it to classify each unit. Get it from [TypeSafe](https://console.typesafe.ai).
+- `OPENROUTER_API_KEY`: for the candidate search, the transcription, the unit splitting, the reply links and the policy summary. Get it from [OpenRouter](https://openrouter.ai/keys).
 
-## Pages
-
-- Home (`/`): paste a video link to start an analysis. Below it, one card for each analysis; click a card to see its results or to do a step again. The bin at the top right of a card (shown on hover, always shown on phones) deletes the analysis: the card asks first, and a delete cannot be undone. A published analysis is unpublished as well, and a running step is stopped. Unreadable records can be deleted the same way.
-- New analysis (`/new?url=…`): finds the candidates by itself. Confirm them, then start the transcription.
-- Settings (`/settings`, 「設定」 in the header): the API keys, the models and the pipeline parameters (concurrent Jev requests, sentences per batch, context before and after, the short-unit merge length, concurrent turns in the unit split, concurrent candidates in the summary, the confidence threshold, and under 進階 the audio chunk length and the keyword cap). 「儲存設定」 writes the changed values to `.env` in the project folder (other lines and comments stay) and they apply at once, with no restart; a step that is already running keeps the values it started with. A saved key shows only its last 4 characters; the OpenRouter key can be checked with 「測試連線」 (free). Note: a value set as an environment variable in your shell wins again after the app restarts.
-- One analysis (`/runs/<id>`): a step banner at the top has five steps: video source, speakers and sections, unit splitting, sentence classification and policy summary. The circle in front of a step shows its state; a check mark means done. The redo button of a step is in its own card, not in the banner. The open step is kept in the address as `?step=`; without it the page shows the first step that is not done, or the policy summary when all are done. Every step starts the same way: the video title, the step name, and one card that says what the step will do or did (with a rough token count and cost for a step that calls a paid model) and holds all the buttons of the step: start (開始轉錄, 開始建議, 開始切分, 開始分析, 產生結論), only 取消 (cancel) while it runs, and 下一步 (next) plus the redo button (重新轉錄, 重新建議, 重新分析, 重新產生) when it is done. For an analysis or a summary that stopped part way, start does only the missing part. The unit step has two redo buttons: 「切分變動的 N 輪」 cuts only the turns that changed in step 2, and 「全部重新切分」 cuts every turn again. The results are on the sentence classification page, below the start button. In the unit list, each unit has a category, a detail (the topic for self-promotion, the target for an attack, the defense method for a defense) and whether it is a question or an assertion. All of them can be changed with a drop-down list; the statistics, the attack panel, the policy summary, the downloads and the published copy then use the changed values, and the model's own judgment is not touched.
-- Explore (`/runs/<id>/explore`, 「探索」 on the left of the policy summary card once the summary is done): a full-screen canvas. Drag it or turn the wheel to move it; hold Ctrl (⌘ on a Mac) and turn the wheel, or pinch, to zoom; 「全部顯示」 fits the whole article. The canvas holds only the transcript, laid out like an article (one paragraph per turn, each unit on its own line and underlined in its category colour). Rest the mouse on a candidate's unit for half a second and a card appears next to it: the speaker, the time, 類別 and 主題, each with the model's confidence (only the classification results, nothing from the replies or the discussion points); a category or topic you changed shows your value and a line 「使用者改過，模型：…」. The card closes when the pointer leaves the unit or the canvas is dragged or zoomed; moderator units and keyboard focus get no card. A slightly transparent panel floats at the top left with tabs, and it opens on 「發言組成」. A run with a video has a fifth tab 「影片」 at the end, with the video and a 「跟隨」 button. In any tab, a double click on a unit in the article or in a list of the panel plays the video from that unit; a single click does what it did before (in 討論點 it selects the discussion point of the unit), and ‹ ›, a tab change, a matrix cell or an idea do not move the video. In the other tabs the video is hidden and keeps playing. While it plays, the unit at the current time has a dashed frame and a mark on the mini-map. When 「跟隨」 is on, the canvas follows that unit; your own drag, zoom, 「全部顯示」, a mini-map click or a move from the panel turns it off, and 「跟隨」 or a double click turns it on again. Folding the panel pauses the video. When the YouTube player cannot load, a plain embed is shown and it does not follow the text. The other four tabs:
-  - 發言組成: each candidate's category shares and the share of policy, with a ‹ section › switch (all → 申論 → 提問 → 交叉詰問 → all). Every switch in the panel is one "‹ title ›" row with the buttons at the edges and the title in the middle, and every switch loops (after the last item comes the first).
-  - 討論點: a discussion point is one concrete thing that two speakers or more exchanged on, with a title. This tab moves the canvas to the graph of the first point (the same graph as the 討論點 tab of the classification step): one box is one unit (speaker, time, full text) and one line is one reply. The transcript is not visible then, and pan and zoom stay in the graph. The panel lists all points (number, title, number of units); click one to see its graph. While the pointer is on a line or a box, the list changes to 「回應的是」 with the replied-to words marked (on a touch screen: tap a box or a line; tap it again or tap empty space to end it). The icon button at the top right of a box moves to that unit in the transcript (the units of the point are lit, and units that belong to a point have a thin mark at their left). A click on a unit of a point in the transcript goes back to its box in the graph. The time on a box plays the video from there. This page is read-only.
-  - 攻擊: the 「攻擊誰」 table. Clicking a cell shows its attacks one at a time with their replies (‹ › to step, ← 回到表格 back to the table); the canvas lights up the attack and its replies, joined by lines.
-  - 結論: switch the candidate and the direction with ‹ ›, then click an idea to light up the units it comes from and step through them with ‹ ›; ← 回到政見 (or Escape) goes back to the ideas and leaves the canvas where it is.
-
-  Switching tabs clears the highlights of the previous tab and does not move the canvas; ▴ folds the panel up to its header and ▾ unfolds it. The mini-map in the corner shows the whole debate; click it to move there. When you select a chain, the whole chain is fitted into view; a long chain is zoomed out, but not below a readable zoom (65%), and if it still does not fit, the view is centred on its first unit. The page opens with the transcript column between the panel and the mini-map, not under the mini-map. Keyboard focus (Tab) on a unit or a control shows a clear focus ring; a mouse click does not. On a phone (narrower than 700 px) the panel is a bottom sheet: tap its handle, swipe it up or down, or press ▴ ▾ to open and close it; closed, it shows only the tabs and the ‹ › row. There is no mini-map, the column is narrower, the zoom buttons are icons, and a long title ends in 「…」. The page is read-only; Escape or a click on empty canvas clears the selection.
-- Under the timeline of the speakers and sections page there are sections: statement, question round (moderator or media questions) and cross-examination. Each turn (one speaker talking without a break) is one row with the kind that the turn model suggests; you can change it, and a kind you chose is kept when you ask for suggestions again. A turn is the stretch between two turn points and cannot be split. Click a row to move the video there and scroll the transcript to that sentence. A turn with no kind is read as a statement in the analysis.
-- The results on the sentence classification page have a section filter on the composition. The unit list has a column for question or assertion. The results are in three tabs: 統計 (composition, attack table), 單位 (the unit list) and 討論點. The 討論點 tab lists the discussion points at the left and shows the selected one at the right as a graph: a box is one unit and a line is one reply; when the pointer is on a line, the sentences that are replied to are marked. While the mouse pointer is on a box or a line, the list column shows 「回應的是」 and the replied-to unit: the marked sentences with one sentence before and one after (the full text when the reply is to the whole unit). The list comes back when the pointer leaves. This tab is read-only. The three tabs have the same width.
-- On the sentence classification page, click a cell with a number in the "who attacks whom" table. The panel beside it shows one attack at a time with the reply to it; use the previous and next buttons to change.
+You can also fill them in on the settings page of the site.
 
 ## Public website
 
-When the analysis is done, the sentence classification page has a publish button at the top. Press it (the first time it asks you to confirm that the content can be public) and the analysis is copied to the `examples/` folder (`EXAMPLES_DIR` changes the place). If you change a category later, the button shows that the copy is out of date, and you can publish again or take it away. The bundle holds only the title, the video, the units, the categories, question or assertion, the reply links, the discussion points, the sections, the judgments of the questions and the policy summary; it does not hold the reference transcript, the video address and description, or the confidence numbers.
+When an analysis is done, the publish button copies it to the `examples/` folder (set `EXAMPLES_DIR` to use a different place). Only the analysis results are public: the reference transcript, the video description and the confidence numbers are not included.
 
-`npm run build:public` builds a plain static site from `examples/` into `build-public/`. It has three kinds of page: all analyses, the statistics of one analysis (policy summary, composition, attack table, exchanges), and its explore page (the whole transcript, the discussion points, the attacks, the conclusion and the video), opened with the 「探索」 button. Both analysis pages use the components of the local app and are read-only: they have no control that starts an analysis or changes data. Put the folder on any static host; it needs no server and no key. If the site is not at the root of its domain, use `PUBLIC_BASE=/subpath npm run build:public`. To look at the built site on your computer, run `npm run preview:public` (it builds, then serves <http://localhost:4173>; `PORT` changes the port).
+Then you can build a plain static site from `examples/` into `build-public/`:
+
+```bash
+npm run build:public
+```
+
+Put the folder on any static host. It needs no server and no key.
+
+If the site is not at the root of its domain, add the subpath when you build:
+
+```bash
+PUBLIC_BASE=/subpath npm run build:public
+```
+
+Run the command below to preview the public site at <http://localhost:4173> (`PORT` changes the port):
+
+```bash
+npm run preview:public
+```
 
 ## Pipeline
 
 ```mermaid
 flowchart LR
-    A[YouTube video link] --> B[Find candidates<br/>An LLM reads the video title and description]
-    B --> C[Transcribe<br/>MAI-Transcribe-2 makes a transcript with punctuation]
-    C --> S[Speakers and sections<br/>voice changes suggest the turn points; you confirm]
-    S --> U[Unit splitting<br/>an LLM cuts each turn into units of one move (when you start it)]
-    U --> D[Classify<br/>Jev classifies each unit, finds what it replies to, judges the answers]
-    D --> E[Statistics<br/>The speech of each candidate]
-    E --> F[Policy summary<br/>An LLM writes the main policies of each candidate, only when you ask]
+    A[Video URL] --> B[Candidates]
+    B --> C[Transcribe]
+    C --> S[Speakers]
+    S --> U[Split]
+    U --> D[Classify]
+    D --> E[Stats]
+    E --> F[Summary]
 ```
 
-1. **Find candidates**: An LLM (`OPENROUTER_MODEL`, default Claude Haiku 5.5, about US$0.0002 each time) finds the names of the candidates and the moderator in the video title and description. You can change this list before the transcription starts.
-2. **Transcribe**: MAI-Transcribe-2 changes the video audio into a transcript with punctuation, and tells which voice speaks in each part (speaker diarization). You can add a reference transcript to make the text more correct.
-3. **Speakers and sections**: The turn points come from the speaker diarization of the transcription (where the voice changes). Diarization only tells different voices apart, so a turn model on OpenRouter (`OPENROUTER_MODEL`, default Claude Haiku 5.5, about US$0.012 for one debate) reads the text of each voice with the candidates, the moderator and the video description, and says who speaks and whether it is a statement, a question round or cross-examination. Neighbouring voices of one speaker join into one turn. A turn point that the model cannot name is tagged 「選擇講者」 (choose the speaker), and you must choose one before the next step. You confirm or change every suggestion. Running this step again (「重新建議」 or redo in the banner) only asks the turn model again for the speakers and kinds: your own turn points and kinds stay and the candidates are not searched again; 「取消」 stops the model and changes no turn point. A transcript without diarization (pasted text, the sample) gets no suggestions; you place the turn points.
-4. **Unit splitting**: When you press start, the service cuts sentences at full stops, question marks and exclamation marks, then sends each turn to a model on OpenRouter (`SPLIT_MODEL`, default Claude Haiku 5.5, about US$0.03 for one debate), which joins or splits the sentences into units (no text is changed; if the model fails, that turn has one unit per sentence). You can see the units on this page but not change them; when you change a turn point later, only the turns that changed are split again.
-5. **Classify**: The units must be split first. Then Jev classifies each unit (category, topic, target, defense method, question or assertion) and labels each moderator and media unit as question, procedure or background. Next, each candidate turn goes to a model on OpenRouter (`LINK_MODEL`, default Claude Haiku 5.5, about US$0.07 for a debate with the discussion points below; the whole transcript is cached, so only the first request pays full price), which finds which earlier unit each candidate unit replies to (measured: over 90% right, see experiment.md section 8). Rules on the cross-examination rounds and the media questions give each link a kind (answer, follow-up, rebuttal); when you change a parent, the kind follows. After the reply links, the same model reads the whole transcript once more and groups the units that speak about one concrete thing into a discussion point (討論點) with a title, for example the food safety of school lunch. A unit that speaks about several things is in several points (see experiment.md section 9).
+1. **Candidates**: an LLM reads the video title and description and lists the candidates and moderators, which you can change before transcription.
+2. **Transcribe**: MAI-Transcribe-2 changes the video audio into a transcript with punctuation and marks which voice speaks in each segment.
+3. **Speakers**: the speaker model decides who each voice is and whether a part is a statement or a question, then suggests the turn points for the user to confirm.
+4. **Split**: an LLM cuts each turn into units, and each unit does one thing (one question, one claim or one answer).
+5. **Classify**: Jev uses Benoit's functional theory of political campaign discourse to classify each unit as acclaim, attack, defense or other, then an LLM finds what each unit replies to and groups the replies into discussion points.
+6. **Stats**: the service uses the classification to count the speech composition of each candidate, who attacks whom, and how each candidate answers criticism.
+7. **Summary**: an LLM groups the policies that each candidate stated into main directions, and attaches the original sentences to each idea.
 
-Jev has a confidence for each answer. An answer below the confidence threshold (settings page, default 50%) goes to the recheck model (`RECHECK_MODEL`, default Claude Haiku 5.5), which reads the whole transcript and chooses again. It asks only the classification fields that are low, before the reply links. Only the classification is rechecked. The new answer goes into the field, and the answer and confidence of Jev are kept: the unit list marks 「Haiku 重選」 and the card of the explore page shows 「Haiku 重選，Jev：…」. Without an OpenRouter key or in mock mode nothing is rechecked. The cost counts in the OpenRouter cost of the analysis.
-6. **Policy summary**: When the analysis is complete, press "產生結論" (make the summary). The service sends the policies that each candidate said (sentences with the topic policy and the category self-promotion, or defense of their own record; attacks on others are not used) to a model on OpenRouter. For each candidate, it makes at most three policy directions. Each direction has several more specific ideas, and each idea shows the sentences it comes from (click a time to move the video, or open the original sentences). The server does this work, so it continues if you close the page, and you can cancel it. It does several candidates at the same time (at most 4; `SUMMARY_CONCURRENCY` changes this, and a smaller number helps when the model is often rate-limited) and saves each one when it is done. If you change a category and the sentences that go to the model are different, the summary shows "可能已過時" (may be out of date), and the button makes it again. The model is the same one as for the candidate search and the turn model (`OPENROUTER_MODEL`, default Claude Haiku 5.5, about US$0.005 for one debate): change it once and all three steps change. The summary never changes a result of the analysis.
+## System structure
+
+```mermaid
+flowchart TB
+    subgraph routes["src/routes"]
+        pages[pages]
+        api[api]
+    end
+    pub["src/public<br/>public website"]
+    subgraph web["lib/web"]
+        main[main]
+        workspace[workspace]
+        explore[explore]
+        setting[setting]
+        shared[shared]
+    end
+    subgraph server["lib/server"]
+        youtube[youtube]
+        transcript[transcript]
+        speakers[speakers]
+        analysis[analysis]
+        jobs[jobs]
+        stores[stores]
+    end
+    rule["lib/rule"]
+    definition["lib/definition"]
+    subgraph fs[filesystem]
+        data["data/"]
+        examples["examples/"]
+        env[".env"]
+    end
+    OR[OpenRouter]
+    TS[TypeSafe]
+    YT[YouTube]
+
+    pages --> web
+    api --> server
+    pub --> web
+    pub --> examples
+    web --> rule
+    server --> rule
+    rule --> definition
+    server -->|LLM, transcription| OR
+    server -->|Jev| TS
+    server -->|yt-dlp| YT
+    server --> data & examples & env
+```
+
+- **`lib/definition`**: the shared types and constants (units, speakers, categories, steps). It uses no other module.
+- **`lib/rule`**: pure rules that touch no network and no file, for example sentence cutting, turn counting, exchanges and the content of a publish.
+- **`lib/server`**: runs only on the server. `youtube` gets the video data and audio, `transcript` transcribes, `speakers` finds the speakers, `analysis` classifies and finds the replies, `jobs` runs each step in the background (it continues when you close the page), and `stores` reads and writes the files and settings. It also uses `definition` directly.
+
+- **`src/routes`**: the routes of the site. The pages put the `web` components together, and the browser uses `api` to start, check or cancel a step on the server.
+- **`src/public`**: the public website. It uses the `web` components, reads only `examples/`, and needs no server.
+- **Model providers**: OpenRouter does all LLM calls and the transcription, and TypeSafe gives the Jev classification. The video audio comes from YouTube through yt-dlp.
+- **Filesystem**: `data/` keeps each analysis and the collections of the home page, `examples/` keeps the published copies, and `.env` keeps the keys and settings.
 
 ## Data structure
 
-The service keeps each analysis in the `data/runs/<id>/` folder. The collections at the left of the home page (for example 2026地方選舉, 2026公投) are in `data/collections.json`: drag a tile onto a collection name to move the analysis, double-click a name to rename it, and drag a name to change the order. An analysis in no collection is in 「未歸類」. A change of the collections also changes `examples/collections.json` of the public site, with no new publish. The folder of each analysis has:
+* The service keeps each analysis in the `data/runs/<id>/` folder.
+* The collections at the left of the home page (for example 2026地方選舉, 2026公投) are in `data/collections.json`: drag a tile onto a collection name to move the analysis, double-click a name to rename it, and drag a name to change the order.
+* An analysis in no collection is in 「未歸類」.
+* A change of the collections also changes `examples/collections.json` of the public site, with no new publish. The folder of each analysis has:
 
 | File | Content |
 |---|---|
