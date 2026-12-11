@@ -1,8 +1,11 @@
+<div align="center">
+  <a href="https://taiwan-debate-analyzer.pages.dev/"><img alt="website" src="https://img.shields.io/badge/website-taiwan--debate--analyzer.pages.dev-2563eb" /></a>
+  <a href="https://www.threads.com/@zaxxattention/post/DgPDru6AlSR"><img alt="post" src="https://img.shields.io/badge/post-Threads-000000?logo=threads&amp;logoColor=white" /></a>
+</div>
+
 # Taiwan Debate Analyzer
 
 [繁體中文](README.md) | **English**
-
-[![website](https://img.shields.io/badge/website-taiwan--debate--analyzer.pages.dev-2563eb)](https://taiwan-debate-analyzer.pages.dev/) [![post](https://img.shields.io/badge/post-Threads-000000?logo=threads&logoColor=white)](https://www.threads.com/@zaxxattention/post/DgPDru6AlSR)
 
 This project uses large language models (LLMs) and the Jev classification model to analyze each policy presentation or debate and give a short report on it.
 
