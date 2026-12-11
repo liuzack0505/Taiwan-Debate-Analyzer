@@ -38,10 +38,27 @@ export function analysisFile(over: Partial<AnalysisFile> = {}): AnalysisFile {
 }
 
 export function speakersFile(over: Partial<SpeakersFile> = {}): SpeakersFile {
-  return { manual: true, tier: null, candidates: [], moderator: null, marks: [], segments: [], speakers: [], trimmedSeconds: 0, usedMeta: false, meta: null, ...over };
+  return {
+    manual: true,
+    tier: null,
+    candidates: [],
+    moderator: null,
+    marks: [],
+    segments: [],
+    speakers: [],
+    trimmedSeconds: 0,
+    usedMeta: false,
+    meta: null,
+    ...over,
+  };
 }
 
-export const summaryFile = (over: Partial<SummaryFile> = {}): SummaryFile => ({ model: 'fake', at: 'x', candidates: [], ...over });
+export const summaryFile = (over: Partial<SummaryFile> = {}): SummaryFile => ({
+  model: 'fake',
+  at: 'x',
+  candidates: [],
+  ...over,
+});
 
 /** 只測檔案怎麼存（內容不重要）的測試：任意內容都能寫、讀出來不檢查形狀 */
 export interface LooseStore {
@@ -52,8 +69,29 @@ export interface LooseStore {
 export const loose = (store: object): LooseStore => store as LooseStore;
 
 /** 一筆讀到的分析（沒給的檔案是 null）；stages 給每一步的狀態，沒給的是 done */
-export function savedRunOf(files: Partial<{ [S in StageName]: StageFiles[S] | null }>, stages: Partial<Record<StageName, StageStatus>> = {}, id = 'r1'): SavedRun {
+export function savedRunOf(
+  files: Partial<{ [S in StageName]: StageFiles[S] | null }>,
+  stages: Partial<Record<StageName, StageStatus>> = {},
+  id = 'r1',
+): SavedRun {
   const all: StageName[] = ['transcript', 'speakers', 'units', 'analysis', 'summary'];
-  const run: Run = { version: 1, id, createdAt: 'x', updatedAt: 'x', source: { kind: 'youtube', videoId: 'v' }, candidates: [], stages: Object.fromEntries(all.map((s) => [s, { status: stages[s] ?? 'done' }])) as Run['stages'] };
-  return { run, reference: null, transcript: null, speakers: null, units: null, analysis: null, summary: null, ...files };
+  const run: Run = {
+    version: 1,
+    id,
+    createdAt: 'x',
+    updatedAt: 'x',
+    source: { kind: 'youtube', videoId: 'v' },
+    candidates: [],
+    stages: Object.fromEntries(all.map((s) => [s, { status: stages[s] ?? 'done' }])) as Run['stages'],
+  };
+  return {
+    run,
+    reference: null,
+    transcript: null,
+    speakers: null,
+    units: null,
+    analysis: null,
+    summary: null,
+    ...files,
+  };
 }

@@ -18,7 +18,11 @@ const jev = createServer((req, res) => {
   req.on('end', () => {
     const { questions } = JSON.parse(body);
     const answers: Record<string, unknown> = {};
-    for (const [k, q] of Object.entries(questions as Record<string, { type: string; criteria: Record<string, string> }>)) answers[k] = q.type === 'noul' ? { noul: 0.1 } : { choice: Object.keys(q.criteria)[0], confidence: 0.9, probabilities: {} };
+    for (const [k, q] of Object.entries(
+      questions as Record<string, { type: string; criteria: Record<string, string> }>,
+    ))
+      answers[k] =
+        q.type === 'noul' ? { noul: 0.1 } : { choice: Object.keys(q.criteria)[0], confidence: 0.9, probabilities: {} };
     res.setHeader('content-type', 'application/json');
     res.end(JSON.stringify({ usage: { input_tokens: 20 }, answers }));
   });
@@ -45,9 +49,20 @@ const isSplittingUnits = (id: string) => runningJob(id) === 'units';
 const { fakeModel } = await import('../helpers/model.ts');
 let restoreModel = () => {};
 
-const cands = [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: 2, name: '乙' }];
-const cues = Array.from({ length: 16 }, (_, i) => ({ start: i * 5, end: i * 5 + 5, text: i % 2 ? `這是第${i}段比較長的發言內容。` : `這是第${i}段比較長的發言，` }));
-const marks: Mark[] = [{ cue: 4, speaker: 'c1' }, { cue: 8, speaker: 'c2' }, { cue: 12, speaker: 'c1' }];
+const cands = [
+  { id: 'c1', number: 1, name: '甲' },
+  { id: 'c2', number: 2, name: '乙' },
+];
+const cues = Array.from({ length: 16 }, (_, i) => ({
+  start: i * 5,
+  end: i * 5 + 5,
+  text: i % 2 ? `這是第${i}段比較長的發言內容。` : `這是第${i}段比較長的發言，`,
+}));
+const marks: Mark[] = [
+  { cue: 4, speaker: 'c1' },
+  { cue: 8, speaker: 'c2' },
+  { cue: 12, speaker: 'c1' },
+];
 
 afterEach(() => {
   restoreModel();
@@ -73,7 +88,9 @@ const refused = (stepName: RegExp) => (e: Error & { status?: number }) => e.stat
 // 切分單位慢下來（每一輪等到被取消）：要有 OpenRouter 金鑰才會送切分的請求
 function slowSplit() {
   process.env.OPENROUTER_API_KEY = 'test';
-  restoreModel = fakeModel((_m, { signal }) => new Promise((_r, j) => signal?.addEventListener('abort', () => j(new Error('aborted'))))).restore;
+  restoreModel = fakeModel(
+    (_m, { signal }) => new Promise((_r, j) => signal?.addEventListener('abort', () => j(new Error('aborted')))),
+  ).restore;
 }
 
 test('a speaker save is refused while the analysis runs, and the analysis finishes with its labels', async () => {
@@ -81,7 +98,16 @@ test('a speaker save is refused while the analysis runs, and the analysis finish
   await startAnalysis(id);
   const got = full(await runs.getRun(id));
   assert.equal(got.run.stages.analysis.status, 'running');
-  const changed = assignment({ candidates: cands, marks: [{ cue: 4, speaker: 'c2' }, { cue: 8, speaker: 'c1' }, { cue: 12, speaker: 'c2' }], cues, saved: got.speakers });
+  const changed = assignment({
+    candidates: cands,
+    marks: [
+      { cue: 4, speaker: 'c2' },
+      { cue: 8, speaker: 'c1' },
+      { cue: 12, speaker: 'c2' },
+    ],
+    cues,
+    saved: got.speakers,
+  });
   await assert.rejects(save(id, got, changed, cands), refused(/逐句分類/));
   await until(() => !isAnalyzing(id), 'the analysis ends');
   const g = full(await runs.getRun(id));
@@ -93,14 +119,14 @@ test('a speaker save is refused while the analysis runs, and the analysis finish
 test('an analysis cannot continue while the units are split', async () => {
   const id = await newRun();
   await startAnalysis(id);
-  await until(async () => ((full(await runs.getRun(id))).analysis?.labels?.length ?? 0) >= 1, 'one label saved');
+  await until(async () => (full(await runs.getRun(id)).analysis?.labels?.length ?? 0) >= 1, 'one label saved');
   cancelAnalysis(id);
   await until(() => !isAnalyzing(id), 'the analysis is cancelled');
-  assert.equal((full(await runs.getRun(id))).analysis.complete, false);
+  assert.equal(full(await runs.getRun(id)).analysis.complete, false);
   slowSplit();
   await startUnits(id, { mode: 'all' });
   await assert.rejects(startAnalysis(id, { mode: 'continue' }), refused(/切分單位/));
-  assert.equal((full(await runs.getRun(id))).run.stages.units.status, 'running', 'the unit step continues');
+  assert.equal(full(await runs.getRun(id)).run.stages.units.status, 'running', 'the unit step continues');
   cancelUnits(id);
   await until(() => !isSplittingUnits(id), 'the unit step is cancelled');
 });
@@ -109,11 +135,11 @@ test('the reply passes cannot be done again while the units are split', async ()
   const id = await newRun();
   await startAnalysis(id);
   await until(() => !isAnalyzing(id), 'the analysis ends');
-  assert.equal((full(await runs.getRun(id))).run.stages.analysis.status, 'done');
+  assert.equal(full(await runs.getRun(id)).run.stages.analysis.status, 'done');
   slowSplit();
   await startUnits(id, { mode: 'all' });
   await assert.rejects(startAnalysis(id, { mode: 'exchanges' }), refused(/切分單位/));
-  assert.equal((full(await runs.getRun(id))).run.stages.units.status, 'running', 'the unit step continues');
+  assert.equal(full(await runs.getRun(id)).run.stages.units.status, 'running', 'the unit step continues');
   cancelUnits(id);
   await until(() => !isSplittingUnits(id), 'the unit step is cancelled');
 });
@@ -126,13 +152,25 @@ test('while one step runs, no other step of the run can start, finish or be disc
     await runs.setStage(id, busy, { status: 'running' });
     const names = new RegExp(`「${runs.STAGE_LABEL[busy]}」進行中`);
     for (const other of runs.STAGES) {
-      await assert.rejects(runs.setStage(id, other, { status: 'running' }), refused(names), `${other} start while ${busy} runs`);
+      await assert.rejects(
+        runs.setStage(id, other, { status: 'running' }),
+        refused(names),
+        `${other} start while ${busy} runs`,
+      );
       if (other === busy) continue;
-      await assert.rejects(runs.setStage(id, other, { status: 'pending' }), refused(names), `${other} reset while ${busy} runs`);
-      await assert.rejects(loose(runs).completeStage(id, other, { x: 1 }), refused(names), `${other} finish while ${busy} runs`);
+      await assert.rejects(
+        runs.setStage(id, other, { status: 'pending' }),
+        refused(names),
+        `${other} reset while ${busy} runs`,
+      );
+      await assert.rejects(
+        loose(runs).completeStage(id, other, { x: 1 }),
+        refused(names),
+        `${other} finish while ${busy} runs`,
+      );
       await assert.rejects(runs.discardStageFile(id, other), refused(names), `${other} discard while ${busy} runs`);
     }
-    assert.equal((full(await runs.getRun(id))).run.stages[busy].status, 'running');
+    assert.equal(full(await runs.getRun(id)).run.stages[busy].status, 'running');
   }
 });
 
@@ -143,11 +181,14 @@ test('the running step itself may write, the user may edit a result file, and ot
   assert.ok(await runs.updateStageFile(id, 'analysis', () => analysisFile(), owner));
   assert.ok(await runs.setStage(id, 'summary', { status: 'pending' }, owner)); // 重新分析時作廢政見摘要
   await runs.discardStageFile(id, 'summary', owner);
-  assert.deepEqual(await runs.updateStageFile(id, 'analysis', (cur) => (cur ? { ...cur, overrides: [['s0', 'other']] } : undefined)), analysisFile({ overrides: [['s0', 'other']] })); // 使用者改類別
+  assert.deepEqual(
+    await runs.updateStageFile(id, 'analysis', (cur) => (cur ? { ...cur, overrides: [['s0', 'other']] } : undefined)),
+    analysisFile({ overrides: [['s0', 'other']] }),
+  ); // 使用者改類別
   const { id: other } = await runs.createRun({ source: { kind: 'paste' } });
   await runs.setStage(other, 'transcript', { status: 'running' });
   await runs.completeStage(other, 'transcript', { cues }, { owner: 'transcript' });
-  assert.equal((full(await runs.getRun(other))).run.stages.transcript.status, 'done');
+  assert.equal(full(await runs.getRun(other)).run.stages.transcript.status, 'done');
   assert.ok(await runs.completeStage(id, 'analysis', analysisFile(), owner));
-  assert.equal((full(await runs.getRun(id))).run.stages.analysis.status, 'done');
+  assert.equal(full(await runs.getRun(id)).run.stages.analysis.status, 'done');
 });

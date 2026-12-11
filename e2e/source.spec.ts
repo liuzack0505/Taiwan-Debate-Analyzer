@@ -29,13 +29,17 @@ const start = async (page: import('@playwright/test').Page, base: string) => {
   await expect(page).toHaveURL(/\/new\?url=/);
 };
 
-test('home form opens the new analysis page, which finds the candidates by itself; edit them, transcribe: the run opens at its own address with the transcript', async ({ page }) => {
+test('home form opens the new analysis page, which finds the candidates by itself; edit them, transcribe: the run opens at its own address with the transcript', async ({
+  page,
+}) => {
   const errors = consoleErrors(page);
   await start(page, site.url);
   await expect(page.locator('#step-banner [data-step="source"][aria-current="step"]')).toBeVisible();
   await expect(page.locator('#pre-cands')).toBeVisible(); // 沒有按任何按鈕，候選人自己找出來
   await expect(page.locator('#load-status')).toContainText('找到 3 位候選人和主持人');
-  expect(await page.locator('#pre-rows .pre-name').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))).toEqual(['林志明', '陳美玲', '張建國']);
+  expect(
+    await page.locator('#pre-rows .pre-name').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value)),
+  ).toEqual(['林志明', '陳美玲', '張建國']);
   expect(fakes.audio.length).toBe(0); // 只讀了標題和說明
   expect(fakes.chat.length).toBe(1);
 
@@ -49,20 +53,33 @@ test('home form opens the new analysis page, which finds the candidates by itsel
 
   await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/);
   await expect(page.locator('#transcript .line').first()).toBeVisible();
-  await expect(page.locator('#transcript .line')).toHaveText([/各位觀眾大家好，/, /今天談預算。/, /接下來請候選人發言。/]);
+  await expect(page.locator('#transcript .line')).toHaveText([
+    /各位觀眾大家好，/,
+    /今天談預算。/,
+    /接下來請候選人發言。/,
+  ]);
   await expect(page.locator('#cand-chips .chip:not(.add)')).toHaveCount(3);
   await expect(page.locator('#cand-chips')).toContainText('手動加的人');
-  expect(fakes.audio.at(-1).provider.options.azure.phraseList.phrases).toEqual(['林志明', '張建國', '手動加的人', '王大明']);
+  expect(fakes.audio.at(-1).provider.options.azure.phraseList.phrases).toEqual([
+    '林志明',
+    '張建國',
+    '手動加的人',
+    '王大明',
+  ]);
   expect(fakes.chat.length).toBe(1); // 轉錄完找講者時沿用確認過的候選人，不再問模型
   await expect(page.locator('#step-banner [data-step="source"] .bc[data-state="done"]')).toHaveCount(1);
   expect(errors).toEqual([]);
 });
 
-test('new analysis page: numbers are filled in by themselves, a new row gets the next free number, and dragging a row by its circle changes the order', async ({ page }) => {
+test('new analysis page: numbers are filled in by themselves, a new row gets the next free number, and dragging a row by its circle changes the order', async ({
+  page,
+}) => {
   await start(page, site.url);
   await expect(page.locator('#pre-cands')).toBeVisible();
-  const names = () => page.locator('#pre-rows .pre-name').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
-  const nums = () => page.locator('#pre-rows .pre-num').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+  const names = () =>
+    page.locator('#pre-rows .pre-name').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+  const nums = () =>
+    page.locator('#pre-rows .pre-num').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
   expect(await names()).toEqual(['林志明', '陳美玲', '張建國']);
   expect(await nums()).toEqual(['1', '2', '3']);
   await page.click('#pre-add');
@@ -104,11 +121,17 @@ test('redoing the transcription finds the candidates and the suggested turn poin
   await page.click('[data-step="source"]');
   await expect(page.locator('#saved-candidates')).toBeVisible();
   await expect(page.locator('#cand-rows .pre-row[data-cand]')).toHaveCount(3);
-  expect(await page.locator('#cand-rows .pre-name, #cand-rows .pre-num').evaluateAll((els) => els.every((e) => (e as HTMLInputElement).disabled))).toBe(true);
+  expect(
+    await page
+      .locator('#cand-rows .pre-name, #cand-rows .pre-num')
+      .evaluateAll((els) => els.every((e) => (e as HTMLInputElement).disabled)),
+  ).toBe(true);
   await expect(page.locator('#add-candidate, #rediscover, #cand-rows [data-del]')).toHaveCount(0);
   await expect(page.locator('#reference')).toBeVisible();
   await expect(page.locator('#reference')).toBeDisabled();
-  await expect(page.locator('#step-banner [data-step="source"] .bc[data-state="done"]')).toHaveCount(1, { timeout: 30000 });
+  await expect(page.locator('#step-banner [data-step="source"] .bc[data-state="done"]')).toHaveCount(1, {
+    timeout: 30000,
+  });
   await page.click('[data-step="source"]'); // 轉錄做完會接著去「講者與段落」
   await expect(page.locator('#reference')).toBeEnabled();
   // 轉錄做完：候選人卡片又能改了
@@ -122,13 +145,17 @@ test('redoing the transcription finds the candidates and the suggested turn poin
   await expect(page.locator('#cand-rows .pre-row[data-cand]')).toHaveCount(3);
 });
 
-test('step 1 of a saved run shows the reference transcript that was given; redoing with another text uses it, and an empty field drops it', async ({ page }) => {
+test('step 1 of a saved run shows the reference transcript that was given; redoing with another text uses it, and an empty field drops it', async ({
+  page,
+}) => {
   await start(page, site.url);
   await expect(page.locator('#pre-cands')).toBeVisible();
   await page.fill('#reference', '各位觀眾大家好，今天談預算。');
   await page.click('#load');
   await expect(page).toHaveURL(/\/runs\//);
-  await expect(page.locator('#step-banner [data-step="source"] .bc[data-state="done"]')).toHaveCount(1, { timeout: 30000 });
+  await expect(page.locator('#step-banner [data-step="source"] .bc[data-state="done"]')).toHaveCount(1, {
+    timeout: 30000,
+  });
   const id = page.url().split('/runs/')[1].split('?')[0];
   const get = async () => (await (await fetch(`${site.url}/api/runs/${id}`)).json()).reference;
   await page.goto(`${site.url}/runs/${id}?step=source`);
@@ -138,7 +165,9 @@ test('step 1 of a saved run shows the reference transcript that was given; redoi
   await page.fill('#reference', '');
   await page.click('#redo-source');
   await page.click('#redo-ok');
-  await expect(page.locator('#step-banner [data-step="source"] .bc[data-state="done"]')).toHaveCount(1, { timeout: 30000 });
+  await expect(page.locator('#step-banner [data-step="source"] .bc[data-state="done"]')).toHaveCount(1, {
+    timeout: 30000,
+  });
   expect(await get()).toBeNull();
   await page.goto(`${site.url}/runs/${id}?step=source`);
   await expect(page.locator('#reference')).toHaveValue('');
@@ -155,7 +184,9 @@ test('the start button waits for the search; the search can be run again', async
   await expect.poll(() => fakes.chat.length).toBe(2);
 });
 
-test('an empty or invalid URL is refused on the home page; /new without a URL goes home; "change URL" goes home', async ({ page }) => {
+test('an empty or invalid URL is refused on the home page; /new without a URL goes home; "change URL" goes home', async ({
+  page,
+}) => {
   await page.goto(site.url + '/');
   await page.click('#start');
   await expect(page.locator('#home-error')).toHaveText('請先貼上 YouTube 影片網址');
@@ -230,7 +261,9 @@ test('the sample loads from the home page with its own candidates and speakers',
   expect(errors).toEqual([]);
 });
 
-test('starting a sample while the candidates are being found does not show the first result later', async ({ page }) => {
+test('starting a sample while the candidates are being found does not show the first result later', async ({
+  page,
+}) => {
   fakes.chatDelay = 1500;
   await start(page, site.url);
   await expect(page.locator('#load-status')).toContainText('正在讀影片的標題和說明');

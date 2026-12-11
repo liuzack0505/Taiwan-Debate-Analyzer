@@ -48,7 +48,11 @@ function handle<S extends StageName>(runId: string, stage: S, signal: AbortSigna
     signal,
     save: async (fn) => (await runs.updateStageFile(runId, stage, fn, owner)) !== null,
     progress: (p) => runs.setProgress(runId, stage, p),
-    finish: async (data, extra = {}) => (data === undefined ? runs.setStage(runId, stage, { status: 'done' }, owner) : runs.completeStage(runId, stage, data, { ...extra, ...owner })).then((r) => r !== null),
+    finish: async (data, extra = {}) =>
+      (data === undefined
+        ? runs.setStage(runId, stage, { status: 'done' }, owner)
+        : runs.completeStage(runId, stage, data, { ...extra, ...owner })
+      ).then((r) => r !== null),
     fail: async (message) => (await runs.setStage(runId, stage, { status: 'failed', error: message }, owner)) !== null,
     discard: () => runs.discardStageFile(runId, stage, owner),
     reset: async (later) => {
@@ -111,14 +115,21 @@ export function trackRequest(runId: string): { signal: AbortSignal; end: () => v
   const ac = new AbortController();
   const entry = { abort: ac };
   state.requestJobs.set(runId, entry);
-  return { signal: ac.signal, end: () => void (state.requestJobs.get(runId) === entry && state.requestJobs.delete(runId)) };
+  return {
+    signal: ac.signal,
+    end: () => void (state.requestJobs.get(runId) === entry && state.requestJobs.delete(runId)),
+  };
 }
 
 /**
  * 跟著請求跑、但要把 stage 標成進行中的工作（第一次找講者）：開始時標 running；work 成功就存結果並標 done；
  * 失敗（包括被取消）就標 failed 並記下原因，再把錯誤原樣丟出去
  */
-export async function runInRequest<R, S extends StageName>(runId: string, stage: S, work: (signal: AbortSignal) => Promise<{ result: R; data: StageFiles[S]; extra?: Omit<runs.StageExtra, 'owner'> }>): Promise<R> {
+export async function runInRequest<R, S extends StageName>(
+  runId: string,
+  stage: S,
+  work: (signal: AbortSignal) => Promise<{ result: R; data: StageFiles[S]; extra?: Omit<runs.StageExtra, 'owner'> }>,
+): Promise<R> {
   await runs.setStage(runId, stage, { status: 'running' });
   const { signal, end } = trackRequest(runId);
   const job = handle(runId, stage, signal);

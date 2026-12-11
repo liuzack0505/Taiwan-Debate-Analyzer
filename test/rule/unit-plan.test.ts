@@ -12,7 +12,15 @@ const turnsNow = splitTurns(cues, who);
 const unitsFor = (starts: Record<number, number[]>, fallback: number[] = [], minUnitChars?: number): UnitsFile => ({
   model: 'm',
   minUnitChars,
-  turns: turnsNow.filter((t) => starts[t.cues[0]]).map((t) => ({ speaker: t.speaker, from: t.cues[0], to: t.cues.at(-1)!, starts: starts[t.cues[0]], fallback: fallback.includes(t.cues[0]) })),
+  turns: turnsNow
+    .filter((t) => starts[t.cues[0]])
+    .map((t) => ({
+      speaker: t.speaker,
+      from: t.cues[0],
+      to: t.cues.at(-1)!,
+      starts: starts[t.cues[0]],
+      fallback: fallback.includes(t.cues[0]),
+    })),
 });
 
 test('minChars: units already split keep their value (or the default); nothing split uses the setting', () => {
@@ -24,7 +32,11 @@ test('minChars: units already split keep their value (or the default); nothing s
 
 test('nothing split: three turns (the trimmed cue splits 甲), no groups, units are the sentences', () => {
   const p = unitPlan(sc, null, 10);
-  expect(p.turns.map((t) => [t.speaker, t.cues])).toEqual([['mod', [0, 1]], ['c1', [2, 3, 4, 5]], ['c1', [7, 8]]]);
+  expect(p.turns.map((t) => [t.speaker, t.cues])).toEqual([
+    ['mod', [0, 1]],
+    ['c1', [2, 3, 4, 5]],
+    ['c1', [7, 8]],
+  ]);
   expect([p.complete, p.groups, p.asked, p.fallback]).toEqual([false, null, 3, 0]);
   expect(p.units.filter((u) => u.speaker !== 'trimmed').map((u) => u.cue)).toEqual([0, 1, 2, 3, 4, 5, 7, 8]);
 });

@@ -26,7 +26,10 @@ export function binPath(): string {
   return process.env.YT_DLP_PATH || path.join(BIN_DIR, assetName());
 }
 
-export async function ensureYtDlp(onProgress: OnProgress = () => {}, { force = false }: { force?: boolean } = {}): Promise<string> {
+export async function ensureYtDlp(
+  onProgress: OnProgress = () => {},
+  { force = false }: { force?: boolean } = {},
+): Promise<string> {
   const file = binPath();
   if (process.env.YT_DLP_PATH) {
     if (!existsSync(file)) throw new Error(`YT_DLP_PATH 指向的檔案不存在：${file}`);
@@ -61,7 +64,11 @@ export async function ensureYtDlp(onProgress: OnProgress = () => {}, { force = f
   return file;
 }
 
-function run(bin: string, args: string[], { onLine, signal }: { onLine?: (line: string) => void; signal?: AbortSignal } = {}): Promise<void> {
+function run(
+  bin: string,
+  args: string[],
+  { onLine, signal }: { onLine?: (line: string) => void; signal?: AbortSignal } = {},
+): Promise<void> {
   return new Promise((resolve, reject) => {
     const p = spawn(bin, args, { signal });
     let err = '';
@@ -74,17 +81,32 @@ function run(bin: string, args: string[], { onLine, signal }: { onLine?: (line: 
     });
     p.stderr.on('data', (d: Buffer) => (err += d));
     p.on('error', reject);
-    p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(err.trim().split('\n').pop() || `yt-dlp exit ${code}`))));
+    p.on('close', (code) =>
+      code === 0 ? resolve() : reject(new Error(err.trim().split('\n').pop() || `yt-dlp exit ${code}`)),
+    );
   });
 }
 
 // 下載最佳音訊到 dir，回傳檔案路徑。失敗時自我更新一次再重試（YouTube 常改版）
-export async function downloadAudio(videoId: string, dir: string, { onProgress = () => {}, signal }: { onProgress?: OnProgress; signal?: AbortSignal } = {}): Promise<string> {
+export async function downloadAudio(
+  videoId: string,
+  dir: string,
+  { onProgress = () => {}, signal }: { onProgress?: OnProgress; signal?: AbortSignal } = {},
+): Promise<string> {
   const out = path.join(dir, 'source.%(ext)s');
   const args = [
-    '--no-playlist', '--no-warnings', '--progress', '--newline', '-f', 'bestaudio/best',
-    '--progress-template', 'download:PROG %(progress.downloaded_bytes)s/%(progress.total_bytes)s/%(progress.total_bytes_estimate)s',
-    '--print', 'after_move:filepath', '-o', out,
+    '--no-playlist',
+    '--no-warnings',
+    '--progress',
+    '--newline',
+    '-f',
+    'bestaudio/best',
+    '--progress-template',
+    'download:PROG %(progress.downloaded_bytes)s/%(progress.total_bytes)s/%(progress.total_bytes_estimate)s',
+    '--print',
+    'after_move:filepath',
+    '-o',
+    out,
     `https://www.youtube.com/watch?v=${videoId}`,
   ];
   let lastTick = 0;
@@ -101,8 +123,7 @@ export async function downloadAudio(videoId: string, dir: string, { onProgress =
             if (Date.now() - lastTick < 500) return;
             lastTick = Date.now();
             onProgress({ stage: 'audio', done: Number(m[1]), total: Number(m[2]) || Number(m[3]) || 0 });
-          }
-          else if (l.trim()) file = l.trim();
+          } else if (l.trim()) file = l.trim();
         },
       });
       if (!file) throw new Error('yt-dlp 沒有輸出音訊檔');

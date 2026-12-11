@@ -20,14 +20,25 @@ const KNOWN_DEFENSE = [...DEFENSE_OPTIONS, 'counter_attack', 'not_defense'];
 const KNOWN_TARGETS = [NO_TARGET, OTHER_ACTOR, HOST];
 
 type EditsLike = LabelEdits | ReadonlyMap<string, LabelEdit> | null | undefined;
-const editOf = (edits: EditsLike, id: string): LabelEdit | undefined => (edits instanceof Map ? edits.get(id) : (edits as LabelEdits | null | undefined)?.[id]);
+const editOf = (edits: EditsLike, id: string): LabelEdit | undefined =>
+  edits instanceof Map ? edits.get(id) : (edits as LabelEdits | null | undefined)?.[id];
 
 // 改過後的標記（新的 Map，原本的不動）
 export function withEdits(labels: Iterable<[string, Label]>, edits: EditsLike): Map<string, Label> {
   const out = new Map<string, Label>();
   for (const [id, l] of labels) {
     const e = editOf(edits, id);
-    out.set(id, e ? { ...l, ...(e.topic !== undefined ? { topic: e.topic } : {}), ...(e.target !== undefined ? { target: e.target } : {}), ...(e.defenseType !== undefined ? { defenseType: e.defenseType } : {}) } : l);
+    out.set(
+      id,
+      e
+        ? {
+            ...l,
+            ...(e.topic !== undefined ? { topic: e.topic } : {}),
+            ...(e.target !== undefined ? { target: e.target } : {}),
+            ...(e.defenseType !== undefined ? { defenseType: e.defenseType } : {}),
+          }
+        : l,
+    );
   }
   return out;
 }
@@ -54,7 +65,8 @@ export function parseEdits(x: unknown): LabelEdits | null {
     for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
       if (k === 'topic' && typeof v === 'string' && KNOWN_TOPICS.includes(v)) e.topic = v;
       else if (k === 'defenseType' && typeof v === 'string' && KNOWN_DEFENSE.includes(v)) e.defenseType = v;
-      else if (k === 'target' && typeof v === 'string' && (KNOWN_TARGETS.includes(v) || /^c\d{1,3}$/.test(v))) e.target = v;
+      else if (k === 'target' && typeof v === 'string' && (KNOWN_TARGETS.includes(v) || /^c\d{1,3}$/.test(v)))
+        e.target = v;
       else return null;
     }
     if (Object.keys(e).length) out[id] = e;

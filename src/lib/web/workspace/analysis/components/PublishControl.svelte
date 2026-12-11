@@ -10,7 +10,8 @@
     void [app.runId, analysis, summary, app.results.overridesSaved, app.results.partial];
     void app.refreshPublish();
   });
-  const day = (t?: string) => (t ? new Date(t).toLocaleDateString('zh-TW', { year: 'numeric', month: 'numeric', day: 'numeric' }) : '');
+  const day = (t?: string) =>
+    t ? new Date(t).toLocaleDateString('zh-TW', { year: 'numeric', month: 'numeric', day: 'numeric' }) : '';
 </script>
 
 {#if app.publish}

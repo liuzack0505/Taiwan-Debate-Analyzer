@@ -9,7 +9,12 @@ const view = bundleView(b);
 
 test('the bundle of the fixture has the links of the units', () => {
   expect(b.links!.s3).toEqual({ asks: true });
-  expect(b.links!.s6).toEqual({ replies: [{ unit: 's2', spans: [[0, 10]] }, { unit: 's3', spans: [] }] });
+  expect(b.links!.s6).toEqual({
+    replies: [
+      { unit: 's2', spans: [[0, 10]] },
+      { unit: 's3', spans: [] },
+    ],
+  });
   expect(b.links!.s0).toBeUndefined(); // 沒有連線的不放
   expect(b.links!.s2).toBeUndefined(); // 被回應的攻擊自己沒有連線
   expect('roles' in b).toBe(false);
@@ -18,7 +23,10 @@ test('the bundle of the fixture has the links of the units', () => {
 test('the view has the units, the sections, the names, the video and the points as chains', () => {
   const ex = view;
   expect('edit' in ex).toBe(false);
-  expect(ex.points!.map((p) => [p.id, p.title, p.ids])).toEqual([['p1', '改善通勤的做法', ['s2', 's3', 's4', 's5', 's6']], ['p2', '捷運的經費', ['s7', 's8', 's9']]]);
+  expect(ex.points!.map((p) => [p.id, p.title, p.ids])).toEqual([
+    ['p1', '改善通勤的做法', ['s2', 's3', 's4', 's5', 's6']],
+    ['p2', '捷運的經費', ['s7', 's8', 's9']],
+  ]);
   // 每條回應的連線是圖上的一條線：s6 有兩個上層（s2 和 s3），樹狀清單裡接在第一個下面
   expect(ex.points![0].edges).toEqual([
     { from: 's3', to: 's4', kind: 'reply', spans: [] },
@@ -56,13 +64,19 @@ test('the tracks are the same as the app computes from the same links', () => {
 });
 
 test('the hover card has the category and the topic with the confidence of the bundle and no model line', () => {
-  expect(view.card('s2')).toEqual({ fn: { value: 'attack', model: 'attack', changed: false, conf: 0.9 }, topic: { value: 'policy', model: 'policy', changed: false, conf: 0.9 } });
+  expect(view.card('s2')).toEqual({
+    fn: { value: 'attack', model: 'attack', changed: false, conf: 0.9 },
+    topic: { value: 'policy', model: 'policy', changed: false, conf: 0.9 },
+  });
   const re = structuredClone(b);
   re.labels.s2.sure = { function: { rechecked: true }, topic: { conf: 0.4, rechecked: true } };
   const other = Object.keys(re.labels).find((k) => k !== 's2')!;
   delete re.labels[other].sure;
   const v = bundleView(re);
-  expect(v.card('s2')).toEqual({ fn: { value: 'attack', model: 'attack', changed: false, rechecked: true }, topic: { value: 'policy', model: 'policy', changed: false, conf: 0.4, rechecked: true } });
+  expect(v.card('s2')).toEqual({
+    fn: { value: 'attack', model: 'attack', changed: false, rechecked: true },
+    topic: { value: 'policy', model: 'policy', changed: false, conf: 0.4, rechecked: true },
+  });
   for (const f of Object.values(v.card(other)!)) expect(Object.keys(f).sort()).toEqual(['changed', 'model', 'value']); // 使用者改過：沒有信心也沒有複查
   expect(view.card('s0')).toBeNull(); // 主持人沒有分類
 });
@@ -70,7 +84,10 @@ test('the hover card has the category and the topic with the confidence of the b
 test('the summary has the shape of the shared component; a bundle without a summary has none', () => {
   const s = bundleView(fixtureBundle('y', '政見會')).summary!;
   expect(s.candidates.map((c) => c.id)).toEqual(['c1', 'c2', 'c3']);
-  expect(s.candidates[0].directions[0]).toEqual({ title: '交通', ideas: [{ text: '捷運綠線在任內動工', sentenceIds: ['s1'] }] });
+  expect(s.candidates[0].directions[0]).toEqual({
+    title: '交通',
+    ideas: [{ text: '捷運綠線在任內動工', sentenceIds: ['s1'] }],
+  });
   expect(view.summary).toBeNull();
 });
 

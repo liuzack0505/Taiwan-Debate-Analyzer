@@ -19,22 +19,46 @@ test('the next number is the smallest one nobody uses', () => {
 
 test('rows without a number get one in row order, and the others stay', () => {
   const out = fillNumbers([row('甲', ''), row('乙', 2), row('丙', null), row('丁', '')]);
-  assert.deepEqual(out.map((r) => r.number), [1, 2, 3, 4]);
+  assert.deepEqual(
+    out.map((r) => r.number),
+    [1, 2, 3, 4],
+  );
 });
 
 test('moving a row gives the numbers out again in the new order', () => {
   const out = moveCandidate([row('甲', 1), row('乙', 2), row('丙', 3)], 2, 0);
-  assert.deepEqual(out.map((r) => [r.name, r.number]), [['丙', 1], ['甲', 2], ['乙', 3]]);
+  assert.deepEqual(
+    out.map((r) => [r.name, r.number]),
+    [
+      ['丙', 1],
+      ['甲', 2],
+      ['乙', 3],
+    ],
+  );
 });
 
 test('numbers that are not 1, 2, 3 are kept as a set', () => {
   const out = moveCandidate([row('甲', 3), row('乙', 5), row('丙', 7)], 0, 2);
-  assert.deepEqual(out.map((r) => [r.name, r.number]), [['乙', 3], ['丙', 5], ['甲', 7]]);
+  assert.deepEqual(
+    out.map((r) => [r.name, r.number]),
+    [
+      ['乙', 3],
+      ['丙', 5],
+      ['甲', 7],
+    ],
+  );
 });
 
 test('rows without a number are numbered by the move; a move to the same place or out of range changes nothing', () => {
   const rows = [row('甲', ''), row('乙', ''), row('丙', null)];
-  assert.deepEqual(moveCandidate(rows, 0, 1).map((r) => [r.name, r.number]), [['乙', 1], ['甲', 2], ['丙', 3]]);
+  assert.deepEqual(
+    moveCandidate(rows, 0, 1).map((r) => [r.name, r.number]),
+    [
+      ['乙', 1],
+      ['甲', 2],
+      ['丙', 3],
+    ],
+  );
   assert.equal(moveCandidate(rows, 1, 1), rows);
   assert.equal(moveCandidate(rows, 0, 5), rows);
 });

@@ -41,7 +41,13 @@ export class StepJob {
   running = $state(false);
   progress = $state<Progress | null>(null);
   error = $state('');
-  progressText = $derived.by(() => (this.#o.describe ? this.#o.describe(this.progress) : this.progress?.total ? `${this.progress.done ?? 0} / ${this.progress.total}` : ''));
+  progressText = $derived.by(() =>
+    this.#o.describe
+      ? this.#o.describe(this.progress)
+      : this.progress?.total
+        ? `${this.progress.done ?? 0} / ${this.progress.total}`
+        : '',
+  );
 
   #o: StepJobOptions;
   #watching: string | null = null;

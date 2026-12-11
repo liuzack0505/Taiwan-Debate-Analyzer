@@ -18,11 +18,14 @@ beforeEach(async () => {
   process.env.OPENROUTER_API_KEY = 'sk-or-v1-secret-3f9a';
   process.env.JEV_CONCURRENCY = '32';
   calls = [];
-  vi.stubGlobal('fetch', vi.fn(async (url: string, init: { method: string; body?: string }) => {
-    calls.push({ method: init?.method ?? 'GET', url, body: init?.body ? JSON.parse(init.body) : undefined });
-    const body = url === '/api/settings' ? publicSettings() : {};
-    return new Response(JSON.stringify(body), { status: 200 });
-  }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init: { method: string; body?: string }) => {
+      calls.push({ method: init?.method ?? 'GET', url, body: init?.body ? JSON.parse(init.body) : undefined });
+      const body = url === '/api/settings' ? publicSettings() : {};
+      return new Response(JSON.stringify(body), { status: 200 });
+    }),
+  );
   target = document.createElement('div');
   document.body.append(target);
   c = mount(SettingsPage, { target });
@@ -33,8 +36,9 @@ afterEach(() => {
   unmount(c);
   target.remove();
   vi.unstubAllGlobals();
-  for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k];
-  else process.env[k] = v;
+  for (const [k, v] of Object.entries(saved))
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
 });
 const q = <T extends Element = HTMLElement>(s: string) => target.querySelector<T>(s)!;
 const row = (env: string) => q(`[data-setting="${env}"]`);
@@ -76,7 +80,9 @@ test('a change is counted and named in the bar, undoing it by hand drops it, and
 });
 
 test('steppers stop at the limits; 還原預設 puts a model back; 進階 opens the advanced rows', async () => {
-  expect(row('JEV_CONCURRENCY').querySelector<HTMLButtonElement>('[aria-label="增加同時送出的分類請求"]')!.disabled).toBe(true);
+  expect(
+    row('JEV_CONCURRENCY').querySelector<HTMLButtonElement>('[aria-label="增加同時送出的分類請求"]')!.disabled,
+  ).toBe(true);
   const m = row('SPLIT_MODEL').querySelector<HTMLInputElement>('input')!;
   m.value = 'x/y';
   m.dispatchEvent(new Event('input', { bubbles: true }));

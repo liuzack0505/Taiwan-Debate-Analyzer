@@ -6,8 +6,14 @@ import { claudeUnits, debate as fixture, handUnits, tvbs } from './helpers/debat
 
 test('the fixture loads the whole debate in order, with the expected turn links of the cross-examination', () => {
   assert.ok(fixture.turns.every((t, i) => t.act && t.text.trim() && (i === 0 || t.row > fixture.turns[i - 1].row)));
-  assert.deepEqual(fixture.turns.map((t) => t.section).filter((x, i, all) => x !== all[i - 1]), ['statement', 'cross', 'question', 'statement']);
-  assert.deepEqual(fixture.turns.filter((t) => ['申論', '結論'].includes(t.act)).map((t) => t.speaker), ['沈伯洋', '蔣萬安', '蔣萬安', '沈伯洋']);
+  assert.deepEqual(
+    fixture.turns.map((t) => t.section).filter((x, i, all) => x !== all[i - 1]),
+    ['statement', 'cross', 'question', 'statement'],
+  );
+  assert.deepEqual(
+    fixture.turns.filter((t) => ['申論', '結論'].includes(t.act)).map((t) => t.speaker),
+    ['沈伯洋', '蔣萬安', '蔣萬安', '沈伯洋'],
+  );
   const cross = fixture.turns.filter((t) => t.section === 'cross' && t.act !== '主持');
   assert.equal(cross.length, 32); // 兩位各 4 回合：提問、回答、追問、再答
   assert.ok(fixture.turns.some((t) => t.section === 'question' && t.act === '提問'));
@@ -37,7 +43,10 @@ test("Claude's split covers every turn exactly once, in order, cutting only afte
     const units = claudeUnits(t.row);
     assert.equal(units.join(''), t.text, `turn ${t.row}`);
     assert.ok(units.every((u) => u.trim().length > 0));
-    assert.ok(units.slice(0, -1).every((u) => /[，。？！、；：]\n?$/.test(u)), `turn ${t.row} cuts after punctuation`);
+    assert.ok(
+      units.slice(0, -1).every((u) => /[，。？！、；：]\n?$/.test(u)),
+      `turn ${t.row} cuts after punctuation`,
+    );
   }
 });
 
@@ -48,11 +57,17 @@ test('the TVBS voice fixture loads: every segment is in its piece, in time order
   for (const v of tvbs.voices) {
     const p = tvbs.pieces[v.piece];
     assert.ok(p, `piece ${v.piece} in range`);
-    assert.ok(v.start >= p.start - 0.01 && v.end <= p.end + 0.5 && v.end >= v.start, `segment ${v.start} inside piece ${v.piece}`);
+    assert.ok(
+      v.start >= p.start - 0.01 && v.end <= p.end + 0.5 && v.end >= v.start,
+      `segment ${v.start} inside piece ${v.piece}`,
+    );
     assert.ok(v.start >= last - 0.01, 'in time order');
     assert.ok(Number.isInteger(v.voice) && v.text.trim());
     last = v.start;
   }
-  assert.deepEqual(tvbs.turns.map((t) => t.row), fixture.turns.map((t) => t.row));
+  assert.deepEqual(
+    tvbs.turns.map((t) => t.row),
+    fixture.turns.map((t) => t.row),
+  );
   assert.ok(tvbs.turns.every((t) => t.start !== null));
 });

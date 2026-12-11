@@ -68,7 +68,9 @@ test('start shows live progress; cancel keeps the partial result; continue and r
   expect(errors).toEqual([]);
 });
 
-test('a manual category change updates the statistics, is saved and survives a reload; the filters work', async ({ page }) => {
+test('a manual category change updates the statistics, is saved and survives a reload; the filters work', async ({
+  page,
+}) => {
   await openSample(page);
   await page.click('#analyze');
   await toResults(page);
@@ -89,12 +91,16 @@ test('a manual category change updates the statistics, is saved and survives a r
   await expect(page.locator('#sentence-list tbody tr').first().locator('select.fn-select')).toHaveValue(to);
   // 篩選：只看攻擊
   await page.click('[data-filter-fn="attack"]');
-  const fns = await page.locator('#sentence-list tbody select.fn-select').evaluateAll((els) => els.map((e) => (e as HTMLSelectElement).value));
+  const fns = await page
+    .locator('#sentence-list tbody select.fn-select')
+    .evaluateAll((els) => els.map((e) => (e as HTMLSelectElement).value));
   expect(fns.length).toBeGreaterThan(0);
   expect(new Set(fns)).toEqual(new Set(['attack']));
 });
 
-test('the sentence list shows and edits the details; the attack matrix follows and the edits survive a reload', async ({ page }) => {
+test('the sentence list shows and edits the details; the attack matrix follows and the edits survive a reload', async ({
+  page,
+}) => {
   await openSample(page);
   await page.click('#analyze');
   await toResults(page);
@@ -114,7 +120,12 @@ test('the sentence list shows and edits the details; the attack matrix follows a
   await expect(target).toBeVisible();
   const was = await target.inputValue();
   // 攻擊對象改成「無」：這一句不再算進任何一格
-  const to = was === 'none' ? (await target.locator('option').evaluateAll((os) => (os as HTMLOptionElement[]).map((o) => o.value).find((v) => v !== 'none')))! : 'none';
+  const to =
+    was === 'none'
+      ? (await target
+          .locator('option')
+          .evaluateAll((os) => (os as HTMLOptionElement[]).map((o) => o.value).find((v) => v !== 'none')))!
+      : 'none';
   await target.selectOption(to);
   expect(await matrix()).not.toEqual(before);
 
@@ -169,13 +180,17 @@ test('a sample run opens with its fixed speakers and cannot be edited', async ({
 
 // 手機（390 px）：步驟列只有一列；發言清單的每一列是一張卡片（時間、講者、類別一行，發言全寬，類別不會跑出畫面）；
 // 有兩位以上候選人的卡片填滿一列；發佈是外框按鈕（openspec polish-layout）
-test('on a phone the banner is one row and each unit of the list is a card; on a desktop the candidate cards fill the row', async ({ page }) => {
+test('on a phone the banner is one row and each unit of the list is a card; on a desktop the candidate cards fill the row', async ({
+  page,
+}) => {
   const errors = consoleErrors(page);
   await openSample(page);
   await page.click('#analyze');
   await toResults(page);
   // 桌面：三位候選人三欄，在同一列
-  const tops = await page.locator('#comp .comp-card').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+  const tops = await page
+    .locator('#comp .comp-card')
+    .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
   expect(new Set(tops).size).toBe(1);
   await expect(page.locator('#publish')).toHaveClass(/\boutline\b/);
   await expect(page.locator('#to-summary')).toHaveClass(/\bprimary\b/);

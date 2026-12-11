@@ -9,9 +9,14 @@
   // 用的都是本機網站的元件，全部唯讀：沒有影片（時間只是文字）、沒有下載、信心數字，也沒有任何開始工作或修改資料的控制項。
   // 逐字稿、影片和回應鏈在探索頁（/a/<id>/explore）。bundle 是 null 代表找不到這筆
   // home：回到哪一個分區（null 就是回到所有分析）
-  let { bundle, publishedAt = null, home = null }: { bundle: Bundle | null; publishedAt?: string | null; home?: { id: string; name: string } | null } = $props();
+  let {
+    bundle,
+    publishedAt = null,
+    home = null,
+  }: { bundle: Bundle | null; publishedAt?: string | null; home?: { id: string; name: string } | null } = $props();
   let view = $derived(bundle ? bundleView(bundle) : null);
-  const day = (t: string) => `${new Date(t).toLocaleDateString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit' }).replaceAll('-', '/')} 發布`;
+  const day = (t: string) =>
+    `${new Date(t).toLocaleDateString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit' }).replaceAll('-', '/')} 發布`;
 </script>
 
 <svelte:head><title>{bundle ? `${bundle.title} · Debate Analyzer` : '找不到這筆分析 · Debate Analyzer'}</title></svelte:head>

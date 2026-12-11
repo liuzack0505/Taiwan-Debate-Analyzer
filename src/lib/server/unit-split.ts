@@ -41,7 +41,8 @@ export function validateSplit(raw: unknown, turn: SplitTurn): number[] {
   let next = 0;
   const starts: number[] = [];
   for (const u of units) {
-    if (!Array.isArray(u) || u.length !== 2 || !u.every((x) => Number.isInteger(x))) throw new Error(`單位的格式要是 [開始, 結束]：${JSON.stringify(u)}`);
+    if (!Array.isArray(u) || u.length !== 2 || !u.every((x) => Number.isInteger(x)))
+      throw new Error(`單位的格式要是 [開始, 結束]：${JSON.stringify(u)}`);
     const a = pos.get(u[0]);
     const b = pos.get(u[1]);
     if (a === undefined || b === undefined) throw new Error(`編號 ${JSON.stringify(u)} 不在這一輪發言裡`);
@@ -62,11 +63,22 @@ export interface TurnSplit {
 }
 
 // 答案不對就把它和原因送回去重問（retries 次），還是不對、或請求失敗（網路、金鑰）就退回「一句一個單位」
-export async function splitTurn(turn: SplitTurn, cues: Cue[], speakerLabel: string, { signal, retries = 1, model = splitModel() }: { signal?: AbortSignal; retries?: number; model?: string } = {}): Promise<TurnSplit> {
+export async function splitTurn(
+  turn: SplitTurn,
+  cues: Cue[],
+  speakerLabel: string,
+  { signal, retries = 1, model = splitModel() }: { signal?: AbortSignal; retries?: number; model?: string } = {},
+): Promise<TurnSplit> {
   if (turn.cues.length < 2) return { starts: [...turn.cues.slice(0, 1)], fallback: false, cost: 0 }; // 只有一段：不用問
   const fallback = (cost: number): TurnSplit => ({ starts: turn.sentenceStarts, fallback: true, cost });
   try {
-    const r = await askChecked({ messages: buildSplitMessages(turn, cues, speakerLabel), check: (json) => ({ value: validateSplit(json, turn), errors: [] }), retries, signal, model });
+    const r = await askChecked({
+      messages: buildSplitMessages(turn, cues, speakerLabel),
+      check: (json) => ({ value: validateSplit(json, turn), errors: [] }),
+      retries,
+      signal,
+      model,
+    });
     return r.value && !r.errors.length ? { starts: r.value, fallback: false, cost: r.cost } : fallback(r.cost);
   } catch (e) {
     if (signal?.aborted) throw new ModelCallError('已取消');

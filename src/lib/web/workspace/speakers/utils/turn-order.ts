@@ -26,7 +26,8 @@ export function turnOrderChecks(turns: Turn[], sections: Section[] | null | unde
   for (let k = 1; k < turns.length; k++) {
     const a = turns[k - 1];
     const b = turns[k];
-    if (a.trimmed || b.trimmed || a.speaker === b.speaker || !isCandidate(a.speaker) || !isCandidate(b.speaker)) continue;
+    if (a.trimmed || b.trimmed || a.speaker === b.speaker || !isCandidate(a.speaker) || !isCandidate(b.speaker))
+      continue;
     const kind = kindAt(sections, b.from);
     if (kind === 'cross' || kindAt(sections, a.from) === 'cross') continue;
     out.push({ prev: a.from, at: b.from, speakers: [a.speaker, b.speaker], kind });

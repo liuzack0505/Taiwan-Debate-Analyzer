@@ -31,13 +31,15 @@ export async function readCollections(): Promise<Collection[]> {
 // 改分區排隊做（每次都是讀了再寫）；寫完再更新公開網站的分區
 let queue: Promise<unknown> = Promise.resolve();
 function change(fn: (list: Collection[]) => Collection[] | null): Promise<Collection[]> {
-  const next = queue.catch(() => {}).then(async () => {
-    const cur = await readCollections();
-    const out = fn(cur);
-    if (!out) return cur; // 沒有改
-    await runs.writeJson(file(), out);
-    return out;
-  });
+  const next = queue
+    .catch(() => {})
+    .then(async () => {
+      const cur = await readCollections();
+      const out = fn(cur);
+      if (!out) return cur; // 沒有改
+      await runs.writeJson(file(), out);
+      return out;
+    });
   queue = next;
   return next.then(async (list) => {
     const { syncPublicCollections } = await import('./publish-store.ts'); // publish-store.ts 也讀分區：用的時候才載入
@@ -86,7 +88,12 @@ export function deleteCollection(id: string): Promise<Collection[]> {
 // 新的順序：每一個分區剛好一次
 export function orderCollections(ids: unknown): Promise<Collection[]> {
   return change((list) => {
-    if (!Array.isArray(ids) || ids.length !== list.length || new Set(ids).size !== ids.length || !ids.every((id) => list.some((s) => s.id === id)))
+    if (
+      !Array.isArray(ids) ||
+      ids.length !== list.length ||
+      new Set(ids).size !== ids.length ||
+      !ids.every((id) => list.some((s) => s.id === id))
+    )
       throw new runs.RunError('順序要剛好列出每一個分區一次');
     return ids.map((id) => find(list, id));
   });
@@ -99,11 +106,18 @@ export async function moveRun(runId: string, collection: unknown): Promise<Colle
     if (collection !== null) find(list, collection);
     const cur = list.find((s) => s.runs.includes(runId));
     if ((cur?.id ?? null) === collection) return null;
-    return list.map((s) => ({ ...s, runs: s.id === collection ? [...s.runs.filter((r) => r !== runId), runId] : s.runs.filter((r) => r !== runId) }));
+    return list.map((s) => ({
+      ...s,
+      runs: s.id === collection ? [...s.runs.filter((r) => r !== runId), runId] : s.runs.filter((r) => r !== runId),
+    }));
   });
 }
 
 // 刪除分析時從分區拿掉
 export function dropRun(runId: string): Promise<Collection[]> {
-  return change((list) => (list.some((s) => s.runs.includes(runId)) ? list.map((s) => ({ ...s, runs: s.runs.filter((r) => r !== runId) })) : null));
+  return change((list) =>
+    list.some((s) => s.runs.includes(runId))
+      ? list.map((s) => ({ ...s, runs: s.runs.filter((r) => r !== runId) }))
+      : null,
+  );
 }

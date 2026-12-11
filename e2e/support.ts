@@ -14,9 +14,19 @@ export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export function wavFile(dir: string, seconds: number, name = 'audio.wav') {
   const pcm = Buffer.alloc(seconds * 32000);
   const h = Buffer.alloc(44);
-  h.write('RIFF', 0); h.writeUInt32LE(36 + pcm.length, 4); h.write('WAVE', 8); h.write('fmt ', 12); h.writeUInt32LE(16, 16);
-  h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(16000, 24); h.writeUInt32LE(32000, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34);
-  h.write('data', 36); h.writeUInt32LE(pcm.length, 40);
+  h.write('RIFF', 0);
+  h.writeUInt32LE(36 + pcm.length, 4);
+  h.write('WAVE', 8);
+  h.write('fmt ', 12);
+  h.writeUInt32LE(16, 16);
+  h.writeUInt16LE(1, 20);
+  h.writeUInt16LE(1, 22);
+  h.writeUInt32LE(16000, 24);
+  h.writeUInt32LE(32000, 28);
+  h.writeUInt16LE(2, 32);
+  h.writeUInt16LE(16, 34);
+  h.write('data', 36);
+  h.writeUInt32LE(pcm.length, 40);
   const file = path.join(dir, name);
   writeFileSync(file, Buffer.concat([h, pcm]));
   return file;
@@ -37,7 +47,11 @@ export class Fakes {
   /** 轉錄回說話者辨識：前半是 0 號、後半是 1 號 */
   diarize = false;
   text = '各位观众大家好，今天谈预算。接下来请候选人发言。';
-  candidates = [{ name: '林志明', number: 1 }, { name: '陳美玲', number: 2 }, { name: '張建國', number: 3 }];
+  candidates = [
+    { name: '林志明', number: 1 },
+    { name: '陳美玲', number: 2 },
+    { name: '張建國', number: 3 },
+  ];
   moderator = '王大明';
 
   async start() {
@@ -50,12 +64,32 @@ export class Fakes {
         if (req.url === '/audio') {
           this.audio.push(body);
           if (this.audioDelay) await sleep(this.audioDelay);
-          const words = [...this.text.replace(/[，。]/g, '')].map((word, i) => ({ word, start: i * 0.2, end: i * 0.2 + 0.18 }));
+          const words = [...this.text.replace(/[，。]/g, '')].map((word, i) => ({
+            word,
+            start: i * 0.2,
+            end: i * 0.2 + 0.18,
+          }));
           const half = Math.floor(words.length / 2);
           const segments = this.diarize
             ? [
-                { speaker: 0, start: 0, end: words[half - 1].end, text: words.slice(0, half).map((w) => w.word).join('') },
-                { speaker: 1, start: words[half].start, end: words.at(-1)!.end, text: words.slice(half).map((w) => w.word).join('') },
+                {
+                  speaker: 0,
+                  start: 0,
+                  end: words[half - 1].end,
+                  text: words
+                    .slice(0, half)
+                    .map((w) => w.word)
+                    .join(''),
+                },
+                {
+                  speaker: 1,
+                  start: words[half].start,
+                  end: words.at(-1)!.end,
+                  text: words
+                    .slice(half)
+                    .map((w) => w.word)
+                    .join(''),
+                },
               ]
             : undefined;
           return res.end(JSON.stringify({ text: this.text, words, segments, usage: { seconds: 8, cost: 0.002 } }));
@@ -66,7 +100,21 @@ export class Fakes {
           this.summaries.push(user);
           if (this.summaryDelay) await sleep(this.summaryDelay);
           const first = /^(s\d+)\|/m.exec(user)?.[1];
-          return res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ directions: [{ title: '交通', ideas: [{ text: '興建捷運綠線', sentenceIds: first ? [first] : [] }] }] }) } }] }));
+          return res.end(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content: JSON.stringify({
+                      directions: [
+                        { title: '交通', ideas: [{ text: '興建捷運綠線', sentenceIds: first ? [first] : [] }] },
+                      ],
+                    }),
+                  },
+                },
+              ],
+            }),
+          );
         }
         // 找回應的連線：每個單位都沒有連線（請求的最後一段是「…小段 2 到 9；給的單位開頭是 2、5。」）。沒有討論線，所以不會有標題的請求
         if (String(body.messages?.[0]?.content ?? '').includes('每一段話是對著哪一段話說的')) {
@@ -74,17 +122,39 @@ export class Fakes {
           this.links.push(parts.at(-1)!.text);
           const m = /小段 (\d+) 到 (\d+)；給的單位開頭是 (.+)。$/.exec(parts.at(-1)!.text);
           const starts = m ? m[3].split('、').map(Number) : [];
-          const units = starts.map((from, k) => ({ from, to: (starts[k + 1] ?? Number(m![2]) + 1) - 1, replies: [], asks: false, setup: null }));
-          return res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ units }) } }], usage: { cost: 0.001 } }));
+          const units = starts.map((from, k) => ({
+            from,
+            to: (starts[k + 1] ?? Number(m![2]) + 1) - 1,
+            replies: [],
+            asks: false,
+            setup: null,
+          }));
+          return res.end(
+            JSON.stringify({ choices: [{ message: { content: JSON.stringify({ units }) } }], usage: { cost: 0.001 } }),
+          );
         }
         // 切分單位、講者模型、複查、討論點：最小但能用的答案（和沒有模型時的結果一樣）
         const basic = basicAnswer(body.messages ?? []);
-        if (basic) return res.end(JSON.stringify({ choices: [{ message: { content: basic } }], usage: { cost: 0.001 } }));
+        if (basic)
+          return res.end(JSON.stringify({ choices: [{ message: { content: basic } }], usage: { cost: 0.001 } }));
         // 不認得的請求：大聲失敗，不要拿候選人名單隨便回答
-        if (stepOf(body.messages ?? []) !== 'candidates') return res.writeHead(500).end(JSON.stringify({ error: { message: `假的 OpenRouter 不認得這個請求：${String(body.messages?.[0]?.content ?? '').slice(0, 40)}` } }));
+        if (stepOf(body.messages ?? []) !== 'candidates')
+          return res.writeHead(500).end(
+            JSON.stringify({
+              error: {
+                message: `假的 OpenRouter 不認得這個請求：${String(body.messages?.[0]?.content ?? '').slice(0, 40)}`,
+              },
+            }),
+          );
         this.chat.push(body.messages?.at(-1)?.content ?? '');
         if (this.chatDelay) await sleep(this.chatDelay);
-        res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ candidates: this.candidates, moderator: this.moderator }) } }] }));
+        res.end(
+          JSON.stringify({
+            choices: [
+              { message: { content: JSON.stringify({ candidates: this.candidates, moderator: this.moderator }) } },
+            ],
+          }),
+        );
       });
     });
     await new Promise<void>((r) => this.server.listen(0, '127.0.0.1', r));
@@ -106,10 +176,16 @@ export class Fakes {
   }
 }
 
-export const META = { title: '新港市長候選人政見發表會', description: '候選人：1號林志明、2號陳美玲、3號張建國；主持人：王大明\n0:02 林志明\n0:05 陳美玲' };
+export const META = {
+  title: '新港市長候選人政見發表會',
+  description: '候選人：1號林志明、2號陳美玲、3號張建國；主持人：王大明\n0:02 林志明\n0:05 陳美玲',
+};
 
 // 啟動網站：假的 OpenRouter、測試音訊、固定的影片標題與說明；資料放在暫存資料夾
-export async function startSite(fakes: Fakes, { seconds = 8, env = {} }: { seconds?: number; env?: Record<string, string> } = {}): Promise<RunningApp & { dataDir: string }> {
+export async function startSite(
+  fakes: Fakes,
+  { seconds = 8, env = {} }: { seconds?: number; env?: Record<string, string> } = {},
+): Promise<RunningApp & { dataDir: string }> {
   const tmp = mkdtempSync(path.join(tmpdir(), 'debate-e2e-'));
   const dataDir = path.join(tmp, 'data');
   const app = await startApp({
@@ -153,14 +229,17 @@ export async function stubYouTube(page: Page) {
         window.YT = { Player };
         setTimeout(() => window.onYouTubeIframeAPIReady?.(), 0);
       })();`,
-    })
+    }),
   );
 }
 
 export const consoleErrors = (page: Page) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => m.type() === 'error' && !/Failed to load resource|fonts\.g/.test(m.text()) && errors.push(m.text()));
+  page.on(
+    'console',
+    (m) => m.type() === 'error' && !/Failed to load resource|fonts\.g/.test(m.text()) && errors.push(m.text()),
+  );
   return errors;
 };
 

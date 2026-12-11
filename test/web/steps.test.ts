@@ -2,12 +2,23 @@
 import { expect, test } from 'vitest';
 import { defaultStep, parseStep, redoWarning, STAGE_LABEL, STEP_LABEL, stepStates } from '#lib/web/util.ts';
 
-const run = (s: Record<string, string>) => ({ stages: Object.fromEntries(Object.entries(s).map(([k, v]) => [k, { status: v }])) });
+const run = (s: Record<string, string>) => ({
+  stages: Object.fromEntries(Object.entries(s).map(([k, v]) => [k, { status: v }])),
+});
 const done = (...k: string[]) => Object.fromEntries(k.map((x) => [x, 'done']));
-const view = (r: ReturnType<typeof run> | undefined, open: Parameters<typeof stepStates>[1] = null) => stepStates(r, open).map((s) => `${s.id}:${s.open ? 'open' : s.done ? 'done' : 'todo'}${s.overlay ? `/${s.overlay}` : ''}`);
+const view = (r: ReturnType<typeof run> | undefined, open: Parameters<typeof stepStates>[1] = null) =>
+  stepStates(r, open).map(
+    (s) => `${s.id}:${s.open ? 'open' : s.done ? 'done' : 'todo'}${s.overlay ? `/${s.overlay}` : ''}`,
+  );
 
 test('five steps in order with the new names', () => {
-  expect(stepStates(undefined).map((s) => s.label)).toEqual(['影片來源', '講者與段落', '切分單位', '逐句分類', '政見摘要']);
+  expect(stepStates(undefined).map((s) => s.label)).toEqual([
+    '影片來源',
+    '講者與段落',
+    '切分單位',
+    '逐句分類',
+    '政見摘要',
+  ]);
   expect(STEP_LABEL.speakers).toBe('講者與段落');
   expect(STAGE_LABEL.speakers).toBe('講者與段落');
   expect(STEP_LABEL.units).toBe('切分單位');
@@ -17,23 +28,51 @@ test('five steps in order with the new names', () => {
 });
 
 test('each step takes the state of the recorded step of the same name', () => {
-  expect(view(run(done('transcript', 'speakers', 'units', 'analysis')))).toEqual(['source:done', 'speakers:done', 'units:done', 'analysis:done', 'summary:todo']);
-  expect(view(run(done('transcript', 'speakers')))).toEqual(['source:done', 'speakers:done', 'units:todo', 'analysis:todo', 'summary:todo']);
+  expect(view(run(done('transcript', 'speakers', 'units', 'analysis')))).toEqual([
+    'source:done',
+    'speakers:done',
+    'units:done',
+    'analysis:done',
+    'summary:todo',
+  ]);
+  expect(view(run(done('transcript', 'speakers')))).toEqual([
+    'source:done',
+    'speakers:done',
+    'units:todo',
+    'analysis:todo',
+    'summary:todo',
+  ]);
 });
 
 test('the open step is marked open and keeps its own done state out of the way', () => {
-  expect(view(run(done('transcript', 'speakers', 'units', 'analysis', 'summary')), 'speakers')).toEqual(['source:done', 'speakers:open', 'units:done', 'analysis:done', 'summary:done']);
+  expect(view(run(done('transcript', 'speakers', 'units', 'analysis', 'summary')), 'speakers')).toEqual([
+    'source:done',
+    'speakers:open',
+    'units:done',
+    'analysis:done',
+    'summary:done',
+  ]);
 });
 
 test('a running or failed step has an overlay', () => {
   expect(view(run({ ...done('transcript', 'speakers'), units: 'running' }))[2]).toBe('units:todo/running');
-  expect(view(run({ ...done('transcript', 'speakers', 'units'), analysis: 'running' }))).toEqual(['source:done', 'speakers:done', 'units:done', 'analysis:todo/running', 'summary:todo']);
+  expect(view(run({ ...done('transcript', 'speakers', 'units'), analysis: 'running' }))).toEqual([
+    'source:done',
+    'speakers:done',
+    'units:done',
+    'analysis:todo/running',
+    'summary:todo',
+  ]);
   expect(view(run({ ...done('transcript', 'speakers', 'units'), analysis: 'failed' }))[3]).toBe('analysis:todo/failed');
-  expect(view(run({ ...done('transcript', 'speakers', 'units', 'analysis'), summary: 'running' }))[4]).toBe('summary:todo/running');
+  expect(view(run({ ...done('transcript', 'speakers', 'units', 'analysis'), summary: 'running' }))[4]).toBe(
+    'summary:todo/running',
+  );
 });
 
 test('the step states have no redo flag: redo is in each step card, not in the banner', () => {
-  expect(stepStates(run(done('transcript', 'speakers', 'units', 'analysis', 'summary'))).some((s) => 'redo' in s)).toBe(false);
+  expect(stepStates(run(done('transcript', 'speakers', 'units', 'analysis', 'summary'))).some((s) => 'redo' in s)).toBe(
+    false,
+  );
 });
 
 test('redo of the video source always asks; redo of 講者與段落 asks only when a later step is done', () => {

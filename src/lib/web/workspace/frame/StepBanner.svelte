@@ -6,7 +6,16 @@
   let { steps, onPick }: { steps: StepState[]; onPick?: (id: StepId) => void } = $props();
 
   // 給讀螢幕的人的狀態（畫面上不顯示文字）
-  const speak = (st: StepState) => (st.overlay === 'failed' ? '失敗' : st.overlay === 'running' ? '進行中' : st.done ? '已完成' : st.open ? '現在這一步' : '還沒做');
+  const speak = (st: StepState) =>
+    st.overlay === 'failed'
+      ? '失敗'
+      : st.overlay === 'running'
+        ? '進行中'
+        : st.done
+          ? '已完成'
+          : st.open
+            ? '現在這一步'
+            : '還沒做';
 </script>
 
 <nav class="banner" id="step-banner" aria-label="分析步驟">

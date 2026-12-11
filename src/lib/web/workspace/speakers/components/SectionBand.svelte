@@ -34,10 +34,22 @@
   const time = (i: number) => cues[i]?.start ?? 0;
   const endTime = (to: number) => cues[to]?.end ?? total;
   const short = (text: string, n: number) => (text.length > n ? `${text.slice(0, n)}…` : text);
-  const opening = (r: { from: number; to: number }) => short(cues.slice(r.from, r.to + 1).map((c) => c.text.trim()).join(''), 28);
+  const opening = (r: { from: number; to: number }) =>
+    short(
+      cues
+        .slice(r.from, r.to + 1)
+        .map((c) => c.text.trim())
+        .join(''),
+      28,
+    );
 
   function setKind(k: number, kind: SectionKind | null) {
-    onChange(sectionsFromTurns(rows, kinds.map((x, n) => (n === k ? kind : x))));
+    onChange(
+      sectionsFromTurns(
+        rows,
+        kinds.map((x, n) => (n === k ? kind : x)),
+      ),
+    );
   }
   // 點這一行（選單和按鈕以外的地方）：跳到逐字稿的這一句
   function clickRow(e: MouseEvent, from: number) {

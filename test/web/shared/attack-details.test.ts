@@ -7,16 +7,53 @@ import Stats from '#lib/web/shared/components/Stats.svelte';
 import type { Candidate } from '#lib/definition/type/speaker.ts';
 import type { Label, Sentence } from '#lib/definition/type/unit.ts';
 
-const candidates: Candidate[] = [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: 2, name: '乙' }, { id: 'c3', number: 3, name: '丙' }];
-const sent = (id: string, idx: number, speaker: string, start: number, text: string): Sentence => ({ id, idx, speaker, start, end: start + 3, text, cue: idx });
-const lab = (id: string, fn: string, target = 'none'): [string, Label] => [id, { id, function: fn, functionConfidence: 0.9, functionProbs: {}, topic: 'policy', topicConfidence: 0.9, target, targetConfidence: 0.9, defenseType: fn === 'defense' ? 'denial' : 'not_defense', defenseConfidence: 0.9 }];
+const candidates: Candidate[] = [
+  { id: 'c1', number: 1, name: '甲' },
+  { id: 'c2', number: 2, name: '乙' },
+  { id: 'c3', number: 3, name: '丙' },
+];
+const sent = (id: string, idx: number, speaker: string, start: number, text: string): Sentence => ({
+  id,
+  idx,
+  speaker,
+  start,
+  end: start + 3,
+  text,
+  cue: idx,
+});
+const lab = (id: string, fn: string, target = 'none'): [string, Label] => [
+  id,
+  {
+    id,
+    function: fn,
+    functionConfidence: 0.9,
+    functionProbs: {},
+    topic: 'policy',
+    topicConfidence: 0.9,
+    target,
+    targetConfidence: 0.9,
+    defenseType: fn === 'defense' ? 'denial' : 'not_defense',
+    defenseConfidence: 0.9,
+  },
+];
 
 // 乙攻擊甲兩次（a1 有兩句回應，a2 沒有）、攻擊非候選人一次；丙只有自我宣揚
 const sentences = [
-  sent('a1', 0, 'c2', 10, '乙的第一次攻擊'), sent('d1', 1, 'c1', 12, '甲的第一句回應'), sent('d2', 2, 'c1', 14, '甲的第二句回應'),
-  sent('a2', 3, 'c2', 20, '乙的第二次攻擊'), sent('x1', 4, 'c2', 30, '乙攻擊政府'), sent('n1', 5, 'c3', 40, '丙談政見'),
+  sent('a1', 0, 'c2', 10, '乙的第一次攻擊'),
+  sent('d1', 1, 'c1', 12, '甲的第一句回應'),
+  sent('d2', 2, 'c1', 14, '甲的第二句回應'),
+  sent('a2', 3, 'c2', 20, '乙的第二次攻擊'),
+  sent('x1', 4, 'c2', 30, '乙攻擊政府'),
+  sent('n1', 5, 'c3', 40, '丙談政見'),
 ];
-const labels = new SvelteMap<string, Label>([lab('a1', 'attack', 'c1'), lab('d1', 'defense'), lab('d2', 'defense'), lab('a2', 'attack', 'c1'), lab('x1', 'attack', 'other_actor'), lab('n1', 'acclaim')]);
+const labels = new SvelteMap<string, Label>([
+  lab('a1', 'attack', 'c1'),
+  lab('d1', 'defense'),
+  lab('d2', 'defense'),
+  lab('a2', 'attack', 'c1'),
+  lab('x1', 'attack', 'other_actor'),
+  lab('n1', 'acclaim'),
+]);
 const parents: Record<string, string> = { d1: 'a1', d2: 'a1' };
 const repliesTo = (id: string) => Object.keys(parents).filter((k) => parents[k] === id);
 
@@ -32,7 +69,19 @@ beforeEach(() => {
   seeks = [];
   fetchSpy = vi.fn(() => Promise.reject(new Error('no network')));
   vi.stubGlobal('fetch', fetchSpy);
-  comp = mount(Stats, { target, props: { analysis: viewOf({ candidates, units: sentences, labels, eff: (id: string) => overrides.get(id) ?? labels.get(id)?.function, repliesTo }), onSeek: (t: number) => seeks.push(t) } });
+  comp = mount(Stats, {
+    target,
+    props: {
+      analysis: viewOf({
+        candidates,
+        units: sentences,
+        labels,
+        eff: (id: string) => overrides.get(id) ?? labels.get(id)?.function,
+        repliesTo,
+      }),
+      onSeek: (t: number) => seeks.push(t),
+    },
+  });
   flushSync();
 });
 afterEach(() => {
@@ -58,7 +107,10 @@ test('the first cell with attacks is selected at the start and the panel shows i
 });
 
 test('only cells with attacks are controls; zero cells and the diagonal are not', () => {
-  expect([...target.querySelectorAll('[data-cell]')].map((b) => b.getAttribute('data-cell'))).toEqual(['c2:c1', 'c2:other_actor']);
+  expect([...target.querySelectorAll('[data-cell]')].map((b) => b.getAttribute('data-cell'))).toEqual([
+    'c2:c1',
+    'c2:other_actor',
+  ]);
   expect(target.querySelectorAll('.cell.zero').length).toBe(7);
   click('.cell.zero');
   expect(q('[data-cell="c2:c1"]').getAttribute('aria-pressed')).toBe('true'); // 沒有變

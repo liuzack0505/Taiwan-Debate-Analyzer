@@ -39,8 +39,19 @@ test('start finds the candidates once per address; a new address drops what was 
 });
 
 test('the candidate rows are sent trimmed, without empty names, with a missing number as null', () => {
-  form.pre = { url: 'u', rows: [{ name: ' 甲 ', number: '2' }, { name: '', number: 3 }, { name: '乙', number: '' }], moderator: '' };
-  expect(form.preCandidates()).toEqual([{ name: '甲', number: 2 }, { name: '乙', number: null }]);
+  form.pre = {
+    url: 'u',
+    rows: [
+      { name: ' 甲 ', number: '2' },
+      { name: '', number: 3 },
+      { name: '乙', number: '' },
+    ],
+    moderator: '',
+  };
+  expect(form.preCandidates()).toEqual([
+    { name: '甲', number: 2 },
+    { name: '乙', number: null },
+  ]);
 });
 
 test('transcribe shows the job running first, marks the redone run after the list is read, then opens the run', async () => {

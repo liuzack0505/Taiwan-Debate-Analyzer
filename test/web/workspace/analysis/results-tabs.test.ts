@@ -15,23 +15,57 @@ const { parseTab } = await import('#lib/web/util.ts');
 
 const texts = ['請問捷運的錢從哪裡來？', '中央會補助。', '我的對手說錯了。', '我沒有說錯。'];
 const speakers = ['c1', 'c2', 'c1', 'c2'];
-const units: Sentence[] = texts.map((text, idx) => ({ id: `s${idx}`, idx, speaker: speakers[idx], start: idx * 30, end: idx * 30 + 20, text, cue: idx }));
-const lab = (id: string, conf: number): Label => ({ id, function: 'acclaim', functionConfidence: conf, functionProbs: {}, topic: 'policy', topicConfidence: 0.9, target: 'none', targetConfidence: 0.9, defenseType: 'not_defense', defenseConfidence: 0.9 });
+const units: Sentence[] = texts.map((text, idx) => ({
+  id: `s${idx}`,
+  idx,
+  speaker: speakers[idx],
+  start: idx * 30,
+  end: idx * 30 + 20,
+  text,
+  cue: idx,
+}));
+const lab = (id: string, conf: number): Label => ({
+  id,
+  function: 'acclaim',
+  functionConfidence: conf,
+  functionProbs: {},
+  topic: 'policy',
+  topicConfidence: 0.9,
+  target: 'none',
+  targetConfidence: 0.9,
+  defenseType: 'not_defense',
+  defenseConfidence: 0.9,
+});
 
 let target: HTMLElement;
 let c: ReturnType<typeof mount> | null = null;
 beforeAll(() => {
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterAll(() => vi.unstubAllGlobals());
 beforeEach(() => {
   goto.mockClear();
-  vi.stubGlobal('fetch', vi.fn(async () => new Response('{"ok":true}', { status: 200, headers: { 'content-type': 'application/json' } })));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('{"ok":true}', { status: 200, headers: { 'content-type': 'application/json' } })),
+  );
   app.runId = 'r1';
   app.view = 'run';
-  app.assignment.candidates = [{ id: 'c1', number: 1, name: '林志明' }, { id: 'c2', number: 2, name: '陳美玲' }] as typeof app.assignment.candidates;
-  app.config = { lowConfidence: 0.5, labels: { function: FUNCTION_LABELS, section: SECTION_LABELS } } as unknown as typeof app.config;
+  app.assignment.candidates = [
+    { id: 'c1', number: 1, name: '林志明' },
+    { id: 'c2', number: 2, name: '陳美玲' },
+  ] as typeof app.assignment.candidates;
+  app.config = {
+    lowConfidence: 0.5,
+    labels: { function: FUNCTION_LABELS, section: SECTION_LABELS },
+  } as unknown as typeof app.config;
   app.results.sentences = units;
   app.results.labels.clear();
   units.forEach((u, i) => app.results.labels.set(u.id, lab(u.id, i === 3 ? 0.3 : 0.9)));
@@ -41,7 +75,10 @@ beforeEach(() => {
   app.results.links.set('s1', { replies: [{ unit: 's0', spans: [] }] });
   app.results.links.set('s2', {});
   app.results.links.set('s3', { replies: [{ unit: 's2', spans: [] }] });
-  app.results.points = [{ id: 'p1', title: '捷運的經費', units: ['s0', 's1'] }, { id: 'p2', title: '誰說錯了', units: ['s2', 's3'] }];
+  app.results.points = [
+    { id: 'p1', title: '捷運的經費', units: ['s0', 's1'] },
+    { id: 'p2', title: '誰說錯了', units: ['s2', 's3'] },
+  ];
   app.resultsTab = 'stats';
   app.filter.low = false;
   target = document.createElement('div');
@@ -56,7 +93,10 @@ afterEach(() => {
 });
 const q = (s: string) => target.querySelector<HTMLElement>(s)!;
 const all = (s: string) => [...target.querySelectorAll<HTMLElement>(s)];
-const selected = () => all('[role="tab"]').filter((t) => t.getAttribute('aria-selected') === 'true').map((t) => t.dataset.tab);
+const selected = () =>
+  all('[role="tab"]')
+    .filter((t) => t.getAttribute('aria-selected') === 'true')
+    .map((t) => t.dataset.tab);
 
 test('three tabs in order; the statistics show first and only the selected tab shows its content', () => {
   expect(all('[role="tab"]').map((t) => t.textContent!.replace(/\s+/g, ''))).toEqual(['統計', '單位', '討論點2']);

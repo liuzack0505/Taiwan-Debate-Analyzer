@@ -6,7 +6,18 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { hasSentencePunctuation } from '#lib/rule/segment.ts';
 import { candidateLabels, speakerName } from '#lib/rule/candidates.ts';
-import { analysedUnits, speakerCues, type AnalysisFile, type AnalysisMeta, type AnalysisSettings, type FailedTurn, type SavedRun, type SpeakersFile, type TranscriptFile, type UnitSplitInfo } from '#lib/rule/saved-run.ts';
+import {
+  analysedUnits,
+  speakerCues,
+  type AnalysisFile,
+  type AnalysisMeta,
+  type AnalysisSettings,
+  type FailedTurn,
+  type SavedRun,
+  type SpeakersFile,
+  type TranscriptFile,
+  type UnitSplitInfo,
+} from '#lib/rule/saved-run.ts';
 import type { Cue } from '#lib/definition/type/cue.ts';
 import type { Run } from '#lib/definition/type/run.ts';
 import type { Candidate } from '#lib/definition/type/speaker.ts';
@@ -19,7 +30,17 @@ import { mockLinks } from './mock.ts';
 import { issuePoints, plainPoints } from './discussion-points.ts';
 import { buildClassifyQuestions, CONTEXT_AFTER, CONTEXT_BEFORE } from './questions.ts';
 import { applyLabelRecheck, canRecheck, lowFields, recheckAll, recheckModel, type RecheckItem } from './recheck.ts';
-import { canExchange, exchangeConcurrency, exchangeIndex, exchangeModel, exchangeTranscript, exchangeTurn, roleName, unitTranscript, type ExchangeTurn } from './exchange-pass.ts';
+import {
+  canExchange,
+  exchangeConcurrency,
+  exchangeIndex,
+  exchangeModel,
+  exchangeTranscript,
+  exchangeTurn,
+  roleName,
+  unitTranscript,
+  type ExchangeTurn,
+} from './exchange-pass.ts';
 import * as runs from '../runs.ts';
 
 export { candidateLabels, type AnalysisSettings, type FailedTurn };
@@ -50,7 +71,14 @@ export interface Built {
   who: string[];
 }
 
-export function buildItems({ transcript, speakers, groups, minChars, contextBefore = CONTEXT_BEFORE, contextAfter = CONTEXT_AFTER }: BuildInput): Built {
+export function buildItems({
+  transcript,
+  speakers,
+  groups,
+  minChars,
+  contextBefore = CONTEXT_BEFORE,
+  contextAfter = CONTEXT_AFTER,
+}: BuildInput): Built {
   const cands = candidateLabels(speakers.candidates || []);
   const { cues, who } = speakerCues(transcript, speakers);
   const sents = analysedUnits({ cues, who, groups, minChars });
@@ -65,7 +93,9 @@ export function buildItems({ transcript, speakers, groups, minChars, contextBefo
       context: sents.slice(Math.max(0, s.idx - contextBefore), s.idx).map((p) => `${name(p.speaker)}：${p.text}`),
       contextAfter: sents.slice(s.idx + 1, s.idx + 1 + contextAfter).map((p) => `${name(p.speaker)}：${p.text}`),
     }));
-  const fingerprint = createHash('sha1').update(JSON.stringify(items.map((i) => [i.id, i.speakerId, i.text]))).digest('hex');
+  const fingerprint = createHash('sha1')
+    .update(JSON.stringify(items.map((i) => [i.id, i.speakerId, i.text])))
+    .digest('hex');
   return { cands, sents, items, fingerprint, name, cues, who };
 }
 
@@ -86,31 +116,58 @@ interface JobInput {
   savedMeta?: { mode?: string; model?: string };
 }
 
-async function runJob({ job, cfg, labels, tokens, mode, groups, split, source, done, savedMeta }: JobInput): Promise<void> {
+async function runJob({
+  job,
+  cfg,
+  labels,
+  tokens,
+  mode,
+  groups,
+  split,
+  source,
+  done,
+  savedMeta,
+}: JobInput): Promise<void> {
   const { signal } = job;
   // 單位在「切分單位」那一步就切好了（startAnalysis 從 units.json 拿分組）；分析只依單位分類
-  const { cands, sents, items, fingerprint, cues } = buildItems({ ...source, groups, minChars: cfg.minUnitChars, contextBefore: cfg.contextBefore, contextAfter: cfg.contextAfter });
+  const { cands, sents, items, fingerprint, cues } = buildItems({
+    ...source,
+    groups,
+    minChars: cfg.minUnitChars,
+    contextBefore: cfg.contextBefore,
+    contextAfter: cfg.contextAfter,
+  });
   const BATCH = cfg.batch;
   const jev = { signal, model: cfg.jevModel, concurrency: cfg.concurrency };
   const candPayload = cands.map(({ id, number, name: n, label }) => ({ id, number, name: n, label }));
-  const meta: AnalysisMeta = { mode: savedMeta?.mode ?? mode, model: savedMeta?.model, tokens, at: undefined, exchangeModel: cfg.exchangeModel, modelCost: done?.modelCost ?? 0, exchangeFailed: done?.exchangeFailed ?? [] };
+  const meta: AnalysisMeta = {
+    mode: savedMeta?.mode ?? mode,
+    model: savedMeta?.model,
+    tokens,
+    at: undefined,
+    exchangeModel: cfg.exchangeModel,
+    modelCost: done?.modelCost ?? 0,
+    exchangeFailed: done?.exchangeFailed ?? [],
+  };
   // 回應的階段：每個單位的連線和討論點。只存連線；討論線的單位從連線算（rule/exchanges.ts）
   const links = new Map<string, UnitLink>(done?.links ?? []);
   // 討論點：有這個欄位（空的也算）就是做完了，接續時不再問
   let points: Point[] | null = done?.points ?? null;
-  const body = (complete: boolean) => (cur: AnalysisFile | null): AnalysisFile => ({
-    labels: [...labels.entries()],
-    overrides: cur?.overrides ?? [], // 使用者中途改的類別不會被蓋掉
-    edits: cur?.edits ?? {}, // 改的細節也一樣
-    meta: { ...meta, at: new Date().toISOString() },
-    complete,
-    fingerprint,
-    settings: cfg,
-    groups,
-    ...(split ? { split } : {}),
-    links: [...links.entries()],
-    ...(points ? { points } : {}),
-  });
+  const body =
+    (complete: boolean) =>
+    (cur: AnalysisFile | null): AnalysisFile => ({
+      labels: [...labels.entries()],
+      overrides: cur?.overrides ?? [], // 使用者中途改的類別不會被蓋掉
+      edits: cur?.edits ?? {}, // 改的細節也一樣
+      meta: { ...meta, at: new Date().toISOString() },
+      complete,
+      fingerprint,
+      settings: cfg,
+      groups,
+      ...(split ? { split } : {}),
+      links: [...links.entries()],
+      ...(points ? { points } : {}),
+    });
   // 這一步被重設了（前面的步驟重做）：不再寫任何東西，工作結束
   const save = async () => {
     if (!(await job.save(body(false)))) throw new JobStopped();
@@ -141,7 +198,11 @@ async function runJob({ job, cfg, labels, tokens, mode, groups, split, source, d
 
   // 複查：Jev 信心低於門檻的答案，由複查模型讀整場逐字稿重選（沒有複查模型就跳過）
   const low = cfg.lowConfidence;
-  const recheckPass = async (phase: string, list: RecheckItem[], apply: (id: string, answers: Record<string, string>) => void) => {
+  const recheckPass = async (
+    phase: string,
+    list: RecheckItem[],
+    apply: (id: string, answers: Record<string, string>) => void,
+  ) => {
     if (!cfg.recheckModel || !list.length) return;
     signal.throwIfAborted();
     await job.progress(progressOf(phase, 0, Math.ceil(list.length / BATCH)));
@@ -165,7 +226,15 @@ async function runJob({ job, cfg, labels, tokens, mode, groups, split, source, d
     const fields = lowFields(l, low);
     if (!u || !fields.length) continue;
     const all = buildClassifyQuestions(u.speaker, cands);
-    labelItems.push({ id, state: { candidates: cands.map((c) => c.label), speaker: cands.find((c) => c.id === u.speaker)?.label ?? u.speaker, sentence: u.text }, questions: Object.fromEntries(fields.map((f) => [f.qid, all[f.qid]])) });
+    labelItems.push({
+      id,
+      state: {
+        candidates: cands.map((c) => c.label),
+        speaker: cands.find((c) => c.id === u.speaker)?.label ?? u.speaker,
+        sentence: u.text,
+      },
+      questions: Object.fromEntries(fields.map((f) => [f.qid, all[f.qid]])),
+    });
   }
   await recheckPass('recheck-labels', labelItems, (id, got) => {
     labels.set(id, applyLabelRecheck(labels.get(id)!, got));
@@ -186,10 +255,14 @@ async function runJob({ job, cfg, labels, tokens, mode, groups, split, source, d
     // 第一輪先單獨送（寫進快取）。一輪失敗（OpenRouter 自己重試之後還是不行）就停掉其他輪，分析失敗；
     // 做完的輪次已經存了，接續時只做剩下的。工作池等每一輪都停了才丟出錯誤，所以不會在失敗之後才寫
     await pool(todoTurns, { concurrency: cfg.exchangeConcurrency, warmFirst: true, signal }, async (t, turnSignal) => {
-      const r = await exchangeTurn(t, transcript, index, role(t.speaker), { signal: turnSignal, model: cfg.exchangeModel! });
+      const r = await exchangeTurn(t, transcript, index, role(t.speaker), {
+        signal: turnSignal,
+        model: cfg.exchangeModel!,
+      });
       meta.modelCost += r.cost;
       // 重問之後還是沒通過檢查的單位：連線不完整，記下是哪一輪，頁面會告訴使用者
-      if (r.bad.length) meta.exchangeFailed.push({ turn: index.turns.indexOf(t) + 1, speaker: t.speaker, units: r.bad });
+      if (r.bad.length)
+        meta.exchangeFailed.push({ turn: index.turns.indexOf(t) + 1, speaker: t.speaker, units: r.bad });
       // 別的輪失敗時已經回來的結果也存（花了錢）
       for (const [id, x] of r.links) links.set(id, x);
       await save();
@@ -204,10 +277,12 @@ async function runJob({ job, cfg, labels, tokens, mode, groups, split, source, d
     await job.progress(progressOf('points', 0, 1));
     if (!cfg.exchangeModel) points = plainPoints(view.tracks(), kept);
     else {
-      const r = await issuePoints(view.tracks(), kept, role, view.pointsAt, { signal, model: cfg.exchangeModel }).catch((e) => {
-        signal.throwIfAborted();
-        throw e;
-      });
+      const r = await issuePoints(view.tracks(), kept, role, view.pointsAt, { signal, model: cfg.exchangeModel }).catch(
+        (e) => {
+          signal.throwIfAborted();
+          throw e;
+        },
+      );
       meta.modelCost += r.cost;
       points = r.points;
     }
@@ -237,7 +312,18 @@ export class UnitsNotDone extends runs.RunError {
 }
 
 /** 設定頁現在的分析設定（minUnitChars 是設定頁的值；切好的單位有自己的字數時用單位的） */
-export const currentSettings = (): AnalysisSettings => ({ jevModel: jevModel(), concurrency: settingNum('JEV_CONCURRENCY'), batch: settingNum('ANALYSIS_BATCH'), contextBefore: settingNum('CONTEXT_BEFORE'), contextAfter: settingNum('CONTEXT_AFTER'), minUnitChars: settingNum('MIN_UNIT_CHARS'), exchangeModel: canExchange() ? exchangeModel() : null, exchangeConcurrency: exchangeConcurrency(), lowConfidence: settingNum('LOW_CONFIDENCE') / 100, recheckModel: canRecheck() ? recheckModel() : null });
+export const currentSettings = (): AnalysisSettings => ({
+  jevModel: jevModel(),
+  concurrency: settingNum('JEV_CONCURRENCY'),
+  batch: settingNum('ANALYSIS_BATCH'),
+  contextBefore: settingNum('CONTEXT_BEFORE'),
+  contextAfter: settingNum('CONTEXT_AFTER'),
+  minUnitChars: settingNum('MIN_UNIT_CHARS'),
+  exchangeModel: canExchange() ? exchangeModel() : null,
+  exchangeConcurrency: exchangeConcurrency(),
+  lowConfidence: settingNum('LOW_CONFIDENCE') / 100,
+  recheckModel: canRecheck() ? recheckModel() : null,
+});
 
 /**
  * 開始分析之前的所有決定：存好的檔案、模式和現在的設定 → 這次的計畫，或拒絕（RunError，409）。
@@ -245,7 +331,8 @@ export const currentSettings = (): AnalysisSettings => ({ jevModel: jevModel(), 
  */
 export function planAnalysis(got: SavedRun, mode: AnalysisMode, current: AnalysisSettings): AnalysisPlan {
   const st = got.run.stages;
-  if (st.transcript?.status !== 'done' || st.speakers?.status !== 'done' || !got.transcript || !got.speakers) throw new runs.RunError('請先完成抓字幕和切分講者', 409);
+  if (st.transcript?.status !== 'done' || st.speakers?.status !== 'done' || !got.transcript || !got.speakers)
+    throw new runs.RunError('請先完成抓字幕和切分講者', 409);
 
   // 重跑：分組來自「切分單位」這一步；接續和只重做回應：用這份分析存好的分組，單位和指紋才對得上
   const a = got.analysis;
@@ -268,7 +355,12 @@ export function planAnalysis(got: SavedRun, mode: AnalysisMode, current: Analysi
     mode === 'continue' && a?.settings
       ? a.settings
       : mode === 'exchanges' && a?.settings
-        ? { ...now, minUnitChars: a.settings.minUnitChars, contextBefore: a.settings.contextBefore, contextAfter: a.settings.contextAfter }
+        ? {
+            ...now,
+            minUnitChars: a.settings.minUnitChars,
+            contextBefore: a.settings.contextBefore,
+            contextAfter: a.settings.contextAfter,
+          }
         : now;
   // 重跑：分組來自「切分單位」這一步（每一輪都要有單位）
   if (mode === 'restart') {
@@ -277,19 +369,27 @@ export function planAnalysis(got: SavedRun, mode: AnalysisMode, current: Analysi
     groups = fromStep;
     split = { turns: plan.asked, fallback: plan.fallback, model: got.units?.model ?? null };
   }
-  const built = buildItems({ ...source, groups, minChars: cfg.minUnitChars, contextBefore: cfg.contextBefore, contextAfter: cfg.contextAfter });
+  const built = buildItems({
+    ...source,
+    groups,
+    minChars: cfg.minUnitChars,
+    contextBefore: cfg.contextBefore,
+    contextAfter: cfg.contextAfter,
+  });
   if (!built.items.length) throw new runs.RunError('沒有候選人的發言可以分析', 409);
 
   const labels = new Map<string, Label>();
   let tokens = 0;
   if (mode === 'continue') {
     if (!a?.groups || a.complete !== false) throw new runs.RunError('沒有可以接續的分析，請重跑', 409);
-    if (a.fingerprint !== built.fingerprint) throw new runs.RunError('逐字稿或講者切分和這份分析不一樣，無法接續，請重跑', 409);
+    if (a.fingerprint !== built.fingerprint)
+      throw new runs.RunError('逐字稿或講者切分和這份分析不一樣，無法接續，請重跑', 409);
     for (const [id, l] of a.labels) labels.set(id, l);
     tokens = a.meta?.tokens ?? 0;
   }
   if (mode === 'exchanges' && a) {
-    if (a.fingerprint !== built.fingerprint) throw new runs.RunError('逐字稿或講者切分和這份分析不一樣，無法只重做回應，請重新分析', 409);
+    if (a.fingerprint !== built.fingerprint)
+      throw new runs.RunError('逐字稿或講者切分和這份分析不一樣，無法只重做回應，請重新分析', 409);
     for (const [id, l] of a.labels) labels.set(id, l);
     const missing = built.items.filter((it) => !labels.has(it.id)).length;
     if (missing) throw new runs.RunError(`還有 ${missing} 句沒有分類，請先按「開始分析」接著分類`, 409);
@@ -297,7 +397,10 @@ export function planAnalysis(got: SavedRun, mode: AnalysisMode, current: Analysi
   }
 
   // 接續：存好的回應結果留著，只做還沒做的（段落的種類不影響回應的結果）
-  const done = mode === 'continue' && a ? { links: a.links, points: a.points, modelCost: a.meta?.modelCost, exchangeFailed: a.meta?.exchangeFailed } : undefined;
+  const done =
+    mode === 'continue' && a
+      ? { links: a.links, points: a.points, modelCost: a.meta?.modelCost, exchangeFailed: a.meta?.exchangeFailed }
+      : undefined;
   const savedMeta = keep && a?.meta ? { mode: a.meta.mode, model: a.meta.model } : undefined;
   return { cfg, labels, tokens, mode, groups: groups!, split, source, done, savedMeta, expected: built.items.length };
 }
@@ -320,7 +423,18 @@ export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?
         await job.reset('summary');
       }
       // 只重做回應：舊的回應結果先拿掉（分類、使用者的修正留著），取消之後就是一份可以接續的部分結果
-      if (mode === 'exchanges') await job.save((cur) => (cur ? { ...cur, complete: false, links: [], points: undefined, meta: { ...cur.meta, modelCost: 0, exchangeFailed: [] } } : undefined));
+      if (mode === 'exchanges')
+        await job.save((cur) =>
+          cur
+            ? {
+                ...cur,
+                complete: false,
+                links: [],
+                points: undefined,
+                meta: { ...cur.meta, modelCost: 0, exchangeFailed: [] },
+              }
+            : undefined,
+        );
       await job.progress(progressOf('classify', plan.labels.size, plan.expected));
     },
     work: (job) => runJob({ job, ...plan }),

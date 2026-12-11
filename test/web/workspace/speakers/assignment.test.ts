@@ -5,8 +5,19 @@ import { Assignment, type AssignmentHost } from '#lib/web/workspace/speakers/sta
 import { savedRunOf, speakersFile } from '../../../helpers/saved-run.ts';
 
 const cues = Array.from({ length: 6 }, (_, i) => ({ start: i * 5, end: i * 5 + 5, text: `第${i}句。` }));
-const candidates = [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: 2, name: '乙' }];
-const speakers = speakersFile({ candidates, speakers: ['mod', 'mod', 'c1', 'c1', 'c2', 'c2'], marks: [{ cue: 2, speaker: 'c1' }, { cue: 4, speaker: 'c2' }], sections: [{ from: 2, to: 3, kind: 'cross' }] });
+const candidates = [
+  { id: 'c1', number: 1, name: '甲' },
+  { id: 'c2', number: 2, name: '乙' },
+];
+const speakers = speakersFile({
+  candidates,
+  speakers: ['mod', 'mod', 'c1', 'c1', 'c2', 'c2'],
+  marks: [
+    { cue: 2, speaker: 'c1' },
+    { cue: 4, speaker: 'c2' },
+  ],
+  sections: [{ from: 2, to: 3, kind: 'cross' }],
+});
 
 let calls: string[];
 let busy: string | null;
@@ -35,14 +46,28 @@ afterEach(() => vi.useRealTimers());
 
 test('load restores the speakers of a saved run; without speakers everyone is the moderator; without a transcript all is cleared', () => {
   a.load(savedRunOf({ transcript: { cues }, speakers }));
-  expect([a.turnMarks.length, a.sections, a.split.state, a.canEdit, a.labelAt(3), a.labelAt(5)]).toEqual([2, [{ from: 2, to: 3, kind: 'cross' }], 'ok', true, 'c1', 'c2']);
+  expect([a.turnMarks.length, a.sections, a.split.state, a.canEdit, a.labelAt(3), a.labelAt(5)]).toEqual([
+    2,
+    [{ from: 2, to: 3, kind: 'cross' }],
+    'ok',
+    true,
+    'c1',
+    'c2',
+  ]);
   a.load(savedRunOf({ transcript: { cues } }));
   expect([a.speakers, a.turnMarks, a.split.state, a.canEdit]).toEqual([cues.map(() => 'mod'), [], 'idle', false]);
   a.load(savedRunOf({ transcript: { cues }, speakers }));
   const g = savedRunOf({});
   g.run.candidates = [{ id: 'c1', number: 1, name: '甲' }];
   a.load(g);
-  expect([a.rawCues, a.turnMarks, a.segments, a.sections, a.fixedSpeakers, a.candidates.map((c) => c.id)]).toEqual([[], [], [], null, null, ['c1']]);
+  expect([a.rawCues, a.turnMarks, a.segments, a.sections, a.fixedSpeakers, a.candidates.map((c) => c.id)]).toEqual([
+    [],
+    [],
+    [],
+    null,
+    null,
+    ['c1'],
+  ]);
 });
 
 test('the sample keeps its own speakers and cannot be edited', () => {
@@ -83,7 +108,10 @@ test('deleting a candidate gives their marks to the moderator; a new candidate g
   a.saveCandidate(null, '丙', null);
   expect(a.candidates.at(-1)).toEqual({ id: 'c3', number: 3, name: '丙' });
   a.deleteCandidate('c2');
-  expect(a.turnMarks).toEqual([{ cue: 2, speaker: 'c1' }, { cue: 4, speaker: 'mod' }]);
+  expect(a.turnMarks).toEqual([
+    { cue: 2, speaker: 'c1' },
+    { cue: 4, speaker: 'mod' },
+  ]);
 });
 
 test('analysisSpeakers marks the skipped cues as trimmed', () => {

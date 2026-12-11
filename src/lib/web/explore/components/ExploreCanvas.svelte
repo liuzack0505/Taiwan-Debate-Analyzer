@@ -144,7 +144,12 @@
       return;
     }
     const t = e.target as Element;
-    if (!t.closest('[data-unit], [data-point-unit], [data-idea], [data-edge], button, a, select, input, label, summary, [role="button"]')) onBackground();
+    if (
+      !t.closest(
+        '[data-unit], [data-point-unit], [data-idea], [data-edge], button, a, select, input, label, summary, [role="button"]',
+      )
+    )
+      onBackground();
   }
 </script>
 

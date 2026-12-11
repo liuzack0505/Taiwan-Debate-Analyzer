@@ -33,22 +33,31 @@ test('units start only at the saved cues or at a speaker change, and cover every
       ['c1', '我剛剛問的幾個實際案例你都沒有回答，'], // 一句的前半：評論
       ['c1', '而且雙導師制度需要多少導師你知道嗎？'], // 一句的後半：新的問題
       ['c2', '好，我來回答這兩個問題。'], // 「好，」太短，併進同一輪的下一個單位
-    ]
+    ],
   );
   assert.equal(units.map((u) => u.text).join(''), cues.map((c) => c.text).join(''));
-  assert.deepEqual(units.map((u) => u.id), ['s0', 's1', 's2', 's3', 's4']);
+  assert.deepEqual(
+    units.map((u) => u.id),
+    ['s0', 's1', 's2', 's3', 's4'],
+  );
   assert.deepEqual([units[0].start, units[0].end, units[0].cue], [0, 6, 0]);
 });
 
 test('a speaker change always ends a unit, even with no saved start there', () => {
   const units = buildSentences(cues, who, { version: 4, groups: [0] });
-  assert.deepEqual(units.map((u) => u.speaker), ['c1', 'c2']);
+  assert.deepEqual(
+    units.map((u) => u.speaker),
+    ['c1', 'c2'],
+  );
 });
 
 test('a short unit merges into the next unit of the same turn, or the previous one at the end of a turn', () => {
   const short = [cue(0, '第一個重點講得很清楚很完整。'), cue(1, '對。'), cue(2, '這是別人。')];
   const units = buildSentences(short, ['c1', 'c1', 'c2'], { version: 4, groups: [0, 1, 2] });
-  assert.deepEqual(units.map((u) => u.text), ['第一個重點講得很清楚很完整。對。', '這是別人。']);
+  assert.deepEqual(
+    units.map((u) => u.text),
+    ['第一個重點講得很清楚很完整。對。', '這是別人。'],
+  );
   assert.ok(MIN_UNIT_CHARS > 2);
 });
 
@@ -63,7 +72,10 @@ test('the groups saved from a build rebuild the same units (browser and server b
 });
 
 test('version 3 cuts the starting sentences at strong punctuation or a speaker change', () => {
-  const sample = JSON.parse(readFileSync(new URL('../../static/sample.json', import.meta.url), 'utf8')) as { cues: Cue[]; speakers: string[] };
+  const sample = JSON.parse(readFileSync(new URL('../../static/sample.json', import.meta.url), 'utf8')) as {
+    cues: Cue[];
+    speakers: string[];
+  };
   const v3 = buildSentences(sample.cues, sample.speakers, { version: 3 });
   assert.ok(v3.length > 10);
   assert.ok(v3.slice(0, -1).every((s, i) => /[。？！]["”’」』）)]*$/.test(s.text) || v3[i + 1].speaker !== s.speaker));

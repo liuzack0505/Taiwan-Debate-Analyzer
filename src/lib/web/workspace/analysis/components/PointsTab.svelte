@@ -8,7 +8,12 @@
   // 點了圖上的一個方塊或一條線，左邊那一欄換成「回應的是」：它回應的單位（全文，被回應的那幾句標出來，放不下就在這一欄裡捲）；取消選擇就換回清單。
   // 這個分頁是唯讀的（線、討論線、標題都不能改）。資料在 analysis；時間按鈕只回報 onSeek，
   // 有 onRedo 才顯示「只重做交鋒分析」（busy 時不能按）
-  let { analysis, onSeek, onRedo, busy = false }: { analysis: AnalysisView; onSeek: (t: number) => void; onRedo?: () => void; busy?: boolean } = $props();
+  let {
+    analysis,
+    onSeek,
+    onRedo,
+    busy = false,
+  }: { analysis: AnalysisView; onSeek: (t: number) => void; onRedo?: () => void; busy?: boolean } = $props();
   let picked = $state('');
   // 從別條線的「回頭提」按鈕跳過來時，要標出來的單位
   let focus = $state<string | null>(null);
@@ -17,7 +22,13 @@
   const pick = (id: string) => {
     picked = id;
     focus = null;
-    requestAnimationFrame(() => detail && window.scrollY > 0 && detail.getBoundingClientRect().top < 60 && detail.scrollIntoView({ block: 'start' }));
+    requestAnimationFrame(
+      () =>
+        detail &&
+        window.scrollY > 0 &&
+        detail.getBoundingClientRect().top < 60 &&
+        detail.scrollIntoView({ block: 'start' }),
+    );
   };
 
   let byId = $derived(analysis.byId);
@@ -31,7 +42,8 @@
   let replied = $state<{ id: string; spans: [number, number][] }[]>([]);
   let shownReplied = $derived(replied.filter((r) => byId.has(r.id)));
   // 窄的視窗（清單在圖的上面）不換
-  const setReplied = (list: typeof replied) => (replied = typeof matchMedia === 'function' && matchMedia('(max-width: 760px)').matches ? [] : list);
+  const setReplied = (list: typeof replied) =>
+    (replied = typeof matchMedia === 'function' && matchMedia('(max-width: 760px)').matches ? [] : list);
   let column = $state<HTMLElement | null>(null);
 </script>
 

@@ -26,20 +26,38 @@ const fake = createServer((req, res) => {
     if (req.url === '/chat') {
       // 語言模型的請求（講者模型、分析的步驟）：最小的答案
       res.setHeader('content-type', 'application/json');
-      return res.end(JSON.stringify({ choices: [{ message: { content: basicAnswer(JSON.parse(body).messages) ?? '{}' } }] }));
+      return res.end(
+        JSON.stringify({ choices: [{ message: { content: basicAnswer(JSON.parse(body).messages) ?? '{}' } }] }),
+      );
     }
     await sleep(1200);
     res.setHeader('content-type', 'application/json');
-    res.end(JSON.stringify({ text: '大家好。', words: [...'大家好'].map((word, i) => ({ word, start: i * 0.2, end: i * 0.2 + 0.18 })), usage: { cost: 0 } }));
+    res.end(
+      JSON.stringify({
+        text: '大家好。',
+        words: [...'大家好'].map((word, i) => ({ word, start: i * 0.2, end: i * 0.2 + 0.18 })),
+        usage: { cost: 0 },
+      }),
+    );
   });
 });
 
 function wav(seconds: number) {
   const pcm = Buffer.alloc(seconds * 32000);
   const h = Buffer.alloc(44);
-  h.write('RIFF', 0); h.writeUInt32LE(36 + pcm.length, 4); h.write('WAVE', 8); h.write('fmt ', 12); h.writeUInt32LE(16, 16);
-  h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(16000, 24); h.writeUInt32LE(32000, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34);
-  h.write('data', 36); h.writeUInt32LE(pcm.length, 40);
+  h.write('RIFF', 0);
+  h.writeUInt32LE(36 + pcm.length, 4);
+  h.write('WAVE', 8);
+  h.write('fmt ', 12);
+  h.writeUInt32LE(16, 16);
+  h.writeUInt16LE(1, 20);
+  h.writeUInt16LE(1, 22);
+  h.writeUInt32LE(16000, 24);
+  h.writeUInt32LE(32000, 28);
+  h.writeUInt16LE(2, 32);
+  h.writeUInt16LE(16, 34);
+  h.write('data', 36);
+  h.writeUInt32LE(pcm.length, 40);
   const file = path.join(tmp, 'audio.wav');
   writeFileSync(file, Buffer.concat([h, pcm]));
   return file;
@@ -65,7 +83,19 @@ beforeAll(async () => {
     DEBATE_TEST_META: JSON.stringify({ title: 't', description: '' }),
   };
   delete env.VITEST;
-  dev = spawn(process.execPath, [path.join(ROOT, 'node_modules/vite/bin/vite.js'), 'dev', '--port', String(port), '--strictPort', '--host', '127.0.0.1'], { cwd: ROOT, env: env as NodeJS.ProcessEnv, stdio: ['ignore', 'pipe', 'pipe'] });
+  dev = spawn(
+    process.execPath,
+    [
+      path.join(ROOT, 'node_modules/vite/bin/vite.js'),
+      'dev',
+      '--port',
+      String(port),
+      '--strictPort',
+      '--host',
+      '127.0.0.1',
+    ],
+    { cwd: ROOT, env: env as NodeJS.ProcessEnv, stdio: ['ignore', 'pipe', 'pipe'] },
+  );
   dev.stdout!.on('data', (d) => (log += d));
   dev.stderr!.on('data', (d) => (log += d));
   for (let i = 0; i < 300 && !/Local:/.test(log); i++) await sleep(100);
@@ -85,15 +115,25 @@ afterAll(() => {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const api = async (method: string, url: string, body?: unknown): Promise<{ status: number; body: any }> => {
-  const res = await fetch(base + url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await fetch(base + url, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
   return { status: res.status, body: await res.json() };
 };
 
-test('editing a server file while an analysis and a transcription run does not lose, stop or duplicate them', { timeout: 120000 }, async () => {
+test('editing a server file while an analysis and a transcription run does not lose, stop or duplicate them', {
+  timeout: 120000,
+}, async () => {
   // 分析：範例資料加上標準答案的講者
   const id = (await api('POST', '/api/runs', { source: { kind: 'sample' } })).body.run.id;
   await api('PUT', `/api/runs/${id}/transcript`, { cues: sample.cues });
-  const cs = sample.candidates.map((c: { name: string; number?: number }, i: number) => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
+  const cs = sample.candidates.map((c: { name: string; number?: number }, i: number) => ({
+    id: `c${i + 1}`,
+    number: c.number ?? null,
+    name: c.name,
+  }));
   assert.equal((await api('PUT', `/api/runs/${id}/speakers`, { candidates: cs, speakers: truth })).status, 200);
   await splitUnitsOver(base, id); // 分析要先切好單位
   assert.equal((await api('POST', `/api/runs/${id}/analysis`, {})).status, 202);
@@ -101,7 +141,8 @@ test('editing a server file while an analysis and a transcription run does not l
   const t = await api('POST', '/api/transcript', { url: 'https://youtu.be/abcdefghijk', candidates: [] });
   assert.equal(t.status, 202);
   const tid = t.body.runId;
-  for (let i = 0; i < 100 && (await api('GET', `/api/runs/${id}/progress`)).body.progress?.done === undefined; i++) await sleep(100);
+  for (let i = 0; i < 100 && (await api('GET', `/api/runs/${id}/progress`)).body.progress?.done === undefined; i++)
+    await sleep(100);
 
   // 改一個兩邊都會用到的伺服器檔案（內容一樣，只是存一次），讓 Vite 重新載入伺服器的模組
   const file = path.join(ROOT, 'src/lib/server/analysis/questions.ts');

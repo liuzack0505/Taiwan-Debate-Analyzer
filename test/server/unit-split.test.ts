@@ -1,7 +1,16 @@
 // 把一輪發言切成單位：送給模型的內容、檢查結果、重問一次、退回「一句一個單位」
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { buildSplitMessages, canSplit, DEFAULT_SPLIT_MODEL, splitModel, splitTurn, splitTurns, validateSplit, type SplitTurn } from '#lib/server/unit-split.ts';
+import {
+  buildSplitMessages,
+  canSplit,
+  DEFAULT_SPLIT_MODEL,
+  splitModel,
+  splitTurn,
+  splitTurns,
+  validateSplit,
+  type SplitTurn,
+} from '#lib/server/unit-split.ts';
 import { textOf, usingModel } from '../helpers/model.ts';
 import { ModelCallError } from '#lib/server/model-call.ts';
 import { buildSentences } from '#lib/rule/segment.ts';
@@ -63,15 +72,49 @@ test('the hand splits of the media questions pass the check: one unit with facet
     const starts = handStarts(row, cues);
     assert.equal(starts.length, n);
     assert.deepEqual(validateSplit({ units: ranges(starts, cues.length) }, one(cues)), starts);
-    const units = buildSentences(cues, cues.map(() => 'mod'), { version: 4, groups: starts });
+    const units = buildSentences(
+      cues,
+      cues.map(() => 'mod'),
+      { version: 4, groups: starts },
+    );
     assert.equal(units.length, n, `第 ${row} 輪`);
   }
 });
 
 test('the check refuses gaps, overlaps, a wrong end and pieces of another turn', () => {
   const t: SplitTurn = { speaker: 'c1', cues: [3, 4, 5, 6], sentenceStarts: [3] };
-  assert.deepEqual(validateSplit({ units: [[3, 4], [5, 6]] }, t), [3, 5]);
-  for (const bad of [{}, { units: [] }, { units: [[3, 4], [6, 6]] }, { units: [[3, 5], [5, 6]] }, { units: [[3, 5]] }, { units: [[3, 9]] }, { units: [[4, 6]] }, { units: [['3', 6]] }])
+  assert.deepEqual(
+    validateSplit(
+      {
+        units: [
+          [3, 4],
+          [5, 6],
+        ],
+      },
+      t,
+    ),
+    [3, 5],
+  );
+  for (const bad of [
+    {},
+    { units: [] },
+    {
+      units: [
+        [3, 4],
+        [6, 6],
+      ],
+    },
+    {
+      units: [
+        [3, 5],
+        [5, 6],
+      ],
+    },
+    { units: [[3, 5]] },
+    { units: [[3, 9]] },
+    { units: [[4, 6]] },
+    { units: [['3', 6]] },
+  ])
     assert.throws(() => validateSplit(bad, t));
 });
 
@@ -86,7 +129,7 @@ test('an invalid split is asked again with the reason; a valid second answer is 
       if (messages.at(-2)?.role === 'assistant') assistant.push(textOf(messages.at(-2)!));
       return { content: ++n === 1 ? '{"units":[[0,0]]}' : '{"units":[[0,0],[1,1]]}', usage: { cost: 0.002 } };
     },
-    () => splitTurn(one(cues), cues, '1號 甲')
+    () => splitTurn(one(cues), cues, '1號 甲'),
   );
   assert.deepEqual(r, { starts: [0, 1], fallback: false, cost: 0.004 });
   // 重問時把模型的錯答案和原因一起送回去
@@ -97,7 +140,13 @@ test('an invalid split is asked again with the reason; a valid second answer is 
 test('still invalid after the retry, or a failing model, falls back to one unit per sentence', async () => {
   const cues = toCues('第一個重點講得很清楚，而且有細節。第二個重點也講得很清楚。');
   const t: SplitTurn = { speaker: 'c1', cues: [0, 1, 2], sentenceStarts: [0, 2] };
-  assert.deepEqual(await usingModel(() => 'sorry', () => splitTurn(t, cues, '甲')), { starts: [0, 2], fallback: true, cost: 0 });
+  assert.deepEqual(
+    await usingModel(
+      () => 'sorry',
+      () => splitTurn(t, cues, '甲'),
+    ),
+    { starts: [0, 2], fallback: true, cost: 0 },
+  );
   let calls = 0;
   const down = async () => {
     calls++;
@@ -115,7 +164,7 @@ test('a one-piece turn is not sent', async () => {
       calls++;
       return '';
     },
-    () => splitTurn(one(cues), cues, '甲')
+    () => splitTurn(one(cues), cues, '甲'),
   );
   assert.deepEqual(r, { starts: [0], fallback: false, cost: 0 });
   assert.equal(calls, 0);
@@ -134,7 +183,13 @@ test('mock mode or no OpenRouter key: the unit step does not split with the mode
     delete process.env.OPENROUTER_API_KEY;
     assert.equal(canSplit(), false);
   } finally {
-    for (const [k, v] of [['MOCK', before.MOCK], ['OPENROUTER_API_KEY', before.OR], ['TYPESAFE_API_KEY', before.JEV]] as const) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    for (const [k, v] of [
+      ['MOCK', before.MOCK],
+      ['OPENROUTER_API_KEY', before.OR],
+      ['TYPESAFE_API_KEY', before.JEV],
+    ] as const)
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
   }
 });
 
@@ -153,6 +208,11 @@ test('the splitter asks Claude Haiku 5.5 unless SPLIT_MODEL says otherwise; the 
     await usingModel(fake, () => splitTurn(one(cues), cues, '甲'));
     assert.deepEqual(used, ['anthropic/claude-haiku-5.5', 'test/split-model']);
   } finally {
-    for (const [k, v] of [['SPLIT_MODEL', saved.split], ['OPENROUTER_MODEL', saved.text]] as const) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    for (const [k, v] of [
+      ['SPLIT_MODEL', saved.split],
+      ['OPENROUTER_MODEL', saved.text],
+    ] as const)
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
   }
 });

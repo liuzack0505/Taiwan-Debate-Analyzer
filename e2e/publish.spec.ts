@@ -28,9 +28,12 @@ async function analysed(page: Page) {
   await expect(page.locator('[data-step="analysis"] .bc[data-state="done"]')).toHaveCount(1, { timeout: 30000 });
   await page.click('[data-step="analysis"]');
 }
-const index = () => JSON.parse(readFileSync(path.join(examples, 'index.json'), 'utf8')) as { id: string; hash: string }[];
+const index = () =>
+  JSON.parse(readFileSync(path.join(examples, 'index.json'), 'utf8')) as { id: string; hash: string }[];
 
-test('publish with a confirmation, see it out of date after a correction, publish again, unpublish', async ({ page }) => {
+test('publish with a confirmation, see it out of date after a correction, publish again, unpublish', async ({
+  page,
+}) => {
   const errors = consoleErrors(page);
   await analysed(page);
   const id = page.url().split('/runs/')[1].split('?')[0];
@@ -81,7 +84,9 @@ test('a run whose analysis is not done has no publish control', async ({ page })
   await expect(page.locator('#publish-control')).toHaveCount(0);
 });
 
-test('correcting a detail in the sentence list also makes the published copy out of date, and the new bundle has it', async ({ page }) => {
+test('correcting a detail in the sentence list also makes the published copy out of date, and the new bundle has it', async ({
+  page,
+}) => {
   await analysed(page);
   const id = page.url().split('/runs/')[1].split('?')[0];
   await page.click('#publish');

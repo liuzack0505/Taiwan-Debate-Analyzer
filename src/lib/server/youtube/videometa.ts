@@ -10,13 +10,19 @@ export interface VideoMeta {
 }
 
 interface YtLike {
-  getInfo(videoId: string, opts: { client: string }): Promise<{ basic_info?: { title?: string; short_description?: string } }>;
+  getInfo(
+    videoId: string,
+    opts: { client: string },
+  ): Promise<{ basic_info?: { title?: string; short_description?: string } }>;
 }
 
 // 影片標題與說明。失敗時回傳 null（不會讓講者切分失敗）
 export async function getVideoMeta(
   videoId: string,
-  { getYt = getInnertube as unknown as () => Promise<YtLike>, now = Date.now }: { getYt?: () => Promise<YtLike>; now?: () => number } = {}
+  {
+    getYt = getInnertube as unknown as () => Promise<YtLike>,
+    now = Date.now,
+  }: { getYt?: () => Promise<YtLike>; now?: () => number } = {},
 ): Promise<VideoMeta | null> {
   if (process.env.DEBATE_TEST_META) return JSON.parse(process.env.DEBATE_TEST_META); // 只給測試用：不連 YouTube，直接用這份標題和說明
   const hit = cache.get(videoId);

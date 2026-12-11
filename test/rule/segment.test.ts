@@ -33,7 +33,10 @@ const runs = (marks: Mark[], n: number) => {
   });
   return out.map((t) => `${t.s} ${t.a}-${t.b}`).join(' | ');
 };
-const turns3 = [{ cue: 100, speaker: 'X' }, { cue: 200, speaker: 'mod' }]; // H 0-99 | X 100-199 | H 200-299
+const turns3 = [
+  { cue: 100, speaker: 'X' },
+  { cue: 200, speaker: 'mod' },
+]; // H 0-99 | X 100-199 | H 200-299
 
 test('turn point: a new point keeps the lines before it and gives the speaker the lines until the next point', () => {
   assert.equal(runs(placeTurnPoint([], 50, 7, 'X'), 50), 'H 0-6 | X 7-49');
@@ -61,13 +64,26 @@ test('turn point: removing a point merges its turn into the previous one; the in
 test('turn point: skip works like a speaker, a replaced point loses its suggested flag, tidyMarks drops pointless points', () => {
   const sug = [{ cue: 100, speaker: 'X', suggested: true }];
   assert.deepEqual(placeTurnPoint(sug, 300, 100, 'skip'), [{ cue: 100, speaker: 'skip' }]);
-  assert.deepEqual(placeTurnPoint(sug, 300, 150, 'Y'), [{ cue: 100, speaker: 'X', suggested: true }, { cue: 150, speaker: 'Y' }]);
-  assert.deepEqual(tidyMarks([{ cue: 9, speaker: 'X' }, { cue: 3, speaker: 'mod' }, { cue: 5, speaker: 'X' }]), [{ cue: 5, speaker: 'X' }]);
+  assert.deepEqual(placeTurnPoint(sug, 300, 150, 'Y'), [
+    { cue: 100, speaker: 'X', suggested: true },
+    { cue: 150, speaker: 'Y' },
+  ]);
+  assert.deepEqual(
+    tidyMarks([
+      { cue: 9, speaker: 'X' },
+      { cue: 3, speaker: 'mod' },
+      { cue: 5, speaker: 'X' },
+    ]),
+    [{ cue: 5, speaker: 'X' }],
+  );
 });
 
 import { moveTurnPoint, turnPointRange } from '#lib/rule/segment.ts';
 test('moveTurnPoint: moves a turn point between its neighbors, keeps the speaker, and ignores anything outside that range', () => {
-  const m = [{ cue: 100, speaker: 'X', suggested: true }, { cue: 200, speaker: 'mod' }]; // H 0-99 | X 100-199 | H 200-299
+  const m = [
+    { cue: 100, speaker: 'X', suggested: true },
+    { cue: 200, speaker: 'mod' },
+  ]; // H 0-99 | X 100-199 | H 200-299
   assert.deepEqual(turnPointRange(m, 300, 100), { lo: 0, hi: 200 });
   assert.deepEqual(turnPointRange(m, 300, 200), { lo: 100, hi: 300 });
   assert.equal(turnPointRange(m, 300, 5), null);
@@ -76,8 +92,29 @@ test('moveTurnPoint: moves a turn point between its neighbors, keeps the speaker
   assert.deepEqual(moveTurnPoint(m, 300, 100, 150)[0], { cue: 150, speaker: 'X' }); // 建議的旗標拿掉
   assert.equal(runs(moveTurnPoint(m, 300, 200, 299), 300), 'H 0-99 | X 100-298 | H 299-299');
   // 不能越過前後的換人點、不能移到原位、不能移到第 0 句、不是換人點的位置不能移
-  for (const [from, to] of [[100, 0], [100, 200], [100, 250], [200, 100], [200, 50], [100, 100], [150, 160], [200, 300]]) assert.equal(moveTurnPoint(m, 300, from, to), m, `${from}->${to}`);
-  assert.equal(moveTurnPoint([{ cue: 0, speaker: 'X' }, { cue: 50, speaker: 'mod' }], 100, 0, 10).length, 2); // 第 0 句的點是「一開始是誰」，不能移
+  for (const [from, to] of [
+    [100, 0],
+    [100, 200],
+    [100, 250],
+    [200, 100],
+    [200, 50],
+    [100, 100],
+    [150, 160],
+    [200, 300],
+  ])
+    assert.equal(moveTurnPoint(m, 300, from, to), m, `${from}->${to}`);
+  assert.equal(
+    moveTurnPoint(
+      [
+        { cue: 0, speaker: 'X' },
+        { cue: 50, speaker: 'mod' },
+      ],
+      100,
+      0,
+      10,
+    ).length,
+    2,
+  ); // 第 0 句的點是「一開始是誰」，不能移
 });
 
 test('an unknown suggested mark stays until the user chooses a speaker, also when it is moved or follows another unknown one', () => {
@@ -86,7 +123,11 @@ test('an unknown suggested mark stays until the user chooses a speaker, also whe
   // 兩個不知道是誰的點都留著（不算重複）
   assert.deepEqual(tidyMarks(marks), marks);
   // 選「其他」也算選好了：旗標拿掉
-  assert.deepEqual(placeTurnPoint(marks, 20, 5, 'other'), [{ cue: 2, speaker: 'c1' }, { cue: 5, speaker: 'other' }, unk(8)]);
+  assert.deepEqual(placeTurnPoint(marks, 20, 5, 'other'), [
+    { cue: 2, speaker: 'c1' },
+    { cue: 5, speaker: 'other' },
+    unk(8),
+  ]);
   // 選候選人
   assert.deepEqual(placeTurnPoint(marks, 20, 8, 'c2'), [{ cue: 2, speaker: 'c1' }, unk(5), { cue: 8, speaker: 'c2' }]);
   // 移動：還是要選講者

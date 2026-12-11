@@ -25,7 +25,10 @@ export interface IndexEntry {
 export type PublishState = { state: 'none' } | { state: 'current' | 'changed'; publishedAt: string };
 
 // 測試可以換掉寫檔的函式
-export const deps = { write: runs.writeJson as (file: string, data: unknown) => Promise<void>, now: () => new Date().toISOString() };
+export const deps = {
+  write: runs.writeJson as (file: string, data: unknown) => Promise<void>,
+  now: () => new Date().toISOString(),
+};
 
 const hashOf = (b: Bundle) => createHash('sha1').update(JSON.stringify(b)).digest('hex');
 
@@ -78,7 +81,9 @@ async function writePublicCollections(index: IndexEntry[]): Promise<void> {
   const file = path.join(dir, 'collections.json');
   if (!index.length && !existsSync(file)) return;
   const published = new Set(index.map((e) => e.id));
-  const list: Collection[] = (await readCollections()).map((s) => ({ id: s.id, name: s.name, runs: s.runs.filter((r) => published.has(r)) })).filter((s) => s.runs.length);
+  const list: Collection[] = (await readCollections())
+    .map((s) => ({ id: s.id, name: s.name, runs: s.runs.filter((r) => published.has(r)) }))
+    .filter((s) => s.runs.length);
   await mkdir(dir, { recursive: true });
   await deps.write(file, list);
 }
@@ -93,7 +98,15 @@ export function publish(id: string): Promise<IndexEntry> {
     await mkdir(dir, { recursive: true });
     const index = await readIndex();
     const old = index.find((e) => e.id === id);
-    const entry: IndexEntry = { id, title: bundle.title, videoId: bundle.videoId, candidates: bundle.candidates.map((c) => c.name), duration: bundle.duration, publishedAt: old?.publishedAt ?? deps.now(), hash: hashOf(bundle) };
+    const entry: IndexEntry = {
+      id,
+      title: bundle.title,
+      videoId: bundle.videoId,
+      candidates: bundle.candidates.map((c) => c.name),
+      duration: bundle.duration,
+      publishedAt: old?.publishedAt ?? deps.now(),
+      hash: hashOf(bundle),
+    };
     await deps.write(path.join(dir, `${id}.json`), bundle); // 先寫資料包，再寫索引
     const next = old ? index.map((e) => (e.id === id ? entry : e)) : [entry, ...index];
     await deps.write(path.join(dir, 'index.json'), next);

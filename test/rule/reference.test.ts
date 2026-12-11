@@ -6,7 +6,10 @@ test('SRT: cues keep their start, end and text', () => {
   const srt = '1\n00:00:01,000 --> 00:00:03,500\n各位觀眾大家好。\n\n2\n00:00:04,000 --> 00:00:06,000\n歡迎收看。\n';
   const r = parseReference(srt);
   assert.equal(r.hasTimestamps, true);
-  assert.deepEqual(r.cues, [{ start: 1, end: 3.5, text: '各位觀眾大家好。' }, { start: 4, end: 6, text: '歡迎收看。' }]);
+  assert.deepEqual(r.cues, [
+    { start: 1, end: 3.5, text: '各位觀眾大家好。' },
+    { start: 4, end: 6, text: '歡迎收看。' },
+  ]);
   assert.equal(r.text, '各位觀眾大家好。歡迎收看。');
 });
 
@@ -20,7 +23,14 @@ test('VTT with markup and a header is read like SRT', () => {
 test('lines that start with a time: each line is a cue until the next line time', () => {
   const r = parseReference('[00:12] 第一句。\n[00:20] 第二句。\n1:05 第三句。');
   assert.equal(r.hasTimestamps, true);
-  assert.deepEqual(r.cues!.map((c) => [c.start, c.end, c.text]), [[12, 20, '第一句。'], [20, 65, '第二句。'], [65, 69, '第三句。']]);
+  assert.deepEqual(
+    r.cues!.map((c) => [c.start, c.end, c.text]),
+    [
+      [12, 20, '第一句。'],
+      [20, 65, '第二句。'],
+      [65, 69, '第三句。'],
+    ],
+  );
 });
 
 test('plain text has no times: cues is null and the text is joined', () => {
@@ -34,13 +44,19 @@ const NAMES = new Set(['李進勇', '賴清德', '柯文哲', '侯友宜', '王�
 const isName = (l: string) => NAMES.has(l.replace(/(先生|女士|候選人)$/, ''));
 
 test('speaker labels made of a known name are removed in plain text', () => {
-  const r = parseReference('李進勇：\n各位觀眾，大家好。\n賴清德：我是賴清德。\n侯友宜: 大家好。\n柯文哲 先生：謝謝。', isName);
+  const r = parseReference(
+    '李進勇：\n各位觀眾，大家好。\n賴清德：我是賴清德。\n侯友宜: 大家好。\n柯文哲 先生：謝謝。',
+    isName,
+  );
   assert.equal(r.text, '各位觀眾，大家好。我是賴清德。大家好。謝謝。');
 });
 
 test('speaker labels are removed from timed cues too', () => {
   const r = parseReference('[00:01] 賴清德：各位好。\n[00:05] 柯文哲：我來說明。', isName);
-  assert.deepEqual(r.cues!.map((c) => c.text), ['各位好。', '我來說明。']);
+  assert.deepEqual(
+    r.cues!.map((c) => c.text),
+    ['各位好。', '我來說明。'],
+  );
   const srt = parseReference('1\n00:00:01,000 --> 00:00:02,000\n王主持：開始。\n', isName);
   assert.equal(srt.cues![0].text, '開始。');
 });

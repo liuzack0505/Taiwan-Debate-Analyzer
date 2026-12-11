@@ -10,7 +10,9 @@
   // 第 4 步「逐句分類」：開始分析（中斷後接著做）／取消／下一步／重新分析（從第 1 批重跑）／只重做交鋒分析（分類留著），下載和發佈也在同一張卡片
   let st = $derived(app.currentRun?.stages?.analysis);
   // 找交鋒時重問之後還是沒通過檢查的輪次（只在這一頁說，不發佈）
-  let failedTurns = $derived((app.results.meta?.exchangeFailed ?? []) as { turn: number; speaker: string; units: string[] }[]);
+  let failedTurns = $derived(
+    (app.results.meta?.exchangeFailed ?? []) as { turn: number; speaker: string; units: string[] }[],
+  );
   const nameOf = (id: string) => app.who(id).displayName;
   let interrupted = $derived(st?.status === 'failed' && app.results.partial && app.results.labels.size > 0);
   let done = $derived(st?.status === 'done' && app.results.labels.size > 0 && !app.results.partial);

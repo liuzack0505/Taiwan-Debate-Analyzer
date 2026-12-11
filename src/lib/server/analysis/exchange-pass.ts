@@ -57,11 +57,13 @@ const isCandidate = (id: string) => /^c\d+$/.test(id);
 const SECTION_NAME: Record<SectionKind, string> = { statement: '申論或結論', cross: '交叉詰問', question: '媒體提問' };
 
 /** 說話者的名字（和量測一樣）：ROLE_NAME（主持人、媒體提問人），候選人的名字 */
-export const roleName = (candidates: { id: string; name?: string; label?: string }[]) => (speaker: string): string => {
-  if (ROLE_NAME[speaker]) return ROLE_NAME[speaker];
-  const c = candidates.find((x) => x.id === speaker);
-  return c?.name || c?.label || speaker;
-};
+export const roleName =
+  (candidates: { id: string; name?: string; label?: string }[]) =>
+  (speaker: string): string => {
+    if (ROLE_NAME[speaker]) return ROLE_NAME[speaker];
+    const c = candidates.find((x) => x.id === speaker);
+    return c?.name || c?.label || speaker;
+  };
 
 /** 一輪裡的一個單位：編號，和它的 cue 範圍（from、to 都包含） */
 export interface TurnUnit {
@@ -88,7 +90,13 @@ export interface ExchangeIndex {
 const STRONG_END = /[。？！!?]["”’」』）)]*$/;
 
 // 一個單位裡每個 cue 所在的句子：cue 的文字依序在單位的文字裡找位置，再往前、往後延伸到強標點
-function sentenceSpans(text: string, from: number, to: number, cueText: (cue: number) => string, out: Map<number, [number, number]>) {
+function sentenceSpans(
+  text: string,
+  from: number,
+  to: number,
+  cueText: (cue: number) => string,
+  out: Map<number, [number, number]>,
+) {
   const parts: { cue: number; a: number; b: number; end: boolean }[] = [];
   let cursor = 0;
   for (let c = from; c <= to; c++) {
@@ -124,12 +132,19 @@ export function exchangeIndex(units: ExchangeUnit[], cues: number, cueText?: (cu
     speakerOf.set(u.id, u.speaker);
   });
   // 一輪送一次請求：rule/turns.ts 的找交鋒輪次（略過的單位結束一輪）
-  const turns: ExchangeTurn[] = exchangeTurns(units).map((t) => ({ speaker: t.speaker, units: t.units.map((u) => ({ id: u.id, from: u.cue, to: toOf.get(u.id)! })) }));
+  const turns: ExchangeTurn[] = exchangeTurns(units).map((t) => ({
+    speaker: t.speaker,
+    units: t.units.map((u) => ({ id: u.id, from: u.cue, to: toOf.get(u.id)! })),
+  }));
   return { turns, unitAt, speakerOf, cues, spanAt };
 }
 
 // 整場逐字稿：一輪一段，開頭一行【說話者】，每個單位一行，每個 cue 前面有它的編號
-export function exchangeTranscript(index: ExchangeIndex, cueText: (cue: number) => string, nameOf: (speaker: string) => string): string {
+export function exchangeTranscript(
+  index: ExchangeIndex,
+  cueText: (cue: number) => string,
+  nameOf: (speaker: string) => string,
+): string {
   return index.turns
     .map((t) => {
       const lines = t.units.map((u) => {
@@ -150,7 +165,10 @@ export function buildExchangeMessages(transcript: string, turn: ExchangeTurn, na
       role: 'user',
       content: [
         { type: 'text', text: `整場辯論的逐字稿：\n\n${transcript}`, cache_control: { type: 'ephemeral' } },
-        { type: 'text', text: `請標註這一輪：【${name}】的發言，小段 ${turn.units[0].from} 到 ${turn.units.at(-1)!.to}；給的單位開頭是 ${turn.units.map((u) => u.from).join('、')}。` },
+        {
+          type: 'text',
+          text: `請標註這一輪：【${name}】的發言，小段 ${turn.units[0].from} 到 ${turn.units.at(-1)!.to}；給的單位開頭是 ${turn.units.map((u) => u.from).join('、')}。`,
+        },
       ],
     },
   ];
@@ -176,7 +194,10 @@ export function validateTurn(raw: unknown, turn: ExchangeTurn, index: ExchangeIn
     const got = list[n] as { from?: unknown; to?: unknown } | undefined;
     if (!want) errors.push(`多了單位 ${JSON.stringify([got?.from, got?.to])}：這一輪只有 ${turn.units.length} 個單位`);
     else if (!got) errors.push(`少了單位 ${want.from}–${want.to}`);
-    else if (Number(got.from) !== want.from || Number(got.to) !== want.to) errors.push(`第 ${n + 1} 個單位要是 ${want.from}–${want.to}（不能切開也不能合併），收到 ${JSON.stringify([got.from, got.to])}`);
+    else if (Number(got.from) !== want.from || Number(got.to) !== want.to)
+      errors.push(
+        `第 ${n + 1} 個單位要是 ${want.from}–${want.to}（不能切開也不能合併），收到 ${JSON.stringify([got.from, got.to])}`,
+      );
   }
   if (errors.length) return { links: null, errors, bad };
   const rows = list as { asks?: unknown; replies?: unknown; setup?: unknown }[];
@@ -184,14 +205,24 @@ export function validateTurn(raw: unknown, turn: ExchangeTurn, index: ExchangeIn
     const name = `${u.from}–${u.to}`;
     const row = rows[n];
     const link: UnitLink = {};
-    if (typeof row.asks !== 'boolean') (errors.push(`${name} 要有 asks（true 或 false）`), bad.add(u.id));
+    if (typeof row.asks !== 'boolean') errors.push(`${name} 要有 asks（true 或 false）`), bad.add(u.id);
     else if (row.asks) link.asks = true;
-    if (!Array.isArray(row.replies)) (errors.push(`${name} 要有 replies（小段編號的陣列，沒有就是 []）`), bad.add(u.id));
+    if (!Array.isArray(row.replies)) errors.push(`${name} 要有 replies（小段編號的陣列，沒有就是 []）`), bad.add(u.id);
     else {
       const arr = (row.replies as unknown[]).map(Number);
-      const good = arr.filter((c) => Number.isInteger(c) && c >= 0 && c < u.from && index.unitAt.has(c) && index.speakerOf.get(index.unitAt.get(c)!) !== turn.speaker);
+      const good = arr.filter(
+        (c) =>
+          Number.isInteger(c) &&
+          c >= 0 &&
+          c < u.from &&
+          index.unitAt.has(c) &&
+          index.speakerOf.get(index.unitAt.get(c)!) !== turn.speaker,
+      );
       // 有對的也有不對的：對的留著，不對的告訴模型（重問之後還是這樣，就只用對的）
-      if (good.length < arr.length) errors.push(`${name} 的 replies 只能是這個單位之前、別人說的話的編號；不對的編號：${arr.filter((c) => !good.includes(c)).join('、')}`);
+      if (good.length < arr.length)
+        errors.push(
+          `${name} 的 replies 只能是這個單位之前、別人說的話的編號；不對的編號：${arr.filter((c) => !good.includes(c)).join('、')}`,
+        );
       const by = new Map<string, ReplyLink>();
       for (const c of good) {
         const unit = index.unitAt.get(c)!;
@@ -227,7 +258,13 @@ export interface TurnLinks {
 
 // 一輪：最多兩個請求。第二個請求帶上模型的回答和問題；還是不通過就用最後一份結構對的回答（不通過的欄位不用），
 // 兩份的結構都不對就整輪都沒有連線。網路、金鑰、取消（ModelCallError）直接丟出去：分析失敗，接續時再做這一輪
-export async function exchangeTurn(turn: ExchangeTurn, transcript: string, index: ExchangeIndex, name: string, { signal, model = exchangeModel(), retries = 1 }: { signal?: AbortSignal; model?: string; retries?: number } = {}): Promise<TurnLinks> {
+export async function exchangeTurn(
+  turn: ExchangeTurn,
+  transcript: string,
+  index: ExchangeIndex,
+  name: string,
+  { signal, model = exchangeModel(), retries = 1 }: { signal?: AbortSignal; model?: string; retries?: number } = {},
+): Promise<TurnLinks> {
   const r = await askChecked<{ links: [string, UnitLink][]; bad: string[] }>({
     messages: buildExchangeMessages(transcript, turn, name),
     check: (json) => {
@@ -239,11 +276,21 @@ export async function exchangeTurn(turn: ExchangeTurn, transcript: string, index
     model,
     request: EXCHANGE_REQUEST,
   });
-  return { links: r.value?.links ?? turn.units.map((u) => [u.id, {}]), errors: r.errors, bad: r.value?.bad ?? turn.units.map((u) => u.id), requests: r.requests, cost: r.cost };
+  return {
+    links: r.value?.links ?? turn.units.map((u) => [u.id, {}]),
+    errors: r.errors,
+    bad: r.value?.bad ?? turn.units.map((u) => u.id),
+    requests: r.requests,
+    cost: r.cost,
+  };
 }
 
 // 給複查模型的整場逐字稿：換段落種類的地方一行「## 段落：…」，每一輪前面空一行，每個單位一行「編號|說話者|文字」
-export function unitTranscript(units: ExchangeUnit[], sections: Section[] | null | undefined, nameOf: (speaker: string) => string): string {
+export function unitTranscript(
+  units: ExchangeUnit[],
+  sections: Section[] | null | undefined,
+  nameOf: (speaker: string) => string,
+): string {
   const out: string[] = [];
   let sec: SectionKind | null = null;
   let prev: string | null = null;

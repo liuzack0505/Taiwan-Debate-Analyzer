@@ -11,7 +11,10 @@ import type { Cue } from '#lib/definition/type/cue.ts';
 import { startApp, type RunningApp } from './helpers/app.ts';
 import { splitUnitsOver } from './helpers/units.ts';
 
-const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.meta.url), 'utf8')) as { cues: Cue[]; candidates: { name: string; number?: number | null }[] };
+const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.meta.url), 'utf8')) as {
+  cues: Cue[];
+  candidates: { name: string; number?: number | null }[];
+};
 const truth: string[] = JSON.parse(readFileSync(new URL('../scripts/sample-truth.json', import.meta.url), 'utf8'));
 const dataDir = path.join(mkdtempSync(path.join(tmpdir(), 'debate-runs-server-')), 'data');
 
@@ -21,7 +24,10 @@ const fake = createServer((req, res) => {
   let body = '';
   req.on('data', (d) => (body += d));
   req.on('end', async () => {
-    const reply = (obj: unknown) => res.end(JSON.stringify({ choices: [{ message: { content: typeof obj === 'string' ? obj : JSON.stringify(obj) } }] }));
+    const reply = (obj: unknown) =>
+      res.end(
+        JSON.stringify({ choices: [{ message: { content: typeof obj === 'string' ? obj : JSON.stringify(obj) } }] }),
+      );
     const basic = basicAnswer(JSON.parse(body || '{}').messages ?? []); // 分析的步驟：最小的答案
     if (basic) return reply(basic);
     if (mode === 'slow') await new Promise((r) => setTimeout(r, 15000));
@@ -34,7 +40,12 @@ let app: RunningApp;
 let base: string;
 const start = (env: Record<string, string>) => startApp({ DATA_DIR: dataDir, ...env });
 let fakeUrl: string;
-const goodEnv = () => ({ TYPESAFE_API_KEY: '' /* 逐句分類用關鍵字（不送 Jev）；語言模型送到假的 OpenRouter */, OPENROUTER_API_KEY: 'test', OPENROUTER_ENDPOINT: fakeUrl, OPENROUTER_MODEL: 'fake/model' });
+const goodEnv = () => ({
+  TYPESAFE_API_KEY: '' /* 逐句分類用關鍵字（不送 Jev）；語言模型送到假的 OpenRouter */,
+  OPENROUTER_API_KEY: 'test',
+  OPENROUTER_ENDPOINT: fakeUrl,
+  OPENROUTER_MODEL: 'fake/model',
+});
 before(async () => {
   await new Promise<void>((r) => fake.listen(0, r));
   fakeUrl = `http://127.0.0.1:${(fake.address() as AddressInfo).port}/v1/chat/completions`;
@@ -48,7 +59,11 @@ after(async () => {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const api = async (method: string, url: string, body?: unknown): Promise<{ status: number; body: any }> => {
-  const res = await fetch(`${base}${url}`, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await fetch(`${base}${url}`, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
   return { status: res.status, body: await res.json() };
 };
 const waitStage = async (id: string, stage: string, status: string) => {
@@ -108,7 +123,10 @@ test('speakers step: success saves speakers.json and candidates; analysis is sav
   assert.equal(run.candidates.length, 3); // 候選人在這一步才找出來，記回 run.json
 
   // 分析是伺服器背景工作：啟動回 202，之後讀狀態；不收瀏覽器送來的標記
-  const raw = (method: string, url: string) => fetch(`${base}${url}`, { method, headers: { 'content-type': 'application/json' }, body: '{}' }).then((r) => r.status);
+  const raw = (method: string, url: string) =>
+    fetch(`${base}${url}`, { method, headers: { 'content-type': 'application/json' }, body: '{}' }).then(
+      (r) => r.status,
+    );
   assert.equal(await raw('PUT', `/api/runs/${id}/analysis`), 405); // 舊的寫入標記路由已移除（這個網址只剩 POST）
   assert.equal(await raw('PATCH', `/api/runs/${id}/stages/analysis`), 404);
   assert.equal(await raw('POST', '/api/classify'), 404);
@@ -134,10 +152,21 @@ test('speakers step: success saves speakers.json and candidates; analysis is sav
   assert.deepEqual(after.overrides, [['s0', 'other']]);
   assert.deepEqual(after.labels, analysis.labels); // 改類別不動標記
   // 改細節：只收已知的欄位和值，只存 edits，標記和 overrides 不動
-  for (const bad of [{ s0: { topic: 'weather' } }, { s0: { defenseType: 'lie' } }, { s0: { target: 'zz' } }, { s0: { function: 'attack' } }, { s0: { topic: 'character', hasEvidence: true } }, [], 'x'])
+  for (const bad of [
+    { s0: { topic: 'weather' } },
+    { s0: { defenseType: 'lie' } },
+    { s0: { target: 'zz' } },
+    { s0: { function: 'attack' } },
+    { s0: { topic: 'character', hasEvidence: true } },
+    [],
+    'x',
+  ])
     assert.equal((await api('PUT', `/api/runs/${id}/overrides`, { edits: bad })).status, 400);
   assert.equal((await api('PUT', `/api/runs/${id}/overrides`, {})).status, 400);
-  assert.equal((await api('PUT', `/api/runs/${id}/overrides`, { edits: { s0: { topic: 'character', target: 'c2' } } })).status, 200);
+  assert.equal(
+    (await api('PUT', `/api/runs/${id}/overrides`, { edits: { s0: { topic: 'character', target: 'c2' } } })).status,
+    200,
+  );
   const edited = JSON.parse(readFileSync(file(id, 'analysis.json'), 'utf8'));
   assert.deepEqual(edited.edits, { s0: { topic: 'character', target: 'c2' } });
   assert.deepEqual(edited.overrides, [['s0', 'other']]);
@@ -179,8 +208,18 @@ test('transcript step: a URL that is not a video makes no run, and a missing key
   const noKey = await start({ OPENROUTER_API_KEY: '' });
   try {
     const nk = noKey.url;
-    const made = await (await fetch(`${nk}/api/runs`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: { kind: 'paste' } }) })).json();
-    const res = await fetch(`${nk}/api/speakers`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ runId: made.run.id, cues }) });
+    const made = await (
+      await fetch(`${nk}/api/runs`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ source: { kind: 'paste' } }),
+      })
+    ).json();
+    const res = await fetch(`${nk}/api/speakers`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ runId: made.run.id, cues }),
+    });
     const last = await res.json();
     assert.equal(res.status, 200);
     assert.match(last.warning, /OPENROUTER_API_KEY/);
@@ -192,11 +231,17 @@ test('transcript step: a URL that is not a video makes no run, and a missing key
   }
 });
 
-test('a server killed in the middle of a step marks it failed (interrupted) when it restarts', { timeout: 60000 }, async () => {
+test('a server killed in the middle of a step marks it failed (interrupted) when it restarts', {
+  timeout: 60000,
+}, async () => {
   mode = 'slow';
   const { body } = await api('POST', '/api/runs', { source: { kind: 'paste' } });
   const id = body.run.id;
-  const pending = fetch(`${base}/api/speakers`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ runId: id, cues }) }).catch(() => {});
+  const pending = fetch(`${base}/api/speakers`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ runId: id, cues }),
+  }).catch(() => {});
   for (let i = 0; i < 50; i++) {
     const r = (await api('GET', `/api/runs/${id}`)).body.run;
     if (r.stages.speakers.status === 'running') break;
@@ -221,7 +266,10 @@ test('sample runs may store their ready-made speakers; other sources may not', a
     return body.run.id;
   };
   const sampleId = await mk('sample');
-  const payload = { candidates: sample.candidates.map((c, i) => ({ id: `c${i + 1}`, number: c.number, name: c.name })), speakers: truth };
+  const payload = {
+    candidates: sample.candidates.map((c, i) => ({ id: `c${i + 1}`, number: c.number, name: c.name })),
+    speakers: truth,
+  };
   assert.equal((await api('PUT', `/api/runs/${sampleId}/speakers`, { ...payload, speakers: ['mod'] })).status, 400); // 筆數不對
   const ok = await api('PUT', `/api/runs/${sampleId}/speakers`, payload);
   assert.equal(ok.status, 200);
@@ -233,11 +281,19 @@ test('sample runs may store their ready-made speakers; other sources may not', a
 });
 
 test('analysis over HTTP: start returns 202 and runs without the client; a second start is 409; cancel keeps partial labels; continue finishes', async () => {
-  const app2 = await start({ MOCK: '1' /* 不送任何要付費的請求（不用專案 .env 裡的金鑰） */, ANALYSIS_BATCH: '5', ANALYSIS_BATCH_DELAY_MS: '250' });
+  const app2 = await start({
+    MOCK: '1' /* 不送任何要付費的請求（不用專案 .env 裡的金鑰） */,
+    ANALYSIS_BATCH: '5',
+    ANALYSIS_BATCH_DELAY_MS: '250',
+  });
   const b2 = app2.url;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const call = async (method: string, url: string, body?: unknown): Promise<{ status: number; body: any }> => {
-    const res = await fetch(`${b2}${url}`, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const res = await fetch(`${b2}${url}`, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
     return { status: res.status, body: await res.json() };
   };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -266,7 +322,9 @@ test('analysis over HTTP: start returns 202 and runs without the client; a secon
     assert.deepEqual([live.running, live.stage], [true, 'analysis']);
     assert.ok(live.progress.total > 5);
     assert.equal((await call('GET', '/api/runs/nope/progress')).status, 400);
-    assert.deepEqual((await call('GET', '/api/runs/00000000-0000-4000-8000-000000000000/progress')).body, { running: false });
+    assert.deepEqual((await call('GET', '/api/runs/00000000-0000-4000-8000-000000000000/progress')).body, {
+      running: false,
+    });
 
     assert.equal((await call('POST', `/api/runs/${id}/analysis/cancel`)).status, 202);
     const stopped = await wait(id, (g) => g.run.stages.analysis.status === 'failed');

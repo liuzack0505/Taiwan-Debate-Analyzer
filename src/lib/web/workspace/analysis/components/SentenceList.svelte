@@ -2,10 +2,22 @@
   import { fmtTime } from '#lib/rule/segment.ts';
   import type { Label, RecheckField, Sentence } from '#lib/definition/type/unit.ts';
   import { FN, FN_VAR, type Who } from '../../../util.ts';
-  import { DEFENSE_OPTIONS, HOST, NO_TARGET, OTHER_ACTOR, TOPIC_OPTIONS, type LabelEdit } from '#lib/rule/label-edits.ts';
+  import {
+    DEFENSE_OPTIONS,
+    HOST,
+    NO_TARGET,
+    OTHER_ACTOR,
+    TOPIC_OPTIONS,
+    type LabelEdit,
+  } from '#lib/rule/label-edits.ts';
   import Badge from '../../../shared/components/Badge.svelte';
 
-  const RECHECK_NAMES: Record<RecheckField, string> = { function: '類別', topic: '主題', target: '對象', defenseType: '防禦方式' };
+  const RECHECK_NAMES: Record<RecheckField, string> = {
+    function: '類別',
+    topic: '主題',
+    target: '對象',
+    defenseType: '防禦方式',
+  };
 
   // 發言清單：一列是一個單位（窄的畫面一列是一張卡片：時間、講者、類別一行，發言全寬在下面，其他欄位前面寫欄名，見 app.css 的 .sent-table）。可以依候選人、類別、低信心篩選，一次顯示一部分（顯示更多）。
   // 每列有類別、依類別而定的細項（自我宣揚＝主題、攻擊＝攻擊對象、防禦＝防禦方式、其他＝空）。
@@ -43,23 +55,40 @@
   type Opt = { value: string; label: string };
   // 這一句的細項控制項：依有效類別決定是哪一種；模型給了、但選項裡沒有的值（例如對象是主持人）也列出來並保留；
   // 值不屬於這個類別（例如防禦句的防禦方式是「非防禦」）就顯示「未選」
-  function detail(id: string, fn: string): { kind: 'topic' | 'target' | 'defenseType'; value: string; options: Opt[]; name: string } | null {
+  function detail(
+    id: string,
+    fn: string,
+  ): { kind: 'topic' | 'target' | 'defenseType'; value: string; options: Opt[]; name: string } | null {
     const l = labels.get(id);
     if (!l) return null;
     const pick = (value: string, options: Opt[]) => ({ value: options.some((o) => o.value === value) ? value : '' });
-    const withExtra = (value: string, options: Opt[], label: string): Opt[] => (value && value !== 'not_defense' && !options.some((o) => o.value === value) ? [...options, { value, label }] : options);
+    const withExtra = (value: string, options: Opt[], label: string): Opt[] =>
+      value && value !== 'not_defense' && !options.some((o) => o.value === value)
+        ? [...options, { value, label }]
+        : options;
     if (fn === 'acclaim') {
-      const options = withExtra(l.topic, TOPIC_OPTIONS.map((v) => ({ value: v, label: L('topic', v) })), L('topic', l.topic));
+      const options = withExtra(
+        l.topic,
+        TOPIC_OPTIONS.map((v) => ({ value: v, label: L('topic', v) })),
+        L('topic', l.topic),
+      );
       return { kind: 'topic', value: pick(l.topic, options).value, options, name: '主題' };
     }
     if (fn === 'attack') {
-      const base = [...cands.map((c) => ({ value: c.id, label: c.name || c.label })), { value: NO_TARGET, label: '無' }];
+      const base = [
+        ...cands.map((c) => ({ value: c.id, label: c.name || c.label })),
+        { value: NO_TARGET, label: '無' },
+      ];
       const extra = l.target === OTHER_ACTOR ? '非候選人' : l.target === HOST ? '主持人' : l.target;
       const options = withExtra(l.target, base, extra);
       return { kind: 'target', value: pick(l.target, options).value, options, name: '攻擊對象' };
     }
     if (fn === 'defense') {
-      const options = withExtra(l.defenseType, DEFENSE_OPTIONS.map((v) => ({ value: v, label: L('defense', v) })), L('defense', l.defenseType));
+      const options = withExtra(
+        l.defenseType,
+        DEFENSE_OPTIONS.map((v) => ({ value: v, label: L('defense', v) })),
+        L('defense', l.defenseType),
+      );
       return { kind: 'defenseType', value: pick(l.defenseType, options).value, options, name: '防禦方式' };
     }
     return null;
@@ -70,8 +99,10 @@
   let rows = $derived(
     sentences
       .filter((s) => labels.has(s.id))
-      .filter((s) => (filter.cand === 'all' || s.speaker === filter.cand) && (filter.fn === 'all' || eff(s.id) === filter.fn))
-      .filter((s) => !filter.low || labels.get(s.id)!.functionConfidence < low)
+      .filter(
+        (s) => (filter.cand === 'all' || s.speaker === filter.cand) && (filter.fn === 'all' || eff(s.id) === filter.fn),
+      )
+      .filter((s) => !filter.low || labels.get(s.id)!.functionConfidence < low),
   );
   // 換了篩選就從頭顯示
   $effect(() => {

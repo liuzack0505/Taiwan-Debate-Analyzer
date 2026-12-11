@@ -21,7 +21,8 @@ test.beforeEach(async ({ page }) => {
   await stubYouTube(page);
 });
 
-const states = (page: Page) => page.locator('#step-banner .bc').evaluateAll((els) => els.map((e) => e.getAttribute('data-state')));
+const states = (page: Page) =>
+  page.locator('#step-banner .bc').evaluateAll((els) => els.map((e) => e.getAttribute('data-state')));
 async function sample(page: Page) {
   await page.goto(site.url + '/');
   await page.click('#load-sample');
@@ -34,12 +35,20 @@ async function analysed(page: Page) {
   await expect(page.locator('[data-step="analysis"] .bc[data-state="done"]')).toHaveCount(1, { timeout: 30000 });
 }
 
-test('the banner shows a circle for each step and no state words; steps can be chosen and the choice is in the address', async ({ page }) => {
+test('the banner shows a circle for each step and no state words; steps can be chosen and the choice is in the address', async ({
+  page,
+}) => {
   const errors = consoleErrors(page);
   await sample(page);
   expect(await states(page)).toEqual(['done', 'done', 'done', 'open', 'todo']);
   await expect(page.locator('#step-banner')).not.toContainText(/進行中|尚未開始|已完成|失敗/);
-  await expect(page.locator('#step-banner .blabel')).toHaveText(['影片來源', '講者與段落', '切分單位', '逐句分類', '政見摘要']);
+  await expect(page.locator('#step-banner .blabel')).toHaveText([
+    '影片來源',
+    '講者與段落',
+    '切分單位',
+    '逐句分類',
+    '政見摘要',
+  ]);
   await page.click('[data-step="source"]');
   await expect(page).toHaveURL(/\?step=source$/);
   await expect(page.locator('#step-source #next-speakers')).toBeVisible();
@@ -52,7 +61,9 @@ test('the banner shows a circle for each step and no state words; steps can be c
   expect(errors).toEqual([]);
 });
 
-test('the policy summary cannot be shown before the analysis, and says what to do first; the classification page shows only its controls then', async ({ page }) => {
+test('the policy summary cannot be shown before the analysis, and says what to do first; the classification page shows only its controls then', async ({
+  page,
+}) => {
   await sample(page);
   await expect(page.locator('#step-results, #step-gate')).toHaveCount(0); // 還沒有分析：只有逐句分類的控制項，沒有結果也沒有提示
   await page.click('[data-step="summary"]');
@@ -114,7 +125,9 @@ test('the policy summary is its own step after the analysis; redo asks only when
   await expect(page.locator('.summary-cand')).toHaveCount(0);
 });
 
-test('the unit step lists every turn, splits on request, and shows the units read-only; the analysis waits for it', async ({ page }) => {
+test('the unit step lists every turn, splits on request, and shows the units read-only; the analysis waits for it', async ({
+  page,
+}) => {
   const errors = consoleErrors(page);
   await page.goto(site.url + '/');
   await page.click('#load-sample');
@@ -130,12 +143,18 @@ test('the unit step lists every turn, splits on request, and shows the units rea
   await expect(page.locator('#to-analysis')).toBeVisible({ timeout: 30000 });
   await expect(page.locator('#units-list .u-turn.unsplit')).toHaveCount(0);
   expect(await page.locator('#units-list .u-unit').count()).toBeGreaterThan(0);
-  await expect(page.locator('#units-list select, #units-list button:not([data-fold]), #units-list input')).toHaveCount(0); // 只能看，不能改（只有收起／展開）
+  await expect(page.locator('#units-list select, #units-list button:not([data-fold]), #units-list input')).toHaveCount(
+    0,
+  ); // 只能看，不能改（只有收起／展開）
   // 每一輪收起來只有第一個單位；展開一輪、全部展開、全部收起
   const turns = await page.locator('#units-list [data-fold]').count(); // 只有一個短單位的輪次沒有按鈕，本來就只有一行
   expect(turns).toBeGreaterThan(0);
   await expect(page.locator('#units-list .u-turn.folded')).toHaveCount(turns);
-  const first = await page.locator('#units-list .u-turn').filter({ has: page.locator('[data-fold]', { hasText: /展開 [2-9]/ }) }).first().getAttribute('data-turn');
+  const first = await page
+    .locator('#units-list .u-turn')
+    .filter({ has: page.locator('[data-fold]', { hasText: /展開 [2-9]/ }) })
+    .first()
+    .getAttribute('data-turn');
   const multi = page.locator(`#units-list .u-turn[data-turn="${first}"]`); // 按了之後按鈕的字會變，用輪次的編號找
   await expect(multi.locator('.u-unit')).toHaveCount(1);
   const n = Number((await multi.locator('[data-fold]').textContent())!.match(/\d+/)![0]);
@@ -158,7 +177,9 @@ test('the unit step lists every turn, splits on request, and shows the units rea
   expect(errors).toEqual([]);
 });
 
-test('a failed step keeps its reason visible in its own view after a reload, and the banner marks it', async ({ page }) => {
+test('a failed step keeps its reason visible in its own view after a reload, and the banner marks it', async ({
+  page,
+}) => {
   fakes.audioDelay = 1500;
   await page.goto(longSite.url + '/');
   await page.fill('#yt-url', 'https://www.youtube.com/watch?v=abcdefghijk');
@@ -175,13 +196,28 @@ test('a failed step keeps its reason visible in its own view after a reload, and
   await expect(page.locator('#resume')).toBeVisible();
 });
 
-test('a time in the attack panel opens the speaker segmentation step at that sentence and seeks the video; paging does not', async ({ page }) => {
+test('a time in the attack panel opens the speaker segmentation step at that sentence and seeks the video; paging does not', async ({
+  page,
+}) => {
   // 有影片的一筆：範例資料的逐字稿和講者（只有範例可以直接寫入講者），加上影片編號，結果裡才有播放器
-  const post = (m: string, u: string, b: unknown) => fetch(site.url + u, { method: m, headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then((r) => r.json());
+  const post = (m: string, u: string, b: unknown) =>
+    fetch(site.url + u, { method: m, headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then(
+      (r) => r.json(),
+    );
   const sampleJson = await (await fetch(site.url + '/sample.json')).json();
-  const candidates = sampleJson.candidates.map((c: { name: string; number?: number }, i: number) => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
-  const id = (await post('POST', '/api/runs', { source: { kind: 'sample', videoId: 'abcdefghijk', title: '有影片的一筆' } })).run.id;
-  await post('PUT', `/api/runs/${id}/transcript`, { title: '有影片的一筆', videoId: 'abcdefghijk', cues: sampleJson.cues });
+  const candidates = sampleJson.candidates.map((c: { name: string; number?: number }, i: number) => ({
+    id: `c${i + 1}`,
+    number: c.number ?? null,
+    name: c.name,
+  }));
+  const id = (
+    await post('POST', '/api/runs', { source: { kind: 'sample', videoId: 'abcdefghijk', title: '有影片的一筆' } })
+  ).run.id;
+  await post('PUT', `/api/runs/${id}/transcript`, {
+    title: '有影片的一筆',
+    videoId: 'abcdefghijk',
+    cues: sampleJson.cues,
+  });
   await post('PUT', `/api/runs/${id}/speakers`, { candidates, speakers: sampleJson.speakers });
   await page.goto(`${site.url}/runs/${id}?step=units`);
   await page.click('#start-units');
@@ -201,6 +237,8 @@ test('a time in the attack panel opens the speaker segmentation step at that sen
   await page.locator('#attack-details .ap-line .ts').first().click();
   await expect(page).toHaveURL(/step=speakers$/);
   await expect(page.locator('.fake-player').first()).toBeVisible();
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __yt: { seeks: number[] } }).__yt.seeks.length)).toBe(1);
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __yt: { seeks: number[] } }).__yt.seeks.length))
+    .toBe(1);
   await expect(page.locator('#transcript .line.current')).toHaveCount(1);
 });

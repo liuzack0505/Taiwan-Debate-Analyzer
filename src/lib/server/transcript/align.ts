@@ -14,7 +14,16 @@ export function alignChars(a: unknown, b: unknown): Int32Array {
   return map;
 }
 
-function align(A: string[], B: string[], aLo: number, aHi: number, bLo: number, bHi: number, k: number, map: Int32Array): void {
+function align(
+  A: string[],
+  B: string[],
+  aLo: number,
+  aHi: number,
+  bLo: number,
+  bHi: number,
+  k: number,
+  map: Int32Array,
+): void {
   // 頭尾相同的字先對上
   while (aLo < aHi && bLo < bHi && A[aLo] === B[bLo]) map[aLo++] = bLo++;
   while (aLo < aHi && bLo < bHi && A[aHi - 1] === B[bHi - 1]) map[--aHi] = --bHi;
@@ -48,7 +57,15 @@ function align(A: string[], B: string[], aLo: number, aHi: number, bLo: number, 
 }
 
 // 兩邊都只出現一次的 k 字片段，取 b 位置遞增的最長鏈 → [[aIndex, bIndex], ...]
-function anchorChain(A: string[], B: string[], aLo: number, aHi: number, bLo: number, bHi: number, k: number): [number, number][] {
+function anchorChain(
+  A: string[],
+  B: string[],
+  aLo: number,
+  aHi: number,
+  bLo: number,
+  bHi: number,
+  k: number,
+): [number, number][] {
   const seen = new Map<string, number>();
   for (let j = bLo; j + k <= bHi; j++) {
     const key = B.slice(j, j + k).join('');
@@ -94,7 +111,8 @@ function lcs(A: string[], B: string[], aLo: number, aHi: number, bLo: number, bH
   const L = new Uint16Array((n + 1) * w);
   for (let i = n - 1; i >= 0; i--) {
     for (let j = m - 1; j >= 0; j--) {
-      L[i * w + j] = A[aLo + i] === B[bLo + j] ? L[(i + 1) * w + j + 1] + 1 : Math.max(L[(i + 1) * w + j], L[i * w + j + 1]);
+      L[i * w + j] =
+        A[aLo + i] === B[bLo + j] ? L[(i + 1) * w + j + 1] + 1 : Math.max(L[(i + 1) * w + j], L[i * w + j + 1]);
     }
   }
   let i = 0;

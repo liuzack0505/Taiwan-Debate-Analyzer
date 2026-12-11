@@ -98,10 +98,15 @@ test('redo of the video source always asks, and says the audio is sent again', (
 test('redo of speaker segmentation only asks the turn model again: no question when nothing is later, the marks stay, and the candidates are not found again', async () => {
   const { app, calls } = redoApp(done('transcript', 'speakers'));
   const posted: string[] = [];
-  vi.stubGlobal('fetch', vi.fn(async (url: string, init: { method: string }) => {
-    posted.push(`${init.method} ${url}`);
-    return new Response(JSON.stringify({ speakers: { marks: [{ cue: 3, speaker: 'c1' }] }, suggested: 0 }), { status: 200 });
-  }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init: { method: string }) => {
+      posted.push(`${init.method} ${url}`);
+      return new Response(JSON.stringify({ speakers: { marks: [{ cue: 3, speaker: 'c1' }] }, suggested: 0 }), {
+        status: 200,
+      });
+    }),
+  );
   app.assignment.turnMarks = [{ cue: 3, speaker: 'c1' }];
   app.askRedo('speakers');
   expect(app.redoAsk).toBeNull();
@@ -115,7 +120,15 @@ test('redo of speaker segmentation only asks the turn model again: no question w
 
 test('cancel stops the speaker suggestions and keeps the marks', async () => {
   const { app } = redoApp(done('transcript', 'speakers'));
-  vi.stubGlobal('fetch', vi.fn((_url: string, init: { signal: AbortSignal }) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))))));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      (_url: string, init: { signal: AbortSignal }) =>
+        new Promise((_, reject) =>
+          init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))),
+        ),
+    ),
+  );
   app.assignment.turnMarks = [{ cue: 3, speaker: 'c1' }];
   app.askRedo('speakers');
   await vi.waitFor(() => expect(app.assignment.suggesting).toBe(true));

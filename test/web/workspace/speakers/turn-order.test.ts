@@ -7,7 +7,12 @@ import type { Turn } from '#lib/rule/turns.ts';
 
 // 一串輪次：每輪 5 個 cue；H 主持人、O 媒體、1 和 2 候選人、x 略過
 const turnsOf = (spec: string): Turn[] =>
-  [...spec].map((c, i) => ({ speaker: c === 'H' ? 'mod' : c === 'O' ? 'other' : c === 'x' ? 'other' : `c${c}`, from: i * 5, to: i * 5 + 4, trimmed: c === 'x' }));
+  [...spec].map((c, i) => ({
+    speaker: c === 'H' ? 'mod' : c === 'O' ? 'other' : c === 'x' ? 'other' : `c${c}`,
+    from: i * 5,
+    to: i * 5 + 4,
+    trimmed: c === 'x',
+  }));
 const sec = (kind: Section['kind'], a: number, b: number): Section => ({ kind, from: a * 5, to: b * 5 + 4 });
 
 test('host and candidates taking turns raise nothing', () => {

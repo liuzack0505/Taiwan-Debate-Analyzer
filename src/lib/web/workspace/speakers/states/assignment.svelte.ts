@@ -4,7 +4,15 @@
 import { moveCandidate, nextNumber } from '#lib/rule/candidates.ts';
 import type { Section } from '#lib/rule/exchanges.ts';
 import type { SavedRun } from '#lib/rule/saved-run.ts';
-import { markTrimmed, MOD, moveTurnPoint, placeTurnPoint, removeTurnPoint, segmentsFromMarks, speakersFromMarks } from '#lib/rule/segment.ts';
+import {
+  markTrimmed,
+  MOD,
+  moveTurnPoint,
+  placeTurnPoint,
+  removeTurnPoint,
+  segmentsFromMarks,
+  speakersFromMarks,
+} from '#lib/rule/segment.ts';
 import type { Cue } from '#lib/definition/type/cue.ts';
 import type { Candidate, Mark, Segment } from '#lib/definition/type/speaker.ts';
 import { DebouncedSave } from '../../../debounced-save.svelte.ts';
@@ -86,7 +94,15 @@ export class Assignment {
   }
 
   canEdit = $derived.by(() => this.split.state === 'ok' && !this.fixedSpeakers && Boolean(this.#host.runId()));
-  splitStatus = $derived(splitStatus({ split: this.split, splitText: this.splitText, fixed: Boolean(this.fixedSpeakers), warning: this.warning, candidates: this.candidates.length }));
+  splitStatus = $derived(
+    splitStatus({
+      split: this.split,
+      splitText: this.splitText,
+      fixed: Boolean(this.fixedSpeakers),
+      warning: this.warning,
+      candidates: this.candidates.length,
+    }),
+  );
   /** 需要使用者選講者的換人點（說話者辨識建議、但不知道是誰） */
   unknownMarks = $derived(this.turnMarks.filter((m) => m.unknown).length);
 
@@ -216,7 +232,11 @@ export class Assignment {
   }
 
   scheduleSave(): void {
-    const body = { candidates: this.candidates.map(({ id, number, name }) => ({ id, number, name })), marks: $state.snapshot(this.turnMarks), ...(this.sections ? { sections: $state.snapshot(this.sections) } : {}) };
+    const body = {
+      candidates: this.candidates.map(({ id, number, name }) => ({ id, number, name })),
+      marks: $state.snapshot(this.turnMarks),
+      ...(this.sections ? { sections: $state.snapshot(this.sections) } : {}),
+    };
     this.setSaveStatus('儲存中…');
     this.#save.schedule(this.#host.runId()!, body);
   }
@@ -248,7 +268,10 @@ export class Assignment {
       if (id) this.candidates = this.candidates.map((c) => (c.id === id ? { ...c, name, number } : c));
       else {
         const next = Math.max(0, ...this.candidates.map((c) => Number(/^c(\d+)$/.exec(c.id)?.[1]) || 0)) + 1;
-        this.candidates = [...this.candidates, { id: `c${next}`, number: number ?? nextNumber(this.candidates.map((c) => c.number)), name }];
+        this.candidates = [
+          ...this.candidates,
+          { id: `c${next}`, number: number ?? nextNumber(this.candidates.map((c) => c.number)), name },
+        ];
       }
     });
   }
@@ -280,7 +303,8 @@ export class Assignment {
     this.applyTurnMarks();
     this.#host.clearResults();
     const t0 = Date.now();
-    const tickText = () => (this.splitText = `正在從影片資訊找出候選人（已等待 ${Math.round((Date.now() - t0) / 1000)} 秒）`);
+    const tickText = () =>
+      (this.splitText = `正在從影片資訊找出候選人（已等待 ${Math.round((Date.now() - t0) / 1000)} 秒）`);
     tickText();
     const timer = setInterval(tickText, 1000);
     this.#splitTimer = timer;
@@ -288,7 +312,12 @@ export class Assignment {
     const ac = new AbortController();
     this.#suggestAbort = ac;
     try {
-      const r = await this.#host.api('POST', '/api/speakers', { runId, videoId: this.#host.videoId(), cues: this.rawCues.map(({ text, start }) => ({ text, start })) }, ac.signal);
+      const r = await this.#host.api(
+        'POST',
+        '/api/speakers',
+        { runId, videoId: this.#host.videoId(), cues: this.rawCues.map(({ text, start }) => ({ text, start })) },
+        ac.signal,
+      );
       if (token !== this.#host.generation()) return; // 已經看別筆：結果伺服器已經存好，這裡不動畫面
       this.candidates = r.candidates.map(cleanCandidate);
       this.moderator = r.moderator ?? null;

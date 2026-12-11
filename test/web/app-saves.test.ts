@@ -9,9 +9,15 @@ vi.stubGlobal(
   'fetch',
   vi.fn(async (url: string, init?: { method?: string }) => {
     calls.push(`${init?.method ?? 'GET'} ${url}`);
-    const body = url.endsWith('/progress') ? { running: false } : url === '/api/runs' ? { runs: [] } : url === '/api/collections' ? { collections: [] } : {};
+    const body = url.endsWith('/progress')
+      ? { running: false }
+      : url === '/api/runs'
+        ? { runs: [] }
+        : url === '/api/collections'
+          ? { collections: [] }
+          : {};
     return { ok: true, status: 200, json: async () => body };
-  })
+  }),
 );
 const { AppState } = await import('#lib/web/app.svelte.ts');
 type Label = import('#lib/definition/type/unit.ts').Label;
@@ -39,7 +45,18 @@ test('d: a speaker save waiting when the speakers are found again is dropped, al
 
 test('f: corrections waiting when the server resets the analysis are not sent', async () => {
   app.catalog.runs = [{ id: 'r1', stages: { analysis: { status: 'done' } } }];
-  app.results.labels.set('s1', { id: 's1', function: 'acclaim', functionConfidence: 1, functionProbs: {}, topic: 'policy', topicConfidence: 1, target: 'none', targetConfidence: 1, defenseType: 'not_defense', defenseConfidence: 1 } as Label);
+  app.results.labels.set('s1', {
+    id: 's1',
+    function: 'acclaim',
+    functionConfidence: 1,
+    functionProbs: {},
+    topic: 'policy',
+    topicConfidence: 1,
+    target: 'none',
+    targetConfidence: 1,
+    defenseType: 'not_defense',
+    defenseConfidence: 1,
+  } as Label);
   app.results.setOverride('s1', 'attack');
   app.applyRun({ id: 'r1', stages: { analysis: { status: 'pending' } } });
   expect(app.results.labels.size).toBe(0);

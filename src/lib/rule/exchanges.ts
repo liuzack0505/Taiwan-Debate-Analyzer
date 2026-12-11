@@ -28,7 +28,8 @@ export function kindAt(sections: Section[] | null | undefined, cue: number): Sec
 }
 
 /** 分析用的段落：沒分類的當成申論 */
-export const sectionAt = (sections: Section[] | null | undefined, cue: number): SectionKind => kindAt(sections, cue) ?? 'statement';
+export const sectionAt = (sections: Section[] | null | undefined, cue: number): SectionKind =>
+  kindAt(sections, cue) ?? 'statement';
 
 // 每一輪發言的種類（null 是沒分類）做成要存的段落：相鄰、同一種的發言併成一段，沒分類的不存
 export function sectionsFromTurns(turns: { from: number; to: number }[], kinds: (SectionKind | null)[]): Section[] {
@@ -44,8 +45,15 @@ export function sectionsFromTurns(turns: { from: number; to: number }[], kinds: 
 }
 
 // 每一輪的種類：存著的段落裡那一輪開頭的種類；hints（講者模型建議的種類，輪次開頭的 cue → 種類）只補還沒有種類的輪次
-export function fillKinds(turns: { from: number; to: number }[], sections: Section[] | null | undefined, hints: Map<number, SectionKind>): Section[] {
-  return sectionsFromTurns(turns, turns.map((t) => kindAt(sections, t.from) ?? hints.get(t.from) ?? null));
+export function fillKinds(
+  turns: { from: number; to: number }[],
+  sections: Section[] | null | undefined,
+  hints: Map<number, SectionKind>,
+): Section[] {
+  return sectionsFromTurns(
+    turns,
+    turns.map((t) => kindAt(sections, t.from) ?? hints.get(t.from) ?? null),
+  );
 }
 
 // 檢查使用者存的段落：依序、不重疊、在逐字稿裡、種類已知；中間可以留空（沒分類）。回傳整理過的；不對就丟出原因
@@ -53,7 +61,8 @@ export function validateSections(x: unknown, n: number): Section[] {
   if (!Array.isArray(x)) throw new Error('sections 必須是陣列');
   let next = 0;
   return x.map((s: Section) => {
-    if (!s || typeof s !== 'object' || !Number.isInteger(s.from) || !Number.isInteger(s.to)) throw new Error('每一段要有 from 和 to');
+    if (!s || typeof s !== 'object' || !Number.isInteger(s.from) || !Number.isInteger(s.to))
+      throw new Error('每一段要有 from 和 to');
     if (!SECTION_KINDS.includes(s.kind)) throw new Error(`未知的段落「${s.kind}」`);
     if (s.from < next || s.to < s.from || s.to >= n) throw new Error(`段落 ${s.from}–${s.to} 的位置不對`);
     next = s.to + 1;
@@ -107,7 +116,8 @@ export function exchangeView(all: readonly LinkUnit[], links: ReadonlyMap<string
     }
     if (seen.size) up.set(u.id, [...seen.values()]);
     for (const t of seen.keys()) down.set(t, [...(down.get(t) ?? []), u.id]);
-    if (l.setup && pos.has(l.setup) && pos.get(l.setup)! > pos.get(u.id)! && speakerOf.get(l.setup) === u.speaker) setup.set(u.id, l.setup);
+    if (l.setup && pos.has(l.setup) && pos.get(l.setup)! > pos.get(u.id)! && speakerOf.get(l.setup) === u.speaker)
+      setup.set(u.id, l.setup);
   }
   const parents = (id: string) => up.get(id) ?? [];
   const children = (id: string) => down.get(id) ?? [];
@@ -115,7 +125,7 @@ export function exchangeView(all: readonly LinkUnit[], links: ReadonlyMap<string
   const repliesTo = (id: string): string[] => {
     const out = new Set<string>();
     const walk = (x: string) => {
-      for (const c of children(x)) if (!out.has(c)) (out.add(c), walk(c));
+      for (const c of children(x)) if (!out.has(c)) out.add(c), walk(c);
     };
     walk(id);
     return [...out].sort(byTime);
@@ -160,7 +170,8 @@ export function exchangeView(all: readonly LinkUnit[], links: ReadonlyMap<string
     for (const u of kept) if (isQuestion(u.id) && !root.has(u.id)) root.set(u.id, u.id);
     // 一組要有一個問題，或一條接在線裡的回應，才是討論線（只有鋪陳的一組不算）
     const real = new Set<string>();
-    for (const u of kept) if (root.has(u.id) && (isQuestion(u.id) || homeOf(u.id).some((t) => t !== setup.get(u.id)))) real.add(find(u.id));
+    for (const u of kept)
+      if (root.has(u.id) && (isQuestion(u.id) || homeOf(u.id).some((t) => t !== setup.get(u.id)))) real.add(find(u.id));
     // 回頭提的話不在任何一條線裡（例如申論時的一段話，後來才被對方拿出來講）：它和它的鋪陳接進第一個回頭提它的單位的那條線
     for (const u of kept) {
       if (!root.has(u.id) || !real.has(find(u.id))) continue;
@@ -171,7 +182,8 @@ export function exchangeView(all: readonly LinkUnit[], links: ReadonlyMap<string
       }
     }
     const groups = new Map<string, string[]>();
-    for (const u of kept) if (root.has(u.id) && real.has(find(u.id))) groups.set(find(u.id), [...(groups.get(find(u.id)) ?? []), u.id]);
+    for (const u of kept)
+      if (root.has(u.id) && real.has(find(u.id))) groups.set(find(u.id), [...(groups.get(find(u.id)) ?? []), u.id]);
     trackMemo = [...groups.values()];
     return trackMemo;
   };
@@ -234,7 +246,8 @@ export function pointChains(points: readonly Point[], view: Pick<ExchangeView, '
   const home = new Map<string, string>();
   for (const p of points) for (const u of p.units) if (!home.has(u)) home.set(u, p.id);
   const below = new Map<string, string[]>();
-  for (const u of home.keys()) for (const r of view.parents(u)) if (home.has(r.unit)) below.set(r.unit, [...(below.get(r.unit) ?? []), u]);
+  for (const u of home.keys())
+    for (const r of view.parents(u)) if (home.has(r.unit)) below.set(r.unit, [...(below.get(r.unit) ?? []), u]);
   return points.map((p) => {
     const at = new Map(p.units.map((u, i) => [u, i]));
     const edges: GraphEdge[] = [];
@@ -257,7 +270,8 @@ export function pointChains(points: readonly Point[], view: Pick<ExchangeView, '
       const t = view.setupOf(u);
       if (t && at.has(t)) leads.set(t, [...(leads.get(t) ?? []), u]);
     }
-    for (const [t, list] of leads) list.forEach((u, k) => edges.push({ from: u, to: list[k + 1] ?? t, kind: 'setup', spans: [] }));
+    for (const [t, list] of leads)
+      list.forEach((u, k) => edges.push({ from: u, to: list[k + 1] ?? t, kind: 'setup', spans: [] }));
     const above = new Map<string, string[]>();
     for (const e of edges) above.set(e.to, [...(above.get(e.to) ?? []), e.from]);
     const layer: Record<string, number> = {};
@@ -272,7 +286,15 @@ export function pointChains(points: readonly Point[], view: Pick<ExchangeView, '
     for (const u of p.units) depth(u, new Set());
     const parent: Record<string, string> = {};
     for (const e of edges) parent[e.to] ??= e.from;
-    const refs = p.units.flatMap((u) => [...view.parents(u).filter((r) => home.has(r.unit) && !at.has(r.unit)).map((r) => ({ unit: u, other: r.unit, point: home.get(r.unit)!, back: true })), ...(below.get(u) ?? []).filter((c) => !at.has(c)).map((c) => ({ unit: u, other: c, point: home.get(c)!, back: false }))]);
+    const refs = p.units.flatMap((u) => [
+      ...view
+        .parents(u)
+        .filter((r) => home.has(r.unit) && !at.has(r.unit))
+        .map((r) => ({ unit: u, other: r.unit, point: home.get(r.unit)!, back: true })),
+      ...(below.get(u) ?? [])
+        .filter((c) => !at.has(c))
+        .map((c) => ({ unit: u, other: c, point: home.get(c)!, back: false })),
+    ]);
     return { id: p.id, title: p.title, ids: [...p.units], edges, layer, parent, refs };
   });
 }

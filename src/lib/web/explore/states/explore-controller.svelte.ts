@@ -3,7 +3,15 @@
 // 讀一份 AnalysisView（兩個網站都一樣），不 import app。要移畫布、播影片、收起卡片都經過 ExploreIO（頁面算位置）
 import { SECTION_KINDS, type SectionKind } from '#lib/rule/exchanges.ts';
 import { unitAt } from '../utils/explore-layout.ts';
-import { currentPoint, cycle, ideaOf, pointForUnit, pointsOfUnit, wrap, clampIndex } from '../../shared/utils/selection.ts';
+import {
+  currentPoint,
+  cycle,
+  ideaOf,
+  pointForUnit,
+  pointsOfUnit,
+  wrap,
+  clampIndex,
+} from '../../shared/utils/selection.ts';
 import type { AnalysisView } from '../../shared/utils/analysis-view.ts';
 
 export type Mode = 'composition' | 'chains' | 'attacks' | 'conclusion' | 'video';
@@ -78,7 +86,11 @@ export class ExploreController {
   pointsOf = $derived(pointsOfUnit(this.chains));
   chain = $derived(this.mode === 'chains' ? currentPoint(this.chains, this.pointId) : null);
   inGraph = $derived(this.section === 'graph' && !!this.chain);
-  idea = $derived(this.selected?.kind === 'idea' ? ideaOf(this.analysis.summary, this.selected.key, (id) => this.analysis.byId.has(id)) : null);
+  idea = $derived(
+    this.selected?.kind === 'idea'
+      ? ideaOf(this.analysis.summary, this.selected.key, (id) => this.analysis.byId.has(id))
+      : null,
+  );
   ideaUnits = $derived(this.idea ? this.idea.ids.flatMap((id) => this.analysis.byId.get(id) ?? []) : []);
   cell = $derived(this.selected?.kind === 'attack' ? { a: this.selected.a, t: this.selected.t } : null);
   attackItems = $derived(this.cell ? this.analysis.attacks(this.cell.a, this.cell.t) : []);

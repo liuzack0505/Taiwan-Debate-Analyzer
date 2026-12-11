@@ -26,19 +26,40 @@ export interface CardField {
   rechecked?: boolean;
 }
 /** 複查模型把這個欄位改成和 Jev 不一樣的答案：Jev 原本的答案 */
-const jevOf = (l: Label, f: 'function' | 'topic'): { jev?: string } => (l.recheck?.[f] !== undefined && l.recheck[f] !== l[f] ? { jev: l.recheck[f] } : {});
+const jevOf = (l: Label, f: 'function' | 'topic'): { jev?: string } =>
+  l.recheck?.[f] !== undefined && l.recheck[f] !== l[f] ? { jev: l.recheck[f] } : {};
 /** 滑鼠停在單位上的卡片內容：只有 Jev 分類那一次的類別和主題；沒有分類（主持人、其他人）就是 null */
 export function unitCard(
   id: string,
-  { labels, overrides, edits }: { labels: ReadonlyMap<string, Label>; overrides: ReadonlyMap<string, string>; edits: ReadonlyMap<string, { topic?: string }> },
+  {
+    labels,
+    overrides,
+    edits,
+  }: {
+    labels: ReadonlyMap<string, Label>;
+    overrides: ReadonlyMap<string, string>;
+    edits: ReadonlyMap<string, { topic?: string }>;
+  },
 ): { fn: CardField; topic: CardField } | null {
   const l = labels.get(id);
   if (!l) return null;
   const fn = overrides.get(id);
   const topic = edits.get(id)?.topic;
   return {
-    fn: { value: fn ?? l.function, model: l.function, conf: l.functionConfidence, changed: fn !== undefined && fn !== l.function, ...jevOf(l, 'function') },
-    topic: { value: topic ?? l.topic, model: l.topic, conf: l.topicConfidence, changed: topic !== undefined && topic !== l.topic, ...jevOf(l, 'topic') },
+    fn: {
+      value: fn ?? l.function,
+      model: l.function,
+      conf: l.functionConfidence,
+      changed: fn !== undefined && fn !== l.function,
+      ...jevOf(l, 'function'),
+    },
+    topic: {
+      value: topic ?? l.topic,
+      model: l.topic,
+      conf: l.topicConfidence,
+      changed: topic !== undefined && topic !== l.topic,
+      ...jevOf(l, 'topic'),
+    },
   };
 }
 
@@ -72,8 +93,20 @@ export interface AnalysisView {
 }
 
 /** 一份分析的單位、標記和交鋒 → 某一格的攻擊和回應（兩個網站都用這一支） */
-export function attacksIn(v: Pick<AnalysisView, 'units' | 'labels' | 'eff' | 'exchanges'>, attacker: string, target: string, units?: Sentence[]): AttackItem[] {
-  return attackPairs({ sentences: units ?? v.units, labels: v.labels, eff: v.eff, repliesTo: v.exchanges.repliesTo, attacker, target });
+export function attacksIn(
+  v: Pick<AnalysisView, 'units' | 'labels' | 'eff' | 'exchanges'>,
+  attacker: string,
+  target: string,
+  units?: Sentence[],
+): AttackItem[] {
+  return attackPairs({
+    sentences: units ?? v.units,
+    labels: v.labels,
+    eff: v.eff,
+    repliesTo: v.exchanges.repliesTo,
+    attacker,
+    target,
+  });
 }
 
 /** liveView 從 AppState 讀的欄位：分析的結果（app.results）和講者的資料 */
@@ -101,19 +134,38 @@ export interface LiveSource {
 /** 本機網站的分析：每一項都轉給 AppState（讀的時候才取值，所以跟著狀態變） */
 export function liveView(app: LiveSource): AnalysisView {
   const view: AnalysisView = {
-    get units() { return app.results.exploreUnits; },
-    get byId() { return app.results.unitsById; },
-    get sections() { return app.assignment.sections; },
-    get cands() { return app.cands; },
+    get units() {
+      return app.results.exploreUnits;
+    },
+    get byId() {
+      return app.results.unitsById;
+    },
+    get sections() {
+      return app.assignment.sections;
+    },
+    get cands() {
+      return app.cands;
+    },
     who: (id) => app.who(id),
     L: (kind, key) => app.L(kind, key),
     eff: (id) => app.results.eff(id),
-    get labels() { return app.results.viewLabels; },
-    get exchanges() { return app.results.exchanges; },
-    get points() { return app.results.points ? app.results.pointChains : null; },
-    get summary() { return app.results.summary; },
-    get videoId() { return app.source?.videoId ?? ''; },
-    card: (id) => unitCard(id, { labels: app.results.labels, overrides: app.results.overrides, edits: app.results.edits }),
+    get labels() {
+      return app.results.viewLabels;
+    },
+    get exchanges() {
+      return app.results.exchanges;
+    },
+    get points() {
+      return app.results.points ? app.results.pointChains : null;
+    },
+    get summary() {
+      return app.results.summary;
+    },
+    get videoId() {
+      return app.source?.videoId ?? '';
+    },
+    card: (id) =>
+      unitCard(id, { labels: app.results.labels, overrides: app.results.overrides, edits: app.results.edits }),
     attacks: (attacker, target, units) => attacksIn(view, attacker, target, units),
   };
   return view;

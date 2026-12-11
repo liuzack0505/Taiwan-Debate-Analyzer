@@ -18,7 +18,15 @@ afterEach(() => {
   comp = null;
   target.remove();
 });
-const entry = (id: string, title: string, over: Partial<IndexEntry> = {}): IndexEntry => ({ id, title, videoId: 'Uu0abOLw5bs', candidates: ['甲', '乙'], duration: 372, publishedAt: '2026-10-29T08:00:00.000Z', ...over });
+const entry = (id: string, title: string, over: Partial<IndexEntry> = {}): IndexEntry => ({
+  id,
+  title,
+  videoId: 'Uu0abOLw5bs',
+  candidates: ['甲', '乙'],
+  duration: 372,
+  publishedAt: '2026-10-29T08:00:00.000Z',
+  ...over,
+});
 const show = (index: IndexEntry[] | null, collections: { id: string; name: string; runs: string[] }[] = []) => {
   comp = mount(PublicHome, { target, props: { index, collections } });
   flushSync();
@@ -70,12 +78,19 @@ test('the list cannot be read: an error line and no count', () => {
 });
 
 test('collections: the local order, 其他 last, and only the cards of the chosen one', () => {
-  show([entry('a', '市長'), entry('b', '公投'), entry('c', '沒分'), entry('d', '議員')], [
-    { id: 's1', name: '2026地方選舉', runs: ['a', 'd'] },
-    { id: 's2', name: '2026公投', runs: ['b'] },
-  ]);
+  show(
+    [entry('a', '市長'), entry('b', '公投'), entry('c', '沒分'), entry('d', '議員')],
+    [
+      { id: 's1', name: '2026地方選舉', runs: ['a', 'd'] },
+      { id: 's2', name: '2026公投', runs: ['b'] },
+    ],
+  );
   const chips = [...target.querySelectorAll('#collections .pub-coll')];
-  expect(chips.map((b) => [b.getAttribute('data-collection'), b.textContent])).toEqual([['s1', '2026地方選舉2'], ['s2', '2026公投1'], ['other', '其他1']]);
+  expect(chips.map((b) => [b.getAttribute('data-collection'), b.textContent])).toEqual([
+    ['s1', '2026地方選舉2'],
+    ['s2', '2026公投1'],
+    ['other', '其他1'],
+  ]);
   expect(target.querySelector('#h-runs')!.textContent).toBe('2026地方選舉');
   expect(target.querySelector('#runs-count')!.textContent).toBe('共 2 場');
   expect([...target.querySelectorAll('a.tile')].map((a) => a.getAttribute('data-id'))).toEqual(['a', 'd']);

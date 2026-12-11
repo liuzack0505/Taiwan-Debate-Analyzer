@@ -10,10 +10,17 @@
   // 一次分析的卡片：點了打開；拖到左邊的分區名字上就移到那一區；右上角的刪除按鈕先在卡片裡問一次（不用瀏覽器的對話框），確定了才刪
   let { run }: { run: RunSummary } = $props();
 
-  const when = (t?: string) => (t ? new Date(t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+  const when = (t?: string) =>
+    t
+      ? new Date(t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+      : '';
   let steps = $derived(stepStates(run));
   let status = $derived(tileStatus(steps));
-  let title = $derived(run.unreadable ? `讀不了的紀錄 ${run.id.slice(0, 8)}` : run.source?.title || run.source?.url || KIND_LABEL[run.source?.kind] || '分析');
+  let title = $derived(
+    run.unreadable
+      ? `讀不了的紀錄 ${run.id.slice(0, 8)}`
+      : run.source?.title || run.source?.url || KIND_LABEL[run.source?.kind] || '分析',
+  );
   let thumb = $derived(run.source?.videoId ? `https://i.ytimg.com/vi/${run.source.videoId}/hqdefault.jpg` : '');
   let broken = $state(false); // 縮圖載不進來：改用中性的底圖
   let running = $derived(Object.values(run.stages ?? {}).some((s) => (s as { status?: string })?.status === 'running'));

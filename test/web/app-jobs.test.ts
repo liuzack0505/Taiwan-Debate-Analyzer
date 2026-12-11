@@ -11,14 +11,36 @@ vi.stubGlobal(
     calls.push(`${init?.method ?? 'GET'} ${url}`);
     const body = url.endsWith('/progress') ? progress : url === '/api/runs' ? { runs: [] } : {};
     return { ok: true, status: 200, json: async () => body };
-  })
+  }),
 );
 const { AppState } = await import('#lib/web/app.svelte.ts');
 
 const cues = Array.from({ length: 8 }, (_, i) => ({ start: i * 5, end: i * 5 + 5, text: `第${i}句。` }));
-const speakers = { candidates: [{ id: 'c1', number: 1, name: '甲' }], marks: [{ cue: 4, speaker: 'c1' }], speakers: cues.map((_, i) => (i < 4 ? 'mod' : 'c1')), segments: [] };
-const stages = (over: Record<string, string>) => Object.fromEntries(Object.entries({ transcript: 'done', speakers: 'done', units: 'done', analysis: 'pending', summary: 'pending', ...over }).map(([k, v]) => [k, { status: v }]));
-const fullRun = (over: Record<string, string>) => ({ run: { id: 'r1', version: 1, source: { kind: 'paste' }, candidates: speakers.candidates, stages: stages(over) }, transcript: { cues }, speakers, units: null, analysis: null, summary: null });
+const speakers = {
+  candidates: [{ id: 'c1', number: 1, name: '甲' }],
+  marks: [{ cue: 4, speaker: 'c1' }],
+  speakers: cues.map((_, i) => (i < 4 ? 'mod' : 'c1')),
+  segments: [],
+};
+const stages = (over: Record<string, string>) =>
+  Object.fromEntries(
+    Object.entries({
+      transcript: 'done',
+      speakers: 'done',
+      units: 'done',
+      analysis: 'pending',
+      summary: 'pending',
+      ...over,
+    }).map(([k, v]) => [k, { status: v }]),
+  );
+const fullRun = (over: Record<string, string>) => ({
+  run: { id: 'r1', version: 1, source: { kind: 'paste' }, candidates: speakers.candidates, stages: stages(over) },
+  transcript: { cues },
+  speakers,
+  units: null,
+  analysis: null,
+  summary: null,
+});
 
 let app: InstanceType<typeof AppState>;
 afterEach(() => {
@@ -40,7 +62,12 @@ test('opening a run whose step runs shows that step as running and polls its pro
   (failed.run.stages.analysis as { error?: string }).error = '已取消';
   progress = { running: false };
   await app.openRun('r1', failed as never);
-  expect([app.jobs.units.running, app.jobs.analysis.running, app.jobs.analysis.error, app.busy]).toEqual([false, false, '', null]); // 沒有分析結果：不顯示中斷
+  expect([app.jobs.units.running, app.jobs.analysis.running, app.jobs.analysis.error, app.busy]).toEqual([
+    false,
+    false,
+    '',
+    null,
+  ]); // 沒有分析結果：不顯示中斷
 });
 
 test('while another step runs, a speaker change is refused with the name of that step and nothing is sent', async () => {

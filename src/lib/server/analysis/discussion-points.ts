@@ -13,13 +13,23 @@ const UNIT_CHARS = 400;
 type TextUnit = Pick<Sentence, 'id' | 'speaker' | 'text'>;
 const cut = (t: string) => {
   const c = [...t.replace(/\n/g, ' ')];
-  return c.length > UNIT_CHARS ? `${c.slice(0, UNIT_CHARS / 2).join('')}……${c.slice(-UNIT_CHARS / 2).join('')}` : c.join('');
+  return c.length > UNIT_CHARS
+    ? `${c.slice(0, UNIT_CHARS / 2).join('')}……${c.slice(-UNIT_CHARS / 2).join('')}`
+    : c.join('');
 };
 
 // 做成要存的討論線：依第一個單位的時間，編號 p1、p2…；沒有標題的用第一個單位開頭的字
-export function finishPoints(tracks: string[][], titleOf: (track: string[]) => string | null | undefined, units: TextUnit[]): Point[] {
+export function finishPoints(
+  tracks: string[][],
+  titleOf: (track: string[]) => string | null | undefined,
+  units: TextUnit[],
+): Point[] {
   const text = new Map(units.map((u) => [u.id, u.text]));
-  return tracks.map((t, i) => ({ id: `p${i + 1}`, title: titleOf(t) || preview(text.get(t[0]) ?? '', 15), units: [...t] }));
+  return tracks.map((t, i) => ({
+    id: `p${i + 1}`,
+    title: titleOf(t) || preview(text.get(t[0]) ?? '', 15),
+    units: [...t],
+  }));
 }
 
 /** 沒有模型（模擬模式或沒有金鑰）：標題都是第一個單位開頭的字 */
@@ -58,18 +68,29 @@ export const ISSUE_SYSTEM = `你是辯論分析師。你的工作是讓沒有看
 只輸出一個 JSON 物件，不要其他文字：
 {"points":[{"title":"…","units":["s12","s15","s16"]},{"title":"…","units":["s15","s20"]}]}`;
 
-export const ISSUE_REQUEST = { temperature: null, extra: { max_tokens: 24000, reasoning: { max_tokens: 8000 }, usage: { include: true } } } as const;
+export const ISSUE_REQUEST = {
+  temperature: null,
+  extra: { max_tokens: 24000, reasoning: { max_tokens: 8000 }, usage: { include: true } },
+} as const;
 
 /** 給模型的線：每個單位帶它的編號和它回應的單位 */
-export function issueInput(tracks: string[][], units: TextUnit[], nameOf: (speaker: string) => string, parentsOf: (id: string) => string[]): string {
+export function issueInput(
+  tracks: string[][],
+  units: TextUnit[],
+  nameOf: (speaker: string) => string,
+  parentsOf: (id: string) => string[],
+): string {
   const byId = new Map(units.map((u) => [u.id, u]));
   return tracks
     .map((t) => {
       const inside = new Set(t);
-      return ['# 線', ...t.map((id) => {
-        const ps = parentsOf(id);
-        return `${id} ${nameOf(byId.get(id)!.speaker)}｜${cut(byId.get(id)!.text)}${ps.length ? `（→ ${ps.map((x) => (inside.has(x) ? x : `${x}，在別條線`)).join('、')}）` : ''}`;
-      })].join('\n');
+      return [
+        '# 線',
+        ...t.map((id) => {
+          const ps = parentsOf(id);
+          return `${id} ${nameOf(byId.get(id)!.speaker)}｜${cut(byId.get(id)!.text)}${ps.length ? `（→ ${ps.map((x) => (inside.has(x) ? x : `${x}，在別條線`)).join('、')}）` : ''}`;
+        }),
+      ].join('\n');
     })
     .join('\n\n');
 }
@@ -83,7 +104,10 @@ export function cutTitle(raw: string): string {
 }
 
 // 檢查：每個討論點有標題和認得的單位；每個給的單位至少在一個討論點
-export function validateIssues(raw: unknown, sent: ReadonlySet<string>): { points: { title: string; units: string[] }[]; missing: string[]; errors: string[] } {
+export function validateIssues(
+  raw: unknown,
+  sent: ReadonlySet<string>,
+): { points: { title: string; units: string[] }[]; missing: string[]; errors: string[] } {
   const got = (raw as { points?: unknown })?.points;
   if (!Array.isArray(got)) return { points: [], missing: [...sent], errors: ['沒有 points 陣列'] };
   const errors: string[] = [];
@@ -91,7 +115,9 @@ export function validateIssues(raw: unknown, sent: ReadonlySet<string>): { point
   const points: { title: string; units: string[] }[] = [];
   got.forEach((p, k) => {
     const title = typeof p?.title === 'string' ? cutTitle(p.title) : '';
-    const ids: string[] = Array.isArray(p?.units) ? [...new Set<string>(p.units.filter((x: unknown): x is string => typeof x === 'string'))] : [];
+    const ids: string[] = Array.isArray(p?.units)
+      ? [...new Set<string>(p.units.filter((x: unknown): x is string => typeof x === 'string'))]
+      : [];
     const bad = ids.filter((x) => !sent.has(x));
     if (bad.length) errors.push(`第 ${k + 1} 個討論點有不認得的單位：${bad.slice(0, 8).join('、')}`);
     const units = ids.filter((x) => sent.has(x));
@@ -108,7 +134,13 @@ export function validateIssues(raw: unknown, sent: ReadonlySet<string>): { point
 // 一個請求（不通過重問一次）。還是沒有放進討論點的單位：放進它回應的單位（或回應它的單位）所在的討論點；都沒有的，同一條線剩下的單位自己是一個討論點。
 // 只有一個單位的線（沒有人回答的問題）也一起問：它談的事別的討論點也在談，就放進那個討論點。
 // 單位全部都在另一個討論點裡的討論點不留（它沒有多說什麼）
-export async function issuePoints(tracks: string[][], units: TextUnit[], nameOf: (speaker: string) => string, parentsOf: (id: string) => string[], { signal, model = exchangeModel(), retries = 1 }: { signal?: AbortSignal; model?: string; retries?: number } = {}): Promise<PointsResult> {
+export async function issuePoints(
+  tracks: string[][],
+  units: TextUnit[],
+  nameOf: (speaker: string) => string,
+  parentsOf: (id: string) => string[],
+  { signal, model = exchangeModel(), retries = 1 }: { signal?: AbortSignal; model?: string; retries?: number } = {},
+): Promise<PointsResult> {
   const order = new Map(units.map((u, i) => [u.id, i]));
   const text = new Map(units.map((u) => [u.id, u.text]));
   const asked = tracks;
@@ -146,7 +178,9 @@ export async function issuePoints(tracks: string[][], units: TextUnit[], nameOf:
     const where = (id: string) => got.filter((p) => p.units.includes(id));
     const left: string[] = [];
     for (const id of best.missing.sort((a, b) => order.get(a)! - order.get(b)!)) {
-      const near = [...parentsOf(id), ...units.filter((u) => parentsOf(u.id).includes(id)).map((u) => u.id)].flatMap(where);
+      const near = [...parentsOf(id), ...units.filter((u) => parentsOf(u.id).includes(id)).map((u) => u.id)].flatMap(
+        where,
+      );
       if (near.length) near[0].units.push(id);
       else left.push(id);
     }
@@ -156,9 +190,25 @@ export async function issuePoints(tracks: string[][], units: TextUnit[], nameOf:
     }
   }
   for (const p of got) p.units = withContext(p.units, parentsOf);
-  got = got.filter((p, i) => !got.some((q, j) => j !== i && p.units.every((u) => q.units.includes(u)) && (q.units.length > p.units.length || j < i)));
-  const all = got.map((p) => ({ ...p, units: [...new Set(p.units)].sort((a, b) => order.get(a)! - order.get(b)!) })).sort((a, b) => order.get(a.units[0])! - order.get(b.units[0])!);
-  return { points: all.map((p, i) => ({ id: `p${i + 1}`, title: p.title || preview(text.get(p.units[0]) ?? '', 15), units: p.units })), errors, requests, cost };
+  got = got.filter(
+    (p, i) =>
+      !got.some(
+        (q, j) => j !== i && p.units.every((u) => q.units.includes(u)) && (q.units.length > p.units.length || j < i),
+      ),
+  );
+  const all = got
+    .map((p) => ({ ...p, units: [...new Set(p.units)].sort((a, b) => order.get(a)! - order.get(b)!) }))
+    .sort((a, b) => order.get(a.units[0])! - order.get(b.units[0])!);
+  return {
+    points: all.map((p, i) => ({
+      id: `p${i + 1}`,
+      title: p.title || preview(text.get(p.units[0]) ?? '', 15),
+      units: p.units,
+    })),
+    errors,
+    requests,
+    cost,
+  };
 }
 
 // 一個討論點裡的單位回應的話都不在這個討論點裡（往上一路也都不在）：把它直接回應的那些單位也放進來。

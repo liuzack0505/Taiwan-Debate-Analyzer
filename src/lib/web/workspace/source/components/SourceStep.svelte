@@ -1,40 +1,32 @@
 <script lang="ts">
-  import { getApp } from "../../../context.ts";
-  import { VIA_LABEL } from "../../../util.ts";
-  import { parseVideoId } from "#lib/rule/youtube.ts";
-  import CandidateEditor from "./CandidateEditor.svelte";
-  import EditConfirm from "../../speakers/components/EditConfirm.svelte";
-  import SavedCandidates from "./SavedCandidates.svelte";
-  import Thumb from "./Thumb.svelte";
-  import StepHead from "../../frame/StepHead.svelte";
-  import { fmtTime } from "#lib/rule/segment.ts";
-  import { formatUsd, TRANSCRIBE_USD_PER_HOUR, transcriptionCost } from "../../../estimates.ts";
+  import { getApp } from '../../../context.ts';
+  import { VIA_LABEL } from '../../../util.ts';
+  import { parseVideoId } from '#lib/rule/youtube.ts';
+  import CandidateEditor from './CandidateEditor.svelte';
+  import EditConfirm from '../../speakers/components/EditConfirm.svelte';
+  import SavedCandidates from './SavedCandidates.svelte';
+  import Thumb from './Thumb.svelte';
+  import StepHead from '../../frame/StepHead.svelte';
+  import { fmtTime } from '#lib/rule/segment.ts';
+  import { formatUsd, TRANSCRIBE_USD_PER_HOUR, transcriptionCost } from '../../../estimates.ts';
   const app = getApp();
   const job = app.jobs.transcript;
 
   // 第 1 步「影片來源」。新分析頁（還沒有紀錄）：確認候選人、貼對照逐字稿、開始轉錄；
   // 一筆分析：唯讀的來源資料；最上面的卡片是轉錄的狀態和按鈕（開始轉錄／取消／下一步／重新轉錄）
-  let isNew = $derived(app.view === "new");
+  let isNew = $derived(app.view === 'new');
   let run = $derived(app.currentRun);
   let st = $derived(run?.stages?.transcript);
-  let videoId = $derived(
-    isNew
-      ? parseVideoId(app.newRun.url)
-      : (run?.source?.videoId ?? app.source?.videoId),
-  );
-  let status = $derived(
-    job.running ? job.progressText : app.newRun.loadStatus,
-  );
+  let videoId = $derived(isNew ? parseVideoId(app.newRun.url) : (run?.source?.videoId ?? app.source?.videoId));
+  let status = $derived(job.running ? job.progressText : app.newRun.loadStatus);
   let busy = $derived(app.newRun.finding || app.newRun.loading || job.running);
-  let via = $derived(app.source?.via ? VIA_LABEL[app.source.via] : "");
+  let via = $derived(app.source?.via ? VIA_LABEL[app.source.via] : '');
   // 轉錄進行中（或剛要開始）：候選人和對照逐字稿都不能改
-  let locked = $derived(
-    job.running || app.newRun.loading,
-  );
+  let locked = $derived(job.running || app.newRun.loading);
   // 轉錄好的長度（最後一段的結束時間）和雲端語音辨識的花費（只有用雲端辨識時才算）
   let length = $derived(app.assignment.cues.at(-1)?.end ?? 0);
-  let cost = $derived(app.source?.via?.startsWith("cloud") && length ? transcriptionCost(length) : null);
-  const shortUrl = (u: string) => u.replace(/^https?:\/\/(www\.)?/, "");
+  let cost = $derived(app.source?.via?.startsWith('cloud') && length ? transcriptionCost(length) : null);
+  const shortUrl = (u: string) => u.replace(/^https?:\/\/(www\.)?/, '');
 </script>
 
 <section class="step" id="step-source">

@@ -1,7 +1,19 @@
 // 畫布的視角：縮放、移動、文章欄和討論點的圖放進空白、拖曳之後拉回來
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { between, boundsOf, centerColumn, centerOn, clampView, firstView, fitView, graphView, isPhone, READABLE_K, zoomAt } from '#lib/web/shared/utils/camera.ts';
+import {
+  between,
+  boundsOf,
+  centerColumn,
+  centerOn,
+  clampView,
+  firstView,
+  fitView,
+  graphView,
+  isPhone,
+  READABLE_K,
+  zoomAt,
+} from '#lib/web/shared/utils/camera.ts';
 
 test('view maths: fit, zoom around a point, clamp, center and ease', () => {
   const fit = fitView({ x: 0, y: 0, w: 1000, h: 4000 }, { w: 1000, h: 820 }, { pad: 10 });
@@ -23,12 +35,15 @@ test('view maths: fit, zoom around a point, clamp, center and ease', () => {
   assert.equal(c.k, 0.9);
   assert.equal(c.x + 200 * c.k, 400);
   assert.equal(c.y + 1020 * c.k, 300);
-  assert.equal(centerOn({ x: 0, y: 0, k: 2 }, { x: 0, y: 0, w: 10, h: 10 }, { w: 100, h: 100 }).k, 2, 'keeps a closer zoom');
+  assert.equal(
+    centerOn({ x: 0, y: 0, k: 2 }, { x: 0, y: 0, w: 10, h: 10 }, { w: 100, h: 100 }).k,
+    2,
+    'keeps a closer zoom',
+  );
 
   assert.deepEqual(between(v, z, 0), v);
   assert.deepEqual(between(v, z, 1), z);
 });
-
 
 test('centerColumn: the column fits the space between the panel and the map, centred, the line in the middle of the height', () => {
   const lim = { min: 0.2, max: 2.5 };
@@ -49,11 +64,20 @@ test('centerColumn: the column fits the space between the panel and the map, cen
 test('centerColumn with a readable minimum: a narrow space does not zoom below it, and the column starts at the left with room for the lines', () => {
   const lim = { min: 0.1, max: 2.5 };
   // 面板和小地圖中間只剩 400：欄寬放進去要 0.35，但不小於 0.65
-  const v = centerColumn({ x: 80, w: 720 }, 0, { left: 432, right: 832, top: 0, bottom: 800 }, lim, { pad: 72, minK: READABLE_K });
+  const v = centerColumn({ x: 80, w: 720 }, 0, { left: 432, right: 832, top: 0, bottom: 800 }, lim, {
+    pad: 72,
+    minK: READABLE_K,
+  });
   assert.equal(v.k, READABLE_K);
-  assert.ok(Math.abs(80 * v.k + v.x - (432 + 8)) < 1e-6, 'the column starts near the panel; it may run past the right edge');
+  assert.ok(
+    Math.abs(80 * v.k + v.x - (432 + 8)) < 1e-6,
+    'the column starts near the panel; it may run past the right edge',
+  );
   // 放得下就和沒有最小值一樣
-  const w = centerColumn({ x: 80, w: 720 }, 0, { left: 432, right: 1260, top: 0, bottom: 800 }, lim, { pad: 72, minK: READABLE_K });
+  const w = centerColumn({ x: 80, w: 720 }, 0, { left: 432, right: 1260, top: 0, bottom: 800 }, lim, {
+    pad: 72,
+    minK: READABLE_K,
+  });
   assert.ok(Math.abs(w.k - (828 - 144) / 720) < 1e-9);
 });
 
@@ -75,7 +99,13 @@ test('firstView: the column clears the panel and the mini-map, not over 100%, fr
 });
 
 test('boundsOf: the box around all rects; none is null', () => {
-  assert.deepEqual(boundsOf([{ x: 10, y: 100, w: 50, h: 20 }, { x: 0, y: 300, w: 40, h: 30 }]), { x: 0, y: 100, w: 60, h: 230 });
+  assert.deepEqual(
+    boundsOf([
+      { x: 10, y: 100, w: 50, h: 20 },
+      { x: 0, y: 300, w: 40, h: 30 },
+    ]),
+    { x: 0, y: 100, w: 60, h: 230 },
+  );
   assert.equal(boundsOf([]), null);
 });
 
@@ -112,7 +142,13 @@ test('graphView: a small graph at 100 % in the middle; a wide graph zooms out to
   const edge = graphView(huge, hf, { x: 1200, y: 500, w: 340, h: 100 }, space, lim);
   assert.ok(Math.abs(1200 * edge.k + edge.x - (432 + 32)) < 1e-6 && Math.abs(500 * edge.k + edge.y - 32) < 1e-6);
   // 手機：不小於看得清楚的縮放
-  const phone = graphView({ x: 600, y: 300, w: 708, h: 900 }, { x: 784, y: 300, w: 340, h: 100 }, null, { left: 0, right: 390, top: 0, bottom: 380 }, lim);
+  const phone = graphView(
+    { x: 600, y: 300, w: 708, h: 900 },
+    { x: 784, y: 300, w: 340, h: 100 },
+    null,
+    { left: 0, right: 390, top: 0, bottom: 380 },
+    lim,
+  );
   assert.equal(phone.k, READABLE_K);
 });
 
@@ -131,4 +167,3 @@ test('clampView: a section smaller than the free space stays in it, a larger one
   // 縮放不變
   assert.equal(clampView({ k: 0.5, x: 9000, y: 0 }, sec, space).k, 0.5);
 });
-

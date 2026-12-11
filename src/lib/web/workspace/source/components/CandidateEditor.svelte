@@ -8,7 +8,9 @@
 
   // 轉錄前確認候選人（還沒轉錄，不建立紀錄）：可以改名字、號次、刪掉或自己加
   // 號次自動補：新加的一列拿還沒有人用的最小號次；抓住號次圓圈拖到另一列，號次跟著順序走
-  const drag = new RowDrag((from, to) => app.newRun.pre && (app.newRun.pre.rows = moveCandidate(app.newRun.pre.rows, from, to)));
+  const drag = new RowDrag(
+    (from, to) => app.newRun.pre && (app.newRun.pre.rows = moveCandidate(app.newRun.pre.rows, from, to)),
+  );
   async function add() {
     if (!app.newRun.pre) return;
     app.newRun.pre.rows.push({ name: '', number: nextNumber(app.newRun.pre.rows.map((r) => r.number)) ?? '' });

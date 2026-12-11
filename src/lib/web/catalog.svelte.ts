@@ -5,7 +5,16 @@ import { UNSORTED, type Collection } from '#lib/rule/collections.ts';
 import type { Api } from './step-job.svelte.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type RunSummary = { id: string; createdAt?: string; source?: any; candidates?: string[]; stages?: any; published?: boolean; unreadable?: boolean; error?: string };
+export type RunSummary = {
+  id: string;
+  createdAt?: string;
+  source?: any;
+  candidates?: string[];
+  stages?: any;
+  published?: boolean;
+  unreadable?: boolean;
+  error?: string;
+};
 
 const COLLECTION_KEY = 'debate-analyzer.collection';
 
@@ -20,7 +29,10 @@ export class Catalog {
   #api: Api;
   #onStages: (id: string, before: RunSummary['stages'], after: RunSummary['stages']) => void;
   /** onStages：伺服器說某一筆的步驟狀態變了（讀清單或讀到一筆時）；畫面用它跟著伺服器清掉作廢的結果 */
-  constructor({ api, onStages = () => {} }: { api: Api; onStages?: (id: string, before: RunSummary['stages'], after: RunSummary['stages']) => void }) {
+  constructor({
+    api,
+    onStages = () => {},
+  }: { api: Api; onStages?: (id: string, before: RunSummary['stages'], after: RunSummary['stages']) => void }) {
     this.#api = api;
     this.#onStages = onStages;
   }

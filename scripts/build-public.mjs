@@ -12,7 +12,18 @@ const examples = path.resolve(process.env.EXAMPLES_DIR || path.join(process.cwd(
 process.env.EXAMPLES_DIR = examples;
 
 rmSync(out, { recursive: true, force: true });
-const r = spawnSync(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'build', '--config', 'vite.public.config.ts', '--logLevel', 'warn'], { cwd: root, stdio: 'inherit', env: process.env });
+const r = spawnSync(
+  process.execPath,
+  [
+    path.join(root, 'node_modules/vite/bin/vite.js'),
+    'build',
+    '--config',
+    'vite.public.config.ts',
+    '--logLevel',
+    'warn',
+  ],
+  { cwd: root, stdio: 'inherit', env: process.env },
+);
 if (r.status !== 0) process.exit(r.status ?? 1);
 
 mkdirSync(path.join(out, 'examples'), { recursive: true });

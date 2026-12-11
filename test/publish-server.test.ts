@@ -7,7 +7,11 @@ import { afterAll as after, beforeAll as before, test } from 'vitest';
 import { startApp, type RunningApp } from './helpers/app.ts';
 import { splitUnitsOver } from './helpers/units.ts';
 
-const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.meta.url), 'utf8')) as { cues: { text: string; start: number }[]; candidates: { name: string; number?: number | null }[]; speakers: string[] };
+const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.meta.url), 'utf8')) as {
+  cues: { text: string; start: number }[];
+  candidates: { name: string; number?: number | null }[];
+  speakers: string[];
+};
 const tmp = mkdtempSync(path.join(tmpdir(), 'debate-publish-'));
 const dataDir = path.join(tmp, 'data');
 const examples = path.join(tmp, 'examples');
@@ -23,7 +27,11 @@ after(async () => {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const api = async (method: string, url: string, body?: unknown): Promise<{ status: number; body: any }> => {
-  const res = await fetch(`${app.url}${url}`, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await fetch(`${app.url}${url}`, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
   return { status: res.status, body: await res.json() };
 };
 const waitDone = async (id: string) => {
@@ -34,8 +42,14 @@ const waitDone = async (id: string) => {
   throw new Error('分析沒有做完');
 };
 async function newRun(title = '第一場', { analyse = true } = {}) {
-  const id = (await api('POST', '/api/runs', { source: { kind: 'sample', title, videoId: 'Uu0abOLw5bs' } })).body.run.id;
-  await api('PUT', `/api/runs/${id}/transcript`, { title, videoId: 'Uu0abOLw5bs', cues: sample.cues, reference: 'secret reference' });
+  const id = (await api('POST', '/api/runs', { source: { kind: 'sample', title, videoId: 'Uu0abOLw5bs' } })).body.run
+    .id;
+  await api('PUT', `/api/runs/${id}/transcript`, {
+    title,
+    videoId: 'Uu0abOLw5bs',
+    cues: sample.cues,
+    reference: 'secret reference',
+  });
   await api('PUT', `/api/runs/${id}/speakers`, { candidates: cs, speakers: sample.speakers });
   if (analyse) {
     await splitUnitsOver(app.url, id); // 分析要先切好單位
@@ -73,15 +87,35 @@ test('publish writes the bundle and the index; the bundle has the public fields 
   assert.ok(b.sentences.length > 20);
   assert.ok(Object.keys(b.labels).length > 10);
   // 分析有交鋒：段落、連線和討論點也在裡面；沒有判斷和反應
-  assert.deepEqual(Object.keys(b).sort(), ['candidates', 'duration', 'id', 'labels', 'links', 'points', 'sections', 'sentences', 'summary', 'title', 'version', 'videoId']);
-  assert.ok(Array.isArray(b.points) && b.points.length > 0 && b.points.every((p: { id: string; title: string; units: string[] }) => p.title && p.units.length >= 1));
+  assert.deepEqual(Object.keys(b).sort(), [
+    'candidates',
+    'duration',
+    'id',
+    'labels',
+    'links',
+    'points',
+    'sections',
+    'sentences',
+    'summary',
+    'title',
+    'version',
+    'videoId',
+  ]);
+  assert.ok(
+    Array.isArray(b.points) &&
+      b.points.length > 0 &&
+      b.points.every((p: { id: string; title: string; units: string[] }) => p.title && p.units.length >= 1),
+  );
   assert.ok(Object.keys(b.links).length > 0);
   assert.ok(!JSON.stringify(b).includes('secret reference'));
   assert.ok(!/hasEvidence|isPromise|onfidence/.test(JSON.stringify(b)));
   const e = indexFile()[0];
   assert.deepEqual(Object.keys(e).sort(), ['candidates', 'duration', 'hash', 'id', 'publishedAt', 'title', 'videoId']);
   assert.equal(e.id, id);
-  assert.deepEqual(e.candidates, cs.map((c) => c.name));
+  assert.deepEqual(
+    e.candidates,
+    cs.map((c) => c.name),
+  );
   assert.equal((await api('GET', `/api/runs/${id}/publish`)).body.state, 'current');
 });
 
@@ -99,10 +133,20 @@ test('a detail correction makes the copy "changed" and reaches the bundle', asyn
   await api('POST', `/api/runs/${id}/publish`);
   const a = (await api('GET', `/api/runs/${id}`)).body.analysis;
   const sid = a.labels.find(([, l]: [string, { function: string }]) => l.function === 'attack')?.[0] ?? a.labels[0][0];
-  assert.equal((await api('PUT', `/api/runs/${id}/overrides`, { edits: { [sid]: { defenseType: 'apology', topic: 'character' } } })).status, 200);
+  assert.equal(
+    (
+      await api('PUT', `/api/runs/${id}/overrides`, {
+        edits: { [sid]: { defenseType: 'apology', topic: 'character' } },
+      })
+    ).status,
+    200,
+  );
   assert.equal((await api('GET', `/api/runs/${id}/publish`)).body.state, 'changed');
   await api('POST', `/api/runs/${id}/publish`);
-  assert.deepEqual([bundleFile(id).labels[sid].defenseType, bundleFile(id).labels[sid].topic], ['apology', 'character']);
+  assert.deepEqual(
+    [bundleFile(id).labels[sid].defenseType, bundleFile(id).labels[sid].topic],
+    ['apology', 'character'],
+  );
   assert.equal((await api('GET', `/api/runs/${id}/publish`)).body.state, 'current');
 });
 
@@ -135,7 +179,15 @@ test('a category correction makes the copy "changed"; publishing again replaces 
 
 test('the policy summary is in the bundle when it exists', async () => {
   const id = await newRun('有摘要');
-  const summary = { model: 'x', at: 't', candidates: cs.map((c) => ({ id: c.id, inputIds: [], directions: [{ title: '交通', ideas: [{ text: '興建捷運', sentenceIds: [] }] }] })) };
+  const summary = {
+    model: 'x',
+    at: 't',
+    candidates: cs.map((c) => ({
+      id: c.id,
+      inputIds: [],
+      directions: [{ title: '交通', ideas: [{ text: '興建捷運', sentenceIds: [] }] }],
+    })),
+  };
   writeFileSync(path.join(dataDir, 'runs', id, 'summary.json'), JSON.stringify(summary));
   const run = JSON.parse(readFileSync(path.join(dataDir, 'runs', id, 'run.json'), 'utf8'));
   run.stages.summary = { status: 'done' };
@@ -151,7 +203,11 @@ test('without EXAMPLES_DIR the files go to examples/ in the folder where the app
   const other = await startApp({ DATA_DIR: dataDir, EXAMPLES_DIR: undefined, MOCK: '1' }, { cwd });
   try {
     const id = Object.keys(Object.fromEntries(indexFile().map((e: { id: string }) => [e.id, 1])))[0];
-    const res = await fetch(`${other.url}/api/runs/${id}/publish`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    const res = await fetch(`${other.url}/api/runs/${id}/publish`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    });
     assert.equal(res.status, 200, await res.clone().text());
     assert.ok(existsSync(path.join(cwd, 'examples', `${id}.json`)));
     assert.ok(existsSync(path.join(cwd, 'examples', 'index.json')));

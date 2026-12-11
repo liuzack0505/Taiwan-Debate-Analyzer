@@ -4,7 +4,13 @@ import { test, vi } from 'vitest';
 test('a state object left by an older version of the code gets the missing maps, and keeps what it had', async () => {
   const jobs = new Map([['run-1', { stage: 'analysis', abort: new AbortController() }]]);
   // 舊版程式建立的狀態：還沒有 requestJobs
-  (globalThis as Record<string, unknown>).__debateState = { locks: new Map(), live: new Map(), stageJobs: jobs, metaCache: new Map(), recovered: true };
+  (globalThis as Record<string, unknown>).__debateState = {
+    locks: new Map(),
+    live: new Map(),
+    stageJobs: jobs,
+    metaCache: new Map(),
+    recovered: true,
+  };
   vi.resetModules();
   const { state } = await import('#lib/server/state.ts');
   assert.ok(state.requestJobs instanceof Map);

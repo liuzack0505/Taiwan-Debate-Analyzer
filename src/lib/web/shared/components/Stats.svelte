@@ -21,7 +21,9 @@
 
   // 只看某一種段落（申論、提問、交叉詰問）的單位（預設全部）
   let only = $state<SectionKind | 'all'>('all');
-  let inView = $derived(only === 'all' ? analysis.units : analysis.units.filter((s) => sectionAt(analysis.sections, s.cue) === only));
+  let inView = $derived(
+    only === 'all' ? analysis.units : analysis.units.filter((s) => sectionAt(analysis.sections, s.cue) === only),
+  );
 
   let targets = $derived([...analysis.cands.map((c) => c.id), 'other_actor']);
   const pairsOf = (a: string, t: string) => analysis.attacks(a, t, inView);
@@ -31,7 +33,8 @@
   let picked = $state<{ a: string; t: string } | null>(null);
   let atkIndex = $state(0);
   let firstCell = $derived.by(() => {
-    for (const a of analysis.cands) for (const t of targets) if (t !== a.id && attackCount(a.id, t)) return { a: a.id, t };
+    for (const a of analysis.cands)
+      for (const t of targets) if (t !== a.id && attackCount(a.id, t)) return { a: a.id, t };
     return null;
   });
   let cell = $derived(cellOrFirst(picked, (c) => attackCount(c.a, c.t), firstCell));
@@ -41,7 +44,9 @@
     picked = { a, t };
     atkIndex = 0;
   };
-  let targetInfo = $derived(cell ? (cell.t === 'other_actor' ? { label: '非候選人' } : { label: who(cell.t).label, who: who(cell.t) }) : null);
+  let targetInfo = $derived(
+    cell ? (cell.t === 'other_actor' ? { label: '非候選人' } : { label: who(cell.t).label, who: who(cell.t) }) : null,
+  );
 </script>
 
 <section class="sec" aria-labelledby="h-overview">

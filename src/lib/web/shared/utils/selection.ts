@@ -10,7 +10,8 @@ export const wrap = (i: number, n: number): number => (n > 0 ? ((i % n) + n) % n
 export const clampIndex = (i: number, n: number): number => Math.min(i, Math.max(0, n - 1));
 
 /** 上一個／下一個：'wrap' 是一個圈（探索頁），'stop' 停在兩端（統計的攻擊面板） */
-export const stepIndex = (i: number, by: number, n: number, ends: 'wrap' | 'stop'): number => (ends === 'wrap' ? wrap(i + by, n) : Math.max(0, Math.min(n - 1, i + by)));
+export const stepIndex = (i: number, by: number, n: number, ends: 'wrap' | 'stop'): number =>
+  ends === 'wrap' ? wrap(i + by, n) : Math.max(0, Math.min(n - 1, i + by));
 
 /** 一個圈裡的下一個值（段落的種類、候選人）；current 不在裡面就從第一個算 */
 export function cycle<T>(list: readonly T[], current: T, by: number): T {
@@ -25,7 +26,11 @@ export function parseIdeaKey(key: string): { cand: string; dir: number; idea: nu
 }
 
 /** 一項主張的文字和依據的單位（has 給了就只留還在的單位）；找不到是 null */
-export function ideaOf(summary: SummaryFile | null, key: string, has?: (id: string) => boolean): { text: string; ids: string[] } | null {
+export function ideaOf(
+  summary: SummaryFile | null,
+  key: string,
+  has?: (id: string) => boolean,
+): { text: string; ids: string[] } | null {
   const k = parseIdeaKey(key);
   const idea = summary?.candidates.find((c) => c.id === k.cand)?.directions[k.dir]?.ideas[k.idea];
   return idea ? { text: idea.text, ids: has ? idea.sentenceIds.filter(has) : [...idea.sentenceIds] } : null;
@@ -44,7 +49,11 @@ export function currentPoint<T extends { id: string }>(chains: readonly T[], id:
 }
 
 /** 點了一個單位要看哪個討論點：現在選的有它就留著，不然是第一個有它的；不在任何討論點是 null */
-export function pointForUnit(pointsOf: ReadonlyMap<string, string[]>, current: string | null, unit: string): string | null {
+export function pointForUnit(
+  pointsOf: ReadonlyMap<string, string[]>,
+  current: string | null,
+  unit: string,
+): string | null {
   const ps = pointsOf.get(unit);
   if (!ps?.length) return null;
   return current && ps.includes(current) ? current : ps[0];

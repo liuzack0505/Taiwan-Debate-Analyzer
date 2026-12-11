@@ -9,7 +9,8 @@ import type { Mark, SpeakerId } from '#lib/definition/type/speaker.ts';
 /** 太短的段（例如「嗯，」）不算換人 */
 export const FILLER_SECONDS = 1;
 export const FILLER_CHARS = 3;
-export const isFiller = (v: Pick<VoiceSegment, 'start' | 'end' | 'text'>) => v.end - v.start < FILLER_SECONDS || v.text.replace(/[^\p{L}\p{N}]/gu, '').length < FILLER_CHARS;
+export const isFiller = (v: Pick<VoiceSegment, 'start' | 'end' | 'text'>) =>
+  v.end - v.start < FILLER_SECONDS || v.text.replace(/[^\p{L}\p{N}]/gu, '').length < FILLER_CHARS;
 
 /** 一個說話段：同一段音訊裡、同一個說話者編號連續說的話 */
 export interface VoiceTurn {
@@ -43,7 +44,15 @@ export interface TurnName {
 // 有名字的說話段 → 建議的換人點和每一輪開頭的段落種類。
 // 換人點放在開始時間最接近的 cue；和前一個說話段同一位講者就不換（併成一輪）；不知道是誰的標成 unknown（講者先記成「其他」）。
 // 一開始所有句子都是主持人，所以第一個說話段是主持人時不用換人點。kinds：每一輪開頭的 cue → 那一輪第一個說話段的種類
-export function marksFromTurns({ turns, names, cues }: { turns: VoiceTurn[]; names: TurnName[]; cues: Pick<Cue, 'start'>[] }): { marks: Mark[]; kinds: Map<number, SectionKind> } {
+export function marksFromTurns({
+  turns,
+  names,
+  cues,
+}: {
+  turns: VoiceTurn[];
+  names: TurnName[];
+  cues: Pick<Cue, 'start'>[];
+}): { marks: Mark[]; kinds: Map<number, SectionKind> } {
   const marks: Mark[] = [];
   const kinds = new Map<number, SectionKind>();
   if (!turns.length || !cues.length) return { marks, kinds };

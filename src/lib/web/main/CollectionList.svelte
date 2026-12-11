@@ -120,7 +120,8 @@
     const ids = app.catalog.collections.map((s) => s.id).filter((x) => x !== moved);
     const at = id === UNSORTED ? ids.length : ids.indexOf(id) + (where === 'after' ? 1 : 0);
     ids.splice(at, 0, moved);
-    if (ids.join() !== app.catalog.collections.map((s) => s.id).join()) await run(() => app.catalog.orderCollections(ids));
+    if (ids.join() !== app.catalog.collections.map((s) => s.id).join())
+      await run(() => app.catalog.orderCollections(ids));
   }
 </script>
 

@@ -17,7 +17,10 @@ export const recheckModel = (): string => settingText('RECHECK_MODEL');
 export const canRecheck = canExchange;
 
 /** 不送 temperature；輸出最多 16000 token，其中推理最多 6000；要 OpenRouter 回報花費 */
-export const RECHECK_REQUEST = { temperature: null, extra: { max_tokens: 16000, reasoning: { max_tokens: 6000 }, usage: { include: true } } } as const;
+export const RECHECK_REQUEST = {
+  temperature: null,
+  extra: { max_tokens: 16000, reasoning: { max_tokens: 6000 }, usage: { include: true } },
+} as const;
 
 export const RECHECK_SYSTEM = `你要重新判斷一場臺灣選舉辯論裡，另一個分類模型（Jev）不太確定的答案。
 使用者會先給整場辯論的逐字稿，每行一個單位，格式是「編號|說話者|文字」。
@@ -94,7 +97,11 @@ export interface RecheckBatch {
 }
 
 // 一批：最多兩個請求。第二個請求帶上模型的回答和問題；兩次通過檢查的欄位都留下，其他欄位沒有答案（留著 Jev 的）
-export async function recheckBatch(items: RecheckItem[], transcript: string, { signal, model = recheckModel(), retries = 1 }: { signal?: AbortSignal; model?: string; retries?: number } = {}): Promise<RecheckBatch> {
+export async function recheckBatch(
+  items: RecheckItem[],
+  transcript: string,
+  { signal, model = recheckModel(), retries = 1 }: { signal?: AbortSignal; model?: string; retries?: number } = {},
+): Promise<RecheckBatch> {
   const answers: RecheckAnswers = new Map(); // 每次通過檢查的欄位都留下
   const r = await askChecked({
     messages: buildRecheckMessages(transcript, items),
@@ -112,7 +119,23 @@ export async function recheckBatch(items: RecheckItem[], transcript: string, { s
 }
 
 /** 全部項目分批送：第一批先單獨送（讓逐字稿進快取），其他的同時送；每批做完呼叫 onBatch。一批失敗就停掉其他批 */
-export async function recheckAll(items: RecheckItem[], transcript: string, { signal, model, batch, concurrency, onBatch }: { signal: AbortSignal; model: string; batch: number; concurrency: number; onBatch: (b: RecheckBatch, done: number, total: number) => Promise<void> }): Promise<void> {
+export async function recheckAll(
+  items: RecheckItem[],
+  transcript: string,
+  {
+    signal,
+    model,
+    batch,
+    concurrency,
+    onBatch,
+  }: {
+    signal: AbortSignal;
+    model: string;
+    batch: number;
+    concurrency: number;
+    onBatch: (b: RecheckBatch, done: number, total: number) => Promise<void>;
+  },
+): Promise<void> {
   const batches: RecheckItem[][] = [];
   for (let i = 0; i < items.length; i += batch) batches.push(items.slice(i, i + batch));
   if (!batches.length) return;

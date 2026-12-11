@@ -17,10 +17,38 @@ import { createRawSnippet } from 'svelte';
 
 const COLORS: Record<string, string> = { c1: '#a', c2: '#b', mod: '#c' };
 const NAMES: Record<string, string> = { c1: '林志明', c2: '陳美玲', mod: '主持人' };
-const who = (id: string) => ({ id, label: id, short: id, color: COLORS[id] ?? '#d', name: NAMES[id], displayName: NAMES[id] ?? id, role: id === 'mod' });
-const L = (kind: string, key: string) => ({ section: { statement: '申論', cross: '交叉詰問' }, answered: { none: '沒有回答', reply: '有回答' } } as Record<string, Record<string, string>>)[kind]?.[key] ?? key;
-const u = (idx: number, speaker: string, text: string): Sentence => ({ id: `s${idx}`, idx, speaker, start: idx * 10, end: idx * 10 + 9, text, cue: idx });
-const units = [u(0, 'mod', '歡迎各位。'), u(1, 'c1', '我是一號。'), u(2, 'c1', '我的政見是蓋捷運。'), u(3, 'c2', '請問捷運錢從哪裡來？'), u(4, 'c1', '中央會補助。')];
+const who = (id: string) => ({
+  id,
+  label: id,
+  short: id,
+  color: COLORS[id] ?? '#d',
+  name: NAMES[id],
+  displayName: NAMES[id] ?? id,
+  role: id === 'mod',
+});
+const L = (kind: string, key: string) =>
+  (
+    ({ section: { statement: '申論', cross: '交叉詰問' }, answered: { none: '沒有回答', reply: '有回答' } }) as Record<
+      string,
+      Record<string, string>
+    >
+  )[kind]?.[key] ?? key;
+const u = (idx: number, speaker: string, text: string): Sentence => ({
+  id: `s${idx}`,
+  idx,
+  speaker,
+  start: idx * 10,
+  end: idx * 10 + 9,
+  text,
+  cue: idx,
+});
+const units = [
+  u(0, 'mod', '歡迎各位。'),
+  u(1, 'c1', '我是一號。'),
+  u(2, 'c1', '我的政見是蓋捷運。'),
+  u(3, 'c2', '請問捷運錢從哪裡來？'),
+  u(4, 'c1', '中央會補助。'),
+];
 const sections = [
   { from: 0, to: 2, kind: 'statement' as const },
   { from: 3, to: 4, kind: 'cross' as const },
@@ -44,7 +72,16 @@ const all = (s: string) => [...target.querySelectorAll<HTMLElement>(s)];
 
 test('the article: a paragraph per turn, section headings, category marks only on candidates, a click reports the unit', () => {
   const onUnit = vi.fn();
-  put(ExploreArticle, { paras: paragraphs(units, sections), who, L, fnOf: (id: string) => ({ s1: 'other', s2: 'acclaim', s3: 'attack', s4: 'defense' })[id], lit: null, focusId: null, inChain: (id: string) => ['s3', 's4'].includes(id), onUnit });
+  put(ExploreArticle, {
+    paras: paragraphs(units, sections),
+    who,
+    L,
+    fnOf: (id: string) => ({ s1: 'other', s2: 'acclaim', s3: 'attack', s4: 'defense' })[id],
+    lit: null,
+    focusId: null,
+    inChain: (id: string) => ['s3', 's4'].includes(id),
+    onUnit,
+  });
   expect(all('[data-para]').map((p) => p.dataset.speaker)).toEqual(['mod', 'c1', 'c2', 'c1']);
   expect(all('.ex-section').map((h) => h.textContent)).toEqual(['申論', '交叉詰問']);
   expect(q('[data-para="s1"] .name').textContent).toBe('林志明');
@@ -56,7 +93,16 @@ test('the article: a paragraph per turn, section headings, category marks only o
 });
 
 test('the article fades all but the lit units and marks the focused one', () => {
-  put(ExploreArticle, { paras: paragraphs(units, sections), who, L, fnOf: () => undefined, lit: new Set(['s3', 's4']), focusId: 's4', inChain: () => true, onUnit: () => {} });
+  put(ExploreArticle, {
+    paras: paragraphs(units, sections),
+    who,
+    L,
+    fnOf: () => undefined,
+    lit: new Set(['s3', 's4']),
+    focusId: 's4',
+    inChain: () => true,
+    onUnit: () => {},
+  });
   expect(q('#ex-article').classList.contains('has-lit')).toBe(true);
   expect(all('.u.lit').map((x) => x.dataset.unit)).toEqual(['s3', 's4']);
   expect(q('.u.focus').dataset.unit).toBe('s4');
@@ -64,7 +110,9 @@ test('the article fades all but the lit units and marks the focused one', () => 
 
 test('the panel has four tabs in order, marks the current one, reports a tab change and folds up, also with the handle of the phone sheet', () => {
   const onMode = vi.fn();
-  const children = createRawSnippet((open: () => boolean) => ({ render: () => `<p id="body-probe">${open() ? 'open' : 'folded'}</p>` }));
+  const children = createRawSnippet((open: () => boolean) => ({
+    render: () => `<p id="body-probe">${open() ? 'open' : 'folded'}</p>`,
+  }));
   put(ExplorePanel, { mode: 'composition', onMode, children });
   expect(all('[role="tab"]').map((t) => t.textContent)).toEqual(['發言組成', '討論點', '攻擊', '結論']);
   expect(q('[data-mode="composition"]').getAttribute('aria-selected')).toBe('true');
@@ -114,7 +162,11 @@ test('the chain mode: the list of all points with the selected one marked, the t
   expect(q('[data-chain-row="p1"]').textContent!.replace(/\s+/g, ' ').trim()).toBe('1 捷運的經費 2 段');
   expect(q('[data-chain-row="p1"]').getAttribute('aria-current')).toBe('true');
   expect(q('[data-chain-row="p2"]').getAttribute('aria-current')).toBeNull();
-  expect(q('[data-tree-row], [data-chain-unit], #chain-current, #exchange-counts, #exchanges, .vd-ico, #verdict-legend, [data-unlink]')).toBeNull();
+  expect(
+    q(
+      '[data-tree-row], [data-chain-unit], #chain-current, #exchange-counts, #exchanges, .vd-ico, #verdict-legend, [data-unlink]',
+    ),
+  ).toBeNull();
   q('[data-chain-row="p2"]').click();
   expect(onSelect).toHaveBeenLastCalledWith('p2');
   // 已經選了的也可以再點（回到圖的最上面）
@@ -155,7 +207,20 @@ const summary: SummaryFile = {
   model: 'm',
   at: '',
   candidates: [
-    { id: 'c1', inputIds: [], directions: [{ title: '交通', ideas: [{ text: '興建捷運綠線', sentenceIds: ['s2', 's4'] }] }, { title: '財政', ideas: [{ text: '爭取中央補助', sentenceIds: ['s4'] }, { text: '發行公債', sentenceIds: [] }] }] },
+    {
+      id: 'c1',
+      inputIds: [],
+      directions: [
+        { title: '交通', ideas: [{ text: '興建捷運綠線', sentenceIds: ['s2', 's4'] }] },
+        {
+          title: '財政',
+          ideas: [
+            { text: '爭取中央補助', sentenceIds: ['s4'] },
+            { text: '發行公債', sentenceIds: [] },
+          ],
+        },
+      ],
+    },
     { id: 'c2', inputIds: [], directions: [{ title: '教育', ideas: [{ text: '增加幼兒園', sentenceIds: ['s3'] }] }] },
   ],
 };
@@ -164,9 +229,32 @@ test('the conclusion mode: switch the candidate and the direction, click an idea
   const onIdea = vi.fn();
   const fns = { onStep: vi.fn(), onUnit: vi.fn(), onCancel: vi.fn() };
   // 候選人和方向在控制器裡：面板讀它（getter 讓 props 跟著變），‹ › 回報給它
-  const ctl = new ExploreController(() => viewOf({ units, summary, who }), { move() {}, seek: () => false, pause() {}, unpick() {}, hideTip() {}, hideEdge() {} });
-  const withConclusion = (props: Record<string, unknown>) => Object.assign({ get cand() { return ctl.conclusion.cand; }, get dir() { return ctl.conclusion.dir; }, onCand: (by: number) => ctl.turnCand(by), onDir: (by: number) => ctl.turnDir(by) }, props); // 不展開：getter 才會一直讀控制器
-  put(ConclusionMode, withConclusion({ summary, who, selected: null, idea: null, at: 0, units: [], focusId: null, onIdea, ...fns }));
+  const ctl = new ExploreController(() => viewOf({ units, summary, who }), {
+    move() {},
+    seek: () => false,
+    pause() {},
+    unpick() {},
+    hideTip() {},
+    hideEdge() {},
+  });
+  const withConclusion = (props: Record<string, unknown>) =>
+    Object.assign(
+      {
+        get cand() {
+          return ctl.conclusion.cand;
+        },
+        get dir() {
+          return ctl.conclusion.dir;
+        },
+        onCand: (by: number) => ctl.turnCand(by),
+        onDir: (by: number) => ctl.turnDir(by),
+      },
+      props,
+    ); // 不展開：getter 才會一直讀控制器
+  put(
+    ConclusionMode,
+    withConclusion({ summary, who, selected: null, idea: null, at: 0, units: [], focusId: null, onIdea, ...fns }),
+  );
   const candNow = () => q('[data-idea-cand]').dataset.ideaCand;
   const dirNow = () => q('[data-idea-dir]').textContent;
   expect(candNow()).toBe('c1');
@@ -196,7 +284,20 @@ test('the conclusion mode: switch the candidate and the direction, click an idea
   unmount(c!);
   target.remove();
 
-  put(ConclusionMode, withConclusion({ summary, who, selected: 'c1|0|0', idea: { text: '興建捷運綠線' }, at: 0, units: [units[2], units[4]], focusId: 's2', onIdea, ...fns }));
+  put(
+    ConclusionMode,
+    withConclusion({
+      summary,
+      who,
+      selected: 'c1|0|0',
+      idea: { text: '興建捷運綠線' },
+      at: 0,
+      units: [units[2], units[4]],
+      focusId: 's2',
+      onIdea,
+      ...fns,
+    }),
+  );
   expect(q('#idea-current').textContent).toContain('興建捷運綠線');
   expect(q('#idea-count').textContent).toBe('第 1 / 2 句');
   q('#idea-prev').click();
@@ -211,7 +312,21 @@ test('the conclusion mode: switch the candidate and the direction, click an idea
   unmount(c!);
   target.remove();
 
-  put(ConclusionMode, { summary: null, who, cand: null, dir: 0, onCand() {}, onDir() {}, selected: null, idea: null, at: 0, units: [], focusId: null, onIdea, ...fns });
+  put(ConclusionMode, {
+    summary: null,
+    who,
+    cand: null,
+    dir: 0,
+    onCand() {},
+    onDir() {},
+    selected: null,
+    idea: null,
+    at: 0,
+    units: [],
+    focusId: null,
+    onIdea,
+    ...fns,
+  });
   expect(q('#ex-no-summary').textContent).toContain('還沒有產生結論');
 });
 

@@ -2,7 +2,17 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
-const stages = (over: Record<string, string>) => Object.fromEntries(Object.entries({ transcript: 'done', speakers: 'done', units: 'done', analysis: 'done', summary: 'pending', ...over }).map(([k, v]) => [k, { status: v }]));
+const stages = (over: Record<string, string>) =>
+  Object.fromEntries(
+    Object.entries({
+      transcript: 'done',
+      speakers: 'done',
+      units: 'done',
+      analysis: 'done',
+      summary: 'pending',
+      ...over,
+    }).map(([k, v]) => [k, { status: v }]),
+  );
 // 伺服器：開始切分單位時這一步進行中、分析還在；取消之後切分單位失敗，分析還是做完的
 const replies: Record<string, unknown> = {
   'POST /api/runs/r1/units': { run: { id: 'r1', stages: stages({ units: 'running' }) } },
@@ -13,7 +23,11 @@ const replies: Record<string, unknown> = {
 };
 vi.stubGlobal(
   'fetch',
-  vi.fn(async (url: string, init?: { method?: string }) => ({ ok: true, status: 200, json: async () => replies[`${init?.method ?? 'GET'} ${url}`] ?? {} }))
+  vi.fn(async (url: string, init?: { method?: string }) => ({
+    ok: true,
+    status: 200,
+    json: async () => replies[`${init?.method ?? 'GET'} ${url}`] ?? {},
+  })),
 );
 const { AppState } = await import('#lib/web/app.svelte.ts');
 type Label = import('#lib/definition/type/unit.ts').Label;

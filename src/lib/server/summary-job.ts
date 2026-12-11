@@ -14,7 +14,6 @@ import { mockMode, modelName, ModelCallError, modelsOn } from './model-call.ts';
 import { pool } from './pool.ts';
 import { JobStopped, startJob } from './stage-jobs.ts';
 
-
 const progressOf = (done: number, total: number) => ({ phase: 'summary', done, total });
 
 // mode: 'restart' 每位候選人都重做（丟掉舊結果）；'continue' 只做還沒有結果（失敗或沒做到）的候選人
@@ -24,7 +23,13 @@ export async function startSummary(runId: string, { mode = 'restart' }: { mode?:
   const got = analysedRun(await runs.getRun(runId));
   if (!got) throw new runs.RunError('請先完成分析', 409);
   // 沒有語言模型可以問：不開始（一位一位失敗沒有意義）
-  if (!modelsOn()) throw new runs.RunError(mockMode() ? '模擬模式（MOCK=1）不送政見摘要的請求' : '沒有設定 OPENROUTER_API_KEY：請在設定頁或 .env 設定後再按一次', 409);
+  if (!modelsOn())
+    throw new runs.RunError(
+      mockMode()
+        ? '模擬模式（MOCK=1）不送政見摘要的請求'
+        : '沒有設定 OPENROUTER_API_KEY：請在設定頁或 .env 設定後再按一次',
+      409,
+    );
 
   // 和網頁看到的一樣：從存好的檔案重建句子，再依標記、類別和使用者改過的類別選出每位候選人的政見句子
   const eff = effectiveLabels(got.analysis);
@@ -37,7 +42,10 @@ export async function startSummary(runId: string, { mode = 'restart' }: { mode?:
   });
   const labelOf = new Map(cands.map((c) => [c.id, c.label]));
 
-  const keep: SummaryCandidate[] = mode === 'continue' ? (got.summary?.candidates ?? []).filter((c) => !c.error && perCandidate.some((p) => p.id === c.id)) : [];
+  const keep: SummaryCandidate[] =
+    mode === 'continue'
+      ? (got.summary?.candidates ?? []).filter((c) => !c.error && perCandidate.some((p) => p.id === c.id))
+      : [];
   const total = perCandidate.length;
   const keptCost = mode === 'continue' ? (got.summary?.modelCost ?? 0) : 0;
 
@@ -46,10 +54,17 @@ export async function startSummary(runId: string, { mode = 'restart' }: { mode?:
   const concurrency = settingNum('SUMMARY_CONCURRENCY');
   const order = perCandidate.map((p) => p.id);
   // 一位候選人的結果（換掉同一位候選人舊的）
-  const withEntry = (entry: SummaryCandidate, cost: number) => (cur: SummaryFile | null): SummaryFile => {
-    const others = (cur?.candidates ?? keep).filter((c) => c.id !== entry.id);
-    return { model, at: new Date().toISOString(), candidates: [...others, entry].sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id)), modelCost: (cur?.modelCost ?? keptCost) + cost };
-  };
+  const withEntry =
+    (entry: SummaryCandidate, cost: number) =>
+    (cur: SummaryFile | null): SummaryFile => {
+      const others = (cur?.candidates ?? keep).filter((c) => c.id !== entry.id);
+      return {
+        model,
+        at: new Date().toISOString(),
+        candidates: [...others, entry].sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id)),
+        modelCost: (cur?.modelCost ?? keptCost) + cost,
+      };
+    };
 
   return startJob(runId, 'summary', {
     prepare: async (job) => {
@@ -58,7 +73,15 @@ export async function startSummary(runId: string, { mode = 'restart' }: { mode?:
     },
     work: async (job) => {
       // 接續時先把留下來的結果寫回檔案（restart 時檔案已刪掉）
-      if (mode === 'continue' && keep.length && !(await job.save((cur: SummaryFile | null) => cur ?? { model, at: new Date().toISOString(), candidates: keep, modelCost: keptCost }))) return;
+      if (
+        mode === 'continue' &&
+        keep.length &&
+        !(await job.save(
+          (cur: SummaryFile | null) =>
+            cur ?? { model, at: new Date().toISOString(), candidates: keep, modelCost: keptCost },
+        ))
+      )
+        return;
       const results = new Map(keep.map((c) => [c.id, c]));
       let done = keep.length;
       // 候選人同時做（最多 concurrency 位）：每位是獨立的一次請求，完成一位就存一位。
@@ -67,12 +90,18 @@ export async function startSummary(runId: string, { mode = 'restart' }: { mode?:
       await pool(queue, { concurrency, signal: job.signal }, async (p, signal) => {
         let entry: SummaryCandidate;
         let cost = 0;
-        if (!p.inputs.length) entry = { id: p.id, inputIds: [], directions: [] }; // 沒有政見句子：不送請求
+        if (!p.inputs.length)
+          entry = { id: p.id, inputIds: [], directions: [] }; // 沒有政見句子：不送請求
         else {
           try {
             const r = await summarizeCandidate({ label: labelOf.get(p.id) || p.id, inputs: p.inputs, signal, model });
             cost = r.cost;
-            entry = { id: p.id, inputIds: r.inputIds, ...(r.truncated ? { truncated: true as const } : {}), directions: r.directions };
+            entry = {
+              id: p.id,
+              inputIds: r.inputIds,
+              ...(r.truncated ? { truncated: true as const } : {}),
+              directions: r.directions,
+            };
           } catch (e) {
             signal.throwIfAborted();
             cost = (e as { cost?: number }).cost ?? 0;
@@ -91,4 +120,3 @@ export async function startSummary(runId: string, { mode = 'restart' }: { mode?:
     },
   });
 }
-

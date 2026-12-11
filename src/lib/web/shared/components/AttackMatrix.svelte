@@ -23,7 +23,14 @@
   const who = (id: string) => analysis.who(id);
 
   let targets = $derived([...cands.map((c) => c.id), 'other_actor']);
-  const count = (a: string, t: string) => attacksOf({ sentences: units ?? analysis.units, labels: analysis.labels, eff: analysis.eff, attacker: a, target: t }).length;
+  const count = (a: string, t: string) =>
+    attacksOf({
+      sentences: units ?? analysis.units,
+      labels: analysis.labels,
+      eff: analysis.eff,
+      attacker: a,
+      target: t,
+    }).length;
 </script>
 
 <div class="matrix-box">

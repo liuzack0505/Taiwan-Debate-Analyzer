@@ -9,7 +9,11 @@ import { afterAll as after, beforeAll as before, test } from 'vitest';
 import { startApp, type RunningApp } from './helpers/app.ts';
 import { splitUnitsOver } from './helpers/units.ts';
 
-const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.meta.url), 'utf8')) as { cues: { text: string; start: number }[]; candidates: { name: string; number?: number | null }[]; speakers: string[] };
+const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.meta.url), 'utf8')) as {
+  cues: { text: string; start: number }[];
+  candidates: { name: string; number?: number | null }[];
+  speakers: string[];
+};
 const dataDir = path.join(mkdtempSync(path.join(tmpdir(), 'debate-summary-server-')), 'data');
 const cs = sample.candidates.map((c, i) => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
 
@@ -28,7 +32,19 @@ const fake = createServer((req, res) => {
     const user: string = messages[1].content;
     const first = /^(s\d+)\|/m.exec(user)?.[1];
     res.setHeader('content-type', 'application/json');
-    res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ directions: [{ title: '方向', ideas: [{ text: '一項主張', sentenceIds: first ? [first] : [] }] }] }) } }] }));
+    res.end(
+      JSON.stringify({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                directions: [{ title: '方向', ideas: [{ text: '一項主張', sentenceIds: first ? [first] : [] }] }],
+              }),
+            },
+          },
+        ],
+      }),
+    );
   });
 });
 
@@ -36,7 +52,14 @@ let app: RunningApp;
 before(async () => {
   await new Promise<void>((r) => fake.listen(0, r));
   const url = `http://127.0.0.1:${(fake.address() as AddressInfo).port}/v1/chat/completions`;
-  app = await startApp({ DATA_DIR: dataDir, TYPESAFE_API_KEY: '' /* 逐句分類用關鍵字（不送 Jev）；語言模型送到假的 OpenRouter */, ANALYSIS_BATCH: '50', OPENROUTER_API_KEY: 'test', OPENROUTER_ENDPOINT: url, OPENROUTER_MODEL: 'fake/model' });
+  app = await startApp({
+    DATA_DIR: dataDir,
+    TYPESAFE_API_KEY: '' /* 逐句分類用關鍵字（不送 Jev）；語言模型送到假的 OpenRouter */,
+    ANALYSIS_BATCH: '50',
+    OPENROUTER_API_KEY: 'test',
+    OPENROUTER_ENDPOINT: url,
+    OPENROUTER_MODEL: 'fake/model',
+  });
 });
 after(async () => {
   await app.stop();
@@ -45,7 +68,11 @@ after(async () => {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const api = async (method: string, url: string, body?: unknown): Promise<{ status: number; body: any }> => {
-  const res = await fetch(`${app.url}${url}`, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await fetch(`${app.url}${url}`, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
   return { status: res.status, body: await res.json() };
 };
 const waitStage = async (id: string, stage: string, status: string) => {

@@ -10,7 +10,10 @@ import { startApp, type RunningApp } from './helpers/app.ts';
 import { marksFromSpeakers } from '#lib/server/speakers/speaker-marks.ts';
 import { splitUnitsOver } from './helpers/units.ts';
 
-const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.meta.url), 'utf8')) as { cues: { text: string; start: number }[]; candidates: { name: string; number?: number | null }[] };
+const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.meta.url), 'utf8')) as {
+  cues: { text: string; start: number }[];
+  candidates: { name: string; number?: number | null }[];
+};
 const truth: string[] = JSON.parse(readFileSync(new URL('../scripts/sample-truth.json', import.meta.url), 'utf8'));
 const dataDir = path.join(mkdtempSync(path.join(tmpdir(), 'debate-rediscover-')), 'data');
 const cues = sample.cues.map(({ text, start }) => ({ text, start }));
@@ -25,7 +28,13 @@ const fake = createServer((req, res) => {
     res.setHeader('content-type', 'application/json');
     const basic = basicAnswer(JSON.parse(body || '{}').messages ?? []); // 講者模型、分析的步驟：最小的答案
     if (basic) return res.end(JSON.stringify({ choices: [{ message: { content: basic } }] }));
-    const content = mode === 'garbage' ? 'sorry, no json' : JSON.stringify({ candidates: sample.candidates.map((c) => ({ name: c.name, number: c.number })), moderator: null });
+    const content =
+      mode === 'garbage'
+        ? 'sorry, no json'
+        : JSON.stringify({
+            candidates: sample.candidates.map((c) => ({ name: c.name, number: c.number })),
+            moderator: null,
+          });
     res.end(JSON.stringify({ choices: [{ message: { content } }], usage: { cost: 0.001 } })); // 找候選人一次 US$0.001
   });
 });
@@ -34,7 +43,11 @@ const apps: RunningApp[] = [];
 let withKey: string;
 let noKey: string;
 const start = async (env: Record<string, string>) => {
-  const a = await startApp({ DATA_DIR: dataDir, TYPESAFE_API_KEY: '' /* 逐句分類用關鍵字（不送 Jev）；語言模型送到假的 OpenRouter */, ...env });
+  const a = await startApp({
+    DATA_DIR: dataDir,
+    TYPESAFE_API_KEY: '' /* 逐句分類用關鍵字（不送 Jev）；語言模型送到假的 OpenRouter */,
+    ...env,
+  });
   apps.push(a);
   return a.url;
 };
@@ -50,8 +63,17 @@ after(async () => {
 });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const api = async (base: string, method: string, url: string, body?: unknown): Promise<{ status: number; body: any }> => {
-  const res = await fetch(`${base}${url}`, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+const api = async (
+  base: string,
+  method: string,
+  url: string,
+  body?: unknown,
+): Promise<{ status: number; body: any }> => {
+  const res = await fetch(`${base}${url}`, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
   return { status: res.status, body: await res.json() };
 };
 const file = (id: string, name: string) => path.join(dataDir, 'runs', id, name);
@@ -69,7 +91,11 @@ const waitStage = async (id: string, stage: string, status: string) => {
 async function runWithoutKey() {
   const id = (await api(noKey, 'POST', '/api/runs', { source: { kind: 'paste' } })).body.run.id;
   assert.equal((await api(noKey, 'PUT', `/api/runs/${id}/transcript`, { cues })).status, 200);
-  const r = await fetch(`${noKey}/api/speakers`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ runId: id, cues }) });
+  const r = await fetch(`${noKey}/api/speakers`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ runId: id, cues }),
+  });
   assert.equal(r.status, 200);
   assert.deepEqual(readJson(id, 'speakers.json').candidates, []);
   return id;
@@ -81,9 +107,15 @@ test('a run loaded without a key gets its candidates after a rerun with the key'
   const id = await runWithoutKey();
   const r = await rediscover(withKey, id);
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.speakers.candidates.map((c: { name: string }) => c.name), cs.map((c) => c.name));
+  assert.deepEqual(
+    r.body.speakers.candidates.map((c: { name: string }) => c.name),
+    cs.map((c) => c.name),
+  );
   assert.equal(r.body.addedCandidates, 3);
-  assert.deepEqual(readJson(id, 'speakers.json').candidates.map((c: { id: string }) => c.id), ['c1', 'c2', 'c3']);
+  assert.deepEqual(
+    readJson(id, 'speakers.json').candidates.map((c: { id: string }) => c.id),
+    ['c1', 'c2', 'c3'],
+  );
   // 花費：原本存的加上這次找候選人的（講者模型的假答案不算錢）
   const before = readJson(id, 'speakers.json').modelCost;
   assert.ok(Math.abs(before - 0.001) < 1e-9, String(before));
@@ -94,13 +126,33 @@ test('a run loaded without a key gets its candidates after a rerun with the key'
 test('the rerun keeps the user candidates and marks and adds only new names', async () => {
   mode = 'good';
   const id = await runWithoutKey();
-  const mine = [{ id: 'c1', name: cs[0].name, number: null }, { id: 'c9', name: '手動加的', number: null }];
-  assert.equal((await api(withKey, 'PUT', `/api/runs/${id}/speakers`, { candidates: mine, marks: [{ cue: 3, speaker: 'c9' }] })).status, 200);
+  const mine = [
+    { id: 'c1', name: cs[0].name, number: null },
+    { id: 'c9', name: '手動加的', number: null },
+  ];
+  assert.equal(
+    (await api(withKey, 'PUT', `/api/runs/${id}/speakers`, { candidates: mine, marks: [{ cue: 3, speaker: 'c9' }] }))
+      .status,
+    200,
+  );
   const r = await rediscover(withKey, id);
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.speakers.candidates.map((c: { id: string; name: string }) => [c.id, c.name]), [['c1', cs[0].name], ['c9', '手動加的'], ['c2', cs[1].name], ['c3', cs[2].name]]);
+  assert.deepEqual(
+    r.body.speakers.candidates.map((c: { id: string; name: string }) => [c.id, c.name]),
+    [
+      ['c1', cs[0].name],
+      ['c9', '手動加的'],
+      ['c2', cs[1].name],
+      ['c3', cs[2].name],
+    ],
+  );
   assert.equal(r.body.addedCandidates, 2);
-  assert.ok(r.body.speakers.marks.some((m: { cue: number; speaker: string; suggested?: boolean }) => m.cue === 3 && m.speaker === 'c9' && !m.suggested), 'the user mark is still there');
+  assert.ok(
+    r.body.speakers.marks.some(
+      (m: { cue: number; speaker: string; suggested?: boolean }) => m.cue === 3 && m.speaker === 'c9' && !m.suggested,
+    ),
+    'the user mark is still there',
+  );
 });
 
 test('no key: 409 with how to fix it, and the run is not touched', async () => {
@@ -136,7 +188,10 @@ test('refused while an analysis is running, for the built-in sample, and for an 
 
   const sid = (await api(withKey, 'POST', '/api/runs', { source: { kind: 'sample' } })).body.run.id;
   await api(withKey, 'PUT', `/api/runs/${sid}/transcript`, { cues });
-  assert.equal((await api(withKey, 'PUT', `/api/runs/${sid}/speakers`, { candidates: cs, speakers: truth })).status, 200);
+  assert.equal(
+    (await api(withKey, 'PUT', `/api/runs/${sid}/speakers`, { candidates: cs, speakers: truth })).status,
+    200,
+  );
   assert.equal((await rediscover(withKey, sid)).status, 403);
   assert.equal((await rediscover(withKey, '00000000-0000-4000-8000-000000000000')).status, 404);
 });

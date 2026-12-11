@@ -6,10 +6,26 @@ import SentenceList from '#lib/web/workspace/analysis/components/SentenceList.sv
 import type { Candidate } from '#lib/definition/type/speaker.ts';
 import type { Label, Sentence } from '#lib/definition/type/unit.ts';
 
-const candidates: Candidate[] = [{ id: 'c1', number: 1, name: '林志明' }, { id: 'c2', number: 2, name: '陳美玲' }];
-const sent = (id: string, speaker = 'c1'): Sentence => ({ id, start: 1, end: 2, speaker, text: `句子${id}` }) as Sentence;
+const candidates: Candidate[] = [
+  { id: 'c1', number: 1, name: '林志明' },
+  { id: 'c2', number: 2, name: '陳美玲' },
+];
+const sent = (id: string, speaker = 'c1'): Sentence =>
+  ({ id, start: 1, end: 2, speaker, text: `句子${id}` }) as Sentence;
 const sentences = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => sent(id));
-const label = (id: string, o: Partial<Label>): Label => ({ id, function: 'acclaim', functionConfidence: 0.9, functionProbs: {}, topic: 'policy', topicConfidence: 1, target: 'none', targetConfidence: 1, defenseType: 'not_defense', defenseConfidence: 1, ...o });
+const label = (id: string, o: Partial<Label>): Label => ({
+  id,
+  function: 'acclaim',
+  functionConfidence: 0.9,
+  functionProbs: {},
+  topic: 'policy',
+  topicConfidence: 1,
+  target: 'none',
+  targetConfidence: 1,
+  defenseType: 'not_defense',
+  defenseConfidence: 1,
+  ...o,
+});
 const labels = new Map<string, Label>([
   ['a', label('a', { function: 'acclaim', topic: 'character' })],
   ['b', label('b', { function: 'attack', target: 'c2' })],
@@ -19,7 +35,19 @@ const labels = new Map<string, Label>([
   ['f', label('f', { function: 'defense', defenseType: 'not_defense' })], // 不屬於防禦的值：未選
 ]);
 const eff = (id: string) => labels.get(id)?.function;
-const NAMES: Record<string, Record<string, string>> = { topic: { policy: '政策', character: '人格', none: '無' }, defense: { denial: '否認', shift_blame: '推卸責任', minimize: '淡化', corrective: '承諾改正', apology: '道歉', counter_attack: '反擊', not_defense: '—' }, function: { acclaim: '自我宣揚', attack: '攻擊', defense: '防禦', other: '其他' } };
+const NAMES: Record<string, Record<string, string>> = {
+  topic: { policy: '政策', character: '人格', none: '無' },
+  defense: {
+    denial: '否認',
+    shift_blame: '推卸責任',
+    minimize: '淡化',
+    corrective: '承諾改正',
+    apology: '道歉',
+    counter_attack: '反擊',
+    not_defense: '—',
+  },
+  function: { acclaim: '自我宣揚', attack: '攻擊', defense: '防禦', other: '其他' },
+};
 const L = (k: string, key: string) => NAMES[k]?.[key] ?? key;
 const who = (id: string) => whoOf(candidates, id);
 // 交鋒的角色：a 沒有角色，b 是提問，c 是回應
@@ -34,14 +62,24 @@ afterEach(() => target.remove());
 const row = (id: string) => target.querySelector<HTMLElement>(`tr[data-sentence="${id}"]`)!;
 const opts = (el: Element | null) => [...(el?.querySelectorAll('option') ?? [])].map((o) => o.textContent!.trim());
 const show = (props: Record<string, unknown> = {}) => {
-  const c = mount(SentenceList, { target, props: { sentences, labels, eff, cands, who, L, editable: true, pageSize: 100, ...props } });
+  const c = mount(SentenceList, {
+    target,
+    props: { sentences, labels, eff, cands, who, L, editable: true, pageSize: 100, ...props },
+  });
   flushSync();
   return c;
 };
 
 test('the columns are time, speaker, unit text, category, detail, exchange role and confidence, with no evidence column', () => {
   const c = show();
-  expect([...target.querySelectorAll('#sentence-list thead th')].map((e) => e.textContent!.trim())).toEqual(['時間', '講者', '發言', '類別', '細項', '信心']);
+  expect([...target.querySelectorAll('#sentence-list thead th')].map((e) => e.textContent!.trim())).toEqual([
+    '時間',
+    '講者',
+    '發言',
+    '類別',
+    '細項',
+    '信心',
+  ]);
   expect(target.querySelector('select[data-evidence]')).toBeNull();
   unmount(c);
 });
@@ -51,7 +89,14 @@ test('every cell names its column, so a narrow screen can show each row as a car
   const cells = [...row('b').querySelectorAll('td')];
   expect(cells.map((td) => td.dataset.label)).toEqual(['時間', '講者', '發言', '類別', '細項', '信心']);
   // 卡片的排法靠這些 class：第一行時間、講者、類別，發言全寬，其他在下面（見 app.css 的 .sent-table）
-  expect(cells.map((td) => td.className.split(' ').find((k) => k.endsWith('-cell') || k === 'conf'))).toEqual(['time-cell', 'who-cell', 'text-cell', 'cat-cell', 'detail-cell', 'conf']);
+  expect(cells.map((td) => td.className.split(' ').find((k) => k.endsWith('-cell') || k === 'conf'))).toEqual([
+    'time-cell',
+    'who-cell',
+    'text-cell',
+    'cat-cell',
+    'detail-cell',
+    'conf',
+  ]);
   unmount(c);
 });
 
@@ -62,7 +107,11 @@ test('the detail control follows the category: topic, target, defense method, no
   const b = row('b').querySelector<HTMLSelectElement>('select[data-detail]')!;
   expect([b.dataset.detail, opts(b), b.value]).toEqual(['target', ['林志明', '陳美玲', '無'], 'c2']);
   const cc = row('c').querySelector<HTMLSelectElement>('select[data-detail]')!;
-  expect([cc.dataset.detail, opts(cc), cc.value]).toEqual(['defenseType', ['否認', '推卸責任', '淡化', '承諾改正', '道歉'], 'minimize']);
+  expect([cc.dataset.detail, opts(cc), cc.value]).toEqual([
+    'defenseType',
+    ['否認', '推卸責任', '淡化', '承諾改正', '道歉'],
+    'minimize',
+  ]);
   expect(row('d').querySelector('select[data-detail]')).toBeNull();
   unmount(c);
 });
@@ -88,7 +137,11 @@ test('choosing a value reports the edit: the detail by its kind', () => {
   pick(row('b').querySelector('select[data-detail]')!, 'c1');
   pick(row('c').querySelector('select[data-detail]')!, 'apology');
   pick(row('a').querySelector('select[data-detail]')!, 'policy');
-  expect(edits).toEqual([['b', { target: 'c1' }], ['c', { defenseType: 'apology' }], ['a', { topic: 'policy' }]]);
+  expect(edits).toEqual([
+    ['b', { target: 'c1' }],
+    ['c', { defenseType: 'apology' }],
+    ['a', { topic: 'policy' }],
+  ]);
   unmount(c);
 });
 
@@ -103,7 +156,15 @@ test('read only: the details are text, with no selects', () => {
 
 test('a field that the recheck model chose again is marked, with the answer of Jev for a changed category', () => {
   const marked = new Map(labels);
-  marked.set('b', label('b', { function: 'attack', functionConfidence: 0.42, target: 'c2', recheck: { function: 'defense', target: 'c1', topic: 'policy' } }));
+  marked.set(
+    'b',
+    label('b', {
+      function: 'attack',
+      functionConfidence: 0.42,
+      target: 'c2',
+      recheck: { function: 'defense', target: 'c1', topic: 'policy' },
+    }),
+  );
   const c = show({ labels: marked });
   const mark = row('b').querySelector('[data-rechecked="b"]')!;
   expect(mark.textContent).toContain('Haiku 重選：類別、對象');

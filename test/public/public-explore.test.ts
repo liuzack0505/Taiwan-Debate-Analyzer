@@ -9,7 +9,13 @@ let target: HTMLElement;
 let c: ReturnType<typeof mount> | null = null;
 let fetchSpy: ReturnType<typeof vi.fn>;
 beforeAll(() => {
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
 });
 afterAll(() => vi.unstubAllGlobals());
 beforeEach(() => {
@@ -40,7 +46,13 @@ test('the page is the explore page: the title, the transcript, the panel tabs, a
   expect(q('#explore h1').textContent).toBe('市長候選人辯論會');
   expect(q('#explore-back').getAttribute('href')).toBe('/a/abc/');
   expect(q('#explore-back').textContent).toContain('回到統計');
-  expect(all('[data-mode]').map((t) => t.dataset.mode)).toEqual(['composition', 'chains', 'attacks', 'conclusion', 'video']);
+  expect(all('[data-mode]').map((t) => t.dataset.mode)).toEqual([
+    'composition',
+    'chains',
+    'attacks',
+    'conclusion',
+    'video',
+  ]);
   expect(target.textContent).toContain('請問兩位候選人，怎麼改善大家的通勤？');
 });
 
@@ -62,7 +74,11 @@ test('the chain mode is read-only: the graph from the links of the bundle, no co
   click('[data-locate="s8"]');
   expect(q('#explore').dataset.section).toBe('article');
   expect(q('.u[data-unit="s8"]').classList.contains('focus')).toBe(true);
-  expect(all('[data-unlink], [data-restore], select, #chain-edit-hint, #chain-undo, .edit-mark, [data-point-picker], #chain-body a').length).toBe(0);
+  expect(
+    all(
+      '[data-unlink], [data-restore], select, #chain-edit-hint, #chain-undo, .edit-mark, [data-point-picker], #chain-body a',
+    ).length,
+  ).toBe(0);
   // 沒有任何回答判斷
   expect(q('[data-verdict-key], .vd-sum, .vd-ico, .vd-chip, #verdict-legend')).toBeNull();
 });

@@ -13,5 +13,8 @@ export const init: ServerInit = async () => {
   const recovered = await recoverInterrupted();
   if (recovered) console.log(`上次中斷的步驟 ${recovered} 個，已標成失敗，可以重新開始`);
   if (mockMode()) console.log('模擬模式（MOCK=1）：不送任何要付費的請求');
-  else console.log(`逐句分類：${isMock() ? '關鍵字（沒有 TYPESAFE_API_KEY）' : `Jev ${jevModel()}`}；語言模型：${modelsOn() ? 'OpenRouter' : '沒有（沒有 OPENROUTER_API_KEY）'}`);
+  else
+    console.log(
+      `逐句分類：${isMock() ? '關鍵字（沒有 TYPESAFE_API_KEY）' : `Jev ${jevModel()}`}；語言模型：${modelsOn() ? 'OpenRouter' : '沒有（沒有 OPENROUTER_API_KEY）'}`,
+    );
 };

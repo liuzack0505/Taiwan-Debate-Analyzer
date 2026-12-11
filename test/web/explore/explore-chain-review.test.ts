@@ -16,29 +16,68 @@ const { default: ExplorePage } = await import('#lib/web/explore/components/Explo
 // 林志明問（s0），陳美玲答兩句（s1、s2），林志明質疑第一句（s3），陳美玲再答（s4：回應 s3，也回應 s0，有兩個上層）。
 // s5 是林志明的攻擊，s6 回應它。s7 是沒有人回答的問題（一開始不在討論點裡）。
 // 討論點 p1：捷運的經費（s0…s4）；p2：誰說錯了（s5、s6）；p3：要不要道歉（s7）
-const texts = ['請問捷運的錢從哪裡來？', '中央會補助。', '而且我們有預算。', '你沒有回答預算多少？', '預算是一百億。', '我的對手說錯了。', '我沒有說錯。', '最後，你要不要道歉？'];
+const texts = [
+  '請問捷運的錢從哪裡來？',
+  '中央會補助。',
+  '而且我們有預算。',
+  '你沒有回答預算多少？',
+  '預算是一百億。',
+  '我的對手說錯了。',
+  '我沒有說錯。',
+  '最後，你要不要道歉？',
+];
 const speakers = ['c1', 'c2', 'c2', 'c1', 'c2', 'c1', 'c2', 'c1'];
-const units: Sentence[] = texts.map((text, idx) => ({ id: `s${idx}`, idx, speaker: speakers[idx], start: idx * 30, end: idx * 30 + 20, text, cue: idx }));
-const lab = (): Label => ({ function: 'acclaim', topic: 'policy', functionConfidence: 0.9, topicConfidence: 0.9 }) as unknown as Label;
+const units: Sentence[] = texts.map((text, idx) => ({
+  id: `s${idx}`,
+  idx,
+  speaker: speakers[idx],
+  start: idx * 30,
+  end: idx * 30 + 20,
+  text,
+  cue: idx,
+}));
+const lab = (): Label =>
+  ({ function: 'acclaim', topic: 'policy', functionConfidence: 0.9, topicConfidence: 0.9 }) as unknown as Label;
 const re = (...to: string[]): UnitLink => ({ replies: to.map((unit) => ({ unit, spans: [] })) });
-const links: Record<string, UnitLink> = { s0: { asks: true }, s1: re('s0'), s2: re('s0'), s3: re('s1'), s4: re('s3', 's0'), s5: {}, s6: re('s5'), s7: { asks: true } };
+const links: Record<string, UnitLink> = {
+  s0: { asks: true },
+  s1: re('s0'),
+  s2: re('s0'),
+  s3: re('s1'),
+  s4: re('s3', 's0'),
+  s5: {},
+  s6: re('s5'),
+  s7: { asks: true },
+};
 
 let puts: { edits?: Record<string, unknown> }[] = [];
 let target: HTMLElement;
 let c: ReturnType<typeof mount> | null = null;
 
 beforeAll(() => {
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
 });
 afterAll(() => vi.unstubAllGlobals());
 beforeEach(() => {
   puts = [];
-  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { method: string; body: string }) => {
-    if (init?.method === 'PUT') puts.push(JSON.parse(init.body));
-    return new Response('{"ok":true}', { status: 200, headers: { 'content-type': 'application/json' } });
-  }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: string, init: { method: string; body: string }) => {
+      if (init?.method === 'PUT') puts.push(JSON.parse(init.body));
+      return new Response('{"ok":true}', { status: 200, headers: { 'content-type': 'application/json' } });
+    }),
+  );
   app.runId = 'r1';
-  app.assignment.candidates = [{ id: 'c1', number: 1, name: '林志明' }, { id: 'c2', number: 2, name: '陳美玲' }] as typeof app.assignment.candidates;
+  app.assignment.candidates = [
+    { id: 'c1', number: 1, name: '林志明' },
+    { id: 'c2', number: 2, name: '陳美玲' },
+  ] as typeof app.assignment.candidates;
   app.assignment.sections = [{ from: 0, to: 4, kind: 'cross' }];
   app.config = { labels: { section: SECTION_LABELS } } as unknown as typeof app.config;
   app.results.sentences = units;
@@ -48,10 +87,18 @@ beforeEach(() => {
   app.results.edits.clear();
   app.results.links.clear();
   for (const [k, v] of Object.entries(links)) app.results.links.set(k, v);
-  app.results.points = [{ id: 'p1', title: '捷運的經費', units: ['s0', 's1', 's2', 's3', 's4'] }, { id: 'p2', title: '誰說錯了', units: ['s5', 's6'] }, { id: 'p3', title: '要不要道歉', units: ['s7'] }];
+  app.results.points = [
+    { id: 'p1', title: '捷運的經費', units: ['s0', 's1', 's2', 's3', 's4'] },
+    { id: 'p2', title: '誰說錯了', units: ['s5', 's6'] },
+    { id: 'p3', title: '要不要道歉', units: ['s7'] },
+  ];
   target = document.createElement('div');
   document.body.append(target);
-  c = mount(ExplorePage, { target, context: appContext(app), props: { analysis: app.analysis, title: '測試', backHref: '/runs/r1?step=summary', backLabel: '回到政見摘要' } });
+  c = mount(ExplorePage, {
+    target,
+    context: appContext(app),
+    props: { analysis: app.analysis, title: '測試', backHref: '/runs/r1?step=summary', backLabel: '回到政見摘要' },
+  });
   flushSync();
   q('[data-mode="chains"]').click();
   flushSync();
@@ -107,7 +154,11 @@ test('the tab opens the graph of the first point; the panel lists all points and
   expect(q('[data-chain-row="p1"] .tx').textContent).toBe('捷運的經費');
   expect(q('[data-chain-row="p1"]').textContent).toContain('5 段');
   expect(q('#chain-name').textContent).toBe('捷運的經費');
-  expect(q('#chain-prev, #chain-next, #chain-count, #chain-scope, [data-tree-row], [data-chain-unit], #exchange-counts, .ep-exchanges')).toBeNull();
+  expect(
+    q(
+      '#chain-prev, #chain-next, #chain-count, #chain-scope, [data-tree-row], [data-chain-unit], #exchange-counts, .ep-exchanges',
+    ),
+  ).toBeNull();
   // 逐字稿上沒有討論點的連線
   expect(all('.ex-lines .hit')).toHaveLength(0);
   // 沒有任何回答判斷
@@ -201,7 +252,11 @@ test('a reference to another point selects it and marks the unit', () => {
 test('the page is read-only: no control or link that changes a link or a point, and nothing is saved', async () => {
   click('[data-chain-row="p1"]');
   click('[data-locate="s3"]');
-  expect(all('#explore select, [data-unlink], [data-restore], [data-point-picker], #chain-edit-hint, #chain-undo, .edit-mark, #chain-body a')).toHaveLength(0);
+  expect(
+    all(
+      '#explore select, [data-unlink], [data-restore], [data-point-picker], #chain-edit-hint, #chain-undo, .edit-mark, #chain-body a',
+    ),
+  ).toHaveLength(0);
   await app.results.flushOverrides();
   expect(puts).toHaveLength(0);
 });

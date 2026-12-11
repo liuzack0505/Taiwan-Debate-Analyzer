@@ -49,7 +49,12 @@ test('setStage records running, done and failed with times and the error text', 
 test('completeStage saves the result with the step, getRun returns everything, candidates and source are updated', async () => {
   const { id } = await createRun({ source: { kind: 'paste' } });
   await completeStage(id, 'transcript', { title: '貼上的逐字稿', cues }, { source: { title: '貼上的逐字稿' } });
-  await completeStage(id, 'speakers', { segments: [], speakers: ['mod'] }, { candidates: [{ id: 'c1', name: '侯友宜' }] });
+  await completeStage(
+    id,
+    'speakers',
+    { segments: [], speakers: ['mod'] },
+    { candidates: [{ id: 'c1', name: '侯友宜' }] },
+  );
   const got = await getRun(id);
   assert.equal(got.run.stages.transcript.status, 'done');
   assert.equal(got.run.stages.speakers.status, 'done');
@@ -99,9 +104,21 @@ test('listRuns is newest first, ignores foreign folders and survives corrupt or 
 test('ids that are not uuids are refused and nothing outside data/ is touched', async () => {
   const sentinel = path.join(base, 'outside.json');
   writeFileSync(sentinel, '{}');
-  for (const evil of ['../outside', '..', '../../etc', 'a/b', '', undefined, 'x'.repeat(36), '11111111-1111-4111-8111-111111111111/../..'] as string[]) {
+  for (const evil of [
+    '../outside',
+    '..',
+    '../../etc',
+    'a/b',
+    '',
+    undefined,
+    'x'.repeat(36),
+    '11111111-1111-4111-8111-111111111111/../..',
+  ] as string[]) {
     await assert.rejects(getRun(evil), (e: { status?: number }) => e.status === 400);
-    await assert.rejects(setStage(evil, 'transcript', { status: 'done' }), (e: { status?: number }) => e.status === 400);
+    await assert.rejects(
+      setStage(evil, 'transcript', { status: 'done' }),
+      (e: { status?: number }) => e.status === 400,
+    );
     await assert.rejects(completeStage(evil, 'transcript', { cues }), (e: { status?: number }) => e.status === 400);
   }
   assert.equal(readFileSync(sentinel, 'utf8'), '{}');
@@ -126,7 +143,9 @@ test('recoverInterrupted turns steps left running into failed so they can be sta
 test('concurrent writes to one run are serialised: run.json stays valid and no temp files are left', async () => {
   const { id } = await createRun({ source: youtube });
   await Promise.all([
-    ...Array.from({ length: 15 }, (_, i) => setStage(id, 'speakers', { status: i % 2 ? 'pending' : 'failed', error: `e${i}` })),
+    ...Array.from({ length: 15 }, (_, i) =>
+      setStage(id, 'speakers', { status: i % 2 ? 'pending' : 'failed', error: `e${i}` }),
+    ),
     completeStage(id, 'transcript', { cues }),
     setStage(id, 'analysis', { status: 'running' }),
   ]);
@@ -171,7 +190,11 @@ test('redoing the analysis, the speakers or the transcript removes the summary f
     await completeStage(id, 'summary', { model: 'm', at: 't', candidates: [] });
     assert.ok(existsSync(path.join(runsDir(), id, 'summary.json')));
     assert.equal((await getRun(id)).summary.model, 'm');
-    const run = await completeStage(id, earlier, earlier === 'analysis' ? { labels: [] } : earlier === 'speakers' ? { speakers: ['c1'] } : { cues });
+    const run = await completeStage(
+      id,
+      earlier,
+      earlier === 'analysis' ? { labels: [] } : earlier === 'speakers' ? { speakers: ['c1'] } : { cues },
+    );
     assert.equal(run.stages.summary.status, 'pending', earlier);
     assert.ok(!existsSync(path.join(runsDir(), id, 'summary.json')), earlier);
   }

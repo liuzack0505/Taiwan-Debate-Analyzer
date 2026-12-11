@@ -9,7 +9,8 @@ import { full, speakersFile, summaryFile } from '../helpers/saved-run.ts';
 
 process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-stage-jobs-')), 'data');
 const runs = await import('#lib/server/runs.ts');
-const { cancelAll, cancelJob, cancelRequest, JobStopped, runInRequest, runningJob, startJob, trackRequest } = await import('#lib/server/stage-jobs.ts');
+const { cancelAll, cancelJob, cancelRequest, JobStopped, runInRequest, runningJob, startJob, trackRequest } =
+  await import('#lib/server/stage-jobs.ts');
 const { state } = await import('#lib/server/state.ts');
 
 const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -19,7 +20,11 @@ const newRun = async () => (await runs.createRun({ source: { kind: 'paste' } }))
 function gate() {
   let open!: () => void;
   const p = new Promise<void>((r) => (open = r));
-  return { open, wait: (signal?: AbortSignal) => new Promise<void>((r, j) => (p.then(r), signal?.addEventListener('abort', () => j(new Error('aborted'))))) };
+  return {
+    open,
+    wait: (signal?: AbortSignal) =>
+      new Promise<void>((r, j) => (p.then(r), signal?.addEventListener('abort', () => j(new Error('aborted'))))),
+  };
 }
 async function ended(id: string) {
   for (let i = 0; i < 200 && state.stageJobs.has(id); i++) await new Promise((r) => setTimeout(r, 5));
@@ -36,12 +41,19 @@ test('start answers while the work runs; finish saves the result and the step is
       await job.progress({ phase: 'x', done: 1, total: 2 });
       await g.wait();
       assert.ok(await job.finish({ cues: [] }));
-      seenAfterFinish = { running: runs.liveProgress(id).running, file: existsSync(path.join(runs.runsDir(), id, 'transcript.json')) };
+      seenAfterFinish = {
+        running: runs.liveProgress(id).running,
+        file: existsSync(path.join(runs.runsDir(), id, 'transcript.json')),
+      };
     },
   });
   assert.equal(run.stages.transcript.status, 'running');
   assert.equal(runningJob(id), 'transcript');
-  assert.deepEqual(runs.liveProgress(id), { running: true, stage: 'transcript', progress: { phase: 'x', done: 1, total: 2 } });
+  assert.deepEqual(runs.liveProgress(id), {
+    running: true,
+    stage: 'transcript',
+    progress: { phase: 'x', done: 1, total: 2 },
+  });
   g.open();
   const got = await ended(id);
   assert.equal(got.run.stages.transcript.status, 'done');
@@ -54,8 +66,14 @@ test('a second start is refused while the first runs', async () => {
   const id = await newRun();
   const g = gate();
   await startJob(id, 'units', { work: async (job) => (await g.wait(), void (await job.finish())) });
-  await assert.rejects(startJob(id, 'units', { work: async () => {} }), (e: Error & { status?: number }) => e.status === 409 && /「切分單位」進行中/.test(e.message));
-  await assert.rejects(startJob(id, 'analysis', { work: async () => {} }), (e: Error & { status?: number }) => e.status === 409);
+  await assert.rejects(
+    startJob(id, 'units', { work: async () => {} }),
+    (e: Error & { status?: number }) => e.status === 409 && /「切分單位」進行中/.test(e.message),
+  );
+  await assert.rejects(
+    startJob(id, 'analysis', { work: async () => {} }),
+    (e: Error & { status?: number }) => e.status === 409,
+  );
   g.open();
   assert.equal((await ended(id)).run.stages.units.status, 'done');
 });
@@ -63,7 +81,15 @@ test('a second start is refused while the first runs', async () => {
 test('a failing prepare marks the step failed, unregisters and throws to the request', async () => {
   const id = await newRun();
   let worked = false;
-  await assert.rejects(startJob(id, 'summary', { prepare: async () => { throw new Error('準備失敗'); }, work: async () => void (worked = true) }), /準備失敗/);
+  await assert.rejects(
+    startJob(id, 'summary', {
+      prepare: async () => {
+        throw new Error('準備失敗');
+      },
+      work: async () => void (worked = true),
+    }),
+    /準備失敗/,
+  );
   const got = await ended(id);
   assert.equal(got.run.stages.summary.status, 'failed');
   assert.equal(got.run.stages.summary.error, '準備失敗');
@@ -72,7 +98,12 @@ test('a failing prepare marks the step failed, unregisters and throws to the req
 
 test('a work error marks the step failed with its message (and failText) and is logged', async () => {
   const id = await newRun();
-  await startJob(id, 'analysis', { work: async () => { throw new Error('壞了'); }, failText: (m) => `${m}（3 句）` });
+  await startJob(id, 'analysis', {
+    work: async () => {
+      throw new Error('壞了');
+    },
+    failText: (m) => `${m}（3 句）`,
+  });
   const got = await ended(id);
   assert.equal(got.run.stages.analysis.status, 'failed');
   assert.equal(got.run.stages.analysis.error, '壞了（3 句）');
@@ -87,13 +118,19 @@ test('a cancel is told from the signal only: 「已取消」, with failText, not
     },
     failText: (m) => `${m}（已標記 1 / 預期 2 句）`,
   });
-  assert.throws(() => cancelJob(id, 'units'), (e: Error & { status?: number }) => e.status === 404 && /「切分單位」/.test(e.message));
+  assert.throws(
+    () => cancelJob(id, 'units'),
+    (e: Error & { status?: number }) => e.status === 404 && /「切分單位」/.test(e.message),
+  );
   cancelJob(id, 'analysis');
   const got = await ended(id);
   assert.equal(got.run.stages.analysis.status, 'failed');
   assert.equal(got.run.stages.analysis.error, '已取消（已標記 1 / 預期 2 句）');
   assert.equal(errors.mock.calls.length, 0);
-  assert.throws(() => cancelJob(id, 'analysis'), (e: Error & { status?: number }) => e.status === 404);
+  assert.throws(
+    () => cancelJob(id, 'analysis'),
+    (e: Error & { status?: number }) => e.status === 404,
+  );
 });
 
 test('after the step stopped running, the job writes nothing; JobStopped ends it quietly', async () => {
@@ -134,7 +171,10 @@ test('job.fail and job.reset: an expected failure is not logged; reset makes a l
     prepare: async (job) => job.reset('summary'),
     work: async (job) => void (await job.fail('2 位候選人沒有做成')),
   });
-  await assert.rejects(startJob(id, 'units', { prepare: async (job) => job.reset('transcript'), work: async () => {} }), /只能重設後面的步驟/);
+  await assert.rejects(
+    startJob(id, 'units', { prepare: async (job) => job.reset('transcript'), work: async () => {} }),
+    /只能重設後面的步驟/,
+  );
   const got = await ended(id);
   assert.equal(got.run.stages.analysis.error, '2 位候選人沒有做成');
   assert.equal(got.run.stages.summary.status, 'pending');
@@ -146,7 +186,7 @@ test('runInRequest marks the step running, then done with the result; on failure
   const id = await newRun();
   let sawRunning = false;
   const out = await runInRequest(id, 'speakers', async () => {
-    sawRunning = (full(await runs.getRun(id))).run.stages.speakers.status === 'running';
+    sawRunning = full(await runs.getRun(id)).run.stages.speakers.status === 'running';
     return { result: { ok: 1 }, data: speakersFile(), extra: { candidates: [{ id: 'c1', number: 1, name: '甲' }] } };
   });
   assert.deepEqual(out, { ok: 1 });
@@ -154,11 +194,21 @@ test('runInRequest marks the step running, then done with the result; on failure
   let got = full(await runs.getRun(id));
   assert.equal(got.run.stages.speakers.status, 'done');
   assert.equal(got.run.candidates[0].name, '甲');
-  await assert.rejects(runInRequest(id, 'speakers', async () => { throw new Error('模型壞了'); }), /模型壞了/);
+  await assert.rejects(
+    runInRequest(id, 'speakers', async () => {
+      throw new Error('模型壞了');
+    }),
+    /模型壞了/,
+  );
   got = full(await runs.getRun(id));
   assert.equal(got.run.stages.speakers.error, '模型壞了');
-  await assert.rejects(runInRequest(id, 'speakers', async () => { cancelRequest(id); throw new Error('aborted'); }));
-  assert.equal((full(await runs.getRun(id))).run.stages.speakers.error, '已取消');
+  await assert.rejects(
+    runInRequest(id, 'speakers', async () => {
+      cancelRequest(id);
+      throw new Error('aborted');
+    }),
+  );
+  assert.equal(full(await runs.getRun(id)).run.stages.speakers.error, '已取消');
   assert.equal(state.requestJobs.has(id), false);
 });
 
@@ -174,8 +224,9 @@ test('a new request job aborts the old one; cancelAll stops the step job and the
   assert.ok(second.signal.aborted);
   assert.equal(state.requestJobs.has(id), false);
   assert.equal(state.stageJobs.has(id), false); // 刪除分析時馬上拿掉
-  for (let i = 0; i < 100 && (full(await runs.getRun(id))).run.stages.analysis.status === 'running'; i++) await new Promise((r) => setTimeout(r, 5));
-  assert.equal((full(await runs.getRun(id))).run.stages.analysis.error, '已取消');
+  for (let i = 0; i < 100 && full(await runs.getRun(id)).run.stages.analysis.status === 'running'; i++)
+    await new Promise((r) => setTimeout(r, 5));
+  assert.equal(full(await runs.getRun(id)).run.stages.analysis.error, '已取消');
   second.end();
 });
 

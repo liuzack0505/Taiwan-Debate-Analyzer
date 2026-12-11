@@ -4,10 +4,25 @@ import { test } from 'vitest';
 import { edgePath, paragraphs, placeCard, unitAt } from '#lib/web/explore/utils/explore-layout.ts';
 import type { Sentence } from '#lib/definition/type/unit.ts';
 
-const u = (idx: number, speaker: string, text: string, cue = idx): Sentence => ({ id: `s${idx}`, idx, speaker, start: idx * 10, end: idx * 10 + 9, text, cue });
+const u = (idx: number, speaker: string, text: string, cue = idx): Sentence => ({
+  id: `s${idx}`,
+  idx,
+  speaker,
+  start: idx * 10,
+  end: idx * 10 + 9,
+  text,
+  cue,
+});
 
 test('paragraphs: one per run of a speaker, a new one with a heading where the section changes', () => {
-  const units = [u(0, 'mod', '歡迎'), u(1, 'c1', '我是一號'), u(2, 'c1', '我的政見'), u(3, 'c1', '請問二號？'), u(4, 'c2', '我回答'), u(5, 'mod', '下一題')];
+  const units = [
+    u(0, 'mod', '歡迎'),
+    u(1, 'c1', '我是一號'),
+    u(2, 'c1', '我的政見'),
+    u(3, 'c1', '請問二號？'),
+    u(4, 'c2', '我回答'),
+    u(5, 'mod', '下一題'),
+  ];
   const sections = [
     { from: 0, to: 2, kind: 'statement' as const },
     { from: 3, to: 5, kind: 'cross' as const },
@@ -21,16 +36,22 @@ test('paragraphs: one per run of a speaker, a new one with a heading where the s
       ['c1', ['s3'], 'cross'],
       ['c2', ['s4'], ''],
       ['mod', ['s5'], ''],
-    ]
+    ],
   );
   assert.equal(ps[1].start, 10);
-  assert.ok(paragraphs(units, null).every((p) => !p.heading), 'no sections, no headings');
+  assert.ok(
+    paragraphs(units, null).every((p) => !p.heading),
+    'no sections, no headings',
+  );
   assert.equal(paragraphs(units, null).length, 4);
 });
 
-
 test('unitAt: the last unit that started; between two units the earlier one; null before the first', () => {
-  const us = [{ id: 'a', start: 10, end: 12 }, { id: 'b', start: 15, end: 20 }, { id: 'c', start: 20, end: 30 }];
+  const us = [
+    { id: 'a', start: 10, end: 12 },
+    { id: 'b', start: 15, end: 20 },
+    { id: 'c', start: 20, end: 30 },
+  ];
   assert.equal(unitAt(us, 5), null);
   assert.equal(unitAt(us, 10)?.id, 'a');
   assert.equal(unitAt(us, 11)?.id, 'a');
@@ -39,7 +60,6 @@ test('unitAt: the last unit that started; between two units the earlier one; nul
   assert.equal(unitAt(us, 999)?.id, 'c');
   assert.equal(unitAt([], 3), null);
 });
-
 
 test('edgePath: the line bends left of the column, more for a long line, never more than maxBend', () => {
   const short = edgePath(66, 100, 140);
@@ -58,8 +78,16 @@ test('placeCard: right below the pointer; flips above near the bottom and left n
   const vp = { w: 1440, h: 900 };
   const size = { w: 360, h: 300 };
   assert.deepEqual(placeCard({ x: 100, y: 100 }, size, vp), { left: 118, top: 118 });
-  assert.deepEqual(placeCard({ x: 100, y: 800 }, size, vp), { left: 118, top: 800 - 18 - 300 }, 'above near the bottom');
-  assert.deepEqual(placeCard({ x: 1300, y: 100 }, size, vp), { left: 1300 - 18 - 360, top: 118 }, 'left near the right edge');
+  assert.deepEqual(
+    placeCard({ x: 100, y: 800 }, size, vp),
+    { left: 118, top: 800 - 18 - 300 },
+    'above near the bottom',
+  );
+  assert.deepEqual(
+    placeCard({ x: 1300, y: 100 }, size, vp),
+    { left: 1300 - 18 - 360, top: 118 },
+    'left near the right edge',
+  );
   assert.deepEqual(placeCard({ x: 1300, y: 800 }, size, vp), { left: 1300 - 18 - 360, top: 800 - 18 - 300 });
   // 比視窗還高：貼著上面
   assert.equal(placeCard({ x: 100, y: 400 }, { w: 360, h: 1000 }, vp).top, 8);
@@ -67,8 +95,14 @@ test('placeCard: right below the pointer; flips above near the bottom and left n
   const p = placeCard({ x: 100, y: 450 }, { w: 360, h: 600 }, vp);
   assert.ok(p.top >= 8 && p.top + 600 <= 892);
   // 右下會蓋到選了的單位：換到右上；不會蓋到就留在右下
-  assert.deepEqual(placeCard({ x: 100, y: 360 }, size, vp, { avoid: [{ x: 100, y: 380, w: 600, h: 40 }] }), { left: 118, top: 42 });
-  assert.deepEqual(placeCard({ x: 100, y: 500 }, size, vp, { avoid: [{ x: 100, y: 130, w: 600, h: 40 }] }), { left: 118, top: 518 });
+  assert.deepEqual(placeCard({ x: 100, y: 360 }, size, vp, { avoid: [{ x: 100, y: 380, w: 600, h: 40 }] }), {
+    left: 118,
+    top: 42,
+  });
+  assert.deepEqual(placeCard({ x: 100, y: 500 }, size, vp, { avoid: [{ x: 100, y: 130, w: 600, h: 40 }] }), {
+    left: 118,
+    top: 518,
+  });
   // 怎麼放都會蓋到一點：挑蓋得最少的，還是在視窗裡
   const q = placeCard({ x: 100, y: 120 }, size, vp, { avoid: [{ x: 100, y: 150, w: 600, h: 40 }] });
   assert.deepEqual(q, { left: 8, top: 138 });
@@ -76,4 +110,3 @@ test('placeCard: right below the pointer; flips above near the bottom and left n
   const ph = placeCard({ x: 200, y: 100 }, { w: 374, h: 300 }, { w: 390, h: 844 });
   assert.equal(ph.left, 8);
 });
-

@@ -6,7 +6,7 @@
   import type { Rect, Size } from '../../shared/utils/camera.ts';
   import { edgePath, paragraphs, placeCard } from '../utils/explore-layout.ts';
   import { preview } from '#lib/rule/text.ts';
-    import { fmtTime } from '#lib/rule/segment.ts';
+  import { fmtTime } from '#lib/rule/segment.ts';
   import Composition from '../../shared/components/Composition.svelte';
   import Player from '../../shared/components/Player.svelte';
   import TrackGraph from '../../shared/components/TrackGraph.svelte';
@@ -28,7 +28,12 @@
   // 攻擊：點矩陣的一格，一次看一句攻擊和它的回應（回應連到攻擊）。結論：點一項主張，標出它依據的單位。
   // 換模式就清掉前一個模式標出來的東西。資料都從 analysis 來（本機網站是 app.analysis，公開網站是資料包算的）：這一頁不知道資料從哪裡來。
   // 這一頁是唯讀的
-  let { analysis, title, backHref, backLabel }: { analysis: AnalysisView; title: string; backHref: string; backLabel: string } = $props();
+  let {
+    analysis,
+    title,
+    backHref,
+    backLabel,
+  }: { analysis: AnalysisView; title: string; backHref: string; backLabel: string } = $props();
 
   // ---- 選了什麼、怎麼換：都在控制器（web/explore/states/explore-controller.svelte.ts）；這一頁管畫布、量位置、卡片和小地圖 ----
   const ctl = new ExploreController(() => analysis, {
@@ -69,7 +74,8 @@
     overlays: () => {
       const map = viewport?.parentElement?.querySelector<HTMLElement>('#ex-minimap');
       const sheet = viewport?.parentElement?.querySelector<HTMLElement>('#explore-panel');
-      const sheetTop = sheet && viewport ? sheet.getBoundingClientRect().top - viewport.getBoundingClientRect().top : null;
+      const sheetTop =
+        sheet && viewport ? sheet.getBoundingClientRect().top - viewport.getBoundingClientRect().top : null;
       return { map: map?.offsetWidth ?? 0, sheetTop };
     },
   });
@@ -83,7 +89,12 @@
     if (!layout) return;
     const base = layout.getBoundingClientRect();
     const k = cam.view.k;
-    const toWorld = (r: DOMRect): Rect => ({ x: (r.left - base.left) / k, y: (r.top - base.top) / k, w: r.width / k, h: r.height / k });
+    const toWorld = (r: DOMRect): Rect => ({
+      x: (r.left - base.left) / k,
+      y: (r.top - base.top) / k,
+      w: r.width / k,
+      h: r.height / k,
+    });
     const units = new Map<string, Rect>();
     for (const el of layout.querySelectorAll<HTMLElement>('[data-unit]')) {
       const r = el.getClientRects()[0];
@@ -91,7 +102,12 @@
     }
     paraBox = [...layout.querySelectorAll<HTMLElement>('[data-para]')].map((el) => {
       const p = paras.find((x) => x.id === el.dataset.para);
-      return { id: el.dataset.para!, speaker: el.dataset.speaker!, heading: p?.heading, rect: toWorld(el.getBoundingClientRect()) };
+      return {
+        id: el.dataset.para!,
+        speaker: el.dataset.speaker!,
+        heading: p?.heading,
+        rect: toWorld(el.getBoundingClientRect()),
+      };
     });
     const a = layout.querySelector('#ex-article');
     if (a) cam.article = toWorld(a.getBoundingClientRect());
@@ -202,7 +218,10 @@
       const panel = cam.panelOpen && !phone ? document.getElementById('explore-panel')?.getBoundingClientRect() : null;
       const minLeft = panel ? panel.right + 8 : 8;
       const left = Math.max(minLeft, Math.min(r.left, window.innerWidth - W - 8));
-      unitTip = r.bottom + 8 + H <= window.innerHeight ? { id, left, top: r.bottom + 8, card } : { id, left, bottom: window.innerHeight - r.top + 8, card };
+      unitTip =
+        r.bottom + 8 + H <= window.innerHeight
+          ? { id, left, top: r.bottom + 8, card }
+          : { id, left, bottom: window.innerHeight - r.top + 8, card };
     }, CARD_DELAY);
   }
   function leaveUnit(id: string) {
@@ -232,7 +251,12 @@
     const r = el.getBoundingClientRect();
     const f = untrack(() => ctl.focusId);
     const fr = f ? document.querySelector(`[data-unit="${f}"]`)?.getClientRects()[0] : null;
-    cardAt = placeCard({ x: h.x, y: h.y }, { w: r.width, h: r.height }, { w: window.innerWidth, h: window.innerHeight }, { avoid: fr ? [{ x: fr.left, y: fr.top, w: fr.width, h: fr.height }] : [] });
+    cardAt = placeCard(
+      { x: h.x, y: h.y },
+      { w: r.width, h: r.height },
+      { w: window.innerWidth, h: window.innerHeight },
+      { avoid: fr ? [{ x: fr.left, y: fr.top, w: fr.width, h: fr.height }] : [] },
+    );
   });
   function focusEdge(edge: Edge, el: SVGPathElement) {
     const r = el.getBoundingClientRect();
@@ -242,15 +266,31 @@
   let marks = $derived(lit ? [...lit].flatMap((id) => cam.units.get(id) ?? []) : []);
   let bands = $derived.by(() => {
     const heads = paraBox.filter((p) => p.heading);
-    return heads.map((p, i) => ({ y: p.rect.y, h: (heads[i + 1]?.rect.y ?? cam.world.h) - p.rect.y, kind: p.heading!, label: analysis.L('section', p.heading!) }));
+    return heads.map((p, i) => ({
+      y: p.rect.y,
+      h: (heads[i + 1]?.rect.y ?? cam.world.h) - p.rect.y,
+      kind: p.heading!,
+      label: analysis.L('section', p.heading!),
+    }));
   });
   // 小地圖畫看得到的那一區：圖這一區是每個方塊（講者的顏色），四邊留一點空白
   let mapAt = $derived(inGraph ? { x: cam.graphAt.x - GRAPH_PAD, y: cam.graphAt.y - GRAPH_PAD } : { x: 0, y: 0 });
-  let mapWorld = $derived<Size>(inGraph ? { w: cam.graph.size.w + 2 * GRAPH_PAD, h: cam.graph.size.h + 2 * GRAPH_PAD } : cam.world);
+  let mapWorld = $derived<Size>(
+    inGraph ? { w: cam.graph.size.w + 2 * GRAPH_PAD, h: cam.graph.size.h + 2 * GRAPH_PAD } : cam.world,
+  );
   const inMap = (r: Rect): Rect => ({ ...r, x: r.x - mapAt.x, y: r.y - mapAt.y });
   let mapParas = $derived(
     inGraph
-      ? [...cam.graph.boxes].flatMap(([id, b]) => (byId.get(id) ? [{ rect: { x: b.x + GRAPH_PAD, y: b.y + GRAPH_PAD, w: b.w, h: b.h }, color: analysis.who(byId.get(id)!.speaker).color }] : []))
+      ? [...cam.graph.boxes].flatMap(([id, b]) =>
+          byId.get(id)
+            ? [
+                {
+                  rect: { x: b.x + GRAPH_PAD, y: b.y + GRAPH_PAD, w: b.w, h: b.h },
+                  color: analysis.who(byId.get(id)!.speaker).color,
+                },
+              ]
+            : [],
+        )
       : paraBox.map((p) => ({ rect: p.rect, color: analysis.who(p.speaker).color })),
   );
   let mapPlaying = $derived.by(() => {

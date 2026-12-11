@@ -12,7 +12,7 @@
     untrack(() => {
       app.closeRun();
       void app.catalog.loadRuns();
-    })
+    }),
   );
   $effect(() => {
     const q = page.url.searchParams.get('collection');

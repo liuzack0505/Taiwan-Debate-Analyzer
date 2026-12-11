@@ -35,7 +35,11 @@ export function policyInputs({
     inputs: sentences
       .filter((s) => {
         const label = labels.get(s.id);
-        return s.speaker === c.id && label?.topic === 'policy' && SUMMARY_FUNCTIONS.includes(overrides.get(s.id) ?? label.function);
+        return (
+          s.speaker === c.id &&
+          label?.topic === 'policy' &&
+          SUMMARY_FUNCTIONS.includes(overrides.get(s.id) ?? label.function)
+        );
       })
       .map((s) => ({ id: s.id, time: s.start, text: s.text })),
   }));

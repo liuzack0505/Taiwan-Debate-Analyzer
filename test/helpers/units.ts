@@ -11,7 +11,11 @@ export async function splitUnits(id: string): Promise<void> {
 
 // 同一件事，透過 HTTP（測試另外起的伺服器）
 export async function splitUnitsOver(base: string, id: string): Promise<void> {
-  const res = await fetch(`${base}/api/runs/${id}/units`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  const res = await fetch(`${base}/api/runs/${id}/units`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{}',
+  });
   if (res.status !== 202) throw new Error(`切分單位沒有開始：${res.status} ${await res.text()}`);
   for (let i = 0; i < 400; i++) {
     const st = (await (await fetch(`${base}/api/runs/${id}`)).json()).run.stages.units;

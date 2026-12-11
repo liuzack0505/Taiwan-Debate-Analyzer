@@ -59,7 +59,7 @@
       if (!(d.env in edits)) return false;
       if (d.kind === 'key') return String(edits[d.env]).trim() !== '';
       return String(edits[d.env]).trim() !== String(saved[d.env]?.value ?? '');
-    })
+    }),
   );
   const set = (d: Def, v: string | number) => {
     edits[d.env] = v;
@@ -79,7 +79,12 @@
     saving = true;
     error = '';
     try {
-      const body = Object.fromEntries(changed.map((d) => [d.env, d.kind === 'int' || d.kind === 'percent' ? Number(edits[d.env]) : String(edits[d.env]).trim()]));
+      const body = Object.fromEntries(
+        changed.map((d) => [
+          d.env,
+          d.kind === 'int' || d.kind === 'percent' ? Number(edits[d.env]) : String(edits[d.env]).trim(),
+        ]),
+      );
       const r = await api('PUT', '/api/settings', body);
       saved = r.values;
       edits = {};
@@ -94,7 +99,9 @@
   async function testKey() {
     testing = true;
     try {
-      test = await api('POST', '/api/settings/test', { key: String(edits.OPENROUTER_API_KEY ?? '').trim() || undefined });
+      test = await api('POST', '/api/settings/test', {
+        key: String(edits.OPENROUTER_API_KEY ?? '').trim() || undefined,
+      });
     } catch (e) {
       test = { state: 'unreachable', at: new Date().toISOString(), message: (e as Error).message };
     } finally {
@@ -102,14 +109,23 @@
     }
   }
 
-  const time = (iso: string) => new Date(iso).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const time = (iso: string) =>
+    new Date(iso).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
   // 金鑰卡片右上角的狀態
   function chip(d: Def): { text: string; tone: 'ok' | 'warn' | 'bad' } {
-    if (d.env === 'OPENROUTER_API_KEY' && test) return test.state === 'ok' ? { text: '已連線', tone: 'ok' } : test.state === 'invalid' ? { text: '金鑰無效', tone: 'bad' } : { text: '連不上 OpenRouter', tone: 'bad' };
+    if (d.env === 'OPENROUTER_API_KEY' && test)
+      return test.state === 'ok'
+        ? { text: '已連線', tone: 'ok' }
+        : test.state === 'invalid'
+          ? { text: '金鑰無效', tone: 'bad' }
+          : { text: '連不上 OpenRouter', tone: 'bad' };
     return saved[d.env]?.set ? { text: '已設定', tone: 'ok' } : { text: '尚未設定', tone: 'warn' };
   }
   function note(d: Def): string {
-    if (d.env === 'OPENROUTER_API_KEY' && test) return test.state === 'ok' ? `上次測試：${time(test.at)}，正常。` : `上次測試：${time(test.at)}，${test.state === 'invalid' ? '金鑰無效' : `連不上（${test.message ?? ''}）`}。`;
+    if (d.env === 'OPENROUTER_API_KEY' && test)
+      return test.state === 'ok'
+        ? `上次測試：${time(test.at)}，正常。`
+        : `上次測試：${time(test.at)}，${test.state === 'invalid' ? '金鑰無效' : `連不上（${test.message ?? ''}）`}。`;
     if (saved[d.env]?.set) return `已存的金鑰最後 4 個字：…${saved[d.env].last4}。要換才需要填。`;
     if (d.env === 'TYPESAFE_API_KEY') return '沒有金鑰時，逐句分類用模擬模式（假的結果）。';
     return '填入金鑰後按「測試連線」，確認可以用再儲存。';

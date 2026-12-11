@@ -42,8 +42,15 @@
   let box: HTMLDivElement;
   let autoScrollAt = 0;
 
-  const skipWhy = (cue: Cue | undefined) => (cue?.trimReason && cue.trimReason !== '使用者標記略過' ? `：${cue.trimReason}` : '');
-  let ts = $derived(turns(cues, speakers, cues.map((c) => Boolean(c.trimmed))));
+  const skipWhy = (cue: Cue | undefined) =>
+    cue?.trimReason && cue.trimReason !== '使用者標記略過' ? `：${cue.trimReason}` : '';
+  let ts = $derived(
+    turns(
+      cues,
+      speakers,
+      cues.map((c) => Boolean(c.trimmed)),
+    ),
+  );
   let suggestedAt = $derived(new Set(turnMarks.filter((m) => m.suggested).map((m) => m.cue)));
   let unknownAt = $derived(new Set(turnMarks.filter((m) => m.unknown).map((m) => m.cue))); // 說話者辨識建議、但不知道是誰：要使用者選
   let pointAt = $derived(new Set(turnMarks.map((m) => m.cue)));

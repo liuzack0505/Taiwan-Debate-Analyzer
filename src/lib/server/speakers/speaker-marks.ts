@@ -9,9 +9,19 @@ import type { Progress } from '#lib/definition/type/run.ts';
 import type { Candidate, Mark, SpeakerId } from '#lib/definition/type/speaker.ts';
 
 // 換算（speakersFromMarks 等）在 src/lib/rule/segment.ts，網頁和伺服器共用；這裡重新匯出
-export { MOD, OTHER, SKIP, SKIP_REASON, candidateName, marksFromSpeakers, segmentsFromMarks, speakersFromMarks, trimmedFlags, trimmedSeconds } from '#lib/rule/segment.ts';
+export {
+  MOD,
+  OTHER,
+  SKIP,
+  SKIP_REASON,
+  candidateName,
+  marksFromSpeakers,
+  segmentsFromMarks,
+  speakersFromMarks,
+  trimmedFlags,
+  trimmedSeconds,
+} from '#lib/rule/segment.ts';
 const META_MAX_CHARS = 3000;
-
 
 // ---- 講者標記（marks）----
 
@@ -26,13 +36,18 @@ export function validateMarks(marks: unknown, { n, speakerIds }: { n: number; sp
   let prev = -1;
   return marks.map((m: Mark) => {
     if (!m || typeof m !== 'object') throw new Error(`每個標記都要是物件：${JSON.stringify(m)}`);
-    if (!Number.isInteger(m.cue) || m.cue < 0 || m.cue >= n) throw new Error(`標記的位置 ${m.cue} 不合法，要在 0 到 ${n - 1} 之間`);
+    if (!Number.isInteger(m.cue) || m.cue < 0 || m.cue >= n)
+      throw new Error(`標記的位置 ${m.cue} 不合法，要在 0 到 ${n - 1} 之間`);
     if (m.cue <= prev) throw new Error(`標記要依位置由小到大，而且不能重複（${m.cue}）`);
     if (!allowed.has(m.speaker)) throw new Error(`未知的講者「${m.speaker}」`);
-    if (m.suggested !== undefined && typeof m.suggested !== 'boolean') throw new Error('suggested 必須是 true 或 false');
-    if (m.unknown !== undefined && !(m.unknown === true && m.suggested === true)) throw new Error('unknown 只能是 true，而且要和 suggested 一起');
+    if (m.suggested !== undefined && typeof m.suggested !== 'boolean')
+      throw new Error('suggested 必須是 true 或 false');
+    if (m.unknown !== undefined && !(m.unknown === true && m.suggested === true))
+      throw new Error('unknown 只能是 true，而且要和 suggested 一起');
     prev = m.cue;
-    return m.suggested ? { cue: m.cue, speaker: m.speaker, suggested: true, ...(m.unknown ? { unknown: true } : {}) } : { cue: m.cue, speaker: m.speaker };
+    return m.suggested
+      ? { cue: m.cue, speaker: m.speaker, suggested: true, ...(m.unknown ? { unknown: true } : {}) }
+      : { cue: m.cue, speaker: m.speaker };
   });
 }
 
@@ -54,7 +69,11 @@ export function mergeSuggestedMarks({ saved, suggestions }: { saved: { marks: Ma
 // 「重新找候選人」：把這次找到的候選人併進這筆已有的候選人，只增不減。
 // 名字（去空白）相同的視為同一位，保留原本的 id、名字和號次；新的接在後面，id 用第一個沒用過的 c<k>，
 // 號次只有在沒有別人用時才帶上；超過 max 位的算 skipped。回傳 { candidates, added, skipped }
-export function mergeCandidates(existing: Candidate[] = [], found: ({ name?: string; number?: number | null } | null | undefined)[] = [], { max = MAX_CANDIDATES }: { max?: number } = {}): { candidates: Candidate[]; added: number; skipped: number } {
+export function mergeCandidates(
+  existing: Candidate[] = [],
+  found: ({ name?: string; number?: number | null } | null | undefined)[] = [],
+  { max = MAX_CANDIDATES }: { max?: number } = {},
+): { candidates: Candidate[]; added: number; skipped: number } {
   const candidates = existing.map((c) => ({ ...c }));
   const names = new Set(candidates.map((c) => String(c.name || '').trim()));
   const ids = new Set(candidates.map((c) => c.id));
@@ -81,7 +100,6 @@ export function mergeCandidates(existing: Candidate[] = [], found: ({ name?: str
   return { candidates, added, skipped };
 }
 
-
 export const fmtClock = (sec: number): string => {
   sec = Math.max(0, Math.round(sec));
   const h = Math.floor(sec / 3600);
@@ -97,7 +115,25 @@ const trimMeta = (s: unknown) => String(s || '').slice(0, META_MAX_CHARS);
 
 // ---- 候選人（自動找出來，不讓使用者輸入） ----
 
-const TITLES = ['主任委員', '副總統', '總統', '候選人', '主席', '市長', '縣長', '議員', '委員', '博士', '教授', '院長', '部長', '先生', '女士', '小姐', '君'];
+const TITLES = [
+  '主任委員',
+  '副總統',
+  '總統',
+  '候選人',
+  '主席',
+  '市長',
+  '縣長',
+  '議員',
+  '委員',
+  '博士',
+  '教授',
+  '院長',
+  '部長',
+  '先生',
+  '女士',
+  '小姐',
+  '君',
+];
 const SUFFIX_ONLY = ['先生', '女士', '小姐', '君']; // 這幾個只會出現在名字後面，不當前綴拿掉
 const MAX_CANDIDATES = 12;
 const OPENING_SECONDS = 8 * 60;
@@ -105,12 +141,15 @@ const OPENING_MAX_CUES = 400;
 
 // 去掉頭銜：「侯友宜先生」→「侯友宜」、「李進勇 主任委員」→「李進勇」。剩不到 2 個字就維持原樣
 export function stripHonorific(name: unknown): string {
-  let n = String(name || '').replace(/\s+/g, '').trim();
+  let n = String(name || '')
+    .replace(/\s+/g, '')
+    .trim();
   for (let again = true; again; ) {
     again = false;
     for (const t of TITLES) {
       if (n.length - t.length >= 2 && n.endsWith(t)) (n = n.slice(0, -t.length)), (again = true);
-      else if (!SUFFIX_ONLY.includes(t) && n.length - t.length >= 2 && n.startsWith(t)) (n = n.slice(t.length)), (again = true);
+      else if (!SUFFIX_ONLY.includes(t) && n.length - t.length >= 2 && n.startsWith(t))
+        (n = n.slice(t.length)), (again = true);
     }
   }
   return n;
@@ -125,7 +164,10 @@ export interface Found {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function validateCandidates(result: any, { text, max = MAX_CANDIDATES }: { text: unknown; max?: number }): Found {
+export function validateCandidates(
+  result: any,
+  { text, max = MAX_CANDIDATES }: { text: unknown; max?: number },
+): Found {
   const compact = String(text || '').replace(/\s+/g, '');
   const moderator = (() => {
     const m = stripHonorific(result?.moderator);
@@ -147,7 +189,10 @@ export function validateCandidates(result: any, { text, max = MAX_CANDIDATES }: 
 }
 
 // 逐字稿開頭大約 8 分鐘（最多 400 段），主持人通常在這裡介紹候選人
-export function openingCues<C extends Pick<Cue, 'start' | 'text'>>(cues: C[] | null | undefined, { seconds = OPENING_SECONDS, maxCues = OPENING_MAX_CUES }: { seconds?: number; maxCues?: number } = {}): C[] {
+export function openingCues<C extends Pick<Cue, 'start' | 'text'>>(
+  cues: C[] | null | undefined,
+  { seconds = OPENING_SECONDS, maxCues = OPENING_MAX_CUES }: { seconds?: number; maxCues?: number } = {},
+): C[] {
   if (!cues?.length) return [];
   const t0 = cues[0].start;
   return cues.filter((c) => c.start - t0 <= seconds).slice(0, maxCues);
@@ -175,15 +220,37 @@ export interface MetaLike {
   description?: string | null;
 }
 
-export function buildDiscoveryUserPrompt({ meta, opening }: { meta?: MetaLike | null; opening?: Pick<Cue, 'start' | 'text'>[] | null }): string {
-  const parts = [`標題：${trimMeta(meta?.title) || '（無）'}`, `說明：\n<description>\n${trimMeta(meta?.description) || '（無）'}\n</description>`];
-  if (opening?.length) parts.push(`逐字稿開頭（格式：時間|文字）：\n${opening.map((c) => `${fmtClock(c.start)}|${c.text}`).join('\n')}`);
+export function buildDiscoveryUserPrompt({
+  meta,
+  opening,
+}: {
+  meta?: MetaLike | null;
+  opening?: Pick<Cue, 'start' | 'text'>[] | null;
+}): string {
+  const parts = [
+    `標題：${trimMeta(meta?.title) || '（無）'}`,
+    `說明：\n<description>\n${trimMeta(meta?.description) || '（無）'}\n</description>`,
+  ];
+  if (opening?.length)
+    parts.push(`逐字稿開頭（格式：時間|文字）：\n${opening.map((c) => `${fmtClock(c.start)}|${c.text}`).join('\n')}`);
   return parts.join('\n\n');
 }
 
 // 第一層：只看標題和說明（幾秒鐘）。第二層（第一層找不到人，或沒有說明，例如貼上的逐字稿）：加上逐字稿開頭。
 // 回傳 { candidates, moderator, tier, cost }（cost：這次的請求花費，美元）；兩層都找不到就丟 502
-export async function identifyCandidates({ meta, cues = [], onProgress = () => {}, signal, retries = 2 }: { meta?: MetaLike | null; cues?: Pick<Cue, 'start' | 'text'>[]; onProgress?: (p: Progress) => void; signal?: AbortSignal; retries?: number }): Promise<Found & { tier: number; cost: number }> {
+export async function identifyCandidates({
+  meta,
+  cues = [],
+  onProgress = () => {},
+  signal,
+  retries = 2,
+}: {
+  meta?: MetaLike | null;
+  cues?: Pick<Cue, 'start' | 'text'>[];
+  onProgress?: (p: Progress) => void;
+  signal?: AbortSignal;
+  retries?: number;
+}): Promise<Found & { tier: number; cost: number }> {
   const metaText = [meta?.title, meta?.description].filter(Boolean).join('\n');
   let cost = 0;
   const ask = async (opening: Pick<Cue, 'start' | 'text'>[] | null): Promise<Found> => {
@@ -197,7 +264,8 @@ export async function identifyCandidates({ meta, cues = [], onProgress = () => {
       retries,
       signal,
       check: (parsed) => {
-        if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.candidates)) throw new Error('缺少 candidates 陣列');
+        if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.candidates))
+          throw new Error('缺少 candidates 陣列');
         return { value: validateCandidates(parsed, { text }), errors: [] };
       },
     });

@@ -3,7 +3,10 @@ import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
-vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('no network'))));
+vi.stubGlobal(
+  'fetch',
+  vi.fn(() => Promise.reject(new Error('no network'))),
+);
 
 const { AppState } = await import('#lib/web/app.svelte.ts');
 const { appContext } = await import('#lib/web/context.ts');
@@ -16,8 +19,15 @@ const { default: AnalysisPanel } = await import('#lib/web/workspace/analysis/com
 const { default: SummaryStep } = await import('#lib/web/workspace/summary/SummaryStep.svelte');
 const { splitTurns } = await import('#lib/rule/turns.ts');
 
-const candidates = [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: 2, name: '乙' }];
-const cues = Array.from({ length: 12 }, (_, i) => ({ start: i * 5, end: i * 5 + 5, text: `這是第${i}句比較長的發言內容。` }));
+const candidates = [
+  { id: 'c1', number: 1, name: '甲' },
+  { id: 'c2', number: 2, name: '乙' },
+];
+const cues = Array.from({ length: 12 }, (_, i) => ({
+  start: i * 5,
+  end: i * 5 + 5,
+  text: `這是第${i}句比較長的發言內容。`,
+}));
 const speakers = cues.map((_, i) => (i < 4 ? 'mod' : i < 8 ? 'c1' : 'c2'));
 const TITLE = '2026 市長辯論會';
 
@@ -42,19 +52,35 @@ afterEach(() => {
 function openRun(stages: Record<string, string>) {
   app.view = 'run';
   app.runId = 'r1';
-  app.catalog.runs = [{ id: 'r1', source: { kind: 'youtube', title: TITLE, url: 'https://youtu.be/x' }, stages: Object.fromEntries(Object.entries(stages).map(([k, v]) => [k, { status: v }])) }] as never;
+  app.catalog.runs = [
+    {
+      id: 'r1',
+      source: { kind: 'youtube', title: TITLE, url: 'https://youtu.be/x' },
+      stages: Object.fromEntries(Object.entries(stages).map(([k, v]) => [k, { status: v }])),
+    },
+  ] as never;
   app.source = { kind: 'youtube', title: TITLE, via: 'cloud' } as never;
   app.assignment.candidates = candidates;
   app.assignment.rawCues = app.assignment.cues = cues;
   app.assignment.speakers = speakers;
-  app.assignment.turnMarks = [{ cue: 4, speaker: 'c1' }, { cue: 8, speaker: 'c2' }];
+  app.assignment.turnMarks = [
+    { cue: 4, speaker: 'c1' },
+    { cue: 8, speaker: 'c2' },
+  ];
   app.showSteps = true;
   app.assignment.split = { state: 'ok', error: '' };
   // 打開一筆時，正在跑的步驟有人看著（app.openRun 會 watch）：這裡直接標成進行中
   for (const [stage, job] of Object.entries(app.jobs)) job.running = stages[stage] === 'running';
   flushSync();
 }
-const all = (st: string) => ({ transcript: 'done', speakers: 'done', units: 'done', analysis: 'done', summary: 'done', ...JSON.parse(st) });
+const all = (st: string) => ({
+  transcript: 'done',
+  speakers: 'done',
+  units: 'done',
+  analysis: 'done',
+  summary: 'done',
+  ...JSON.parse(st),
+});
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function show(Comp: any) {
   if (c) unmount(c);
@@ -62,7 +88,8 @@ function show(Comp: any) {
   flushSync();
 }
 // 卡片裡的按鈕（依畫面順序）；卡片外面不能有這一步的動作按鈕
-const buttons = () => [...target.querySelectorAll('.step-card .actions button:not([hidden])')].map((b) => b.textContent!.trim());
+const buttons = () =>
+  [...target.querySelectorAll('.step-card .actions button:not([hidden])')].map((b) => b.textContent!.trim());
 function head(name: string) {
   const crumb = target.querySelector('.step-head .crumb')!;
   const h1 = target.querySelector('.step-head h1')!;
@@ -73,13 +100,20 @@ function head(name: string) {
   expect(crumb.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(h1.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 }
-const units = (k: number[]) => ({ model: 'm', turns: splitTurns(cues, speakers as never).filter((_, i) => k.includes(i)).map((t) => ({ speaker: t.speaker, from: t.cues[0], to: t.cues.at(-1)!, starts: [t.cues[0]] })) });
+const units = (k: number[]) => ({
+  model: 'm',
+  turns: splitTurns(cues, speakers as never)
+    .filter((_, i) => k.includes(i))
+    .map((t) => ({ speaker: t.speaker, from: t.cues[0], to: t.cues.at(-1)!, starts: [t.cues[0]] })),
+});
 
 test('step 1: title, step name, the transcription line, and 下一步 / 重新轉錄 when done; 取消 while it runs; 開始轉錄 when it failed', () => {
   openRun(all('{"units":"pending","analysis":"pending","summary":"pending"}'));
   show(SourceStep);
   head('影片來源');
-  expect(target.querySelector('.step-card #source-meta')!.textContent).toMatch(/12 段，長 1:00。重新轉錄約 US\$0\.01 以下。/);
+  expect(target.querySelector('.step-card #source-meta')!.textContent).toMatch(
+    /12 段，長 1:00。重新轉錄約 US\$0\.01 以下。/,
+  );
   expect(buttons()).toEqual(['下一步', '重新轉錄']);
   openRun({ transcript: 'running', speakers: 'pending', units: 'pending', analysis: 'pending', summary: 'pending' });
   expect(buttons()).toEqual(['取消']);
@@ -91,7 +125,9 @@ test('step 2: only the speaker line is in the card (no classification estimate, 
   openRun(all('{"units":"pending","analysis":"pending","summary":"pending"}'));
   show(SpeakersStep);
   head('講者與段落');
-  expect(target.querySelector('.step-card #speakers-info')!.textContent).toContain('2 個換人點、3 輪發言。重新建議粗估約');
+  expect(target.querySelector('.step-card #speakers-info')!.textContent).toContain(
+    '2 個換人點、3 輪發言。重新建議粗估約',
+  );
   expect(target.querySelector('#analyze-info')).toBeNull();
   expect(target.querySelector('#speakers-note')).toBeNull();
   expect(target.querySelector('.step-foot')).toBeNull();
@@ -166,7 +202,9 @@ test('step 4: 只重做交鋒分析 with its estimate when every unit has a labe
   openRun(all('{}'));
   app.unitsFile = units([0, 1, 2]) as never;
   app.results.sentences = app.unitPlan.units;
-  for (const s of app.results.sentences) if (s.speaker.startsWith('c')) app.results.labels.set(s.id, { id: s.id, function: 'acclaim', functionConfidence: 0.9 } as never);
+  for (const s of app.results.sentences)
+    if (s.speaker.startsWith('c'))
+      app.results.labels.set(s.id, { id: s.id, function: 'acclaim', functionConfidence: 0.9 } as never);
   app.assignment.sections = null;
   show(AnalysisPanel);
   expect(buttons().slice(0, 3)).toEqual(['下一步', '重新分析', '只重做交鋒分析']);
@@ -174,7 +212,9 @@ test('step 4: 只重做交鋒分析 with its estimate when every unit has a labe
   expect(target.querySelector('#replies-stale')).toBeNull();
   app.config = { ...(app.config ?? {}), exchanges: { model: 'anthropic/claude-haiku-5.5' } };
   flushSync();
-  expect(target.querySelector('#redo-exchanges-info')!.textContent).toMatch(/^只重做交鋒分析粗估約 [\d.]+ 萬 token，約 US\$[\d.]+( 以下)?。$/);
+  expect(target.querySelector('#redo-exchanges-info')!.textContent).toMatch(
+    /^只重做交鋒分析粗估約 [\d.]+ 萬 token，約 US\$[\d.]+( 以下)?。$/,
+  );
   app.config = { ...app.config, exchanges: { model: null } };
   // 段落改了：交鋒不看段落，沒有過時的說明
   app.assignment.sections = [{ from: 4, to: 7, kind: 'cross' }];
@@ -182,9 +222,19 @@ test('step 4: 只重做交鋒分析 with its estimate when every unit has a labe
   expect(target.querySelector('#replies-stale')).toBeNull();
   // 找交鋒有一輪沒通過檢查：說是哪一輪、誰、幾個單位，和可以再試一次
   expect(target.querySelector('#exchange-failed')).toBeNull();
-  app.results.meta = { mode: 'mock', tokens: 0, exchangeModel: null, modelCost: 0, exchangeFailed: [{ turn: 39, speaker: app.results.sentences.find((x) => x.speaker.startsWith('c'))!.speaker, units: ['s5', 's6'] }] };
+  app.results.meta = {
+    mode: 'mock',
+    tokens: 0,
+    exchangeModel: null,
+    modelCost: 0,
+    exchangeFailed: [
+      { turn: 39, speaker: app.results.sentences.find((x) => x.speaker.startsWith('c'))!.speaker, units: ['s5', 's6'] },
+    ],
+  };
   flushSync();
-  expect(target.querySelector('#exchange-failed')!.textContent).toMatch(/^有 1 輪的交鋒沒有找完整（第 39 輪，.+，2 個單位）：.*這些單位不在任何交鋒裡。可以按「只重做交鋒分析」再試一次。$/);
+  expect(target.querySelector('#exchange-failed')!.textContent).toMatch(
+    /^有 1 輪的交鋒沒有找完整（第 39 輪，.+，2 個單位）：.*這些單位不在任何交鋒裡。可以按「只重做交鋒分析」再試一次。$/,
+  );
   app.jobs.analysis.running = true;
   flushSync();
   expect(buttons()).toEqual(['取消']);

@@ -22,7 +22,15 @@ test('writeJson retries a transient EPERM/EBUSY/EACCES rename and then succeeds 
   let calls = 0;
   const waits = [];
   const { rename } = await import('node:fs/promises');
-  await writeJson(file, { ok: 1 }, { wait: async (ms) => waits.push(ms), rename: async (a, b) => (++calls <= 3 ? Promise.reject(err(['EPERM', 'EBUSY', 'EACCES'][calls - 1])) : rename(a, b)) });
+  await writeJson(
+    file,
+    { ok: 1 },
+    {
+      wait: async (ms) => waits.push(ms),
+      rename: async (a, b) =>
+        ++calls <= 3 ? Promise.reject(err(['EPERM', 'EBUSY', 'EACCES'][calls - 1])) : rename(a, b),
+    },
+  );
   assert.equal(calls, 4);
   assert.equal(waits.length, 3);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { ok: 1 });
@@ -35,7 +43,10 @@ test('writeJson gives up after the retries with the original error, keeps the ol
   writeFileSync(file, '{"old":true}');
   const e = err('EPERM');
   let waits = 0;
-  await assert.rejects(writeJson(file, { new: 1 }, { wait: async () => waits++, rename: async () => Promise.reject(e) }), (got) => got === e);
+  await assert.rejects(
+    writeJson(file, { new: 1 }, { wait: async () => waits++, rename: async () => Promise.reject(e) }),
+    (got) => got === e,
+  );
   assert.equal(waits, RENAME_RETRIES);
   assert.equal(readFileSync(file, 'utf8'), '{"old":true}');
   assert.deepEqual(tmpLeft(d), []);
@@ -44,20 +55,34 @@ test('writeJson gives up after the retries with the original error, keeps the ol
 test('writeJson does not retry other errors', async () => {
   const d = mkdtempSync(path.join(dir, 'c-'));
   let waits = 0;
-  await assert.rejects(writeJson(path.join(d, 'x.json'), {}, { wait: async () => waits++, rename: async () => Promise.reject(err('ENOENT')) }), /ENOENT/);
+  await assert.rejects(
+    writeJson(
+      path.join(d, 'x.json'),
+      {},
+      { wait: async () => waits++, rename: async () => Promise.reject(err('ENOENT')) },
+    ),
+    /ENOENT/,
+  );
   assert.equal(waits, 0);
   assert.deepEqual(tmpLeft(d), []);
 });
 
 // 瀏覽器輪詢那種讀取頻率（多個分頁，每隔幾毫秒讀一次）：存檔都要成功，讀到的一定是完整的 JSON。
 // 用一刻不停的讀取迴圈（scripts/repro-run-write-contention.mjs 預設）比真實情況嚴苛很多，不在這裡測
-const payload = (n: number) => ({ n, labels: Array.from({ length: 2000 }, (_, i) => ({ id: `s${i}`, text: '政見發表會逐句分析'.repeat(4) })) });
+const payload = (n: number) => ({
+  n,
+  labels: Array.from({ length: 2000 }, (_, i) => ({ id: `s${i}`, text: '政見發表會逐句分析'.repeat(4) })),
+});
 
-test('saves succeed while the same file is read repeatedly, in this process and in another one', { timeout: 120000 }, async () => {
+test('saves succeed while the same file is read repeatedly, in this process and in another one', {
+  timeout: 120000,
+}, async () => {
   const run = await createRun({ source: { kind: 'sample' } });
   const file = path.join(process.env.DATA_DIR!, 'runs', run.id, 'analysis.json');
   await updateStageFile(run.id, 'analysis', () => payload(-1));
-  const reader = fork(new URL('../../scripts/file-reader.mjs', import.meta.url), [file, '8'], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+  const reader = fork(new URL('../../scripts/file-reader.mjs', import.meta.url), [file, '8'], {
+    stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+  });
   let stop = false;
   let bad = 0;
   let reads = 0;

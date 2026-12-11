@@ -18,18 +18,30 @@ export { unitsOf, type UnitsFile, type UnitTurn };
 
 /** 這一筆現在的單位（rule/units.ts 的 unitPlan），加上切的時候要的 cue 和講者名字。
  *  file 給 null：不管存好的單位（全部重切）；字數用設定頁現在的值 */
-export function currentPlan(source: { transcript: Pick<TranscriptFile, 'cues'>; speakers: Pick<SpeakersFile, 'candidates' | 'speakers' | 'segments'> }, file: UnitsFile | null | undefined): UnitPlan & { cues: Cue[]; name: (id: SpeakerId) => string } {
+export function currentPlan(
+  source: {
+    transcript: Pick<TranscriptFile, 'cues'>;
+    speakers: Pick<SpeakersFile, 'candidates' | 'speakers' | 'segments'>;
+  },
+  file: UnitsFile | null | undefined,
+): UnitPlan & { cues: Cue[]; name: (id: SpeakerId) => string } {
   const sc = speakerCues(source.transcript, source.speakers);
-  return { ...unitPlan(sc, file, settingNum('MIN_UNIT_CHARS')), cues: sc.cues, name: speakerName(candidateLabels(source.speakers.candidates || [])) };
+  return {
+    ...unitPlan(sc, file, settingNum('MIN_UNIT_CHARS')),
+    cues: sc.cues,
+    name: speakerName(candidateLabels(source.speakers.candidates || [])),
+  };
 }
 
 /** 有幾輪「需要使用者選講者」的換人點（說話者辨識建議、規則找不到是誰的） */
-export const unknownMarks = (speakers: { marks?: { unknown?: boolean }[] } | null | undefined) => (speakers?.marks ?? []).filter((m) => m.unknown).length;
+export const unknownMarks = (speakers: { marks?: { unknown?: boolean }[] } | null | undefined) =>
+  (speakers?.marks ?? []).filter((m) => m.unknown).length;
 
 // 講者改了之後：切分單位這一步，只有每一輪都還有單位時才算做完。留著的 units.json 不動
 export async function refreshUnitsStage(runId: string): Promise<void> {
   const got = await runs.getRun(runId);
-  if (got.run.stages.speakers?.status !== 'done' || !got.transcript || !got.speakers || runningJob(runId) === 'units') return;
+  if (got.run.stages.speakers?.status !== 'done' || !got.transcript || !got.speakers || runningJob(runId) === 'units')
+    return;
   const { complete } = currentPlan({ transcript: got.transcript, speakers: got.speakers }, got.units);
   const status = got.run.stages.units?.status;
   if (complete && status !== 'done') await runs.setStage(runId, 'units', { status: 'done' });
@@ -45,7 +57,8 @@ export async function startUnits(runId: string, { mode = 'changed' }: { mode?: U
   if (!UNIT_MODES.includes(mode)) throw new runs.RunError("mode 必須是 'changed' 或 'all'", 400);
   const got = await runs.getRun(runId);
   const st = got.run.stages;
-  if (st.transcript?.status !== 'done' || st.speakers?.status !== 'done' || !got.transcript || !got.speakers) throw new runs.RunError('請先完成抓字幕和切分講者', 409);
+  if (st.transcript?.status !== 'done' || st.speakers?.status !== 'done' || !got.transcript || !got.speakers)
+    throw new runs.RunError('請先完成抓字幕和切分講者', 409);
   const unknown = unknownMarks(got.speakers);
   if (unknown) throw new runs.RunError(`還有 ${unknown} 個換人點不知道是誰，請先在「講者與段落」選講者`, 409);
   const source = { transcript: got.transcript, speakers: got.speakers };
@@ -69,24 +82,43 @@ export async function startUnits(runId: string, { mode = 'changed' }: { mode?: U
   const order = new Map(turns.map((t, k) => [keyOf(t), k]));
   const withTurn = (entry: UnitTurn, cost: number) => (cur: UnitsFile | null) => {
     const list = [...(cur?.turns ?? kept).filter((u) => keyOf(u) !== keyOf(entry)), entry];
-    return { model: model ?? cur?.model ?? null, minUnitChars: minChars, turns: list.filter((u) => order.has(keyOf(u))).sort((a, b) => order.get(keyOf(a))! - order.get(keyOf(b))!), modelCost: (cur?.modelCost ?? keptCost) + cost } satisfies UnitsFile;
+    return {
+      model: model ?? cur?.model ?? null,
+      minUnitChars: minChars,
+      turns: list.filter((u) => order.has(keyOf(u))).sort((a, b) => order.get(keyOf(a))! - order.get(keyOf(b))!),
+      modelCost: (cur?.modelCost ?? keptCost) + cost,
+    } satisfies UnitsFile;
   };
 
   return startJob(runId, 'units', {
     work: async (job) => {
-      if (!(await job.save(() => ({ model, minUnitChars: minChars, turns: kept, modelCost: keptCost }) satisfies UnitsFile))) return;
+      if (
+        !(await job.save(
+          () => ({ model, minUnitChars: minChars, turns: kept, modelCost: keptCost }) satisfies UnitsFile,
+        ))
+      )
+        return;
       let done = turns.length - todo.length;
       await job.progress(progressOf(done, turns.length));
       // 這一步被重設了（job.save 回傳 false）：JobStopped 讓其他輪也停下來，什麼都不再寫
       await pool(todo, { concurrency, signal: job.signal }, async (t, signal) => {
         // 模擬模式或沒有金鑰：一句一個單位
-        const r = canSplit() ? await splitTurn(t, cues, name(t.speaker), { signal, model: model ?? undefined }) : { starts: t.sentenceStarts, fallback: t.cues.length > 1, cost: 0 };
+        const r = canSplit()
+          ? await splitTurn(t, cues, name(t.speaker), { signal, model: model ?? undefined })
+          : { starts: t.sentenceStarts, fallback: t.cues.length > 1, cost: 0 };
         signal.throwIfAborted();
-        if (!(await job.save(withTurn({ speaker: t.speaker, from: t.cues[0], to: t.cues.at(-1)!, starts: r.starts, fallback: r.fallback }, r.cost)))) throw new JobStopped();
+        if (
+          !(await job.save(
+            withTurn(
+              { speaker: t.speaker, from: t.cues[0], to: t.cues.at(-1)!, starts: r.starts, fallback: r.fallback },
+              r.cost,
+            ),
+          ))
+        )
+          throw new JobStopped();
         await job.progress(progressOf(++done, turns.length));
       });
       await job.finish();
     },
   });
 }
-

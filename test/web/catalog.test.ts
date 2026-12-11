@@ -54,7 +54,12 @@ test('localStage marks a step of one run at once, with the error only for a fail
 });
 
 test('the collection writes take the list the server returns; a new one is the last', async () => {
-  replies['POST /api/collections'] = { collections: [{ id: 's1', name: '一', runs: [] }, { id: 's2', name: '二', runs: [] }] };
+  replies['POST /api/collections'] = {
+    collections: [
+      { id: 's1', name: '一', runs: [] },
+      { id: 's2', name: '二', runs: [] },
+    ],
+  };
   expect((await catalog.createCollection('二')).id).toBe('s2');
   replies['PUT /api/runs/a/collection'] = { collections: [{ id: 's1', name: '一', runs: ['a'] }] };
   await catalog.moveRun('a', 's1');

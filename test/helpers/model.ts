@@ -6,7 +6,11 @@ export interface FakeCall {
   messages: ChatInput[];
   opts: CallOptions;
 }
-export type FakeHandler = (messages: ChatInput[], opts: CallOptions, k: number) => string | ChatResult | Promise<string | ChatResult>;
+export type FakeHandler = (
+  messages: ChatInput[],
+  opts: CallOptions,
+  k: number,
+) => string | ChatResult | Promise<string | ChatResult>;
 
 export function fakeModel(handler: FakeHandler): { calls: FakeCall[]; restore: () => void } {
   const calls: FakeCall[] = [];
@@ -19,7 +23,8 @@ export function fakeModel(handler: FakeHandler): { calls: FakeCall[]; restore: (
 }
 
 /** 訊息的文字（內容分段時接起來） */
-export const textOf = (m: ChatInput): string => (typeof m.content === 'string' ? m.content : m.content.map((p) => p.text).join(''));
+export const textOf = (m: ChatInput): string =>
+  typeof m.content === 'string' ? m.content : m.content.map((p) => p.text).join('');
 
 /** run 跑的時候裝著假模型，跑完（成功或失敗）換回原本的 */
 export async function usingModel<T>(handler: FakeHandler, run: () => Promise<T>): Promise<T> {

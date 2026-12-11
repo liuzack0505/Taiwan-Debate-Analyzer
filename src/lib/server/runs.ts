@@ -6,7 +6,15 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { SavedRun, StageFiles } from '#lib/rule/saved-run.ts';
-import type { Progress, Run, RunSource, SourceKind, StageName, StageState, StageStatus } from '#lib/definition/type/run.ts';
+import type {
+  Progress,
+  Run,
+  RunSource,
+  SourceKind,
+  StageName,
+  StageState,
+  StageStatus,
+} from '#lib/definition/type/run.ts';
 import type { Candidate } from '#lib/definition/type/speaker.ts';
 import { state } from './state.ts';
 
@@ -18,7 +26,13 @@ export const runsDir = () => path.join(dataDir(), 'runs');
 export { STAGES, STAGE_LABEL }; // 步驟的順序和名字在 definition/stages.ts
 export const STATUSES: StageStatus[] = ['pending', 'running', 'done', 'failed'];
 export const SOURCE_KINDS: SourceKind[] = ['youtube', 'paste', 'sample'];
-const FILES: Record<StageName, string> = { transcript: 'transcript.json', speakers: 'speakers.json', units: 'units.json', analysis: 'analysis.json', summary: 'summary.json' };
+const FILES: Record<StageName, string> = {
+  transcript: 'transcript.json',
+  speakers: 'speakers.json',
+  units: 'units.json',
+  analysis: 'analysis.json',
+  summary: 'summary.json',
+};
 const VERSION = 1;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const INTERRUPTED = '伺服器重新啟動，這一步被中斷';
@@ -51,7 +65,8 @@ function runPath(id: unknown, ...rest: string[]): string {
   if (!isRunId(id)) throw new RunError('不合法的分析編號', 400);
   const base = runsDir();
   const p = path.resolve(base, id, ...rest);
-  if (p !== path.join(base, id) && !p.startsWith(path.join(base, id) + path.sep)) throw new RunError('不合法的路徑', 400);
+  if (p !== path.join(base, id) && !p.startsWith(path.join(base, id) + path.sep))
+    throw new RunError('不合法的路徑', 400);
   return p;
 }
 
@@ -59,10 +74,12 @@ const locks = state.locks;
 // 同一個 run 的操作排隊；不同 run 互不等待
 function withLock<T>(id: string, fn: () => Promise<T>): Promise<T> {
   const prev = locks.get(id) || Promise.resolve();
-  const next = prev.catch(() => {}).then(() => {
-    if (state.deleted.has(id)) throw new RunDeleted();
-    return fn();
-  });
+  const next = prev
+    .catch(() => {})
+    .then(() => {
+      if (state.deleted.has(id)) throw new RunDeleted();
+      return fn();
+    });
   locks.set(id, next);
   next.finally(() => locks.get(id) === next && locks.delete(id)).catch(() => {});
   return next;
@@ -80,9 +97,14 @@ interface WriteOpts {
   wait?: (ms: number) => Promise<unknown>;
 }
 
-export const writeJson = (file: string, data: unknown, opts?: WriteOpts) => writeAtomic(file, JSON.stringify(data, null, 1), opts);
+export const writeJson = (file: string, data: unknown, opts?: WriteOpts) =>
+  writeAtomic(file, JSON.stringify(data, null, 1), opts);
 
-async function writeAtomic(file: string, content: string, { rename: rn = rename, wait = sleep }: WriteOpts = {}): Promise<void> {
+async function writeAtomic(
+  file: string,
+  content: string,
+  { rename: rn = rename, wait = sleep }: WriteOpts = {},
+): Promise<void> {
   const tmp = `${file}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`;
   await writeFile(tmp, content);
   try {
@@ -129,7 +151,8 @@ export interface NewRun {
 }
 
 export async function createRun({ source, candidates = [], moderator = null }: NewRun = {}): Promise<Run> {
-  if (!source || !SOURCE_KINDS.includes(source.kind as SourceKind)) throw new RunError(`source.kind 必須是 ${SOURCE_KINDS.join('、')}`);
+  if (!source || !SOURCE_KINDS.includes(source.kind as SourceKind))
+    throw new RunError(`source.kind 必須是 ${SOURCE_KINDS.join('、')}`);
   const id = randomUUID();
   const t = now();
   const run: Run = {
@@ -181,7 +204,9 @@ export async function getReference(id: string): Promise<string | null> {
 const live = state.live;
 
 // 只問記憶體，不碰任何檔案
-export function liveProgress(id: string): { running: true; stage: StageName; progress: Progress | null | undefined } | { running: false } {
+export function liveProgress(
+  id: string,
+): { running: true; stage: StageName; progress: Progress | null | undefined } | { running: false } {
   const e = live.get(id);
   return e ? { running: true, stage: e.stage, progress: e.progress } : { running: false };
 }
@@ -210,7 +235,13 @@ export async function runExists(id: unknown): Promise<boolean> {
 
 export async function getRun(id: string): Promise<SavedRun> {
   const run = withLive(id, await readRun(id));
-  const [transcript, speakers, units, analysis, summary] = await Promise.all([readStageFile(id, 'transcript'), readStageFile(id, 'speakers'), readStageFile(id, 'units'), readStageFile(id, 'analysis'), readStageFile(id, 'summary')]);
+  const [transcript, speakers, units, analysis, summary] = await Promise.all([
+    readStageFile(id, 'transcript'),
+    readStageFile(id, 'speakers'),
+    readStageFile(id, 'units'),
+    readStageFile(id, 'analysis'),
+    readStageFile(id, 'summary'),
+  ]);
   return { run, transcript, speakers, units, analysis, summary, reference: await getReference(run.id) };
 }
 
@@ -255,11 +286,14 @@ export async function listRuns(): Promise<RunSummary[]> {
   const { readIndex } = await import('./publish-store.ts'); // 索引整份清單只讀一次
   const published = new Set((await readIndex().catch(() => [])).map((e) => e.id));
   for (const r of out) r.published = published.has(r.id);
-  return out.sort((a, b) => (a.unreadable ? 1 : 0) - (b.unreadable ? 1 : 0) || String(b.createdAt).localeCompare(String(a.createdAt)));
+  return out.sort(
+    (a, b) => (a.unreadable ? 1 : 0) - (b.unreadable ? 1 : 0) || String(b.createdAt).localeCompare(String(a.createdAt)),
+  );
 }
 
 function checkStage(stage: string): asserts stage is StageName {
-  if (!(STAGES as readonly string[]).includes(stage)) throw new RunError(`未知的步驟「${stage}」，只能是 ${STAGES.join('、')}`);
+  if (!(STAGES as readonly string[]).includes(stage))
+    throw new RunError(`未知的步驟「${stage}」，只能是 ${STAGES.join('、')}`);
 }
 
 // 狀態機（已在鎖裡）：running 記開始時間；done / failed 記結束時間；
@@ -269,7 +303,13 @@ export interface StagePatch {
   error?: string;
 }
 
-async function applyStage(id: string, run: Run, stage: StageName, patch: StagePatch, { keepLater = false }: { keepLater?: boolean } = {}): Promise<Run> {
+async function applyStage(
+  id: string,
+  run: Run,
+  stage: StageName,
+  patch: StagePatch,
+  { keepLater = false }: { keepLater?: boolean } = {},
+): Promise<Run> {
   checkStage(stage);
   const status = patch?.status;
   if (!STATUSES.includes(status)) throw new RunError(`status 必須是 ${STATUSES.join('、')}`);
@@ -301,7 +341,8 @@ async function applyStage(id: string, run: Run, stage: StageName, patch: StagePa
 // 一筆分析同時只有一個步驟在跑。跑的時候，別的地方不能開始、做完、重設或刪掉任何一個步驟（否則兩份工作會互相覆蓋）：
 // 一律回 409，說出在跑的是哪一步。只有在跑的那一步自己的工作（stage-jobs.ts，帶 owner）可以寫。
 // 使用者改類別、只改段落種類這種不是步驟的變動走 updateStageFile（不帶 owner），不受影響
-export const runningStage = (run: Run): StageName | undefined => STAGES.find((s) => run.stages[s]?.status === 'running');
+export const runningStage = (run: Run): StageName | undefined =>
+  STAGES.find((s) => run.stages[s]?.status === 'running');
 export function refuseWhileRunning(run: Run): void {
   const busy = runningStage(run);
   if (busy) throw new RunError(`「${STAGE_LABEL[busy]}」進行中，請先取消`, 409);
@@ -345,7 +386,12 @@ export async function setProgress(id: string, stage: StageName, progress: Progre
 // 在鎖裡讀出某步驟的結果檔（沒有就是 null），交給 fn 算出新內容再寫回；不改步驟狀態。
 // 分析中途存部分結果、使用者改類別都走這裡，所以兩邊不會互相蓋掉。
 // 不帶 owner（使用者的修正）不受「有步驟在跑」限制；帶 owner 只在 owner 還在跑時寫，不然回傳 null
-export function updateStageFile<S extends StageName>(id: string, stage: S, fn: (cur: StageFiles[S] | null) => StageFiles[S] | undefined | Promise<StageFiles[S] | undefined>, { owner }: Owner = {}): Promise<StageFiles[S] | null> {
+export function updateStageFile<S extends StageName>(
+  id: string,
+  stage: S,
+  fn: (cur: StageFiles[S] | null) => StageFiles[S] | undefined | Promise<StageFiles[S] | undefined>,
+  { owner }: Owner = {},
+): Promise<StageFiles[S] | null> {
   checkStage(stage);
   return withLock(id, async () => {
     const run = await readRun(id);
@@ -379,10 +425,27 @@ export interface StageExtra {
 
 // 沒帶 owner 時，有步驟在跑就回 409；帶 owner 而 owner 已經不在跑時什麼都不寫，回傳 null
 /** 一步的結果：檔案的內容，或在鎖裡才決定內容的函式（例如保留使用者剛改的類別） */
-export type StageData<S extends StageName> = StageFiles[S] | ((cur: StageFiles[S] | null) => StageFiles[S] | Promise<StageFiles[S]>);
-export function completeStage<S extends StageName>(id: string, stage: S, data: StageData<S>, extra?: Omit<StageExtra, 'owner'>): Promise<Run>;
-export function completeStage<S extends StageName>(id: string, stage: S, data: StageData<S>, extra: StageExtra): Promise<Run | null>;
-export function completeStage<S extends StageName>(id: string, stage: S, data: StageData<S>, extra: StageExtra = {}): Promise<Run | null> {
+export type StageData<S extends StageName> =
+  | StageFiles[S]
+  | ((cur: StageFiles[S] | null) => StageFiles[S] | Promise<StageFiles[S]>);
+export function completeStage<S extends StageName>(
+  id: string,
+  stage: S,
+  data: StageData<S>,
+  extra?: Omit<StageExtra, 'owner'>,
+): Promise<Run>;
+export function completeStage<S extends StageName>(
+  id: string,
+  stage: S,
+  data: StageData<S>,
+  extra: StageExtra,
+): Promise<Run | null>;
+export function completeStage<S extends StageName>(
+  id: string,
+  stage: S,
+  data: StageData<S>,
+  extra: StageExtra = {},
+): Promise<Run | null> {
   checkStage(stage);
   return withLock(id, async () => {
     const run = await readRun(id);
@@ -427,7 +490,9 @@ export async function recoverInterrupted(): Promise<number> {
     if (!stuck.length) continue;
     await withLock(item.id, async () => {
       let run = await readRun(item.id);
-      for (const s of stuck) if (run.stages[s]?.status === 'running') (run = await applyStage(item.id, run, s, { status: 'failed', error: INTERRUPTED })), n++;
+      for (const s of stuck)
+        if (run.stages[s]?.status === 'running')
+          (run = await applyStage(item.id, run, s, { status: 'failed', error: INTERRUPTED })), n++;
     });
   }
   return n;

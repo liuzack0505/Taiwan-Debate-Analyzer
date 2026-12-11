@@ -1,16 +1,16 @@
 <script lang="ts">
-  import { tick } from "svelte";
-  import { getApp } from "../../../context.ts";
-  import { findCueIndex, fmtTime } from "#lib/rule/segment.ts";
-  import { sectionTurns as turnsForSections, turns } from "#lib/rule/turns.ts";
-  import { turnOrderChecks } from "../utils/turn-order.ts";
-  import EditConfirm from "./EditConfirm.svelte";
-  import StepHead from "../../frame/StepHead.svelte";
-  import SectionBand from "./SectionBand.svelte";
-  import Player from "../../../shared/components/Player.svelte";
-  import Transcript from "./Transcript.svelte";
-  import TurnMenu from "./TurnMenu.svelte";
-  import TurnChecks from "./TurnChecks.svelte";
+  import { tick } from 'svelte';
+  import { getApp } from '../../../context.ts';
+  import { findCueIndex, fmtTime } from '#lib/rule/segment.ts';
+  import { sectionTurns as turnsForSections, turns } from '#lib/rule/turns.ts';
+  import { turnOrderChecks } from '../utils/turn-order.ts';
+  import EditConfirm from './EditConfirm.svelte';
+  import StepHead from '../../frame/StepHead.svelte';
+  import SectionBand from './SectionBand.svelte';
+  import Player from '../../../shared/components/Player.svelte';
+  import Transcript from './Transcript.svelte';
+  import TurnMenu from './TurnMenu.svelte';
+  import TurnChecks from './TurnChecks.svelte';
   const app = getApp();
 
   // ---- 影片與逐字稿同步 ----
@@ -20,7 +20,7 @@
   let current = $state(-1);
   let following = $state(true);
   let scrollNonce = $state(0);
-  let unavailable = $state("");
+  let unavailable = $state('');
 
   let videoId = $derived(app.source?.videoId);
   $effect(() => {
@@ -28,7 +28,7 @@
     hasPlayer = false;
     current = -1;
     following = true;
-    unavailable = "";
+    unavailable = '';
   });
 
   const onTime = (t: number) => {
@@ -49,16 +49,12 @@
     current = i;
     following = true;
     await tick();
-    document
-      .querySelector(`#transcript .line[data-i="${i}"]`)
-      ?.scrollIntoView({ block: "center" });
+    document.querySelector(`#transcript .line[data-i="${i}"]`)?.scrollIntoView({ block: 'center' });
   }
   $effect(() => {
     app.seek = (t: number) => {
       if (player?.seek(t) && videoId)
-        document
-          .querySelector("#player-wrap")
-          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+        document.querySelector('#player-wrap')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
     return () => (app.seek = (t: number) => app.openAt(t));
   });
@@ -78,20 +74,15 @@
     ),
   );
   let total = $derived(app.assignment.cues.at(-1)?.end || 1);
-  let suggestedAt = $derived(
-    new Set(app.assignment.turnMarks.filter((m) => m.suggested).map((m) => m.cue)),
-  );
+  let suggestedAt = $derived(new Set(app.assignment.turnMarks.filter((m) => m.suggested).map((m) => m.cue)));
   let time = $derived.by(() => {
     const out: Record<string, number> = {};
     for (const t of ts)
-      out[t.speaker] =
-        (out[t.speaker] || 0) + app.assignment.cues[t.to].end - app.assignment.cues[t.from].start;
+      out[t.speaker] = (out[t.speaker] || 0) + app.assignment.cues[t.to].end - app.assignment.cues[t.from].start;
     return out;
   });
   const skipWhy = (cue: { trimReason?: string } | undefined) =>
-    cue?.trimReason && cue.trimReason !== "使用者標記略過"
-      ? `：${cue.trimReason}`
-      : "";
+    cue?.trimReason && cue.trimReason !== '使用者標記略過' ? `：${cue.trimReason}` : '';
   async function jumpToTurn(from: number) {
     player?.seek(app.assignment.cues[from].start);
     await tick();
@@ -106,23 +97,26 @@
 
   let editable = $derived(app.assignment.canEdit);
   // 講者模型在跑：第一次的建議（找候選人和建議講者）或「重新建議」
-  let running = $derived(app.assignment.split.state === "running" || app.assignment.suggesting);
+  let running = $derived(app.assignment.split.state === 'running' || app.assignment.suggesting);
   // 段落：每一輪有內容、沒略過的發言（rule/turns.ts 的段落輪次，和伺服器一樣），讓使用者分類
   let sectionTurns = $derived(
-    turnsForSections(app.assignment.cues, app.assignment.speakers, app.assignment.cues.map((c) => Boolean(c.trimmed)))
-      .map((t) => ({
-        from: t.from,
-        to: t.to,
-        label: app.who(t.speaker).label,
-        color: app.who(t.speaker).color,
-      })),
+    turnsForSections(
+      app.assignment.cues,
+      app.assignment.speakers,
+      app.assignment.cues.map((c) => Boolean(c.trimmed)),
+    ).map((t) => ({
+      from: t.from,
+      to: t.to,
+      label: app.who(t.speaker).label,
+      color: app.who(t.speaker).color,
+    })),
   );
   let spoke = $derived(new Set(app.assignment.speakers));
 
   // 發言順序的提醒：講者模型建議完、使用者改過換人點或段落種類之後都重算；沒問題的先收起來（只在這個畫面）
   let dismissed = $state(new Set<number>());
   let orderChecks = $derived(
-    !editable || running || app.assignment.split.state !== "ok"
+    !editable || running || app.assignment.split.state !== 'ok'
       ? []
       : turnOrderChecks(ts, app.assignment.sections).filter((c) => !dismissed.has(c.at)),
   );

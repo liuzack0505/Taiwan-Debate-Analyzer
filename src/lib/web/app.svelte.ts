@@ -19,9 +19,25 @@ import { trimEdit, withEdits, type LabelEdit } from '#lib/rule/label-edits.ts';
 import { exchangeView, pointChains, pointsOf, type Section } from '#lib/rule/exchanges.ts';
 import { unitPlan, type UnitPlan, type UnitsFile } from '#lib/rule/units.ts';
 
-const EMPTY_PLAN: UnitPlan = { minChars: 0, turns: [], have: [], groups: null, complete: false, units: [], asked: 0, fallback: 0 };
+const EMPTY_PLAN: UnitPlan = {
+  minChars: 0,
+  turns: [],
+  have: [],
+  groups: null,
+  complete: false,
+  units: [],
+  asked: 0,
+  fallback: 0,
+};
 import { policyInputs, staleCandidates } from '#lib/rule/policy.ts';
-import { analyzeInfo, redoExchangesInfo, speakersInfo, splitStatus, summaryInfo, type SplitState } from './step-info.ts';
+import {
+  analyzeInfo,
+  redoExchangesInfo,
+  speakersInfo,
+  splitStatus,
+  summaryInfo,
+  type SplitState,
+} from './step-info.ts';
 import type { Cue } from '#lib/definition/type/cue.ts';
 import type { Progress } from '#lib/definition/type/run.ts';
 import type { Candidate, Mark, Segment } from '#lib/definition/type/speaker.ts';
@@ -30,7 +46,16 @@ import type { Label, Point, Sentence, UnitLink } from '#lib/definition/type/unit
 import { Catalog, type RunSummary } from './catalog.svelte.ts';
 import { STAGES } from '#lib/definition/stages.ts';
 import { liveView, type AnalysisView } from './shared/utils/analysis-view.ts';
-import { defaultStep, progressText, redoWarning, STEP_LABEL, type ResultsTab, type StepId, stepStates, type StepState } from './util.ts';
+import {
+  defaultStep,
+  progressText,
+  redoWarning,
+  STEP_LABEL,
+  type ResultsTab,
+  type StepId,
+  stepStates,
+  type StepState,
+} from './util.ts';
 import { StepJob, type LoadedRun } from './step-job.svelte.ts';
 import { NewRun } from './workspace/source/states/new-run.svelte.ts';
 import { Assignment } from './workspace/speakers/states/assignment.svelte.ts';
@@ -50,7 +75,6 @@ export function analysisProgressText(p: Progress | null): string {
   if (p.phase === 'recheck-labels') return `複查低信心的分類 ${p.done} / ${p.total} 批`;
   return `分類中 ${p.done} / ${p.total} 句（可以關掉網頁，伺服器會繼續跑）`;
 }
-
 
 export interface SourceInfo {
   videoId?: string;
@@ -172,7 +196,8 @@ export class AppState {
       runId: () => this.runId,
       isCurrent: this.#current,
       setStage: (st) => this.localStage('summary', st),
-      describe: (p) => `進行中${p?.total ? `（第 ${Math.min((p.done ?? 0) + 1, p.total)} / ${p.total} 位候選人）` : ''}`,
+      describe: (p) =>
+        `進行中${p?.total ? `（第 ${Math.min((p.done ?? 0) + 1, p.total)} / ${p.total} 位候選人）` : ''}`,
       before: async () => {
         if (this.view === 'run' && !this.stepPick) this.stepPick = 'summary'; // 摘要做完時留在政見摘要這一步，不要自己換到分析結果
         await this.assignment.flushSave();
@@ -195,11 +220,17 @@ export class AppState {
   busyExcept(stage: 'speakers' | null): string | null {
     const job = this.#allJobs().find((j) => j.running);
     if (job) return STEP_LABEL[job.stage === 'transcript' ? 'source' : job.stage];
-    if (stage !== 'speakers' && (this.assignment.split.state === 'running' || this.assignment.suggesting)) return STEP_LABEL.speakers;
+    if (stage !== 'speakers' && (this.assignment.split.state === 'running' || this.assignment.suggesting))
+      return STEP_LABEL.speakers;
     return null;
   }
   /** 可以只重做回應：有分析的單位、分類都做完了、沒有工作在跑 */
-  canRedoExchanges = $derived(this.results.sentences.length > 0 && this.results.labelsComplete && !this.jobs.analysis.running && !this.jobs.summary.running);
+  canRedoExchanges = $derived(
+    this.results.sentences.length > 0 &&
+      this.results.labelsComplete &&
+      !this.jobs.analysis.running &&
+      !this.jobs.summary.running,
+  );
 
   #loadToken = 0; // 每次打開／載入別筆就加一：舊的回應不再改畫面
 
@@ -286,7 +317,8 @@ export class AppState {
   #redo(id: StepId) {
     const r = this.currentRun;
     if (id === 'source' && r) void this.newRun.transcribe({ runId: r.id, reference: this.reference });
-    else if (id === 'speakers') void this.assignment.suggest(); // 第 2 步重做只跑講者模型，保留使用者標的
+    else if (id === 'speakers')
+      void this.assignment.suggest(); // 第 2 步重做只跑講者模型，保留使用者標的
     else if (id === 'units') void this.jobs.units.start({ mode: 'all' });
     else if (id === 'analysis') void this.jobs.analysis.start({ mode: 'restart' });
     else if (id === 'summary') void this.jobs.summary.start({ mode: 'restart' });
@@ -329,7 +361,8 @@ export class AppState {
   // 政見摘要回到還沒做也一樣。網頁不自己猜後面哪些步驟作廢
   #stagesChanged(id: string, before: RunSummary['stages'], after: RunSummary['stages']) {
     if (id !== this.runId) return;
-    const dropped = (s: 'analysis' | 'summary') => after?.[s]?.status === 'pending' && before?.[s]?.status !== 'pending';
+    const dropped = (s: 'analysis' | 'summary') =>
+      after?.[s]?.status === 'pending' && before?.[s]?.status !== 'pending';
     if (dropped('analysis')) this.#clearResults();
     else if (dropped('summary')) this.results.summary = null;
   }
@@ -355,7 +388,10 @@ export class AppState {
     } else if (stage === 'speakers') this.assignment.runSplit();
     else if (stage === 'units') void this.jobs.units.start({ mode: 'changed' });
     else if (stage === 'analysis') void this.jobs.analysis.start({ mode: 'restart' });
-    else if (stage === 'summary') void this.jobs.summary.start({ mode: r?.stages?.summary?.status === 'failed' && this.results.summary ? 'continue' : 'restart' });
+    else if (stage === 'summary')
+      void this.jobs.summary.start({
+        mode: r?.stages?.summary?.status === 'failed' && this.results.summary ? 'continue' : 'restart',
+      });
   }
 
   // ---------- 步驟 1：來源 ----------
@@ -397,7 +433,11 @@ export class AppState {
 
   // 重新打開一筆存好的分析：從磁碟還原畫面，完全不呼叫模型、不連網
   // view：在步驟頁打開（'run'），或在全螢幕的探索頁打開（'explore'）
-  async openRun(id: string, g: SavedRun, { watched = false, view = 'run' }: { watched?: boolean; view?: 'run' | 'explore' } = {}) {
+  async openRun(
+    id: string,
+    g: SavedRun,
+    { watched = false, view = 'run' }: { watched?: boolean; view?: 'run' | 'explore' } = {},
+  ) {
     ++this.#loadToken;
     this.#stopPolls();
     const { run, transcript, speakers, analysis } = g;
@@ -420,7 +460,13 @@ export class AppState {
     // 轉錄的檔案存好了、步驟還沒標成做完（讀到中間的那一刻），或重新轉錄時舊的逐字稿還在：還在跑就繼續看著它
     if (run.stages.transcript?.status === 'running') this.#watchTranscript(id);
     else this.jobs.transcript.reset();
-    this.source = { videoId: transcript.videoId ?? run.source.videoId, title: transcript.title || run.source.title, lang: transcript.lang, auto: transcript.auto, via: transcript.via };
+    this.source = {
+      videoId: transcript.videoId ?? run.source.videoId,
+      title: transcript.title || run.source.title,
+      lang: transcript.lang,
+      auto: transcript.auto,
+      via: transcript.via,
+    };
     this.showSteps = true;
     if (run.stages.analysis?.status === 'running') {
       this.showResults = false;
@@ -428,7 +474,8 @@ export class AppState {
     } else if (analysis && speakers) {
       this.results.apply(g);
       this.showResults = this.results.labels.size > 0;
-      this.jobs.analysis.error = run.stages.analysis?.status === 'failed' ? `分析中斷：${run.stages.analysis.error || ''}` : '';
+      this.jobs.analysis.error =
+        run.stages.analysis?.status === 'failed' ? `分析中斷：${run.stages.analysis.error || ''}` : '';
     } else this.showResults = false;
     // 切分單位：存好的結果；伺服器還在做就顯示進度並輪詢
     this.unitsFile = g.units ?? null;
@@ -462,7 +509,15 @@ export class AppState {
 
   // 這一筆現在的單位（rule/units.ts 的 unitPlan）：要切的輪次、每一輪對上的單位、分組。講者改了之後，改到的輪次就沒有單位
   // 短句併入鄰句的字數：切好的單位用切的時候存的值，還沒切就用設定頁現在的值
-  unitPlan = $derived(this.showSteps ? unitPlan({ cues: this.assignment.cues, who: this.analysisSpeakers() }, this.unitsFile, this.config?.minUnitChars ?? MIN_UNIT_CHARS) : EMPTY_PLAN);
+  unitPlan = $derived(
+    this.showSteps
+      ? unitPlan(
+          { cues: this.assignment.cues, who: this.analysisSpeakers() },
+          this.unitsFile,
+          this.config?.minUnitChars ?? MIN_UNIT_CHARS,
+        )
+      : EMPTY_PLAN,
+  );
 
   /** 這份分析預期分類幾個單位：有存好的分析就是它的單位，還沒有就是切分單位這一步的單位 */
   analysisExpected() {
@@ -483,9 +538,23 @@ export class AppState {
     }),
   );
   redoExchangesInfo = $derived(redoExchangesInfo(this.results.sentences, this.config?.exchanges?.model));
-  speakersInfo = $derived.by(() => speakersInfo({ cues: this.assignment.cues, marks: this.assignment.turnMarks.length, turns: this.unitPlan.turns.length, model: this.config?.speakers?.model }));
-  summaryInfo = $derived(summaryInfo({ sentences: this.results.sentences, labels: this.results.viewLabels, overrides: this.results.overrides, candidates: this.assignment.candidates, model: this.config?.speakers?.model }));
-
+  speakersInfo = $derived.by(() =>
+    speakersInfo({
+      cues: this.assignment.cues,
+      marks: this.assignment.turnMarks.length,
+      turns: this.unitPlan.turns.length,
+      model: this.config?.speakers?.model,
+    }),
+  );
+  summaryInfo = $derived(
+    summaryInfo({
+      sentences: this.results.sentences,
+      labels: this.results.viewLabels,
+      overrides: this.results.overrides,
+      candidates: this.assignment.candidates,
+      model: this.config?.speakers?.model,
+    }),
+  );
 
   // 結果裡的時間按鈕：跳到影片該處（由有播放器的講者步驟設定）
   // 影片時間：有播放器的畫面（講者與段落）會換成自己的；其他畫面（分析結果）就到講者與段落的那一句，由那裡跳影片
@@ -509,14 +578,21 @@ export class AppState {
   // ---------- 政見摘要 ----------
 
   // 分析完成（不是部分結果、沒有在跑）才能做摘要
-  canSummarize = $derived(this.results.labels.size > 0 && !this.results.partial && !this.jobs.analysis.running && !this.jobs.summary.running && this.analysisStatus() === 'done');
+  canSummarize = $derived(
+    this.results.labels.size > 0 &&
+      !this.results.partial &&
+      !this.jobs.analysis.running &&
+      !this.jobs.summary.running &&
+      this.analysisStatus() === 'done',
+  );
 
   // ---------- 步驟 4：結果 ----------
 
   // 換結果的分頁：記在網址的 ?tab=（重新載入還是同一個分頁）
   async setResultsTab(tab: ResultsTab) {
     this.resultsTab = tab;
-    if (this.view === 'run') await goto(`?step=analysis${tab === 'stats' ? '' : `&tab=${tab}`}`, { replace: true, reset: false });
+    if (this.view === 'run')
+      await goto(`?step=analysis${tab === 'stats' ? '' : `&tab=${tab}`}`, { replace: true, reset: false });
   }
 }
 

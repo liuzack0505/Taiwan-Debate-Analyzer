@@ -22,9 +22,14 @@ type Candidate = import('#lib/definition/type/speaker.ts').Candidate;
 type Label = import('#lib/definition/type/unit.ts').Label;
 type LabelEdit = import('#lib/rule/label-edits.ts').LabelEdit;
 
-const sample = JSON.parse(readFileSync(new URL('../../static/sample.json', import.meta.url), 'utf8')) as { cues: Cue[]; candidates: { name: string; number?: number | null }[] };
+const sample = JSON.parse(readFileSync(new URL('../../static/sample.json', import.meta.url), 'utf8')) as {
+  cues: Cue[];
+  candidates: { name: string; number?: number | null }[];
+};
 const truth: string[] = JSON.parse(readFileSync(new URL('../../scripts/sample-truth.json', import.meta.url), 'utf8'));
-const candidates = sample.candidates.map((c, i): Candidate => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
+const candidates = sample.candidates.map(
+  (c, i): Candidate => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }),
+);
 const transcript = { cues: sample.cues };
 const speakers = speakersFile({ candidates, speakers: truth });
 const file = (id: string, name: string) => path.join(runs.runsDir(), id, name);
@@ -32,17 +37,35 @@ const built = buildItems({ transcript, speakers });
 const groups = built.sents.map((s) => s.cue); // 一句一個單位（和沒有模型時切分單位的結果一樣）
 
 const label = (id: string, fn: string, topic: string): Label => ({
-  id, function: fn, functionConfidence: 0.9, functionProbs: {}, topic, topicConfidence: 0.9, target: 'none', targetConfidence: 0.9, defenseType: 'not_defense', defenseConfidence: 0.9,
+  id,
+  function: fn,
+  functionConfidence: 0.9,
+  functionProbs: {},
+  topic,
+  topicConfidence: 0.9,
+  target: 'none',
+  targetConfidence: 0.9,
+  defenseType: 'not_defense',
+  defenseConfidence: 0.9,
 });
 // c1 的句子全是政見＋自我宣揚，c2 的是政見＋攻擊（不送），c3 的是政見＋自我宣揚
-const labelsFor = (): [string, Label][] => built.items.map((it) => [it.id, label(it.id, it.speakerId === 'c2' ? 'attack' : 'acclaim', 'policy')]);
+const labelsFor = (): [string, Label][] =>
+  built.items.map((it) => [it.id, label(it.id, it.speakerId === 'c2' ? 'attack' : 'acclaim', 'policy')]);
 
 // 一筆分析已完成、可以做摘要的分析（分析結果自己組，不需要 Jev）
-async function readyRun({ complete = true, overrides = [] as [string, string][], edits = {} as Record<string, LabelEdit> } = {}) {
+async function readyRun({
+  complete = true,
+  overrides = [] as [string, string][],
+  edits = {} as Record<string, LabelEdit>,
+} = {}) {
   const { id } = await runs.createRun({ source: { kind: 'sample' } });
   await runs.completeStage(id, 'transcript', transcript);
   await runs.completeStage(id, 'speakers', speakers, { candidates });
-  await runs.completeStage(id, 'analysis', analysisFile({ labels: labelsFor(), overrides, edits, complete, fingerprint: built.fingerprint, groups }));
+  await runs.completeStage(
+    id,
+    'analysis',
+    analysisFile({ labels: labelsFor(), overrides, edits, complete, fingerprint: built.fingerprint, groups }),
+  );
   return id;
 }
 const waitFor = async (id: string, pred: (g: Awaited<ReturnType<typeof runs.getRun>>) => unknown, what: string) => {
@@ -58,16 +81,23 @@ const status = (s: string) => (g: Awaited<ReturnType<typeof runs.getRun>>) => g.
 // 假的模型：引用請求裡的第一個句子編號；對名字符合 failFor 的候選人回壞掉的輸出
 const calls: string[] = [];
 // 每個請求花費 US$0.01
-const fakeChat = (failFor: string[] = [], hold?: () => Promise<void>) => async (messages: ChatInput[], opts: { signal?: AbortSignal }) => {
-  const user = textOf(messages[1]);
-  const who = /候選人：(.+)/.exec(user)![1];
-  calls.push(who);
-  if (hold) await hold();
-  if (opts.signal?.aborted) throw Object.assign(new Error('已取消'), { name: 'AbortError' });
-  if (failFor.some((n) => who.includes(n))) return { content: 'sorry, no json', usage: { cost: 0.01 } };
-  const first = /^(s\d+)\|/m.exec(user)![1];
-  return { content: JSON.stringify({ directions: [{ title: `${who}的方向`, ideas: [{ text: '一項主張', sentenceIds: [first] }] }] }), usage: { cost: 0.01 } };
-};
+const fakeChat =
+  (failFor: string[] = [], hold?: () => Promise<void>) =>
+  async (messages: ChatInput[], opts: { signal?: AbortSignal }) => {
+    const user = textOf(messages[1]);
+    const who = /候選人：(.+)/.exec(user)![1];
+    calls.push(who);
+    if (hold) await hold();
+    if (opts.signal?.aborted) throw Object.assign(new Error('已取消'), { name: 'AbortError' });
+    if (failFor.some((n) => who.includes(n))) return { content: 'sorry, no json', usage: { cost: 0.01 } };
+    const first = /^(s\d+)\|/m.exec(user)![1];
+    return {
+      content: JSON.stringify({
+        directions: [{ title: `${who}的方向`, ideas: [{ text: '一項主張', sentenceIds: [first] }] }],
+      }),
+      usage: { cost: 0.01 },
+    };
+  };
 let restoreModel = () => {};
 afterEach(() => restoreModel());
 const useChat = (fn: ReturnType<typeof fakeChat>) => {
@@ -81,7 +111,8 @@ function gate(passFirst = 0) {
   let waiting = 0;
   const resolvers: (() => void)[] = [];
   return {
-    hold: () => (isOpen || n++ < passFirst ? Promise.resolve() : (waiting++, new Promise<void>((r) => resolvers.push(r)))),
+    hold: () =>
+      isOpen || n++ < passFirst ? Promise.resolve() : (waiting++, new Promise<void>((r) => resolvers.push(r))),
     open: () => ((isOpen = true), resolvers.splice(0).forEach((r) => r())),
     waiting: () => waiting,
   };
@@ -96,7 +127,10 @@ test('a summary is made for each candidate with policy sentences, saved per cand
   assert.equal(run.stages.summary.status, 'running');
   const g = await waitFor(id, status('done'), 'summary done');
   assert.equal(g.summary.candidates.length, 3);
-  assert.deepEqual(g.summary.candidates.map((c: { id: string }) => c.id), ['c1', 'c2', 'c3']);
+  assert.deepEqual(
+    g.summary.candidates.map((c: { id: string }) => c.id),
+    ['c1', 'c2', 'c3'],
+  );
   const c1 = g.summary.candidates[0];
   assert.equal(c1.directions[0].ideas[0].sentenceIds.length, 1);
   assert.ok(c1.inputIds.length > 1);
@@ -130,7 +164,7 @@ test('continue summarizes only the candidates without a result and keeps the fin
   useChat(fakeChat([candidates[0].name]));
   await startSummary(id);
   await waitFor(id, status('failed'), 'first run failed');
-  const c3Before = (full(await runs.getRun(id))).summary.candidates[2];
+  const c3Before = full(await runs.getRun(id)).summary.candidates[2];
   calls.length = 0;
   useChat(fakeChat());
   await startSummary(id, { mode: 'continue' });
@@ -159,7 +193,10 @@ test('candidates are summarized at the same time: both requests are sent before 
   assert.equal(calls.length, 2);
   g1.open();
   const g = await waitFor(id, status('done'), 'done');
-  assert.deepEqual(g.summary.candidates.map((c: { id: string }) => c.id), ['c1', 'c2', 'c3']); // 不管誰先做完，存的順序還是候選人的順序
+  assert.deepEqual(
+    g.summary.candidates.map((c: { id: string }) => c.id),
+    ['c1', 'c2', 'c3'],
+  ); // 不管誰先做完，存的順序還是候選人的順序
 });
 
 test('cancel stops further requests and keeps the candidates already saved', async () => {
@@ -173,7 +210,10 @@ test('cancel stops further requests and keeps the candidates already saved', asy
   g1.open();
   const g = await waitFor(id, status('failed'), 'cancelled');
   assert.equal(g.run.stages.summary.error, '已取消');
-  assert.deepEqual(g.summary.candidates.map((c: { id: string }) => c.id), ['c1', 'c2']); // 第三位候選人的結果沒有存
+  assert.deepEqual(
+    g.summary.candidates.map((c: { id: string }) => c.id),
+    ['c1', 'c2'],
+  ); // 第三位候選人的結果沒有存
   assert.equal(calls.length, 2); // 第三個請求已經送出去了，之後沒有再送
   assert.throws(() => cancelSummary(id), /沒有正在進行/);
 });
@@ -189,12 +229,19 @@ test('requests are refused when the analysis is not complete, and for a bad mode
 });
 
 test('a manual topic fix is respected: a character sentence corrected to policy is sent', async () => {
-  const labels = labelsFor().map(([id, l]): [string, Label] => [id, built.items.find((it) => it.id === id)!.speakerId === 'c1' ? { ...l, topic: 'character' } : l]);
+  const labels = labelsFor().map(([id, l]): [string, Label] => [
+    id,
+    built.items.find((it) => it.id === id)!.speakerId === 'c1' ? { ...l, topic: 'character' } : l,
+  ]);
   const { id } = await runs.createRun({ source: { kind: 'sample' } });
   await runs.completeStage(id, 'transcript', transcript);
   await runs.completeStage(id, 'speakers', speakers, { candidates });
   const c1First = built.items.find((it) => it.speakerId === 'c1')!.id;
-  await runs.completeStage(id, 'analysis', analysisFile({ labels, edits: { [c1First]: { topic: 'policy' } }, fingerprint: built.fingerprint, groups }));
+  await runs.completeStage(
+    id,
+    'analysis',
+    analysisFile({ labels, edits: { [c1First]: { topic: 'policy' } }, fingerprint: built.fingerprint, groups }),
+  );
   calls.length = 0;
   useChat(fakeChat());
   await startSummary(id);
@@ -218,17 +265,23 @@ test('the summary is refused, with nothing changed, when no model can be asked',
   const id = await readyRun();
   useChat(fakeChat());
   calls.length = 0;
-  const before = (full(await runs.getRun(id))).run.stages.summary;
+  const before = full(await runs.getRun(id)).run.stages.summary;
   delete process.env.OPENROUTER_API_KEY;
   try {
-    await assert.rejects(startSummary(id), (e: Error & { status?: number }) => e.status === 409 && /OPENROUTER_API_KEY/.test(e.message));
+    await assert.rejects(
+      startSummary(id),
+      (e: Error & { status?: number }) => e.status === 409 && /OPENROUTER_API_KEY/.test(e.message),
+    );
     process.env.OPENROUTER_API_KEY = 'test';
     process.env.MOCK = '1';
-    await assert.rejects(startSummary(id), (e: Error & { status?: number }) => e.status === 409 && /模擬模式/.test(e.message));
+    await assert.rejects(
+      startSummary(id),
+      (e: Error & { status?: number }) => e.status === 409 && /模擬模式/.test(e.message),
+    );
   } finally {
     process.env.OPENROUTER_API_KEY = 'test';
     delete process.env.MOCK;
   }
-  assert.deepEqual((full(await runs.getRun(id))).run.stages.summary, before);
+  assert.deepEqual(full(await runs.getRun(id)).run.stages.summary, before);
   assert.equal(calls.length, 0);
 });

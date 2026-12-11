@@ -5,7 +5,13 @@
 
   // 每一步最上面都一樣：影片標題、步驟名稱，然後一張卡片放這一步的說明（輸入、結果、粗估）、所有按鈕和提示／錯誤。
   // 按鈕依步驟狀態由各步自己決定，這裡只排版
-  let { title = '', name, info, actions, notes }: { title?: string | null; name: string; info?: Snippet; actions?: Snippet; notes?: Snippet } = $props();
+  let {
+    title = '',
+    name,
+    info,
+    actions,
+    notes,
+  }: { title?: string | null; name: string; info?: Snippet; actions?: Snippet; notes?: Snippet } = $props();
 </script>
 
 <div class="step-head">

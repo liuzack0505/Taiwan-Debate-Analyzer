@@ -11,7 +11,11 @@ export interface PoolOptions {
   signal?: AbortSignal;
 }
 
-export async function pool<T, R>(items: readonly T[], { concurrency, warmFirst = false, signal }: PoolOptions, fn: (item: T, signal: AbortSignal, index: number) => Promise<R>): Promise<R[]> {
+export async function pool<T, R>(
+  items: readonly T[],
+  { concurrency, warmFirst = false, signal }: PoolOptions,
+  fn: (item: T, signal: AbortSignal, index: number) => Promise<R>,
+): Promise<R[]> {
   signal?.throwIfAborted();
   const out: R[] = new Array(items.length);
   if (!items.length) return out;

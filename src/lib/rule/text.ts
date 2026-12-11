@@ -7,8 +7,14 @@ export const preview = (text: string, n = 20): string => {
 };
 
 /** 文字依標出來的範圍切成幾段（範圍可以重疊、不用排好）：on 是標出來的 */
-export function markSpans(text: string, spans: readonly (readonly [number, number])[]): { text: string; on: boolean }[] {
-  const sorted = spans.map(([a, b]) => [Math.max(0, a), Math.min(text.length, b)] as [number, number]).filter(([a, b]) => b > a).sort((p, q) => p[0] - q[0]);
+export function markSpans(
+  text: string,
+  spans: readonly (readonly [number, number])[],
+): { text: string; on: boolean }[] {
+  const sorted = spans
+    .map(([a, b]) => [Math.max(0, a), Math.min(text.length, b)] as [number, number])
+    .filter(([a, b]) => b > a)
+    .sort((p, q) => p[0] - q[0]);
   const merged: [number, number][] = [];
   for (const s of sorted) {
     const last = merged.at(-1);

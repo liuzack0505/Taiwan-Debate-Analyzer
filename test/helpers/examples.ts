@@ -8,8 +8,16 @@ import type { SummaryFile } from '#lib/definition/type/summary.ts';
 import type { Label, Sentence, UnitLink } from '#lib/definition/type/unit.ts';
 
 // 第一筆和第二筆：沒有分析交鋒；第三筆：有交鋒
-export const FIXTURE_IDS = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333'];
-const candidates: Candidate[] = [{ id: 'c1', number: 1, name: '林志明' }, { id: 'c2', number: 2, name: '陳美玲' }, { id: 'c3', number: 3, name: '張建國' }];
+export const FIXTURE_IDS = [
+  '11111111-1111-4111-8111-111111111111',
+  '22222222-2222-4222-8222-222222222222',
+  '33333333-3333-4333-8333-333333333333',
+];
+const candidates: Candidate[] = [
+  { id: 'c1', number: 1, name: '林志明' },
+  { id: 'c2', number: 2, name: '陳美玲' },
+  { id: 'c3', number: 3, name: '張建國' },
+];
 
 const lines: [string, string, string, string, Partial<Label>?][] = [
   // [speaker, text, function, topic, label extras]
@@ -26,19 +34,59 @@ const lines: [string, string, string, string, Partial<Label>?][] = [
 ];
 
 export function fixtureBundle(id: string, title: string): Bundle {
-  const sentences: Sentence[] = lines.map(([speaker, text], i) => ({ id: `s${i}`, idx: i, speaker, start: i * 20 + 5, end: i * 20 + 15, text, cue: i }));
+  const sentences: Sentence[] = lines.map(([speaker, text], i) => ({
+    id: `s${i}`,
+    idx: i,
+    speaker,
+    start: i * 20 + 5,
+    end: i * 20 + 15,
+    text,
+    cue: i,
+  }));
   const labels: [string, Label][] = lines
     .map(([speaker, , fn, topic, extra], i): [string, Label] | null =>
-      speaker === 'mod' ? null : [`s${i}`, { id: `s${i}`, function: fn, functionConfidence: 0.9, functionProbs: {}, topic, topicConfidence: 0.9, target: 'none', targetConfidence: 0.9, defenseType: 'not_defense', defenseConfidence: 0.9, ...extra }]
+      speaker === 'mod'
+        ? null
+        : [
+            `s${i}`,
+            {
+              id: `s${i}`,
+              function: fn,
+              functionConfidence: 0.9,
+              functionProbs: {},
+              topic,
+              topicConfidence: 0.9,
+              target: 'none',
+              targetConfidence: 0.9,
+              defenseType: 'not_defense',
+              defenseConfidence: 0.9,
+              ...extra,
+            },
+          ],
     )
     .filter((x): x is [string, Label] => x !== null);
   const summary: SummaryFile = {
     model: 'm',
     at: 't',
     candidates: [
-      { id: 'c1', inputIds: [], directions: [{ title: '交通', ideas: [{ text: '捷運綠線在任內動工', sentenceIds: ['s1'] }] }, { title: '托育', ideas: [{ text: '再增加十二所托育中心', sentenceIds: ['s9'] }] }] },
-      { id: 'c2', inputIds: [], directions: [{ title: '市政透明', ideas: [{ text: '採購全部公開', sentenceIds: ['s5'] }] }] },
-      { id: 'c3', inputIds: [], directions: [{ title: '產業', ideas: [{ text: '港區青年創業基地', sentenceIds: ['s7'] }] }] },
+      {
+        id: 'c1',
+        inputIds: [],
+        directions: [
+          { title: '交通', ideas: [{ text: '捷運綠線在任內動工', sentenceIds: ['s1'] }] },
+          { title: '托育', ideas: [{ text: '再增加十二所托育中心', sentenceIds: ['s9'] }] },
+        ],
+      },
+      {
+        id: 'c2',
+        inputIds: [],
+        directions: [{ title: '市政透明', ideas: [{ text: '採購全部公開', sentenceIds: ['s5'] }] }],
+      },
+      {
+        id: 'c3',
+        inputIds: [],
+        directions: [{ title: '產業', ideas: [{ text: '港區青年創業基地', sentenceIds: ['s7'] }] }],
+      },
     ],
   };
   return buildBundle({ id, title, videoId: 'Uu0abOLw5bs', candidates, sentences, labels, summary });
@@ -59,10 +107,35 @@ const exLines: [string, string, string, Partial<Label>?][] = [
   ['c2', '這個回答沒有說是多少錢。', 'attack', { target: 'c1' }],
 ];
 export function fixtureBundleExchanges(id: string, title: string): Bundle {
-  const sentences: Sentence[] = exLines.map(([speaker, text], i) => ({ id: `s${i}`, idx: i, speaker, start: i * 20 + 5, end: i * 20 + 15, text, cue: i }));
+  const sentences: Sentence[] = exLines.map(([speaker, text], i) => ({
+    id: `s${i}`,
+    idx: i,
+    speaker,
+    start: i * 20 + 5,
+    end: i * 20 + 15,
+    text,
+    cue: i,
+  }));
   const labels: [string, Label][] = exLines
     .map(([speaker, , fn, extra], i): [string, Label] | null =>
-      speaker === 'mod' ? null : [`s${i}`, { id: `s${i}`, function: fn, functionConfidence: 0.9, functionProbs: {}, topic: 'policy', topicConfidence: 0.9, target: 'none', targetConfidence: 0.9, defenseType: 'not_defense', defenseConfidence: 0.9, ...extra }]
+      speaker === 'mod'
+        ? null
+        : [
+            `s${i}`,
+            {
+              id: `s${i}`,
+              function: fn,
+              functionConfidence: 0.9,
+              functionProbs: {},
+              topic: 'policy',
+              topicConfidence: 0.9,
+              target: 'none',
+              targetConfidence: 0.9,
+              defenseType: 'not_defense',
+              defenseConfidence: 0.9,
+              ...extra,
+            },
+          ],
     )
     .filter((x): x is [string, Label] => x !== null);
   const to = (...ids: string[]) => ids.map((unit) => ({ unit, spans: [] }));
@@ -86,21 +159,38 @@ export function fixtureBundleExchanges(id: string, title: string): Bundle {
     sentences,
     labels,
     links,
-    sections: [{ from: 0, to: 2, kind: 'statement' }, { from: 3, to: 5, kind: 'question' }, { from: 6, to: 9, kind: 'cross' }],
+    sections: [
+      { from: 0, to: 2, kind: 'statement' },
+      { from: 3, to: 5, kind: 'question' },
+      { from: 6, to: 9, kind: 'cross' },
+    ],
     // 兩條討論線（連線連在一起的單位）：s6 回應 s2 的攻擊、也回答 s3，所以 s2 到 s6 是一條；s7 到 s9 是另一條
-    points: [{ id: 'p1', title: '改善通勤的做法', units: ['s2', 's3', 's4', 's5', 's6'] }, { id: 'p2', title: '捷運的經費', units: ['s7', 's8', 's9'] }],
+    points: [
+      { id: 'p1', title: '改善通勤的做法', units: ['s2', 's3', 's4', 's5', 's6'] },
+      { id: 'p2', title: '捷運的經費', units: ['s7', 's8', 's9'] },
+    ],
   });
 }
 
 // 三筆：發佈日期依序往前（第一筆最新）
-export function writeExamples(dir = path.join(mkdtempSync(path.join(tmpdir(), 'debate-examples-fixture-')), 'examples')): string {
+export function writeExamples(
+  dir = path.join(mkdtempSync(path.join(tmpdir(), 'debate-examples-fixture-')), 'examples'),
+): string {
   mkdirSync(dir, { recursive: true });
   const titles = ['新港市長候選人電視政見發表會', '鄉長補選政見發表會', '市長候選人辯論會'];
   const make = [fixtureBundle, fixtureBundle, fixtureBundleExchanges];
   const entries = FIXTURE_IDS.map((id, i) => {
     const b = make[i](id, titles[i]);
     writeFileSync(path.join(dir, `${id}.json`), JSON.stringify(b));
-    return { id, title: b.title, videoId: b.videoId, candidates: b.candidates.map((c) => c.name), duration: b.duration, publishedAt: `2026-10-${29 - i}T00:00:00.000Z`, hash: 'x' };
+    return {
+      id,
+      title: b.title,
+      videoId: b.videoId,
+      candidates: b.candidates.map((c) => c.name),
+      duration: b.duration,
+      publishedAt: `2026-10-${29 - i}T00:00:00.000Z`,
+      hash: 'x',
+    };
   });
   writeFileSync(path.join(dir, 'index.json'), JSON.stringify(entries));
   return dir;

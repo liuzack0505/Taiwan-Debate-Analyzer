@@ -20,7 +20,13 @@ const fake = createServer((req, res) => {
   req.on('end', () => {
     const { questions } = JSON.parse(body);
     const answers: Record<string, unknown> = {};
-    for (const [k, q] of Object.entries(questions as Record<string, { type: string; criteria: Record<string, string> }>)) answers[k] = q.type === 'noul' ? { noul: 0.1 } : { choice: Object.keys(q.criteria)[0], confidence: jevConf, probabilities: {} };
+    for (const [k, q] of Object.entries(
+      questions as Record<string, { type: string; criteria: Record<string, string> }>,
+    ))
+      answers[k] =
+        q.type === 'noul'
+          ? { noul: 0.1 }
+          : { choice: Object.keys(q.criteria)[0], confidence: jevConf, probabilities: {} };
     res.setHeader('content-type', 'application/json');
     res.end(JSON.stringify({ usage: { input_tokens: 20 }, answers }));
   });
@@ -49,9 +55,16 @@ const pointsMod = await import('#lib/server/analysis/discussion-points.ts');
 const recheck = await import('#lib/server/analysis/recheck.ts');
 const split = await import('#lib/server/unit-split.ts');
 
-const sample = JSON.parse(readFileSync(new URL('../../../static/sample.json', import.meta.url), 'utf8')) as { cues: Cue[]; candidates: { name: string; number?: number | null }[] };
-const truth: string[] = JSON.parse(readFileSync(new URL('../../../scripts/sample-truth.json', import.meta.url), 'utf8'));
-const candidates = sample.candidates.map((c, i): Candidate => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
+const sample = JSON.parse(readFileSync(new URL('../../../static/sample.json', import.meta.url), 'utf8')) as {
+  cues: Cue[];
+  candidates: { name: string; number?: number | null }[];
+};
+const truth: string[] = JSON.parse(
+  readFileSync(new URL('../../../scripts/sample-truth.json', import.meta.url), 'utf8'),
+);
+const candidates = sample.candidates.map(
+  (c, i): Candidate => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }),
+);
 
 async function readyRun() {
   const { id } = await runs.createRun({ source: { kind: 'sample' } });
@@ -71,17 +84,36 @@ async function waitFor(id: string, pred: (g: FullRun) => unknown, what: string) 
 const done = (g: FullRun) => g.run.stages.analysis.status === 'done';
 
 // 假的複查模型：每個項目的每一題選「最後一個選項」（和 Jev 的第一個選項不一樣）；記下請求的順序
-interface RecheckCall { kinds: string; ids: string[]; asked: Record<string, string[]> }
+interface RecheckCall {
+  kinds: string;
+  ids: string[];
+  asked: Record<string, string[]>;
+}
 function fakeRecheck(order: string[]) {
   const calls: RecheckCall[] = [];
   const fn = async (messages: { content: unknown }[], opts: Record<string, unknown>) => {
     const parts = messages[1].content as { text: string }[];
-    const items = JSON.parse(parts[1].text.split('\n').slice(1).join('\n')) as { id: string; questions: Record<string, { criteria: Record<string, string> }> }[];
+    const items = JSON.parse(parts[1].text.split('\n').slice(1).join('\n')) as {
+      id: string;
+      questions: Record<string, { criteria: Record<string, string> }>;
+    }[];
     const kinds = 'labels';
-    calls.push({ kinds, ids: items.map((i) => i.id), asked: Object.fromEntries(items.map((i) => [i.id, Object.keys(i.questions)])) });
+    calls.push({
+      kinds,
+      ids: items.map((i) => i.id),
+      asked: Object.fromEntries(items.map((i) => [i.id, Object.keys(i.questions)])),
+    });
     order.push(`recheck-${kinds}`);
     assert.equal(opts.temperature, null);
-    return { content: JSON.stringify({ items: items.map((i) => ({ id: i.id, answers: Object.fromEntries(Object.entries(i.questions).map(([q, v]) => [q, Object.keys(v.criteria).at(-1)])) })) }), usage: { cost: 0.002 } };
+    return {
+      content: JSON.stringify({
+        items: items.map((i) => ({
+          id: i.id,
+          answers: Object.fromEntries(Object.entries(i.questions).map(([q, v]) => [q, Object.keys(v.criteria).at(-1)])),
+        })),
+      }),
+      usage: { cost: 0.002 },
+    };
   };
   return { fn, calls };
 }
@@ -93,7 +125,9 @@ async function withModels<T>(order: string[], run: (rc: ReturnType<typeof fakeRe
   const realRecheck = routes.recheck;
   // 假的找交鋒模型：每一輪的第一個單位是問題，第二個單位回應整場的第一個單位（別人說的才通過檢查），所以有連線。
   // 第一輪的第二個單位沒有 asks（欄位的形狀不對），而且回應的是自己說的話
-  const fl = fakeExchangeChat((_u, k, turn) => (k === 0 ? { asks: true } : k === 1 ? { replies: [0], asks: turn.units[0].from === 0 ? undefined : false } : {}));
+  const fl = fakeExchangeChat((_u, k, turn) =>
+    k === 0 ? { asks: true } : k === 1 ? { replies: [0], asks: turn.units[0].from === 0 ? undefined : false } : {},
+  );
   routes.links = async (m, o) => (order.push('links'), fl.fn(m, o as never)) as never;
   const fp = fakePointsChat();
   routes.points = async (m, o) => (order.push('points'), fp.fn(m, o as never)) as never;
@@ -119,14 +153,20 @@ test('low-confidence answers are chosen again; the label recheck runs before the
     await startAnalysis(id);
     const g = await waitFor(id, done, 'done');
     const first = (k: string) => order.indexOf(k);
-    assert.ok(first('recheck-labels') >= 0 && first('recheck-labels') < first('links'), 'labels are rechecked before the exchange pass');
+    assert.ok(
+      first('recheck-labels') >= 0 && first('recheck-labels') < first('links'),
+      'labels are rechecked before the exchange pass',
+    );
     assert.ok(first('links') < first('points'));
     assert.equal(g.analysis.settings.recheckModel, 'anthropic/claude-haiku-5.5');
     assert.equal(g.analysis.settings.lowConfidence, 0.5);
     // 重問之後欄位的形狀還是不對的單位（這個假模型讓第一輪的第二個單位沒有 asks、回應自己）：不對的欄位不用，meta 記著是哪一輪
     const failed = g.analysis.meta.exchangeFailed as { turn: number; speaker: string; units: string[] }[];
     const linkOf = new Map<string, unknown>(g.analysis.links);
-    assert.deepEqual(failed.map((f) => [f.turn, f.units.length]), [[1, 1]]);
+    assert.deepEqual(
+      failed.map((f) => [f.turn, f.units.length]),
+      [[1, 1]],
+    );
     assert.deepEqual(linkOf.get(failed[0].units[0]), {});
     // 每個分類的四個欄位都問過：欄位是複查的答案，recheck 記著 Jev 的（第一個選項）
     const labels = new Map(g.analysis.labels as unknown as [string, Record<string, unknown>][]);
@@ -139,7 +179,9 @@ test('low-confidence answers are chosen again; the label recheck runs before the
     }
     // 只複查分類：討論點之後沒有複查的請求，分析不存判斷和反應
     assert.ok(order.lastIndexOf('recheck-labels') < order.indexOf('links'));
-    for (const c of rc.calls) for (const asked of Object.values(c.asked)) for (const q of asked) assert.ok(['function', 'topic', 'target', 'defense_type'].includes(q), q);
+    for (const c of rc.calls)
+      for (const asked of Object.values(c.asked))
+        for (const q of asked) assert.ok(['function', 'topic', 'target', 'defense_type'].includes(q), q);
     for (const gone of ['judgments', 'reactions']) assert.equal(gone in g.analysis, false, gone);
     // 費用：每個複查請求 0.002，加進語言模型的花費
     const asked = rc.calls.length;
@@ -205,14 +247,23 @@ test('a continue after a failed recheck asks only what was not asked yet', async
     }) as never;
     await startAnalysis(id);
     const failed = await waitFor(id, (g) => g.run.stages.analysis.status === 'failed', 'failed');
-    const savedAsked = (failed.analysis.labels as [string, { recheck?: unknown }][]).filter(([, l]) => l.recheck).length;
+    const savedAsked = (failed.analysis.labels as [string, { recheck?: unknown }][]).filter(
+      ([, l]) => l.recheck,
+    ).length;
     assert.ok(savedAsked > 0 && savedAsked < failed.analysis.labels.length);
     routes.recheck = real;
     const before = rc.calls.length;
     await startAnalysis(id, { mode: 'continue' });
     const g = await waitFor(id, done, 'done after continue');
-    const askedAgain = new Set(rc.calls.slice(before).filter((c) => c.kinds === 'labels').flatMap((c) => c.ids));
-    const firstBatch = new Set((failed.analysis.labels as [string, { recheck?: unknown }][]).filter(([, l]) => l.recheck).map(([k]) => k));
+    const askedAgain = new Set(
+      rc.calls
+        .slice(before)
+        .filter((c) => c.kinds === 'labels')
+        .flatMap((c) => c.ids),
+    );
+    const firstBatch = new Set(
+      (failed.analysis.labels as [string, { recheck?: unknown }][]).filter(([, l]) => l.recheck).map(([k]) => k),
+    );
     for (const k of firstBatch) assert.ok(!askedAgain.has(k), `${k} was already asked`);
     for (const [, l] of g.analysis.labels as [string, { recheck?: unknown }][]) assert.ok(l.recheck);
   });

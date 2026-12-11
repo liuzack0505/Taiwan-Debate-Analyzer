@@ -32,7 +32,10 @@
     left = window.scrollX + r.left;
     tick().then(() => {
       if (!menu) return;
-      left = Math.max(8, Math.min(window.scrollX + r.left, window.scrollX + document.documentElement.clientWidth - menu.offsetWidth - 8));
+      left = Math.max(
+        8,
+        Math.min(window.scrollX + r.left, window.scrollX + document.documentElement.clientWidth - menu.offsetWidth - 8),
+      );
       menu.querySelector('button')?.focus();
     });
   });

@@ -30,7 +30,11 @@ interface LayoutOpts {
  * 沒有線連在一起的幾群各排各的，依時間由上到下放（不然一群裡很高的方塊會把另一群的線拉得很長）。
  * 跨過好幾層的線在中間每一層有自己的位置，不會從別的方塊後面穿過去
  */
-export function layoutGraph(chain: LayoutChain, heights: ReadonlyMap<string, number>, opts: LayoutOpts = {}): GraphLayout {
+export function layoutGraph(
+  chain: LayoutChain,
+  heights: ReadonlyMap<string, number>,
+  opts: LayoutOpts = {},
+): GraphLayout {
   const root = new Map(chain.ids.map((id) => [id, id]));
   const find = (id: string): string => (root.get(id) === id ? id : (root.set(id, find(root.get(id)!)), root.get(id)!));
   for (const e of chain.edges) if (root.has(e.from) && root.has(e.to)) root.set(find(e.from), find(e.to));
@@ -42,10 +46,22 @@ export function layoutGraph(chain: LayoutChain, heights: ReadonlyMap<string, num
   for (const ids of groups) {
     const inside = new Set(ids);
     const min = Math.min(...ids.map((id) => chain.layer[id] ?? 0));
-    const g = layoutGroup({ ids, edges: chain.edges.filter((e) => inside.has(e.from)), layer: Object.fromEntries(ids.map((id) => [id, (chain.layer[id] ?? 0) - min])) }, heights, opts);
+    const g = layoutGroup(
+      {
+        ids,
+        edges: chain.edges.filter((e) => inside.has(e.from)),
+        layer: Object.fromEntries(ids.map((id) => [id, (chain.layer[id] ?? 0) - min])),
+      },
+      heights,
+      opts,
+    );
     for (const [id, b] of g.boxes) out.boxes.set(id, { ...b, y: b.y + y });
     for (const [id, f] of g.floor) out.floor.set(id, f + y);
-    for (const [k, r] of g.routes) out.routes.set(k, r.map((b) => ({ ...b, y: b.y + y })));
+    for (const [k, r] of g.routes)
+      out.routes.set(
+        k,
+        r.map((b) => ({ ...b, y: b.y + y })),
+      );
     out.size.w = Math.max(out.size.w, g.size.w);
     y += g.size.h + gap;
   }
@@ -53,7 +69,11 @@ export function layoutGraph(chain: LayoutChain, heights: ReadonlyMap<string, num
   return out;
 }
 
-function layoutGroup(chain: LayoutChain, heights: ReadonlyMap<string, number>, { w = 340, gapX = 28, gapY = 64, minH = 80 }: LayoutOpts): GraphLayout {
+function layoutGroup(
+  chain: LayoutChain,
+  heights: ReadonlyMap<string, number>,
+  { w = 340, gapX = 28, gapY = 64, minH = 80 }: LayoutOpts,
+): GraphLayout {
   const PASS_W = 20; // 一條經過的線佔的寬度
   const at = new Map(chain.ids.map((id, i) => [id, i]));
   const layerOf = new Map(chain.ids.map((id) => [id, chain.layer[id] ?? 0]));
@@ -131,14 +151,24 @@ function layoutGroup(chain: LayoutChain, heights: ReadonlyMap<string, number>, {
   }
   const routes = new Map([...passes].map(([k, ids]) => [k, ids.map((id) => passBox.get(id)!)]));
   const all = [...boxes.values(), ...passBox.values()];
-  return { boxes, size: { w: Math.max(w, ...all.map((b) => b.x + b.w + (b.w ? 0 : PASS_W / 2))), h: Math.max(0, y - gapY) }, floor, routes };
+  return {
+    boxes,
+    size: { w: Math.max(w, ...all.map((b) => b.x + b.w + (b.w ? 0 : PASS_W / 2))), h: Math.max(0, y - gapY) },
+    floor,
+    routes,
+  };
 }
 
 /**
  * 圖上一條線的路徑：從上面方塊的下緣中間到下面方塊的上緣中間。
  * floor：上面方塊那一層的下緣（線先直直往下到那裡才彎）；mids：線在中間每一層經過的位置（直直穿過那一層）
  */
-export function graphPath(a: GraphBox, b: GraphBox, tagUp = 32, { floor, mids = [] }: { floor?: number; mids?: readonly GraphBox[] } = {}): { d: string; mid: { x: number; y: number } } {
+export function graphPath(
+  a: GraphBox,
+  b: GraphBox,
+  tagUp = 32,
+  { floor, mids = [] }: { floor?: number; mids?: readonly GraphBox[] } = {},
+): { d: string; mid: { x: number; y: number } } {
   const x2 = b.x + b.w / 2;
   const y2 = b.y;
   let x1 = a.x + a.w / 2;
@@ -154,7 +184,8 @@ export function graphPath(a: GraphBox, b: GraphBox, tagUp = 32, { floor, mids = 
   const c = Math.max(24, (y2 - y1) / 2);
   // 標記的位置：線上、下面方塊上方 tagUp 的地方（線跨過好幾層時，中點會壓在別的方塊上）
   const want = Math.max((y1 + y2) / 2, y2 - tagUp);
-  const at = (t: number, p0: number, p1: number, p2: number, p3: number) => (1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t ** 2 * p2 + t ** 3 * p3;
+  const at = (t: number, p0: number, p1: number, p2: number, p3: number) =>
+    (1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t ** 2 * p2 + t ** 3 * p3;
   let lo = 0;
   let hi = 1;
   for (let k = 0; k < 24; k++) {
@@ -232,6 +263,8 @@ export function stackGraph(chain: Pick<Chain, 'ids' | 'edges'>, turnOf: (id: str
   // 最上面的一疊（鋪陳、晚才被回應的話）放在它下面最近的一疊的上一層，不然會離它接的話很遠
   const below = new Map<string, string[]>();
   for (const e of out) below.set(e.from, [...(below.get(e.from) ?? []), e.to]);
-  for (const s of [...stacks].reverse()) if (!above.has(s.id) && below.has(s.id)) layer[s.id] = Math.max(0, Math.min(...below.get(s.id)!.map((x) => layer[x])) - 1);
+  for (const s of [...stacks].reverse())
+    if (!above.has(s.id) && below.has(s.id))
+      layer[s.id] = Math.max(0, Math.min(...below.get(s.id)!.map((x) => layer[x])) - 1);
   return { stacks, stackOf, edges: out, layer };
 }

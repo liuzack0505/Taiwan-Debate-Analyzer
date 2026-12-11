@@ -56,8 +56,17 @@ export function exchangeEstimate(chars: number, turns: number, model: string | n
   const fresh = requests * 80;
   const out = requests * 1500;
   const pointIn = chars * TOKENS_PER_CHAR * 0.9 + 1500;
-  const usd = prefix * HAIKU_IN * 1.25 + prefix * (requests - 1) * HAIKU_IN * 0.1 + fresh * HAIKU_IN + out * HAIKU_OUT + pointIn * HAIKU_IN + POINT_OUT * HAIKU_OUT;
-  return { tokens: Math.round(prefix * requests + fresh + out + pointIn + POINT_OUT), usd: model === DEFAULT_TEXT_MODEL ? usd : null };
+  const usd =
+    prefix * HAIKU_IN * 1.25 +
+    prefix * (requests - 1) * HAIKU_IN * 0.1 +
+    fresh * HAIKU_IN +
+    out * HAIKU_OUT +
+    pointIn * HAIKU_IN +
+    POINT_OUT * HAIKU_OUT;
+  return {
+    tokens: Math.round(prefix * requests + fresh + out + pointIn + POINT_OUT),
+    usd: model === DEFAULT_TEXT_MODEL ? usd : null,
+  };
 }
 
 /** 逐句分類（Jev）：每句送本文和前文，加上每句約 520 token 的指示；每百萬 token 約 US$0.042 */
@@ -66,7 +75,8 @@ export function classifyEstimate(chars: number, items: number): Estimate {
   return { tokens, usd: (tokens / 1e6) * 0.042 };
 }
 
-const usdText =(usd: number) => (usd < 0.01 ? '0.01 以下' : usd.toFixed(2));
+const usdText = (usd: number) => (usd < 0.01 ? '0.01 以下' : usd.toFixed(2));
 /** 「粗估約 X 萬 token，約 US$Y。」；不知道價錢時只有 token */
-export const formatEstimate = (e: Estimate): string => `粗估約 ${(e.tokens / 1e4).toFixed(1)} 萬 token${e.usd === null ? '' : `，約 US$${usdText(e.usd)}`}。`;
+export const formatEstimate = (e: Estimate): string =>
+  `粗估約 ${(e.tokens / 1e4).toFixed(1)} 萬 token${e.usd === null ? '' : `，約 US$${usdText(e.usd)}`}。`;
 export const formatUsd = (usd: number): string => `US$${usdText(usd)}`;

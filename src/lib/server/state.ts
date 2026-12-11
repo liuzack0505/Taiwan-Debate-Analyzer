@@ -48,4 +48,5 @@ const fresh = (): ServerState => ({
 // 開發模式下，伺服器的模組重新載入時，globalThis 上可能還留著「舊版程式」建立的狀態（例如少了後來新增的欄位）。
 // 所以每次載入都把缺的欄位補上，已經有的（進行中的工作、寫入佇列）照舊沿用
 export const state: ServerState = (g.__debateState ??= fresh());
-for (const [key, value] of Object.entries(fresh())) if (!(key in state)) (state as unknown as Record<string, unknown>)[key] = value; // 缺的補上，已經有的不動
+for (const [key, value] of Object.entries(fresh()))
+  if (!(key in state)) (state as unknown as Record<string, unknown>)[key] = value; // 缺的補上，已經有的不動

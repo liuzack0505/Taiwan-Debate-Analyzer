@@ -13,7 +13,6 @@ export const MAX_IDEAS = 5;
 export const TITLE_MAX = 14;
 export const IDEA_MAX = 60;
 
-
 export function buildSystemPrompt(): string {
   return `你要整理一位候選人在政見發表會上說的政見，讓讀的人快速知道他的主要政策方向。
 
@@ -40,7 +39,8 @@ export function buildMessages({ label, inputs }: { label: string; inputs: Policy
   ];
 }
 
-const text = (v: unknown, max: number): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max).trim() : '');
+const text = (v: unknown, max: number): string =>
+  typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max).trim() : '';
 
 // 整理模型的輸出：最多 3 個方向、每個方向最多 5 項主張；引用的編號只留這位候選人真的送過的句子；
 // 沒有有效引用的主張丟掉，沒有主張的方向丟掉。什麼都沒剩（但有送句子）就是不能用，丟 Error（呼叫端會重問）
@@ -55,7 +55,13 @@ export function validateSummary(raw: any, inputs: PolicyInput[]): SummaryDirecti
     const ideas = (Array.isArray(d?.ideas) ? d.ideas : [])
       .map((x: { text?: unknown; sentenceIds?: unknown }) => ({
         text: text(x?.text, IDEA_MAX),
-        sentenceIds: [...new Set((Array.isArray(x?.sentenceIds) ? x.sentenceIds : []).filter((id: unknown): id is string => typeof id === 'string' && valid.has(id)))] as string[],
+        sentenceIds: [
+          ...new Set(
+            (Array.isArray(x?.sentenceIds) ? x.sentenceIds : []).filter(
+              (id: unknown): id is string => typeof id === 'string' && valid.has(id),
+            ),
+          ),
+        ] as string[],
       }))
       .filter((x: { text: string; sentenceIds: string[] }) => x.text && x.sentenceIds.length)
       .slice(0, MAX_IDEAS);
@@ -64,7 +70,6 @@ export function validateSummary(raw: any, inputs: PolicyInput[]): SummaryDirecti
   if (!out.length && inputs.length) throw new Error('沒有可用的政見方向：每項主張都要引用這位候選人的句子編號');
   return out;
 }
-
 
 // 一位候選人：送一次請求。輸出不能用就把原因告訴模型重問（最多 retries 次）；網路、金鑰這類問題（ModelCallError）不重問，直接丟出去
 export async function summarizeCandidate({
@@ -83,8 +88,17 @@ export async function summarizeCandidate({
 }): Promise<{ directions: SummaryDirection[]; truncated: boolean; inputIds: string[]; cost: number }> {
   const { inputs: sent, truncated } = capInputs(inputs);
   const messages = buildMessages({ label, inputs: sent });
-  const r = await askChecked({ messages, check: (json) => ({ value: validateSummary(json, sent), errors: [] }), retries, signal, model });
+  const r = await askChecked({
+    messages,
+    check: (json) => ({ value: validateSummary(json, sent), errors: [] }),
+    retries,
+    signal,
+    model,
+  });
   // 不能用也花了錢：花費跟著錯誤帶出去，摘要照樣記下
-  if (!r.value || r.errors.length) throw Object.assign(new ModelCallError(`整理「${label}」的政見時，模型的輸出無法使用：${r.errors[0]}`), { cost: r.cost });
+  if (!r.value || r.errors.length)
+    throw Object.assign(new ModelCallError(`整理「${label}」的政見時，模型的輸出無法使用：${r.errors[0]}`), {
+      cost: r.cost,
+    });
   return { directions: r.value, truncated, inputIds: sent.map((i) => i.id), cost: r.cost };
 }

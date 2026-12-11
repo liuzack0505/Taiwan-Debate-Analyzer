@@ -23,7 +23,18 @@ const q = <T extends Element = HTMLElement>(s: string) => target.querySelector<T
 const show = (props: Record<string, unknown>) => {
   const changes: Section[][] = [];
   const jumps: number[] = [];
-  const c = mount(SectionBand, { target, props: { cues, turns, saved: null, total: 100, onChange: (n: Section[]) => changes.push(n), onJump: (f: number) => jumps.push(f), ...props } });
+  const c = mount(SectionBand, {
+    target,
+    props: {
+      cues,
+      turns,
+      saved: null,
+      total: 100,
+      onChange: (n: Section[]) => changes.push(n),
+      onJump: (f: number) => jumps.push(f),
+      ...props,
+    },
+  });
   flushSync();
   return { c, changes, jumps };
 };
@@ -74,6 +85,11 @@ test('the band has a legend that names each mark: the three kinds and unclassifi
   expect(items.map((li) => li.dataset.legend)).toEqual(['statement', 'question', 'cross', 'none']);
   expect(items.map((li) => li.textContent!.trim())).toEqual(['申論', '提問', '交叉詰問', '未分類']);
   // 圖例的記號和段落帶的記號是同一個 class
-  expect(items.map((li) => li.querySelector('.sb-seg')!.className)).toEqual(['sb-seg k-statement', 'sb-seg k-question', 'sb-seg k-cross', 'sb-seg k-none']);
+  expect(items.map((li) => li.querySelector('.sb-seg')!.className)).toEqual([
+    'sb-seg k-statement',
+    'sb-seg k-question',
+    'sb-seg k-cross',
+    'sb-seg k-none',
+  ]);
   unmount(c);
 });

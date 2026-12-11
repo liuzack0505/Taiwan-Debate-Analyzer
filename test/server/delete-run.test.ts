@@ -44,14 +44,23 @@ test('a published run is unpublished: its bundle and its index entry are gone; t
   const ex = process.env.EXAMPLES_DIR!;
   mkdirSync(ex, { recursive: true });
   writeFileSync(path.join(ex, `${id}.json`), '{}');
-  writeFileSync(path.join(ex, 'index.json'), JSON.stringify([{ id, title: 'T' }, { id: kept.id, title: 'K' }]));
+  writeFileSync(
+    path.join(ex, 'index.json'),
+    JSON.stringify([
+      { id, title: 'T' },
+      { id: kept.id, title: 'K' },
+    ]),
+  );
   const list = await runs.listRuns();
   assert.equal(list.find((r) => r.id === id)?.published, true);
   assert.equal(list.find((r) => r.id === kept.id)?.published, true);
   assert.ok(list.filter((r) => r.id !== id && r.id !== kept.id).every((r) => r.published === false));
   await runs.deleteRun(id);
   assert.equal(existsSync(path.join(ex, `${id}.json`)), false);
-  assert.deepEqual(JSON.parse(readFileSync(path.join(ex, 'index.json'), 'utf8')).map((e: { id: string }) => e.id), [kept.id]);
+  assert.deepEqual(
+    JSON.parse(readFileSync(path.join(ex, 'index.json'), 'utf8')).map((e: { id: string }) => e.id),
+    [kept.id],
+  );
 });
 
 test('a running job is stopped; its late writes are refused quietly and do not bring the folder back', async () => {

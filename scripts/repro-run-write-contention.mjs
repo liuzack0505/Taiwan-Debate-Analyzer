@@ -40,7 +40,10 @@ process.env.DATA_DIR = await mkdtemp(path.join(tmpdir(), 'debate-repro-'));
 const { createRun, completeStage } = await import('#lib/server/runs.ts');
 const run = await createRun({ source: { kind: 'sample' } });
 const file = path.join(process.env.DATA_DIR, 'runs', run.id, 'analysis.json');
-const payload = (n) => ({ n, labels: Array.from({ length: 6000 }, (_, i) => ({ id: `s${i}`, text: '政見發表會逐句分析'.repeat(8) })) }); // 約 1 MB
+const payload = (n) => ({
+  n,
+  labels: Array.from({ length: 6000 }, (_, i) => ({ id: `s${i}`, text: '政見發表會逐句分析'.repeat(8) })),
+}); // 約 1 MB
 
 await completeStage(run.id, 'analysis', payload(-1));
 let stop = false;
@@ -51,17 +54,19 @@ for (let i = 0; i < readerCount; i++) {
   if (external) {
     children.push(fork(fileURLToPath(import.meta.url), ['--child', file, String(pause)]));
   } else {
-    loops.push((async () => {
-      while (!stop) {
-        try {
-          JSON.parse(await readFile(file, 'utf8'));
-          stats.readsOk++;
-        } catch (e) {
-          if (e.code !== 'ENOENT') stats.readsBad++;
+    loops.push(
+      (async () => {
+        while (!stop) {
+          try {
+            JSON.parse(await readFile(file, 'utf8'));
+            stats.readsOk++;
+          } catch (e) {
+            if (e.code !== 'ENOENT') stats.readsBad++;
+          }
+          if (pause) await new Promise((r) => setTimeout(r, pause));
         }
-        if (pause) await new Promise((r) => setTimeout(r, pause));
-      }
-    })());
+      })(),
+    );
   }
 }
 for (let i = 0; i < writes; i++) {
@@ -84,6 +89,15 @@ for (const c of children) {
     c.send('stop');
   });
 }
-console.log(JSON.stringify({ platform: process.platform, mode: external ? 'external-reader' : 'own-reader', readers: readerCount, pause, attempted: writes, ...stats }));
+console.log(
+  JSON.stringify({
+    platform: process.platform,
+    mode: external ? 'external-reader' : 'own-reader',
+    readers: readerCount,
+    pause,
+    attempted: writes,
+    ...stats,
+  }),
+);
 await rm(process.env.DATA_DIR, { recursive: true, force: true });
 process.exit(stats.writes === writes && stats.readsBad === 0 ? 0 : 1);

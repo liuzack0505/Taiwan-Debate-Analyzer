@@ -74,8 +74,14 @@ export class NewRun {
       const r = await this.#host.api('POST', '/api/candidates', { url });
       if (token !== this.#host.generation()) return; // 已經改做別的事：這次的結果不顯示（伺服器照樣做完）
       this.newTitle = r.title ?? null;
-      this.pre = { url, rows: fillNumbers(r.candidates.map((c: Candidate) => ({ name: c.name, number: c.number ?? null }))), moderator: r.moderator ?? '' };
-      this.setStatus(r.warning || `找到 ${r.candidates.length} 位候選人${r.moderator ? '和主持人' : ''}，請確認後按「開始轉錄」。`);
+      this.pre = {
+        url,
+        rows: fillNumbers(r.candidates.map((c: Candidate) => ({ name: c.name, number: c.number ?? null }))),
+        moderator: r.moderator ?? '',
+      };
+      this.setStatus(
+        r.warning || `找到 ${r.candidates.length} 位候選人${r.moderator ? '和主持人' : ''}，請確認後按「開始轉錄」。`,
+      );
     } catch (e) {
       if (token === this.#host.generation()) {
         this.pre ??= { url, rows: [], moderator: '' }; // 找候選人失敗：空的名單加上原因，使用者可以自己加或直接開始
@@ -88,7 +94,12 @@ export class NewRun {
 
   /** 確認的候選人清單 → 送出的格式（名字去空白、空的丟掉、號次沒填就是 null） */
   preCandidates(): { name: string; number: number | null }[] {
-    return (this.pre?.rows ?? []).map((r) => ({ name: String(r.name).trim(), number: r.number === '' || r.number == null ? null : Number(r.number) })).filter((r) => r.name);
+    return (this.pre?.rows ?? [])
+      .map((r) => ({
+        name: String(r.name).trim(),
+        number: r.number === '' || r.number == null ? null : Number(r.number),
+      }))
+      .filter((r) => r.name);
   }
 
   /** 「開始轉錄」 */
@@ -96,7 +107,12 @@ export class NewRun {
     const url = this.url.trim();
     if (!url) return this.setStatus('請先貼上 YouTube 影片網址', true);
     if (!this.pre) return this.setStatus('請先按「找候選人」，確認候選人之後再開始轉錄', true);
-    await this.transcribe({ url, reference: this.#host.reference(), candidates: this.preCandidates(), moderator: (this.pre.moderator || '').trim() });
+    await this.transcribe({
+      url,
+      reference: this.#host.reference(),
+      candidates: this.preCandidates(),
+      moderator: (this.pre.moderator || '').trim(),
+    });
   }
 
   /** 開始轉錄（新的一筆，或重做這一筆的第 1 步）：網頁換到這筆的網址，輪詢進度 */
@@ -123,7 +139,11 @@ export class NewRun {
     this.loading = true;
     try {
       const r = await (await fetch('/sample.json')).json();
-      const candidates = r.candidates.map((c: Candidate, i: number) => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
+      const candidates = r.candidates.map((c: Candidate, i: number) => ({
+        id: `c${i + 1}`,
+        number: c.number ?? null,
+        name: c.name,
+      }));
       const id = (await this.#host.api('POST', '/api/runs', { source: { kind: 'sample', title: r.title } })).run.id;
       await this.#host.api('PUT', `/api/runs/${id}/transcript`, { title: r.title, cues: r.cues });
       if (r.speakers) await this.#host.api('PUT', `/api/runs/${id}/speakers`, { candidates, speakers: r.speakers });

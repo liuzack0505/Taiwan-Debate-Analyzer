@@ -60,7 +60,7 @@ test('a warm first item that fails: nothing else starts', async () => {
     pool([1, 2, 3], { concurrency: 2, warmFirst: true }, async (n) => {
       started.push(n);
       throw new Error('no');
-    })
+    }),
   ).rejects.toThrow('no');
   expect(started).toEqual([1]);
 });

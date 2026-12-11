@@ -17,7 +17,10 @@ const fake = createServer((req, res) => {
   let body = '';
   req.on('data', (d) => (body += d));
   req.on('end', () => {
-    const b = JSON.parse(body) as { state: { sentence?: string }; questions: Record<string, { criteria?: Record<string, string> }> };
+    const b = JSON.parse(body) as {
+      state: { sentence?: string };
+      questions: Record<string, { criteria?: Record<string, string> }>;
+    };
     if (b.questions.function) count.classify++;
     else count.other++;
     const asks = /[？?]/.test(b.state.sentence ?? '');
@@ -25,9 +28,15 @@ const fake = createServer((req, res) => {
       Object.entries(b.questions).map(([k, q]) => {
         const keys = Object.keys(q.criteria ?? {});
         // 有問號的是提問；其他的選第一個（主持人的作用選第二個：程序）
-        const choice = keys.includes('question') ? (asks ? 'question' : keys[1]) : k === 'function' && asks ? 'attack' : keys[0];
+        const choice = keys.includes('question')
+          ? asks
+            ? 'question'
+            : keys[1]
+          : k === 'function' && asks
+            ? 'attack'
+            : keys[0];
         return [k, { choice, confidence: 0.9, probabilities: { [choice]: 0.9 } }];
-      })
+      }),
     );
     res.setHeader('content-type', 'application/json');
     res.end(JSON.stringify({ model: 'jev-fake', usage: { input_tokens: 5 }, answers }));
@@ -53,7 +62,9 @@ const isAnalyzing = (id: string) => runningJob(id) === 'analysis';
 const { sectionsFromTurns } = await import('#lib/rule/exchanges.ts');
 const { PUT } = await import('../../../src/routes/api/runs/[id]/speakers/+server.ts');
 
-const fixture = JSON.parse(readFileSync(new URL('../../fixtures/taipei-debate-2026.json', import.meta.url), 'utf8')) as { turns: { speaker: string; text: string; section: 'statement' | 'cross' | 'question' }[] };
+const fixture = JSON.parse(
+  readFileSync(new URL('../../fixtures/taipei-debate-2026.json', import.meta.url), 'utf8'),
+) as { turns: { speaker: string; text: string; section: 'statement' | 'cross' | 'question' }[] };
 const candidates = [
   { id: 'c1', number: 1, name: '沈伯洋' },
   { id: 'c2', number: 2, name: '蔣萬安' },
@@ -64,16 +75,33 @@ const turnRanges: { from: number; to: number }[] = [];
 const marks: { cue: number; speaker: string }[] = [];
 for (const t of fixture.turns) {
   const from = cues.length;
-  for (const piece of t.text.replace(/\n/g, '').split(/(?<=[，。？！])/).filter((x) => x.trim())) cues.push({ start: cues.length * 2, end: cues.length * 2 + 2, text: piece });
+  for (const piece of t.text
+    .replace(/\n/g, '')
+    .split(/(?<=[，。？！])/)
+    .filter((x) => x.trim()))
+    cues.push({ start: cues.length * 2, end: cues.length * 2 + 2, text: piece });
   turnRanges.push({ from, to: cues.length - 1 });
   if (marks.at(-1)?.speaker !== sid(t.speaker)) marks.push({ cue: from, speaker: sid(t.speaker) });
 }
-const sections = sectionsFromTurns(turnRanges, fixture.turns.map((t) => t.section));
+const sections = sectionsFromTurns(
+  turnRanges,
+  fixture.turns.map((t) => t.section),
+);
 // 交叉詰問都改成申論：輪次和連結的種類會變
-const noCross = sectionsFromTurns(turnRanges, fixture.turns.map((t) => (t.section === 'cross' ? 'statement' : t.section)));
+const noCross = sectionsFromTurns(
+  turnRanges,
+  fixture.turns.map((t) => (t.section === 'cross' ? 'statement' : t.section)),
+);
 
 const putSpeakers = async (id: string, body: unknown) => {
-  const res = (await PUT({ params: { id }, request: new Request('http://x/', { method: 'PUT', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }) } as never)) as Response;
+  const res = (await PUT({
+    params: { id },
+    request: new Request('http://x/', {
+      method: 'PUT',
+      body: JSON.stringify(body),
+      headers: { 'content-type': 'application/json' },
+    }),
+  } as never)) as Response;
   assert.equal(res.status, 200, await res.clone().text());
   return res.json();
 };
@@ -99,11 +127,15 @@ async function analysedRun() {
   await runs.completeStage(id, 'summary', summaryFile);
   const g = full(await runs.getRun(id));
   const unit = (g.analysis.labels as [string, unknown][])[3][0];
-  await runs.updateStageFile(id, 'analysis', (cur) => (cur ? { ...cur, overrides: [[unit, 'defense']], edits: { [unit]: { topic: 'character' } } } : undefined));
+  await runs.updateStageFile(id, 'analysis', (cur) =>
+    cur ? { ...cur, overrides: [[unit, 'defense']], edits: { [unit]: { topic: 'character' } } } : undefined,
+  );
   return { id, unit, before: full(await runs.getRun(id)) };
 }
 
-test("mode 'exchanges' keeps the labels and the corrections, sends no classification request, redoes the reply passes and keeps the summary", { timeout: 60000 }, async () => {
+test("mode 'exchanges' keeps the labels and the corrections, sends no classification request, redoes the reply passes and keeps the summary", {
+  timeout: 60000,
+}, async () => {
   const { id, unit, before } = await analysedRun();
   assert.ok(count.classify > 0);
   const c0 = { ...count };
@@ -132,7 +164,9 @@ test("mode 'exchanges' keeps the labels and the corrections, sends no classifica
   assert.equal(g.run.stages.units.status, 'done');
 });
 
-test("mode 'exchanges' is refused when a unit has no label or there is no analysis; an unknown mode is a 400", { timeout: 60000 }, async () => {
+test("mode 'exchanges' is refused when a unit has no label or there is no analysis; an unknown mode is a 400", {
+  timeout: 60000,
+}, async () => {
   const { id } = await runs.createRun({ source: { kind: 'paste' } });
   await runs.completeStage(id, 'transcript', { cues });
   await putSpeakers(id, { candidates, marks, sections });
@@ -143,7 +177,10 @@ test("mode 'exchanges' is refused when a unit has no label or there is no analys
   await waitFor(id, (g) => (g.analysis?.labels?.length ?? 0) > 0, 'some labels');
   cancelAnalysis(id);
   await waitFor(id, status('failed'), 'cancelled');
-  await assert.rejects(startAnalysis(id, { mode: 'exchanges' }), (e: { status: number; message: string }) => e.status === 409 && /沒有分類/.test(e.message));
+  await assert.rejects(
+    startAnalysis(id, { mode: 'exchanges' }),
+    (e: { status: number; message: string }) => e.status === 409 && /沒有分類/.test(e.message),
+  );
 });
 
 test('a restart resets the summary when it starts', { timeout: 60000 }, async () => {
@@ -155,13 +192,16 @@ test('a restart resets the summary when it starts', { timeout: 60000 }, async ()
   await waitFor(id, status('done'), 'restart done');
 });
 
-test('a kind-only speaker save keeps the units, the labels, the reply results and the summary; the reply passes give the same links after it; a turn-point change still resets', { timeout: 60000 }, async () => {
+test('a kind-only speaker save keeps the units, the labels, the reply results and the summary; the reply passes give the same links after it; a turn-point change still resets', {
+  timeout: 60000,
+}, async () => {
   const { id, before } = await analysedRun();
   // 只改段落種類：步驟都不動，回應的結果也不動（交鋒不看段落）
   await putSpeakers(id, { candidates, marks, sections: noCross });
   let g = full(await runs.getRun(id));
   assert.deepEqual(g.speakers.sections, noCross);
-  for (const s of ['speakers', 'units', 'analysis', 'summary']) assert.equal(g.run.stages[s as 'units'].status, 'done', s);
+  for (const s of ['speakers', 'units', 'analysis', 'summary'])
+    assert.equal(g.run.stages[s as 'units'].status, 'done', s);
   assert.deepEqual(g.analysis.labels, before.analysis.labels);
   assert.deepEqual(g.analysis.links, before.analysis.links);
   assert.deepEqual(g.summary, summaryFile);
@@ -175,7 +215,11 @@ test('a kind-only speaker save keeps the units, the labels, the reply results an
   assert.deepEqual(g.analysis.points, before.analysis.points);
 
   // 改換人點：分析作廢（和以前一樣）
-  await putSpeakers(id, { candidates, marks: [...marks.slice(0, 2), { cue: marks[2].cue + 1, speaker: marks[2].speaker }, ...marks.slice(3)], sections: noCross });
+  await putSpeakers(id, {
+    candidates,
+    marks: [...marks.slice(0, 2), { cue: marks[2].cue + 1, speaker: marks[2].speaker }, ...marks.slice(3)],
+    sections: noCross,
+  });
   g = full(await runs.getRun(id));
   assert.equal(g.run.stages.analysis.status, 'pending');
   assert.equal(g.analysis, null);

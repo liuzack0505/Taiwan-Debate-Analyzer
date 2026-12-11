@@ -89,10 +89,23 @@ export function parseJsonLoose(raw: unknown): any {
 }
 
 /** chat 用到的 fetch：只看 ok、status、json()、text() */
-export type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal }) => Promise<{ ok: boolean; status?: number; json?: () => Promise<any>; text?: () => Promise<string> }>; // eslint-disable-line @typescript-eslint/no-explicit-any
+export type FetchLike = (
+  url: string,
+  init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal },
+) => Promise<{ ok: boolean; status?: number; json?: () => Promise<any>; text?: () => Promise<string> }>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 // OpenRouter 的一次請求：文字和用量（一律要求回報花費 usage.cost）。步驟不直接呼叫，走 askChecked
-export async function chatFull(messages: ChatInput[], { signal, model: modelOption, temperature = 0, extra, fetchImpl = fetch as unknown as FetchLike, sleepImpl = sleep }: ChatOptions = {}): Promise<ChatResult> {
+export async function chatFull(
+  messages: ChatInput[],
+  {
+    signal,
+    model: modelOption,
+    temperature = 0,
+    extra,
+    fetchImpl = fetch as unknown as FetchLike,
+    sleepImpl = sleep,
+  }: ChatOptions = {},
+): Promise<ChatResult> {
   const key = process.env.OPENROUTER_API_KEY;
   const model = modelOption || modelName();
   if (!key) throw new ModelCallError('缺少 OPENROUTER_API_KEY：請在 .env 設定後重啟伺服器', 503);
@@ -111,7 +124,12 @@ export async function chatFull(messages: ChatInput[], { signal, model: modelOpti
   for (let attempt = 0; attempt < 5; attempt++) {
     let res: Awaited<ReturnType<FetchLike>>;
     try {
-      res = await fetchImpl(ENDPOINT, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body, signal });
+      res = await fetchImpl(ENDPOINT, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        body,
+        signal,
+      });
     } catch (e) {
       if (signal?.aborted) throw new ModelCallError('已取消');
       lastErr = new ModelCallError(`無法連到 OpenRouter：${(e as Error).message}`);
@@ -123,7 +141,9 @@ export async function chatFull(messages: ChatInput[], { signal, model: modelOpti
       const content = j.choices?.[0]?.message?.content;
       if (typeof content !== 'string') {
         const ch = j.choices?.[0];
-        const why = j.error ? JSON.stringify(j.error).slice(0, 200) : `finish_reason=${ch?.finish_reason}，輸出 ${j.usage?.completion_tokens ?? '?'} token（其中推理 ${j.usage?.completion_tokens_details?.reasoning_tokens ?? '?'}）`;
+        const why = j.error
+          ? JSON.stringify(j.error).slice(0, 200)
+          : `finish_reason=${ch?.finish_reason}，輸出 ${j.usage?.completion_tokens ?? '?'} token（其中推理 ${j.usage?.completion_tokens_details?.reasoning_tokens ?? '?'}）`;
         throw new ModelCallError(`模型沒有回傳內容：${why}`);
       }
       return { content, usage: j.usage ?? {} };
@@ -174,7 +194,22 @@ export const FIX_PROMPT = '這個回答有問題，請修正後重新輸出完�
  * 模型的錯答案和問題一起送回去（最多 retries 次）。請求本身失敗（金鑰、網路、流量限制、取消）是 ModelCallError，
  * 直接丟出去，不當成錯答案重問。各步驟自己決定答案最後還是不通過時怎麼辦
  */
-export async function askChecked<T>({ messages, check, retries = 1, signal, model, request }: { messages: ChatInput[]; check: (json: any, content: string) => Checked<T>; retries?: number; signal?: AbortSignal; model?: string; request?: Pick<CallOptions, 'temperature' | 'extra'> }): Promise<Asked<T>> { // eslint-disable-line @typescript-eslint/no-explicit-any
+export async function askChecked<T>({
+  messages,
+  check,
+  retries = 1,
+  signal,
+  model,
+  request,
+}: {
+  messages: ChatInput[];
+  check: (json: any, content: string) => Checked<T>;
+  retries?: number;
+  signal?: AbortSignal;
+  model?: string;
+  request?: Pick<CallOptions, 'temperature' | 'extra'>;
+}): Promise<Asked<T>> {
+  // eslint-disable-line @typescript-eslint/no-explicit-any
   let send = messages;
   let value: T | null = null;
   let errors = ['沒有回答'];
@@ -202,7 +237,11 @@ export async function askChecked<T>({ messages, check, retries = 1, signal, mode
       }
     }
     if (!errors.length) break;
-    send = [...messages, { role: 'assistant', content }, { role: 'user', content: `${FIX_PROMPT}\n${errors.slice(0, 40).join('\n')}` }];
+    send = [
+      ...messages,
+      { role: 'assistant', content },
+      { role: 'user', content: `${FIX_PROMPT}\n${errors.slice(0, 40).join('\n')}` },
+    ];
   }
   return { value, errors, requests, cost };
 }

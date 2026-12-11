@@ -89,8 +89,11 @@ test('text the video does not contain keeps interpolated times and does not shif
   const cloudStart = cloud.chars.findIndex((c, i) => c.ch === '接' && cloud.chars[i + 1].ch === '下') * 0.1;
   assert.ok(near(afterCue.start, cloudStart, 1e-6), `${afterCue.start} vs ${cloudStart}`);
   const extraCue = cues.find((c) => c.text.startsWith('這一段'))!;
-  assert.ok(extraCue.start >= cloud.chars.findIndex((c) => c.ch === '形') * 0.1 && extraCue.end <= afterCue.start + 1e-9);
-  for (let i = 1; i < cues.length; i++) assert.ok(cues[i].start >= cues[i - 1].start && cues[i - 1].end <= cues[i].start + 1e-9);
+  assert.ok(
+    extraCue.start >= cloud.chars.findIndex((c) => c.ch === '形') * 0.1 && extraCue.end <= afterCue.start + 1e-9,
+  );
+  for (let i = 1; i < cues.length; i++)
+    assert.ok(cues[i].start >= cues[i - 1].start && cues[i - 1].end <= cues[i].start + 1e-9);
 });
 
 test('normalizeMarks turns half-width marks after Chinese into full-width ones and leaves numbers alone', () => {
@@ -99,7 +102,9 @@ test('normalizeMarks turns half-width marks after Chinese into full-width ones a
 });
 
 test('a real excerpt of the debate: the reference text and marks are kept, the times follow the speech', () => {
-  const fx: { reference: string; cloud: { ch: string; start: number; end: number; mark: string }[] } = JSON.parse(readFileSync(new URL('../../fixtures/debate-excerpt.json', import.meta.url), 'utf8'));
+  const fx: { reference: string; cloud: { ch: string; start: number; end: number; mark: string }[] } = JSON.parse(
+    readFileSync(new URL('../../fixtures/debate-excerpt.json', import.meta.url), 'utf8'),
+  );
   const ref = parseReference(fx.reference);
   const { cues, via } = mergeSources(ref, { chars: fx.cloud, breaks: new Set<number>() });
   assert.equal(via, 'cloud+reference');
@@ -125,15 +130,35 @@ test('buildTranscript reports its phases: chunks while transcribing, then align 
   const path = (await import('node:path')).default;
   const pcm = Buffer.alloc(8 * 32000);
   const h = Buffer.alloc(44);
-  h.write('RIFF', 0); h.writeUInt32LE(36 + pcm.length, 4); h.write('WAVE', 8); h.write('fmt ', 12); h.writeUInt32LE(16, 16);
-  h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(16000, 24); h.writeUInt32LE(32000, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34);
-  h.write('data', 36); h.writeUInt32LE(pcm.length, 40);
+  h.write('RIFF', 0);
+  h.writeUInt32LE(36 + pcm.length, 4);
+  h.write('WAVE', 8);
+  h.write('fmt ', 12);
+  h.writeUInt32LE(16, 16);
+  h.writeUInt16LE(1, 20);
+  h.writeUInt16LE(1, 22);
+  h.writeUInt32LE(16000, 24);
+  h.writeUInt32LE(32000, 28);
+  h.writeUInt16LE(2, 32);
+  h.writeUInt16LE(16, 34);
+  h.write('data', 36);
+  h.writeUInt32LE(pcm.length, 40);
   const wav = path.join(mkdtempSync(path.join(tmpdir(), 'debate-phases-')), 'a.wav');
   writeFileSync(wav, Buffer.concat([h, pcm]));
-  const request = async () => ({ text: '各位观众，大家好。', words: [...'各位观众大家好'].map((word, i) => ({ word, start: i * 0.2, end: i * 0.2 + 0.18 })) });
+  const request = async () => ({
+    text: '各位观众，大家好。',
+    words: [...'各位观众大家好'].map((word, i) => ({ word, start: i * 0.2, end: i * 0.2 + 0.18 })),
+  });
   const run = async (reference: string) => {
     const stages: (string | undefined)[] = [];
-    const r = await buildTranscript({ url: 'https://youtu.be/abcdefghijk', reference, download: async () => wav, request, getMeta: async () => null, onProgress: (p) => stages.push(p.stage) });
+    const r = await buildTranscript({
+      url: 'https://youtu.be/abcdefghijk',
+      reference,
+      download: async () => wav,
+      request,
+      getMeta: async () => null,
+      onProgress: (p) => stages.push(p.stage),
+    });
     return { r, stages };
   };
   const cloudOnly = await run('');

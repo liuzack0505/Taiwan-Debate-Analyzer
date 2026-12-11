@@ -70,7 +70,17 @@ export class Results {
     return this.labels.size > 0 && this.sentences.filter((s) => ids.has(s.speaker)).every((s) => this.labels.has(s.id));
   });
   /** 現在會送出的句子和做摘要時不一樣的候選人（手動改了類別）：摘要可能過時 */
-  summaryStale = $derived.by(() => staleCandidates(this.summary, policyInputs({ sentences: this.sentences, labels: this.viewLabels, overrides: this.overrides, candidates: this.#host.candidates() })));
+  summaryStale = $derived.by(() =>
+    staleCandidates(
+      this.summary,
+      policyInputs({
+        sentences: this.sentences,
+        labels: this.viewLabels,
+        overrides: this.overrides,
+        candidates: this.#host.candidates(),
+      }),
+    ),
+  );
 
   /** 有效類別：使用者改的優先，不然是模型的 */
   eff = (id: string): string | undefined => this.overrides.get(id) ?? this.labels.get(id)?.function;
@@ -137,6 +147,10 @@ export class Results {
 
   #queue(): void {
     const runId = this.#host.runId();
-    if (runId && this.labels.size) this.#corrections.schedule(runId, { overrides: [...this.overrides.entries()], edits: Object.fromEntries(this.edits) });
+    if (runId && this.labels.size)
+      this.#corrections.schedule(runId, {
+        overrides: [...this.overrides.entries()],
+        edits: Object.fromEntries(this.edits),
+      });
   }
 }

@@ -37,6 +37,8 @@ export class RowDrag {
     e.preventDefault();
     this.#onMove(i, to);
     const handle = e.currentTarget as HTMLElement;
-    queueMicrotask(() => requestAnimationFrame(() => handle.closest('.pre-rows')?.querySelectorAll<HTMLElement>('.cbadge')[to]?.focus()));
+    queueMicrotask(() =>
+      requestAnimationFrame(() => handle.closest('.pre-rows')?.querySelectorAll<HTMLElement>('.cbadge')[to]?.focus()),
+    );
   };
 }

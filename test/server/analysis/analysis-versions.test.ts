@@ -21,7 +21,11 @@ const fake = createServer((req, res) => {
     if (questions.sentence_end || questions.punctuation) endCalls++;
     classifyBodies.push(state);
     const answers: Record<string, unknown> = {};
-    for (const [k, q] of Object.entries(questions as Record<string, { type: string; criteria: Record<string, string> }>)) answers[k] = q.type === 'noul' ? { noul: 0.1 } : { choice: Object.keys(q.criteria)[0], confidence: 0.9, probabilities: {} };
+    for (const [k, q] of Object.entries(
+      questions as Record<string, { type: string; criteria: Record<string, string> }>,
+    ))
+      answers[k] =
+        q.type === 'noul' ? { noul: 0.1 } : { choice: Object.keys(q.criteria)[0], confidence: 0.9, probabilities: {} };
     res.end(JSON.stringify({ usage: { input_tokens: 20 }, answers }));
   });
 });
@@ -46,9 +50,17 @@ type Candidate = import('#lib/definition/type/speaker.ts').Candidate;
 const { buildItems, startAnalysis } = await import('#lib/server/analysis/analysis-job.ts');
 const { cancelJob } = await import('#lib/server/stage-jobs.ts');
 const cancelAnalysis = (id: string) => cancelJob(id, 'analysis');
-const sample = JSON.parse(readFileSync(new URL('../../../static/sample.json', import.meta.url), 'utf8')) as { cues: Cue[]; candidates: { name: string; number?: number | null }[]; speakers: string[] };
-const truth: string[] = JSON.parse(readFileSync(new URL('../../../scripts/sample-truth.json', import.meta.url), 'utf8'));
-const candidates = sample.candidates.map((c, i): Candidate => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
+const sample = JSON.parse(readFileSync(new URL('../../../static/sample.json', import.meta.url), 'utf8')) as {
+  cues: Cue[];
+  candidates: { name: string; number?: number | null }[];
+  speakers: string[];
+};
+const truth: string[] = JSON.parse(
+  readFileSync(new URL('../../../scripts/sample-truth.json', import.meta.url), 'utf8'),
+);
+const candidates = sample.candidates.map(
+  (c, i): Candidate => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }),
+);
 const transcript = { cues: sample.cues };
 const speakers = speakersFile({ candidates, speakers: truth });
 
@@ -86,21 +98,33 @@ test('a new analysis uses units 4, saves the grouping, and never asks Jev where 
   assert.equal(g.analysis.labels.length, again.items.length);
   assert.equal(g.analysis.fingerprint, again.fingerprint);
   // 重建兩次（瀏覽器和伺服器各一次）得到一樣的單位，分類請求帶著前後的單位
-  assert.deepEqual(buildItems({ transcript, speakers, groups: g.analysis.groups }).sents.map((s) => [s.id, s.text]), again.sents.map((s) => [s.id, s.text]));
-  assert.deepEqual(again.sents.map((s) => s.text), buildItems({ transcript, speakers }).sents.map((s) => s.text)); // 退回時和句子一樣
+  assert.deepEqual(
+    buildItems({ transcript, speakers, groups: g.analysis.groups }).sents.map((s) => [s.id, s.text]),
+    again.sents.map((s) => [s.id, s.text]),
+  );
+  assert.deepEqual(
+    again.sents.map((s) => s.text),
+    buildItems({ transcript, speakers }).sents.map((s) => s.text),
+  ); // 退回時和句子一樣
   const classifyOnly = classifyBodies.filter((b) => 'context_before' in b); // 後面幾個階段的請求沒有前後文
   assert.ok(classifyOnly.length > 0);
   assert.ok(classifyOnly.every((b) => Array.isArray(b.context_after) && b.context_after.length <= 2));
   assert.ok(classifyOnly.some((b) => b.context_after.length === 2));
   assert.equal(g.run.stages.analysis.progress, undefined);
   // 每個單位都在強標點結束（沒有標點的最後一個除外）或換講者
-  assert.ok(again.sents.slice(0, -1).every((s, i) => /[。？！]$/.test(s.text) || again.sents[i + 1].speaker !== s.speaker));
+  assert.ok(
+    again.sents.slice(0, -1).every((s, i) => /[。？！]$/.test(s.text) || again.sents[i + 1].speaker !== s.speaker),
+  );
 });
 
 test('continuing a cancelled units-4 analysis keeps units 4 and the same units', async () => {
   const id = await readyRun();
   await startAnalysis(id);
-  await waitFor(id, (g) => g.run.stages.analysis.progress?.phase === 'classify' && g.run.stages.analysis.progress!.done! > 0, 'first batch');
+  await waitFor(
+    id,
+    (g) => g.run.stages.analysis.progress?.phase === 'classify' && g.run.stages.analysis.progress!.done! > 0,
+    'first batch',
+  );
   cancelAnalysis(id);
   const mid = await waitFor(id, status('failed'), 'cancelled');
   assert.equal(mid.analysis.complete, false);
@@ -114,8 +138,11 @@ test('continuing a cancelled units-4 analysis keeps units 4 and the same units',
 test('a transcript without sentence punctuation cannot start a new analysis', async () => {
   const plain = { cues: sample.cues.map((c) => ({ ...c, text: c.text.replace(/[。，？！、；：]/g, '') })) };
   const id = await readyRun(plain);
-  await assert.rejects(startAnalysis(id), (e: Error & { status?: number }) => e.status === 409 && /沒有標點.*來源/.test(e.message));
-  assert.equal((full(await runs.getRun(id))).run.stages.analysis.status, 'pending');
+  await assert.rejects(
+    startAnalysis(id),
+    (e: Error & { status?: number }) => e.status === 409 && /沒有標點.*來源/.test(e.message),
+  );
+  assert.equal(full(await runs.getRun(id)).run.stages.analysis.status, 'pending');
 });
 
 test('with a language model, turns are split once; a continued analysis reuses the saved grouping and asks no more', async () => {
@@ -138,14 +165,21 @@ test('with a language model, turns are split once; a continued analysis reuses t
   try {
     const id = await readyRun();
     await startAnalysis(id);
-    await waitFor(id, (g) => g.run.stages.analysis.progress?.phase === 'classify' && g.run.stages.analysis.progress!.done! > 0, 'first batch');
+    await waitFor(
+      id,
+      (g) => g.run.stages.analysis.progress?.phase === 'classify' && g.run.stages.analysis.progress!.done! > 0,
+      'first batch',
+    );
     cancelAnalysis(id);
     const mid = await waitFor(id, status('failed'), 'cancelled');
     const asked = calls;
     assert.ok(asked > 0);
     assert.equal(mid.analysis.split!.fallback, 0);
     const units = buildItems({ transcript, speakers, groups: mid.analysis.groups });
-    assert.notDeepEqual(units.sents.map((s) => s.text), buildItems({ transcript, speakers }).sents.map((s) => s.text)); // 用的是模型的分組，不是句子
+    assert.notDeepEqual(
+      units.sents.map((s) => s.text),
+      buildItems({ transcript, speakers }).sents.map((s) => s.text),
+    ); // 用的是模型的分組，不是句子
     await startAnalysis(id, { mode: 'continue' });
     const g = await waitFor(id, status('done'), 'done after continue');
     assert.equal(calls, asked); // 接續不再切
@@ -160,7 +194,6 @@ test('with a language model, turns are split once; a continued analysis reuses t
   }
 });
 
-
 test('a running analysis keeps the settings it started with and saves them; the next analysis uses the saved settings page values', async () => {
   const id = await readyRun();
   classifyBodies = [];
@@ -170,7 +203,10 @@ test('a running analysis keeps the settings it started with and saves them; the 
   const g = await waitFor(id, (x) => x.run.stages.analysis.status === 'done', 'done');
   assert.equal(g.analysis.settings.contextBefore, 1);
   assert.equal(g.analysis.settings.batch, 10);
-  assert.ok(classifyBodies.every((b) => (b.context_before ?? []).length <= 1), 'every request used one sentence of context');
+  assert.ok(
+    classifyBodies.every((b) => (b.context_before ?? []).length <= 1),
+    'every request used one sentence of context',
+  );
   classifyBodies = [];
   await startAnalysis(id, { mode: 'restart' });
   const g2 = await waitFor(id, (x) => x.run.stages.analysis.status === 'done', 'done again');
@@ -186,9 +222,14 @@ test('the merge length is kept with the units: a changed setting does not change
   assert.equal(g.units.minUnitChars, 10);
   assert.equal(g.analysis.settings.minUnitChars, 10);
   const { unitsAsAnalysed } = await import('#lib/rule/saved-run.ts');
-  const ids = (minChars: number) => buildItems({ transcript, speakers, groups: g.analysis.groups, minChars }).sents.map((u) => u.id + u.text);
+  const ids = (minChars: number) =>
+    buildItems({ transcript, speakers, groups: g.analysis.groups, minChars }).sents.map((u) => u.id + u.text);
   process.env.MIN_UNIT_CHARS = '30';
-  assert.deepEqual(unitsAsAnalysed(g).map((u) => u.id + u.text), ids(10), 'rebuilt with the saved value, not the new setting');
+  assert.deepEqual(
+    unitsAsAnalysed(g).map((u) => u.id + u.text),
+    ids(10),
+    'rebuilt with the saved value, not the new setting',
+  );
   assert.notDeepEqual(ids(30), ids(10), 'the setting would change the units');
   delete process.env.MIN_UNIT_CHARS;
 });
@@ -204,7 +245,13 @@ test('the exchange pass: the first turn goes alone, then the others; the cost is
   const pointCalls: { input: string; tracks: string[][]; messages: number; last: string; extra: unknown }[] = [];
   let pointAnswer: (() => string) | null = null;
   routes.points = async (messages, opts) => {
-    pointCalls.push({ input: String(textOf(messages[1])), tracks: pointsAsk(messages as never), messages: messages.length, last: String(messages.at(-1)!.content), extra: opts.extra });
+    pointCalls.push({
+      input: String(textOf(messages[1])),
+      tracks: pointsAsk(messages as never),
+      messages: messages.length,
+      last: String(messages.at(-1)!.content),
+      extra: opts.extra,
+    });
     if (!pointAnswer) throw new ModelCallError('模型沒有回傳內容：finish_reason=length');
     return { content: pointAnswer(), usage: { cost: 0.01 } } as never;
   };
@@ -213,7 +260,8 @@ test('the exchange pass: the first turn goes alone, then the others; the cost is
   process.env.EXCHANGE_CONCURRENCY = '3';
   // 假的模型：每一輪有一個問題。兩個單位以上的輪次：第一個單位為第二個單位鋪陳，第二個單位是問題（兩個單位的討論線）；
   // 只有一個單位的輪次：那個單位是問題（一個單位的討論線，也送給模型）
-  const firstAsks = (_u: unknown, k: number, turn: { units: { from: number }[] }) => (turn.units.length === 1 ? { asks: true } : k === 0 ? { setup: turn.units[1].from } : k === 1 ? { asks: true } : {});
+  const firstAsks = (_u: unknown, k: number, turn: { units: { from: number }[] }) =>
+    turn.units.length === 1 ? { asks: true } : k === 0 ? { setup: turn.units[1].from } : k === 1 ? { asks: true } : {};
   try {
     let active = 0;
     let firstAlone = true;
@@ -241,9 +289,15 @@ test('the exchange pass: the first turn goes alone, then the others; the cost is
     const saved = new Map<string, unknown>(failed.analysis.links);
     const built = buildItems({ transcript, speakers, groups: failed.analysis.groups });
     const turns = links.exchangeIndex(built.sents, built.cues.length).turns;
-    assert.ok(turns.some((t) => !/^c\d+$/.test(t.speaker)), 'the turns of the moderator are sent too');
+    assert.ok(
+      turns.some((t) => !/^c\d+$/.test(t.speaker)),
+      'the turns of the moderator are sent too',
+    );
     const doneTurns = turns.filter((t) => t.units.every((u) => saved.has(u.id)));
-    assert.ok(doneTurns.length >= 1 && doneTurns.length < turns.length, `${doneTurns.length} of ${turns.length} turns saved`);
+    assert.ok(
+      doneTurns.length >= 1 && doneTurns.length < turns.length,
+      `${doneTurns.length} of ${turns.length} turns saved`,
+    );
 
     const again = fakeExchangeChat(firstAsks, 0.002);
     routes.links = again.fn;
@@ -258,29 +312,55 @@ test('the exchange pass: the first turn goes alone, then the others; the cost is
     const kept = built.sents.filter((u) => u.speaker !== 'trimmed');
     assert.equal(new Map(noPoints.analysis.links).size, kept.length);
     assert.equal(again.calls.length, turns.length - doneTurns.length); // 只送沒有連線的輪次
-    assert.deepEqual(new Set(again.calls.map((c) => c.units[0].from)), new Set(turns.filter((t) => !doneTurns.includes(t)).map((t) => t.units[0].from)));
+    assert.deepEqual(
+      new Set(again.calls.map((c) => c.units[0].from)),
+      new Set(turns.filter((t) => !doneTurns.includes(t)).map((t) => t.units[0].from)),
+    );
     // 再接續：找交鋒一輪都不再送，整理討論點的請求再送一次；模型只把第一條線放進討論點，其他的線各自是一個討論點，標題是第一個單位開頭的字
-    const tracks = exchangeView(built.sents, new Map<string, import('#lib/definition/type/unit.ts').UnitLink>(noPoints.analysis.links)).tracks();
+    const tracks = exchangeView(
+      built.sents,
+      new Map<string, import('#lib/definition/type/unit.ts').UnitLink>(noPoints.analysis.links),
+    ).tracks();
     assert.equal(tracks.length, turns.length); // 每一輪一條線
     const asked = tracks.filter((t) => t.length > 1);
-    assert.ok(asked.length > 1 && asked.length < tracks.length, `${asked.length} of ${tracks.length} tracks have two or more units`);
+    assert.ok(
+      asked.length > 1 && asked.length < tracks.length,
+      `${asked.length} of ${tracks.length} tracks have two or more units`,
+    );
     assert.deepEqual(pointCalls[0].tracks, tracks); // 全部的線都送，只有一個單位的線也送；每個單位帶它的編號
     pointAnswer = () => JSON.stringify({ points: [{ title: '第一件事', units: asked[0] }] });
     await startAnalysis(id, { mode: 'continue' });
     const g = await waitFor(id, status('done'), 'done after continue');
     assert.equal(pointCalls.length, 3); // 檢查沒過（有單位不在任何討論點裡）：重問一次
-    assert.deepEqual(pointCalls.map((c) => c.messages), [2, 2, 4]);
+    assert.deepEqual(
+      pointCalls.map((c) => c.messages),
+      [2, 2, 4],
+    );
     const leftOut = tracks.flat().filter((u) => !asked[0].includes(u)); // 一個單位的線的單位也在裡面
-    assert.equal(pointCalls[2].last, `這個回答有問題，請修正後重新輸出完整的 JSON：\n這些單位不在任何討論點裡：${leftOut.join('、')}`);
-    assert.deepEqual(g.analysis.points!.map((p: { units: string[] }) => p.units), tracks);
+    assert.equal(
+      pointCalls[2].last,
+      `這個回答有問題，請修正後重新輸出完整的 JSON：\n這些單位不在任何討論點裡：${leftOut.join('、')}`,
+    );
+    assert.deepEqual(
+      g.analysis.points!.map((p: { units: string[] }) => p.units),
+      tracks,
+    );
     const titled = g.analysis.points!.find((p: { units: string[] }) => p.units[0] === asked[0][0]);
     assert.deepEqual(titled, { id: `p${tracks.indexOf(asked[0]) + 1}`, title: '第一件事', units: asked[0] });
     const textOf = new Map(built.sents.map((u) => [u.id, u.text]));
-    assert.ok(g.analysis.points!.every((p: { title: string; units: string[] }) => p === titled || textOf.get(p.units[0])!.startsWith(p.title.replace(/…$/, ''))));
+    assert.ok(
+      g.analysis.points!.every(
+        (p: { title: string; units: string[] }) =>
+          p === titled || textOf.get(p.units[0])!.startsWith(p.title.replace(/…$/, '')),
+      ),
+    );
     assert.equal(again.calls.length, turns.length - doneTurns.length);
     for (const gone of ['judgments', 'reactions']) assert.equal(gone in g.analysis, false, gone);
     assert.equal(g.analysis.meta.exchangeModel, 'anthropic/claude-haiku-5.5');
-    assert.ok(Math.abs(g.analysis.meta.modelCost - 0.002 * (good.calls.length + again.calls.length) - 0.02) < 1e-9, `cost ${g.analysis.meta.modelCost}`); // 找交鋒的請求加上整理討論點的兩個請求（失敗的那一個沒有花費）
+    assert.ok(
+      Math.abs(g.analysis.meta.modelCost - 0.002 * (good.calls.length + again.calls.length) - 0.02) < 1e-9,
+      `cost ${g.analysis.meta.modelCost}`,
+    ); // 找交鋒的請求加上整理討論點的兩個請求（失敗的那一個沒有花費）
     for (const gone of ['roles', 'replies', 'hostActs']) assert.equal(gone in g.analysis, false);
   } finally {
     routes.links = realLinks;

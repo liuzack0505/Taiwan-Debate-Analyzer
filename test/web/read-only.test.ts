@@ -14,8 +14,16 @@ import type { Candidate } from '#lib/definition/type/speaker.ts';
 import type { Label } from '#lib/definition/type/unit.ts';
 
 // 一筆「存好的」分析：範例資料的逐字稿和講者，每句都有標記結果
-const sample = JSON.parse(readFileSync(path.join(process.cwd(), 'static/sample.json'), 'utf8')) as { cues: Cue[]; candidates: { name: string; number?: number }[]; speakers: string[] };
-const candidates: Candidate[] = sample.candidates.map((c, i) => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
+const sample = JSON.parse(readFileSync(path.join(process.cwd(), 'static/sample.json'), 'utf8')) as {
+  cues: Cue[];
+  candidates: { name: string; number?: number }[];
+  speakers: string[];
+};
+const candidates: Candidate[] = sample.candidates.map((c, i) => ({
+  id: `c${i + 1}`,
+  number: c.number ?? null,
+  name: c.name,
+}));
 const sentences = buildSentences(sample.cues, sample.speakers, { version: 3 });
 const fns = ['acclaim', 'attack', 'defense', 'other'];
 const labels = new Map<string, Label>(
@@ -23,8 +31,19 @@ const labels = new Map<string, Label>(
     .filter((s) => s.speaker.startsWith('c'))
     .map((s, k) => [
       s.id,
-      { id: s.id, function: fns[k % 4], functionConfidence: k % 5 === 0 ? 0.4 : 0.9, functionProbs: {}, topic: 'policy', topicConfidence: 0.9, target: k % 4 === 1 ? 'c2' : 'none', targetConfidence: 0.9, defenseType: k % 4 === 2 ? 'denial' : 'not_defense', defenseConfidence: 0.9 },
-    ])
+      {
+        id: s.id,
+        function: fns[k % 4],
+        functionConfidence: k % 5 === 0 ? 0.4 : 0.9,
+        functionProbs: {},
+        topic: 'policy',
+        topicConfidence: 0.9,
+        target: k % 4 === 1 ? 'c2' : 'none',
+        targetConfidence: 0.9,
+        defenseType: k % 4 === 2 ? 'denial' : 'not_defense',
+        defenseConfidence: 0.9,
+      },
+    ]),
 );
 const overrides = new Map([[sentences.find((s) => labels.has(s.id))!.id, 'other']]);
 const eff = (id: string) => overrides.get(id) ?? labels.get(id)?.function;
@@ -58,7 +77,15 @@ test('Transcript read-only: no turn menu, no removable or draggable banners; cli
   const picks: number[] = [];
   const c = mount(Transcript, {
     target,
-    props: { cues: sample.cues, speakers: sample.speakers, turnMarks: marksFromSpeakers(sample.speakers), who, editable: false, onSeek: (i: number) => seeks.push(i), onPick: (i: number) => picks.push(i) },
+    props: {
+      cues: sample.cues,
+      speakers: sample.speakers,
+      turnMarks: marksFromSpeakers(sample.speakers),
+      who,
+      editable: false,
+      onSeek: (i: number) => seeks.push(i),
+      onPick: (i: number) => picks.push(i),
+    },
   });
   flushSync();
   expect(target.querySelectorAll('#transcript .line').length).toBe(sample.cues.length);
@@ -88,7 +115,10 @@ test('Stats read-only: composition and who attacks whom (with its detail panel) 
 });
 
 test('SentenceList read-only: categories are shown as text, not as selects; filters still work', () => {
-  const c = mount(SentenceList, { target, props: { sentences, labels, eff, cands, who, L, editable: false, pageSize: 1000 } });
+  const c = mount(SentenceList, {
+    target,
+    props: { sentences, labels, eff, cands, who, L, editable: false, pageSize: 1000 },
+  });
   flushSync();
   const rows = target.querySelectorAll('#sentence-list tbody tr[data-sentence]');
   expect(rows.length).toBe(labels.size);
@@ -106,14 +136,20 @@ test('SentenceList read-only: categories are shown as text, not as selects; filt
 });
 
 test('the editable SentenceList does render the override selects (the flag is what turns them off)', () => {
-  const c = mount(SentenceList, { target, props: { sentences, labels, eff, cands, who, L, editable: true, pageSize: 1000 } });
+  const c = mount(SentenceList, {
+    target,
+    props: { sentences, labels, eff, cands, who, L, editable: true, pageSize: 1000 },
+  });
   flushSync();
   expect(target.querySelectorAll('select.fn-select').length).toBe(labels.size);
   unmount(c);
 });
 
 test('SentenceList shows a page of rows at a time and "顯示更多" adds the next page', () => {
-  const c = mount(SentenceList, { target, props: { sentences, labels, eff, cands, who, L, editable: false, pageSize: 5 } });
+  const c = mount(SentenceList, {
+    target,
+    props: { sentences, labels, eff, cands, who, L, editable: false, pageSize: 5 },
+  });
   flushSync();
   expect(target.querySelectorAll('#sentence-list tbody tr[data-sentence]').length).toBe(5);
   expect(target.querySelector('#sentence-count')!.textContent).toBe(`顯示 5 / ${labels.size} 句`);

@@ -24,7 +24,8 @@ export interface UnitsFile {
   modelCost?: number;
 }
 
-export const turnKey = (t: { speaker: SpeakerId; cues?: number[]; from?: number; to?: number }) => (t.cues ? `${t.speaker}:${t.cues[0]}:${t.cues.at(-1)}` : `${t.speaker}:${t.from}:${t.to}`);
+export const turnKey = (t: { speaker: SpeakerId; cues?: number[]; from?: number; to?: number }) =>
+  t.cues ? `${t.speaker}:${t.cues[0]}:${t.cues.at(-1)}` : `${t.speaker}:${t.from}:${t.to}`;
 
 /** 每一輪對上的單位（沒有就是 undefined） */
 export function unitsOf(file: UnitsFile | null | undefined, turns: SplitTurn[]): (UnitTurn | undefined)[] {
@@ -57,13 +58,23 @@ export interface UnitPlan {
 }
 
 /** sc：略過的 cue 已經標成 'trimmed' 的講者（speakerCues）；file：units.json；setting：設定頁現在的字數 */
-export function unitPlan(sc: { cues: Cue[]; who: SpeakerId[] }, file: UnitsFile | null | undefined, setting: number): UnitPlan {
+export function unitPlan(
+  sc: { cues: Cue[]; who: SpeakerId[] },
+  file: UnitsFile | null | undefined,
+  setting: number,
+): UnitPlan {
   const minChars = unitsMinChars(file, setting);
   const turns = splitTurns(sc.cues, sc.who, minChars);
   const have = unitsOf(file, turns);
   const complete = turns.length > 0 && have.every(Boolean);
   const groups = complete ? have.flatMap((u) => u!.starts) : null;
-  const units = turns.length ? buildSentences(sc.cues, sc.who, { version: 4, groups: turns.flatMap((t, k) => have[k]?.starts ?? t.sentenceStarts), minChars }) : [];
+  const units = turns.length
+    ? buildSentences(sc.cues, sc.who, {
+        version: 4,
+        groups: turns.flatMap((t, k) => have[k]?.starts ?? t.sentenceStarts),
+        minChars,
+      })
+    : [];
   const multi = (k: number) => turns[k].cues.length > 1;
   return {
     minChars,

@@ -121,7 +121,10 @@ export interface StageFiles {
 export type SavedRun = { run: Run; reference: string | null } & { [S in StageName]: StageFiles[S] | null };
 
 /** 略過的 cue 加上標記，每個 cue 的講者（略過的一律是 'trimmed'：不是候選人，不會被分類） */
-export function speakerCues(transcript: Pick<TranscriptFile, 'cues'>, speakers: Pick<SpeakersFile, 'speakers' | 'segments'>): { cues: Cue[]; who: SpeakerId[] } {
+export function speakerCues(
+  transcript: Pick<TranscriptFile, 'cues'>,
+  speakers: Pick<SpeakersFile, 'speakers' | 'segments'>,
+): { cues: Cue[]; who: SpeakerId[] } {
   const cues = markTrimmed(transcript.cues, speakers.segments || []);
   const who = speakers.speakers.map((sp, i) => (cues[i]?.trimmed ? 'trimmed' : sp));
   return { cues, who };
@@ -129,18 +132,36 @@ export function speakerCues(transcript: Pick<TranscriptFile, 'cues'>, speakers: 
 
 /** 一份分析的單位（第 4 版）：groups 是每個單位開頭的 cue 編號，minChars 是短句併入鄰句的字數。
  *  分析開始時（還沒有存好的分析）和讀存好的分析（unitsAsAnalysed）都用這一支 */
-export function analysedUnits({ cues, who, groups, minChars }: { cues: Cue[]; who: SpeakerId[]; groups?: number[]; minChars?: number }): Sentence[] {
+export function analysedUnits({
+  cues,
+  who,
+  groups,
+  minChars,
+}: {
+  cues: Cue[];
+  who: SpeakerId[];
+  groups?: number[];
+  minChars?: number;
+}): Sentence[] {
   return buildSentences(cues, who, { version: CURRENT_UNITS, groups, minChars });
 }
 
 /** 存好的分析的單位：和分析分類時的一模一樣（編號、講者、文字） */
-export function unitsAsAnalysed(saved: { transcript: Pick<TranscriptFile, 'cues'>; speakers: Pick<SpeakersFile, 'speakers' | 'segments'>; analysis: Pick<AnalysisFile, 'groups' | 'settings'> }): Sentence[] {
+export function unitsAsAnalysed(saved: {
+  transcript: Pick<TranscriptFile, 'cues'>;
+  speakers: Pick<SpeakersFile, 'speakers' | 'segments'>;
+  analysis: Pick<AnalysisFile, 'groups' | 'settings'>;
+}): Sentence[] {
   const { cues, who } = speakerCues(saved.transcript, saved.speakers);
   return analysedUnits({ cues, who, groups: saved.analysis.groups, minChars: saved.analysis.settings.minUnitChars });
 }
 
 /** 使用者改過之後的分類：labels 套上改的細節，fn 是單位的有效類別（改過的類別優先） */
-export function effectiveLabels(a: { labels: Iterable<[string, Label]>; overrides?: Iterable<[string, string]> | null; edits?: Record<string, LabelEdit> | null }): { labels: Map<string, Label>; overrides: Map<string, string>; fn: (id: string) => string | undefined } {
+export function effectiveLabels(a: {
+  labels: Iterable<[string, Label]>;
+  overrides?: Iterable<[string, string]> | null;
+  edits?: Record<string, LabelEdit> | null;
+}): { labels: Map<string, Label>; overrides: Map<string, string>; fn: (id: string) => string | undefined } {
   const labels = withEdits(a.labels, a.edits);
   const overrides = new Map(a.overrides ?? []);
   return { labels, overrides, fn: (id) => overrides.get(id) ?? labels.get(id)?.function };
@@ -151,6 +172,13 @@ export type AnalysedRun = SavedRun & { transcript: TranscriptFile; speakers: Spe
 /** 分析做完、而且是完整的（摘要和發佈只接受這種）；不然是 null */
 export function analysedRun(saved: SavedRun): AnalysedRun | null {
   const a = saved.analysis;
-  if (saved.run.stages.analysis?.status !== 'done' || !a || a.complete === false || !saved.transcript || !saved.speakers) return null;
+  if (
+    saved.run.stages.analysis?.status !== 'done' ||
+    !a ||
+    a.complete === false ||
+    !saved.transcript ||
+    !saved.speakers
+  )
+    return null;
   return saved as AnalysedRun;
 }

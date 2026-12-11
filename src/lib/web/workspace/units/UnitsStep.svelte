@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { getApp } from "../../context.ts";
-  import { fmtTime } from "#lib/rule/segment.ts";
-  import { formatEstimate, unitSplitEstimate } from "../../estimates.ts";
-  import StepHead from "../frame/StepHead.svelte";
-  import StepProgress from "../frame/StepProgress.svelte";
-  import { SvelteSet } from "svelte/reactivity";
+  import { getApp } from '../../context.ts';
+  import { fmtTime } from '#lib/rule/segment.ts';
+  import { formatEstimate, unitSplitEstimate } from '../../estimates.ts';
+  import StepHead from '../frame/StepHead.svelte';
+  import StepProgress from '../frame/StepProgress.svelte';
+  import { SvelteSet } from 'svelte/reactivity';
   const app = getApp();
   const job = app.jobs.units;
 
@@ -24,9 +24,7 @@
       units: plan.units.filter((u) => u.cue >= t.cues[0] && u.cue <= t.cues.at(-1)!),
     })),
   );
-  let unitCount = $derived(
-    rows.filter((r) => r.split).reduce((n, r) => n + r.units.length, 0),
-  );
+  let unitCount = $derived(rows.filter((r) => r.split).reduce((n, r) => n + r.units.length, 0));
   let missing = $derived(rows.filter((r) => !r.split).length);
   // 展開的輪次（用這一輪第一句的編號記）。只有一個短單位的輪次本來就只有一行，不用收起
   const opened = new SvelteSet<number>();
@@ -43,14 +41,13 @@
   }
   let fallbacks = $derived(plan.fallback);
   // 粗估：還沒切的輪次，和全部重切
-  const charsOf = (list: typeof rows) => list.reduce((n, r) => n + r.turn.cues.reduce((m, c) => m + (app.assignment.cues[c]?.text.length ?? 0), 0), 0);
-  let missingEst = $derived(unitSplitEstimate(charsOf(rows.filter((r) => !r.split)), missing, app.config?.units?.model));
-  let allEst = $derived(unitSplitEstimate(charsOf(rows), rows.length, app.config?.units?.model));
-  let canStart = $derived(
-    !app.busy &&
-      app.assignment.unknownMarks === 0 &&
-      turns.length > 0,
+  const charsOf = (list: typeof rows) =>
+    list.reduce((n, r) => n + r.turn.cues.reduce((m, c) => m + (app.assignment.cues[c]?.text.length ?? 0), 0), 0);
+  let missingEst = $derived(
+    unitSplitEstimate(charsOf(rows.filter((r) => !r.split)), missing, app.config?.units?.model),
   );
+  let allEst = $derived(unitSplitEstimate(charsOf(rows), rows.length, app.config?.units?.model));
+  let canStart = $derived(!app.busy && app.assignment.unknownMarks === 0 && turns.length > 0);
 </script>
 
 <section class="step" id="step-units">

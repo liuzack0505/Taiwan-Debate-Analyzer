@@ -17,7 +17,7 @@ export function basicAnswer(messages: ChatInput[]): string | null {
       let from: number | null = null;
       lines.forEach((l, k) => {
         from ??= l.id;
-        if (/[。？！?!]$/.test(l.text) || k === lines.length - 1) (units.push([from, l.id]), (from = null));
+        if (/[。？！?!]$/.test(l.text) || k === lines.length - 1) units.push([from, l.id]), (from = null);
       });
       return JSON.stringify({ units });
     }
@@ -26,7 +26,9 @@ export function basicAnswer(messages: ChatInput[]): string | null {
       return JSON.stringify({ turns: n.map((x) => ({ n: x, speaker: null, kind: null })) }); // 都不知道是誰
     }
     case 'links':
-      return JSON.stringify({ units: turnAsk(messages).units.map((u) => ({ ...u, replies: [], asks: false, setup: null })) }); // 都沒有連線
+      return JSON.stringify({
+        units: turnAsk(messages).units.map((u) => ({ ...u, replies: [], asks: false, setup: null })),
+      }); // 都沒有連線
     case 'recheck':
       return JSON.stringify({ items: [] }); // 都不改（留著 Jev 的答案）
     case 'points':
@@ -37,4 +39,5 @@ export function basicAnswer(messages: ChatInput[]): string | null {
 }
 
 /** 包成 OpenRouter 的回應 */
-export const openRouterReply = (content: string, cost = 0) => JSON.stringify({ choices: [{ message: { content } }], usage: { cost } });
+export const openRouterReply = (content: string, cost = 0) =>
+  JSON.stringify({ choices: [{ message: { content } }], usage: { cost } });

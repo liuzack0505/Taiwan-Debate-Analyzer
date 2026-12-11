@@ -20,13 +20,19 @@
     column: HTMLElement | null;
   } = $props();
 
-  let shown = $derived(replied.flatMap((r) => (byId.get(r.id) ? [{ ...r, unit: byId.get(r.id)!, segs: markSpans(byId.get(r.id)!.text, r.spans) }] : [])));
+  let shown = $derived(
+    replied.flatMap((r) =>
+      byId.get(r.id) ? [{ ...r, unit: byId.get(r.id)!, segs: markSpans(byId.get(r.id)!.text, r.spans) }] : [],
+    ),
+  );
   // 捲到第一個標出來的地方（上面留一點）；這一欄沒有自己捲（手機的抽屜）就不動
   $effect(() => {
     void shown;
     if (!column || column.scrollHeight <= column.clientHeight) return;
     const mark = column.querySelector<HTMLElement>('#replied-units mark');
-    column.scrollTop = mark ? Math.max(0, mark.getBoundingClientRect().top - column.getBoundingClientRect().top + column.scrollTop - 48) : 0;
+    column.scrollTop = mark
+      ? Math.max(0, mark.getBoundingClientRect().top - column.getBoundingClientRect().top + column.scrollTop - 48)
+      : 0;
   });
   const nameOf = (id: string) => who(id).displayName;
 </script>

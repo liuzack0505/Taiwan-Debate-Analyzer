@@ -39,7 +39,12 @@ export function zoomAt(view: View, p: { x: number; y: number }, factor: number, 
 }
 
 /** 把一塊內容移到視窗中間；縮放至少 minK（看得清楚字），不超過 limits.max */
-export function centerOn(view: View, r: Rect, vp: Size, { minK = 0.9, max = 2.5 }: { minK?: number; max?: number } = {}): View {
+export function centerOn(
+  view: View,
+  r: Rect,
+  vp: Size,
+  { minK = 0.9, max = 2.5 }: { minK?: number; max?: number } = {},
+): View {
   const k = clamp(Math.max(view.k, minK), 0, max);
   return { k, x: vp.w / 2 - (r.x + r.w / 2) * k, y: vp.h / 2 - (r.y + r.h / 2) * k };
 }
@@ -78,13 +83,23 @@ function columnX(col: { x: number; w: number }, space: Space, k: number, pad: nu
 }
 
 /** 文章欄放在左邊面板和右邊小地圖中間的空白：縮放到欄的寬度剛好放進空白（左右各留 pad，但不小於 minK），這一行的高度在空白的正中間 */
-export function centerColumn(col: { x: number; w: number }, y: number, space: Space, limits: Limits, { pad = 24, minK = 0 }: { pad?: number; minK?: number } = {}): View {
+export function centerColumn(
+  col: { x: number; w: number },
+  y: number,
+  space: Space,
+  limits: Limits,
+  { pad = 24, minK = 0 }: { pad?: number; minK?: number } = {},
+): View {
   const k = columnZoom(col.w, space, limits, pad, minK);
   return { k, x: columnX(col, space, k, pad), y: (space.top + space.bottom) / 2 - y * k };
 }
 
 /** 一打開的視角：文章欄放進空白（不蓋到面板和小地圖），不放大超過 100%，從最上面開始 */
-export function firstView(col: { x: number; w: number }, space: Space, { pad = 24, top = 24 }: { pad?: number; top?: number } = {}): View {
+export function firstView(
+  col: { x: number; w: number },
+  space: Space,
+  { pad = 24, top = 24 }: { pad?: number; top?: number } = {},
+): View {
   const k = Math.min(1, Math.max(0.05, (space.right - space.left - 2 * pad) / Math.max(1, col.w)));
   return { k, x: columnX(col, space, k, pad), y: space.top + top };
 }
@@ -114,7 +129,11 @@ export function graphView(
 ): View {
   const freeW = Math.max(1, space.right - space.left);
   const freeH = Math.max(1, space.bottom - space.top);
-  const k = clamp(Math.min(1, Math.max(minK, (freeW - 2 * pad) / Math.max(1, graph.w))), Math.min(limits.min, 1), limits.max);
+  const k = clamp(
+    Math.min(1, Math.max(minK, (freeW - 2 * pad) / Math.max(1, graph.w))),
+    Math.min(limits.min, 1),
+    limits.max,
+  );
   const fitsW = graph.w * k + 2 * pad <= freeW + 1e-6;
   const fitsH = graph.h * k + 2 * pad <= freeH + 1e-6;
   // 一個方向上：放得下就置中；放不下就讓 target 在中間，但圖的邊不離開空白的邊（留 pad）
@@ -141,5 +160,9 @@ export function clampView(view: View, section: Rect, space: Space, slack = 120):
     const b = hi - (s0 + sLen) * view.k;
     return clamp(v, Math.min(a, b) - slack, Math.max(a, b) + slack);
   };
-  return { k: view.k, x: axis(view.x, section.x, section.w, space.left, space.right), y: axis(view.y, section.y, section.h, space.top, space.bottom) };
+  return {
+    k: view.k,
+    x: axis(view.x, section.x, section.w, space.left, space.right),
+    y: axis(view.y, section.y, section.h, space.top, space.bottom),
+  };
 }

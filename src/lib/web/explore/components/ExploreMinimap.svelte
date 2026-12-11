@@ -29,7 +29,12 @@
   let H = $derived(Math.max(160, Math.min(380, vp.h * 0.45)));
   let sx = $derived(W / Math.max(1, world.w));
   let sy = $derived(H / Math.max(1, world.h));
-  let frame = $derived({ x: (-view.x / view.k) * sx, y: (-view.y / view.k) * sy, w: (vp.w / view.k) * sx, h: (vp.h / view.k) * sy });
+  let frame = $derived({
+    x: (-view.x / view.k) * sx,
+    y: (-view.y / view.k) * sy,
+    w: (vp.w / view.k) * sx,
+    h: (vp.h / view.k) * sy,
+  });
 
   let svg = $state<SVGSVGElement | null>(null);
   let dragging = false;

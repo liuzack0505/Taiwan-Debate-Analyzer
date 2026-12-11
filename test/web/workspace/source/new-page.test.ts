@@ -22,7 +22,13 @@ beforeEach(() => {
   goto.mockClear();
   app.closeRun();
   app.newRun.pre = null;
-  fetchSpy = vi.fn(async () => new Response(JSON.stringify({ candidates: [{ name: '甲', number: 1 }], moderator: '主' }), { status: 200, headers: { 'content-type': 'application/json' } }));
+  fetchSpy = vi.fn(
+    async () =>
+      new Response(JSON.stringify({ candidates: [{ name: '甲', number: 1 }], moderator: '主' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+  );
   vi.stubGlobal('fetch', fetchSpy);
 });
 afterEach(() => {
@@ -62,7 +68,13 @@ test('a valid url starts the candidate search once by itself and makes no run', 
 });
 
 test('the candidate editor is there from the start, and stays (empty, with the reason) when the search fails', async () => {
-  fetchSpy.mockImplementation(async () => new Response(JSON.stringify({ error: '模型沒有回應' }), { status: 500, headers: { 'content-type': 'application/json' } }));
+  fetchSpy.mockImplementation(
+    async () =>
+      new Response(JSON.stringify({ error: '模型沒有回應' }), {
+        status: 500,
+        headers: { 'content-type': 'application/json' },
+      }),
+  );
   open(`?url=${encodeURIComponent('https://www.youtube.com/watch?v=Uu0abOLw5bs')}`);
   expect(app.newRun.pre).toEqual({ url: 'https://www.youtube.com/watch?v=Uu0abOLw5bs', rows: [], moderator: '' }); // 還在找：空的名單已經可以編輯
   await vi.waitFor(() => expect(app.newRun.finding).toBe(false));

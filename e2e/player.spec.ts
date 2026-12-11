@@ -7,14 +7,21 @@ let site: Awaited<ReturnType<typeof startSite>>;
 let ytRun = '';
 let pasteRun = '';
 
-const post = (m: string, u: string, b?: unknown) => fetch(site.url + u, { method: m, headers: { 'content-type': 'application/json' }, body: b === undefined ? undefined : JSON.stringify(b) }).then((r) => r.json());
+const post = (m: string, u: string, b?: unknown) =>
+  fetch(site.url + u, {
+    method: m,
+    headers: { 'content-type': 'application/json' },
+    body: b === undefined ? undefined : JSON.stringify(b),
+  }).then((r) => r.json());
 
 test.beforeAll(async () => {
   fakes = await new Fakes().start();
   // 每段 30 句：逐字稿夠長，才會捲動
   fakes.text = Array.from({ length: 30 }, (_, i) => `这是第${i}句话的内容。`).join('');
   site = await startSite(fakes, { seconds: 250 });
-  ytRun = (await post('POST', '/api/transcript', { url: 'https://www.youtube.com/watch?v=abcdefghijk', candidates: [] })).runId;
+  ytRun = (
+    await post('POST', '/api/transcript', { url: 'https://www.youtube.com/watch?v=abcdefghijk', candidates: [] })
+  ).runId;
   for (let i = 0; i < 200; i++) {
     const g = await post('GET', `/api/runs/${ytRun}`);
     if (g.run.stages.transcript.status !== 'running') break;
@@ -22,7 +29,13 @@ test.beforeAll(async () => {
   }
   // 舊的「貼上逐字稿」紀錄：沒有影片
   pasteRun = (await post('POST', '/api/runs', { source: { kind: 'paste', title: '貼上的逐字稿' } })).run.id;
-  await post('PUT', `/api/runs/${pasteRun}/transcript`, { title: '貼上的逐字稿', cues: [{ start: 0, end: 4, text: '第一行。' }, { start: 4, end: 8, text: '第二行。' }] });
+  await post('PUT', `/api/runs/${pasteRun}/transcript`, {
+    title: '貼上的逐字稿',
+    cues: [
+      { start: 0, end: 4, text: '第一行。' },
+      { start: 4, end: 8, text: '第二行。' },
+    ],
+  });
 });
 test.afterAll(async () => {
   await site?.stop();
@@ -35,7 +48,13 @@ test('the current line follows the video time, and a click on a time seeks there
   await expect(page.locator('.fake-player')).toBeVisible();
   const lines = page.locator('#transcript .line');
   expect(await lines.count()).toBeGreaterThan(50);
-  const start = async (i: number) => Number(await lines.nth(i).getAttribute('data-i').then(() => lines.nth(i).locator('.ts').getAttribute('data-seek')));
+  const start = async (i: number) =>
+    Number(
+      await lines
+        .nth(i)
+        .getAttribute('data-i')
+        .then(() => lines.nth(i).locator('.ts').getAttribute('data-seek')),
+    );
   // 播放到第 5 句
   const t5 = await start(5);
   await page.evaluate((t) => ((window as unknown as { __yt: { time: number } }).__yt.time = t + 0.01), t5);

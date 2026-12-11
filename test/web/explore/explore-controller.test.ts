@@ -3,30 +3,83 @@
 // 不用 DOM：畫布和影片換成記下呼叫的假 ExploreIO
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { SvelteMap } from 'svelte/reactivity';
-import { CLICK_WAIT, ExploreController, PLAY_AGAIN, type ExploreIO } from '#lib/web/explore/states/explore-controller.svelte.ts';
+import {
+  CLICK_WAIT,
+  ExploreController,
+  PLAY_AGAIN,
+  type ExploreIO,
+} from '#lib/web/explore/states/explore-controller.svelte.ts';
 import { exchangeView, pointChains } from '#lib/rule/exchanges.ts';
 import type { SummaryFile } from '#lib/definition/type/summary.ts';
 import type { Sentence, UnitLink } from '#lib/definition/type/unit.ts';
 import { viewOf } from '../../helpers/analysis-view.ts';
 
-const u = (idx: number, speaker: string): Sentence => ({ id: `s${idx}`, idx, speaker, start: idx * 10, end: idx * 10 + 9, text: `第${idx}句`, cue: idx });
+const u = (idx: number, speaker: string): Sentence => ({
+  id: `s${idx}`,
+  idx,
+  speaker,
+  start: idx * 10,
+  end: idx * 10 + 9,
+  text: `第${idx}句`,
+  cue: idx,
+});
 const units = [u(0, 'mod'), u(1, 'c1'), u(2, 'c2'), u(3, 'c1'), u(4, 'c2'), u(5, 'c1'), u(6, 'c2')];
-const candidates = [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: 2, name: '乙' }];
-const links = new Map<string, UnitLink>([['s2', { replies: [{ unit: 's1', spans: [] }] }], ['s4', { replies: [{ unit: 's3', spans: [] }] }]]);
-const points = pointChains([{ id: 'p1', title: '甲', units: ['s1', 's2'] }, { id: 'p2', title: '乙', units: ['s2', 's3', 's4'] }], exchangeView(units, links));
+const candidates = [
+  { id: 'c1', number: 1, name: '甲' },
+  { id: 'c2', number: 2, name: '乙' },
+];
+const links = new Map<string, UnitLink>([
+  ['s2', { replies: [{ unit: 's1', spans: [] }] }],
+  ['s4', { replies: [{ unit: 's3', spans: [] }] }],
+]);
+const points = pointChains(
+  [
+    { id: 'p1', title: '甲', units: ['s1', 's2'] },
+    { id: 'p2', title: '乙', units: ['s2', 's3', 's4'] },
+  ],
+  exchangeView(units, links),
+);
 const summary: SummaryFile = {
   model: '',
   at: '',
   candidates: [
-    { id: 'c1', inputIds: [], directions: [{ title: '交通', ideas: [{ text: '捷運', sentenceIds: ['s1', 's3', 's5'] }] }, { title: '財政', ideas: [] }] },
+    {
+      id: 'c1',
+      inputIds: [],
+      directions: [
+        { title: '交通', ideas: [{ text: '捷運', sentenceIds: ['s1', 's3', 's5'] }] },
+        { title: '財政', ideas: [] },
+      ],
+    },
     { id: 'c2', inputIds: [], directions: [{ title: '教育', ideas: [] }] },
   ],
 };
 // s1、s3 是甲攻擊乙（s2、s4 回應），s5 也是；overrides 可以改類別
 const overrides = new SvelteMap<string, string>();
-const base: Record<string, string> = { s1: 'attack', s3: 'attack', s5: 'attack', s2: 'defense', s4: 'defense', s6: 'acclaim' };
-const labels = new Map(Object.keys(base).map((id) => [id, { topic: 'policy', target: id === 's1' || id === 's3' || id === 's5' ? 'c2' : 'none', defenseType: 'not_defense' }]));
-const analysis = viewOf({ candidates, units, labels, eff: (id) => overrides.get(id) ?? base[id], exchanges: exchangeView(units, links), points, summary, videoId: 'vid' });
+const base: Record<string, string> = {
+  s1: 'attack',
+  s3: 'attack',
+  s5: 'attack',
+  s2: 'defense',
+  s4: 'defense',
+  s6: 'acclaim',
+};
+const labels = new Map(
+  Object.keys(base).map((id) => [
+    id,
+    { topic: 'policy', target: id === 's1' || id === 's3' || id === 's5' ? 'c2' : 'none', defenseType: 'not_defense' },
+  ]),
+);
+const analysis = viewOf({
+  candidates,
+  units,
+  labels,
+  eff: (id) => overrides.get(id) ?? base[id],
+  exchanges: exchangeView(units, links),
+  points,
+  summary,
+  videoId: 'vid',
+});
 
 let calls: string[];
 let seekOk: boolean;
@@ -140,7 +193,11 @@ test('an idea marks its units and goes to the first; its steps wrap around; the 
 test('an attack cell shows one attack at a time with its replies; an emptied cell goes back to the table', () => {
   ctl.setMode('attacks');
   ctl.selectCell('c1', 'c2');
-  expect(ctl.attackItems.map((x) => [x.attack.id, x.replies.map((r) => r.id)])).toEqual([['s1', ['s2']], ['s3', ['s4']], ['s5', []]]);
+  expect(ctl.attackItems.map((x) => [x.attack.id, x.replies.map((r) => r.id)])).toEqual([
+    ['s1', ['s2']],
+    ['s3', ['s4']],
+    ['s5', []],
+  ]);
   expect(ctl.lit).toEqual(new Set(['s1', 's2']));
   ctl.showAttack(2);
   expect([ctl.focusId, ctl.attackIdx]).toEqual(['s5', 2]);

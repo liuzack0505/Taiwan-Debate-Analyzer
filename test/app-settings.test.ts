@@ -13,7 +13,14 @@ afterAll(async () => {
 });
 
 // 在一個暫存資料夾執行網站（它就是 .env 和 data/ 的位置）；金鑰相關的變數先從環境拿掉，只看 .env
-const KEYS = { TYPESAFE_API_KEY: undefined, OPENROUTER_API_KEY: undefined, OPENROUTER_MODEL: undefined, JEV_MODEL: undefined, MOCK: undefined, DATA_DIR: undefined };
+const KEYS = {
+  TYPESAFE_API_KEY: undefined,
+  OPENROUTER_API_KEY: undefined,
+  OPENROUTER_MODEL: undefined,
+  JEV_MODEL: undefined,
+  MOCK: undefined,
+  DATA_DIR: undefined,
+};
 async function appIn(dotenv: string | null, env: Record<string, string | undefined> = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 'debate-settings-'));
   dirs.push(dir);

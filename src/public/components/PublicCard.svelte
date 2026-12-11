@@ -6,7 +6,8 @@
   // 公開首頁的一張卡：縮圖加長度、標題、候選人、發佈日期，連到 /a/<id>/
   let { entry }: { entry: IndexEntry } = $props();
   let broken = $state(false);
-  const day = (t: string) => `${new Date(t).toLocaleDateString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit' }).replaceAll('-', '/')} 發布`;
+  const day = (t: string) =>
+    `${new Date(t).toLocaleDateString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit' }).replaceAll('-', '/')} 發布`;
 </script>
 
 <a class="tile" href={href(`/a/${entry.id}/`)} aria-label={entry.title} data-id={entry.id}>

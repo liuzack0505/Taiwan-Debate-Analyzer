@@ -1,7 +1,15 @@
 // model-call.ts：假模型的接口、問了再檢查（答案不對就把它和原因送回去重問）、花費加總、什麼時候送請求
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'vitest';
-import { askChecked, chatFull, FIX_PROMPT, mockMode, ModelCallError, modelsOn, setModelAdapter } from '#lib/server/model-call.ts';
+import {
+  askChecked,
+  chatFull,
+  FIX_PROMPT,
+  mockMode,
+  ModelCallError,
+  modelsOn,
+  setModelAdapter,
+} from '#lib/server/model-call.ts';
 import { isMock } from '#lib/server/analysis/jev.ts';
 import { fakeModel, textOf } from '../helpers/model.ts';
 
@@ -9,10 +17,15 @@ const env = { ...process.env };
 let restore = () => {};
 afterEach(() => {
   restore();
-  for (const k of ['MOCK', 'OPENROUTER_API_KEY', 'TYPESAFE_API_KEY']) if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k];
+  for (const k of ['MOCK', 'OPENROUTER_API_KEY', 'TYPESAFE_API_KEY'])
+    if (env[k] === undefined) delete process.env[k];
+    else process.env[k] = env[k];
 });
 const base = [{ role: 'user' as const, content: '問題' }];
-const needsOk = (json: { ok?: boolean; n?: number }) => ({ value: json.n ?? null, errors: json.ok ? [] : ['ok 要是 true'] });
+const needsOk = (json: { ok?: boolean; n?: number }) => ({
+  value: json.n ?? null,
+  errors: json.ok ? [] : ['ok 要是 true'],
+});
 
 test('the fake adapter gets the messages; restore puts OpenRouter back', async () => {
   const f = fakeModel(() => '{"ok":true,"n":1}');
@@ -22,7 +35,10 @@ test('the fake adapter gets the messages; restore puts OpenRouter back', async (
   assert.equal(textOf(f.calls[0].messages[0]), '問題');
   f.restore();
   delete process.env.OPENROUTER_API_KEY;
-  await assert.rejects(askChecked({ messages: base, check: needsOk }), (e: Error & { status?: number }) => e instanceof ModelCallError && e.status === 503);
+  await assert.rejects(
+    askChecked({ messages: base, check: needsOk }),
+    (e: Error & { status?: number }) => e instanceof ModelCallError && e.status === 503,
+  );
 });
 
 test('a bad answer is sent back with the reasons; the last value is kept; costs are summed', async () => {
@@ -53,12 +69,20 @@ test('a good first answer sends one request; a check that throws counts as a bad
   f.restore();
   f = fakeModel(() => '{"ok":true}');
   restore = f.restore;
-  const r = await askChecked({ messages: base, retries: 1, check: () => { throw new Error('少了 units'); } });
+  const r = await askChecked({
+    messages: base,
+    retries: 1,
+    check: () => {
+      throw new Error('少了 units');
+    },
+  });
   assert.deepEqual([r.requests, r.errors], [2, ['少了 units']]);
 });
 
 test('a failed request is not asked again as a bad answer', async () => {
-  const f = fakeModel(() => { throw new ModelCallError('OpenRouter 回傳 401'); });
+  const f = fakeModel(() => {
+    throw new ModelCallError('OpenRouter 回傳 401');
+  });
   restore = f.restore;
   await assert.rejects(askChecked({ messages: base, check: needsOk, retries: 3 }), /401/);
   assert.equal(f.calls.length, 1);
@@ -70,7 +94,10 @@ test('a failed request is not asked again as a bad answer', async () => {
 test('the OpenRouter adapter always asks for the cost', async () => {
   process.env.OPENROUTER_API_KEY = 'k';
   let sent: Record<string, unknown> = {};
-  const fetchImpl = async (_u: string, init: { body: string }) => ((sent = JSON.parse(init.body)), { ok: true, json: async () => ({ choices: [{ message: { content: 'x' } }], usage: { cost: 0.5 } }) });
+  const fetchImpl = async (_u: string, init: { body: string }) => (
+    (sent = JSON.parse(init.body)),
+    { ok: true, json: async () => ({ choices: [{ message: { content: 'x' } }], usage: { cost: 0.5 } }) }
+  );
   const r = await chatFull(base, { fetchImpl });
   assert.deepEqual(sent.usage, { include: true });
   assert.equal(r.usage.cost, 0.5);
@@ -86,9 +113,12 @@ test('which settings turn the requests on: MOCK=1 turns everything off, the Jev 
     [true, true, true, false, true],
   ];
   for (const [mock, or, jev, on, km] of cases) {
-    if (mock) process.env.MOCK = '1'; else delete process.env.MOCK;
-    if (or) process.env.OPENROUTER_API_KEY = 'k'; else delete process.env.OPENROUTER_API_KEY;
-    if (jev) process.env.TYPESAFE_API_KEY = 'k'; else delete process.env.TYPESAFE_API_KEY;
+    if (mock) process.env.MOCK = '1';
+    else delete process.env.MOCK;
+    if (or) process.env.OPENROUTER_API_KEY = 'k';
+    else delete process.env.OPENROUTER_API_KEY;
+    if (jev) process.env.TYPESAFE_API_KEY = 'k';
+    else delete process.env.TYPESAFE_API_KEY;
     assert.deepEqual([mockMode(), modelsOn(), isMock()], [mock, on, km], JSON.stringify({ mock, or, jev }));
   }
 });

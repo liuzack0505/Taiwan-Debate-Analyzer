@@ -21,7 +21,11 @@
     onDismiss: (cue: number) => void;
   } = $props();
 
-  const text = (a: number, b: number) => cues.slice(a, b).map((c) => c.text.trim()).join('');
+  const text = (a: number, b: number) =>
+    cues
+      .slice(a, b)
+      .map((c) => c.text.trim())
+      .join('');
   const tail = (t: string, n: number) => (t.length > n ? `…${t.slice(-n)}` : t);
   const head = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
   const nameOf = (id: string) => who(id).name || who(id).label;

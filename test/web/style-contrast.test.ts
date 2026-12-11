@@ -4,13 +4,16 @@ import path from 'node:path';
 import { expect, test } from 'vitest';
 
 const css = readFileSync(path.join(process.cwd(), 'src/lib/web/app.css'), 'utf8');
-const block = (src: string) => Object.fromEntries([...src.matchAll(/--([a-z-]+):\s*(#[0-9a-fA-F]{6})/g)].map((m) => [m[1], m[2]]));
+const block = (src: string) =>
+  Object.fromEntries([...src.matchAll(/--([a-z-]+):\s*(#[0-9a-fA-F]{6})/g)].map((m) => [m[1], m[2]]));
 const light = block(css.slice(css.indexOf(':root {'), css.indexOf('@media (prefers-color-scheme: dark)')));
 const darkSrc = css.slice(css.indexOf('@media (prefers-color-scheme: dark)'));
 const dark = { ...light, ...block(darkSrc.slice(0, darkSrc.indexOf('\n}\n}') + 4)) };
 
 const lum = (hex: string) => {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  const [r, g, b] = [1, 3, 5]
+    .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
 const ratio = (a: string, b: string) => {
@@ -43,7 +46,10 @@ const PAIRS: [string, string, number][] = [
   ['sec-ink', 'sec-statement', 3], // 提問的斜線在申論的淺灰上看得到，交叉詰問和申論分得開
 ];
 
-for (const [name, vars] of [['light', light], ['dark', dark]] as const) {
+for (const [name, vars] of [
+  ['light', light],
+  ['dark', dark],
+] as const) {
   test(`${name}: text and control colors have enough contrast`, () => {
     for (const [fg, bg, min] of PAIRS) {
       expect(vars[fg], `--${fg} is defined`).toBeTruthy();
@@ -61,7 +67,12 @@ test('the four categories can be told apart by more than their color', () => {
 // 鍵盤的焦點框不能被拿掉：有 :focus 或 :focus-visible 又寫 outline: none 的規則，只能是 :not(:focus-visible)（滑鼠點的時候）。
 // 檢查 app.css 和讀文章的元件（逐字稿、探索頁）
 test('keyboard focus keeps a visible ring in the reading surfaces', () => {
-  const files = ['src/lib/web/app.css', 'src/lib/web/explore/components/ExploreArticle.svelte', 'src/lib/web/explore/components/ExplorePage.svelte', 'src/lib/web/workspace/speakers/components/Transcript.svelte'];
+  const files = [
+    'src/lib/web/app.css',
+    'src/lib/web/explore/components/ExploreArticle.svelte',
+    'src/lib/web/explore/components/ExplorePage.svelte',
+    'src/lib/web/workspace/speakers/components/Transcript.svelte',
+  ];
   for (const f of files) {
     const src = readFileSync(path.join(process.cwd(), f), 'utf8');
     for (const m of src.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
@@ -72,7 +83,9 @@ test('keyboard focus keeps a visible ring in the reading surfaces', () => {
     }
   }
   // 探索頁的單位和逐字稿的一行：鍵盤的焦點是 2 px 的焦點色
-  expect(readFileSync(path.join(process.cwd(), 'src/lib/web/explore/components/ExploreArticle.svelte'), 'utf8')).toMatch(/\.u:focus-visible \{ outline: 2px solid var\(--focus\)/);
+  expect(
+    readFileSync(path.join(process.cwd(), 'src/lib/web/explore/components/ExploreArticle.svelte'), 'utf8'),
+  ).toMatch(/\.u:focus-visible \{ outline: 2px solid var\(--focus\)/);
   expect(css).toMatch(/\.line:focus-visible[^{]*\{ outline: 2px solid var\(--focus\)/);
 });
 

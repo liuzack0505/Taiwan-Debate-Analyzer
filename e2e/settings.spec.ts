@@ -19,7 +19,9 @@ test.afterAll(async () => {
   fakes?.close();
 });
 
-test('the header opens the settings; a change shows in the bar, changing it back drops it, and a save goes to .env and survives a reload', async ({ page }) => {
+test('the header opens the settings; a change shows in the bar, changing it back drops it, and a save goes to .env and survives a reload', async ({
+  page,
+}) => {
   const errors = consoleErrors(page);
   await page.goto(site.url + '/');
   await page.click('.head-nav a[href="/settings"]');
@@ -50,11 +52,18 @@ test('the header opens the settings; a change shows in the bar, changing it back
 test('the side list jumps to each section with its title below the site header', async ({ page }) => {
   await page.goto(site.url + '/settings');
   await page.waitForSelector('[data-key="OPENROUTER_API_KEY"]');
-  const headerBottom = await page.locator('header').first().evaluate((h) => h.getBoundingClientRect().bottom);
+  const headerBottom = await page
+    .locator('header')
+    .first()
+    .evaluate((h) => h.getBoundingClientRect().bottom);
   for (const id of ['pipeline', 'keys', 'models']) {
     await page.click(`.settings-toc a[href="#${id}"]`);
-    await expect.poll(() => page.locator(`#${id} h2`).evaluate((h) => Math.round(h.getBoundingClientRect().top))).toBeGreaterThan(headerBottom);
-    await expect.poll(() => page.locator(`#${id} h2`).evaluate((h) => Math.round(h.getBoundingClientRect().top))).toBeLessThan(200);
+    await expect
+      .poll(() => page.locator(`#${id} h2`).evaluate((h) => Math.round(h.getBoundingClientRect().top)))
+      .toBeGreaterThan(headerBottom);
+    await expect
+      .poll(() => page.locator(`#${id} h2`).evaluate((h) => Math.round(h.getBoundingClientRect().top)))
+      .toBeLessThan(200);
   }
 });
 

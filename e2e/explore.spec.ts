@@ -21,17 +21,23 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
 });
 
-const worldY = (page: Page) => page.locator('.ex-world').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).f);
+const worldY = (page: Page) =>
+  page.locator('.ex-world').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).f);
 // 一條連線中間的點（畫面座標）
 const midOf = (page: Page, i: number, sel = 'path.hit') =>
-  page.locator(sel).nth(i).evaluate((el) => {
-    const p = el as SVGPathElement;
-    const q = p.getPointAtLength(p.getTotalLength() / 2);
-    const m = p.getScreenCTM()!;
-    return { x: q.x * m.a + m.e, y: q.y * m.d + m.f };
-  });
+  page
+    .locator(sel)
+    .nth(i)
+    .evaluate((el) => {
+      const p = el as SVGPathElement;
+      const q = p.getPointAtLength(p.getTotalLength() / 2);
+      const m = p.getScreenCTM()!;
+      return { x: q.x * m.a + m.e, y: q.y * m.d + m.f };
+    });
 
-test('explore an analyzed run: fit, the graph of a point and its place in the transcript, attacks, the mini-map, a conclusion idea and back', async ({ page }) => {
+test('explore an analyzed run: fit, the graph of a point and its place in the transcript, attacks, the mini-map, a conclusion idea and back', async ({
+  page,
+}) => {
   const errors = consoleErrors(page);
   await page.goto(site.url + '/');
   await page.click('#load-sample');
@@ -56,7 +62,17 @@ test('explore an analyzed run: fit, the graph of a point and its place in the tr
   await expect(page.locator('[data-unit]').first()).toBeVisible();
 
   // 每個單位自己一行：同一段的單位都從文章欄的左邊開始，一個在另一個下面
-  const lefts = await page.locator('[data-para]').filter({ has: page.locator('[data-unit] + [data-unit]') }).first().locator('[data-unit]').evaluateAll((els) => els.map((e) => { const r = e.getClientRects()[0]; return { x: r.left, top: r.top, bottom: r.bottom }; }));
+  const lefts = await page
+    .locator('[data-para]')
+    .filter({ has: page.locator('[data-unit] + [data-unit]') })
+    .first()
+    .locator('[data-unit]')
+    .evaluateAll((els) =>
+      els.map((e) => {
+        const r = e.getClientRects()[0];
+        return { x: r.left, top: r.top, bottom: r.bottom };
+      }),
+    );
   expect(lefts.length).toBeGreaterThan(1);
   for (let i = 1; i < lefts.length; i++) {
     expect(Math.abs(lefts[i].x - lefts[0].x)).toBeLessThan(1);
@@ -79,13 +95,22 @@ test('explore an analyzed run: fit, the graph of a point and its place in the tr
   const stage = (await page.locator('.ex-stage').boundingBox())!;
   const panel = (await page.locator('#explore-panel').boundingBox())!;
   const ab = (await page.locator('#ex-article').boundingBox())!;
-  expect(ab.x >= panel.x + panel.width && ab.y >= stage.y - 1 && ab.x + ab.width <= stage.x + stage.width + 1 && ab.y + ab.height <= stage.y + stage.height + 1).toBe(true);
+  expect(
+    ab.x >= panel.x + panel.width &&
+      ab.y >= stage.y - 1 &&
+      ab.x + ab.width <= stage.x + stage.width + 1 &&
+      ab.y + ab.height <= stage.y + stage.height + 1,
+  ).toBe(true);
 
   // 討論點模式：畫布移到第一個討論點的圖（和第 4 步一樣的圖），逐字稿看不到；面板是全部討論點的清單，沒有 ‹ ›、第幾個、樹、交鋒表
   await page.click('[data-mode="chains"]');
   await expect(page.locator('#explore')).toHaveAttribute('data-section', 'graph');
   await expect(page.locator('#explore-panel #chain-list')).toBeVisible();
-  await expect(page.locator('#chain-prev, #chain-next, #chain-count, #chain-scope, [data-tree-row], #explore-panel #exchange-counts')).toHaveCount(0);
+  await expect(
+    page.locator(
+      '#chain-prev, #chain-next, #chain-count, #chain-scope, [data-tree-row], #explore-panel #exchange-counts',
+    ),
+  ).toHaveCount(0);
   const nChains = await page.locator('[data-chain-row]').count();
   expect(nChains).toBeGreaterThan(1);
   const row1 = page.locator('[data-chain-row]').first();
@@ -103,7 +128,9 @@ test('explore an analyzed run: fit, the graph of a point and its place in the tr
   const pb = (await page.locator('#explore-panel').boundingBox())!;
   const mb = (await page.locator('#ex-minimap').boundingBox())!;
   const boxAt = async (id: string) => (await page.locator(`#ex-graph [data-point-unit="${id}"]`).boundingBox())!;
-  const unitIds = await page.locator('#ex-graph [data-point-unit]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.pointUnit!));
+  const unitIds = await page
+    .locator('#ex-graph [data-point-unit]')
+    .evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.pointUnit!));
   const b0 = await boxAt(unitIds[0]);
   expect(b0.x).toBeGreaterThanOrEqual(pb.x + pb.width);
   expect(b0.x + b0.width).toBeLessThanOrEqual(mb.x);
@@ -129,7 +156,12 @@ test('explore an analyzed run: fit, the graph of a point and its place in the tr
   await page.click('#fit-all');
   await page.waitForTimeout(400);
   const g3 = (await page.locator('#ex-graph').boundingBox())!;
-  expect(g3.x >= pb.x + pb.width && g3.y >= stage.y - 1 && g3.x + g3.width <= stage.x + stage.width + 1 && g3.y + g3.height <= stage.y + stage.height + 1).toBe(true);
+  expect(
+    g3.x >= pb.x + pb.width &&
+      g3.y >= stage.y - 1 &&
+      g3.x + g3.width <= stage.x + stage.width + 1 &&
+      g3.y + g3.height <= stage.y + stage.height + 1,
+  ).toBe(true);
 
   // 和觸控一樣：滑鼠指著線或方塊不算，清單不換
   const panelH = (await page.locator('#explore-panel').boundingBox())!.height;
@@ -155,12 +187,18 @@ test('explore an analyzed run: fit, the graph of a point and its place in the tr
   // 點一下回應的方塊：鎖住，「回應的是」放全文，滑鼠離開、指著別的方塊都不換；點空白取消
   await page.mouse.click(rb.x + rb.width / 2, rb.y + rb.height / 2);
   await expect(page.locator(`#ex-graph [data-point-unit="${replier}"]`)).toHaveClass(/picked/);
-  const lockedIds = await page.locator('#explore-panel [data-replied-unit]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.repliedUnit));
+  const lockedIds = await page
+    .locator('#explore-panel [data-replied-unit]')
+    .evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.repliedUnit));
   expect(lockedIds.length).toBeGreaterThan(0);
   await page.mouse.move(stage.x + stage.width - 300, stage.y + 20);
   const other = await boxAt(unitIds[0]);
   await page.mouse.move(other.x + other.width / 2, other.y + other.height / 2);
-  expect(await page.locator('#explore-panel [data-replied-unit]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.repliedUnit))).toEqual(lockedIds);
+  expect(
+    await page
+      .locator('#explore-panel [data-replied-unit]')
+      .evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.repliedUnit)),
+  ).toEqual(lockedIds);
   await page.mouse.click(stage.x + stage.width - 300, stage.y + 20);
   await expect(page.locator('#explore-panel #replied-units')).toHaveCount(0);
   await expect(page.locator('#explore-panel #chain-list')).toBeVisible();
@@ -180,7 +218,10 @@ test('explore an analyzed run: fit, the graph of a point and its place in the tr
   const col = (await page.locator('#ex-article').boundingBox())!;
   expect(Math.abs(col.x - (pb.x + pb.width + 16 + 72))).toBeLessThan(2);
   expect(Math.abs(col.x + col.width - (mb.x - 16 - 72))).toBeLessThan(2);
-  const fr = await page.locator(`[data-unit="${first}"]`).evaluate((el) => { const r = el.getClientRects()[0]; return r.top + r.height / 2; });
+  const fr = await page.locator(`[data-unit="${first}"]`).evaluate((el) => {
+    const r = el.getClientRects()[0];
+    return r.top + r.height / 2;
+  });
   expect(Math.abs(fr - (stage.y + stage.height / 2))).toBeLessThan(2);
   // 小地圖是逐字稿：有這個討論點的記號
   await expect(page.locator('#ex-minimap svg rect.mark')).toHaveCount(size);
@@ -198,7 +239,12 @@ test('explore an analyzed run: fit, the graph of a point and its place in the tr
   await expect(page.locator('#ex-graph .tg-node.arrived')).toHaveAttribute('data-point-unit', unitIds[0]);
   await page.waitForTimeout(600);
   const back = await boxAt(unitIds[0]);
-  expect(back.x >= pb.x + pb.width && back.x + back.width <= stage.x + stage.width && back.y >= stage.y && back.y < stage.y + stage.height).toBe(true);
+  expect(
+    back.x >= pb.x + pb.width &&
+      back.x + back.width <= stage.x + stage.width &&
+      back.y >= stage.y &&
+      back.y < stage.y + stage.height,
+  ).toBe(true);
   await expect(page.locator('#ex-article')).toBeHidden();
 
   // 從清單選另一個討論點；Esc 和點空白的地方都不會取消它
@@ -304,7 +350,9 @@ test('explore an analyzed run: fit, the graph of a point and its place in the tr
   expect(errors).toEqual([]);
 });
 
-test('discussion points: a read-only graph in the 討論點 tab of step 4, the same graph in the explore page, and a clicked unit shows its box', async ({ page }) => {
+test('discussion points: a read-only graph in the 討論點 tab of step 4, the same graph in the explore page, and a clicked unit shows its box', async ({
+  page,
+}) => {
   const errors = consoleErrors(page);
   await page.goto(site.url + '/');
   await page.click('#load-sample');
@@ -337,7 +385,16 @@ test('discussion points: a read-only graph in the 討論點 tab of step 4, the s
   {
     const reply = page.locator('#track-graph [data-point-unit]').nth(1);
     const parentId = (await page.locator('#track-graph [data-point-unit]').first().getAttribute('data-point-unit'))!;
-    const spots = () => page.locator('#track-graph [data-point-unit]').evaluateAll((els) => els.map((e) => [(e as HTMLElement).offsetLeft, (e as HTMLElement).offsetTop, (e as HTMLElement).offsetHeight]));
+    const spots = () =>
+      page
+        .locator('#track-graph [data-point-unit]')
+        .evaluateAll((els) =>
+          els.map((e) => [
+            (e as HTMLElement).offsetLeft,
+            (e as HTMLElement).offsetTop,
+            (e as HTMLElement).offsetHeight,
+          ]),
+        );
     const before = await spots();
     const colH = async () => Math.round((await page.locator('.pt-list').boundingBox())!.height);
     const listH = await colH();
@@ -365,24 +422,32 @@ test('discussion points: a read-only graph in the 討論點 tab of step 4, the s
   {
     const was = page.viewportSize()!;
     await page.setViewportSize({ width: 1440, height: 900 });
-    const frame = async () => { const b = (await page.locator('.rpanel').boundingBox())!; return [Math.round(b.x), Math.round(b.width)]; };
+    const frame = async () => {
+      const b = (await page.locator('.rpanel').boundingBox())!;
+      return [Math.round(b.x), Math.round(b.width)];
+    };
     const points = await frame();
     expect(points).toEqual([136, 1168]);
     for (const t of ['stats', 'units']) {
       await page.click(`#results-tabs [data-tab="${t}"]`);
       expect(await frame()).toEqual(points);
     }
-    for (const part of ['#step-analyze .step-head', '.site-head .wrap > *:first-child']) expect(Math.round((await page.locator(part).first().boundingBox())!.x)).toBe(136);
+    for (const part of ['#step-analyze .step-head', '.site-head .wrap > *:first-child'])
+      expect(Math.round((await page.locator(part).first().boundingBox())!.x)).toBe(136);
     expect(Math.round((await page.locator('#step-analyze .step-head').boundingBox())!.width)).toBe(1168);
     expect(Math.round((await page.locator('#results-tabs').boundingBox())!.x)).toBe(136);
     await page.click('#results-tabs [data-tab="points"]');
     await page.setViewportSize({ width: 390, height: 844 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth),
+    ).toBe(true);
     await page.setViewportSize(was);
     await page.mouse.move(0, 0);
   }
   // 同一輪裡回應同一句攻擊的單位疊成一疊：一疊對一疊只有一條線（不是每個回應一條），那條線的名字是「下面那一疊>上面那一疊」
-  const stackOf = await page.locator('#track-graph [data-point-unit]').evaluateAll((els) => els.map((e) => [e.getAttribute('data-point-unit'), e.getAttribute('data-stack-of')]));
+  const stackOf = await page
+    .locator('#track-graph [data-point-unit]')
+    .evaluateAll((els) => els.map((e) => [e.getAttribute('data-point-unit'), e.getAttribute('data-stack-of')]));
   const stacks = [...new Set(stackOf.map(([, st]) => st))];
   expect(stacks[0]).toBe(stackOf[0][0]); // 一疊的編號是它第一個單位的編號
   expect(stacks.length).toBe(2);
@@ -400,11 +465,15 @@ test('discussion points: a read-only graph in the 討論點 tab of step 4, the s
       expect(b.y + b.height).toBeLessThanOrEqual(back.y + back.height + 1);
     }
     // 一疊裡的單位由上到下，不重疊
-    const [one, two] = await Promise.all([1, 2].map(async (k) => (await page.locator('#track-graph [data-point-unit]').nth(k).boundingBox())!));
+    const [one, two] = await Promise.all(
+      [1, 2].map(async (k) => (await page.locator('#track-graph [data-point-unit]').nth(k).boundingBox())!),
+    );
     expect(two.y).toBeGreaterThanOrEqual(one.y + one.height);
     expect(two.x).toBe(one.x);
   }
-  const [upper, lower] = await Promise.all([0, 1].map(async (k) => (await page.locator('#track-graph [data-point-unit]').nth(k).boundingBox())!));
+  const [upper, lower] = await Promise.all(
+    [0, 1].map(async (k) => (await page.locator('#track-graph [data-point-unit]').nth(k).boundingBox())!),
+  );
   expect(lower.y).toBeGreaterThanOrEqual(upper.y + upper.height); // 下一層在上一層的方塊下面，不重疊
   // 滑鼠移到線上不算；點一下：那條線標出來（模擬的連線沒有句子，所以沒有標出來的句子），再點一下取消
   await expect(page.locator('#track-graph path.tg-line.on')).toHaveCount(0);
@@ -419,7 +488,11 @@ test('discussion points: a read-only graph in the 討論點 tab of step 4, the s
   expect(title.length).toBeGreaterThan(0);
   const id = (await page.locator('#track-graph [data-point-unit]').last().getAttribute('data-point-unit'))!;
   // 連線是唯讀的：沒有勾選單、標題欄、「這不是回應」
-  await expect(page.locator('#points-section input, #points-section [data-point-picker], #points-section [data-unlink], #points-section [data-restore], #point-loose')).toHaveCount(0);
+  await expect(
+    page.locator(
+      '#points-section input, #points-section [data-point-picker], #points-section [data-unlink], #points-section [data-restore], #point-loose',
+    ),
+  ).toHaveCount(0);
   // 時間：影片從那裡播
   await expect(page.locator(`#track-graph [data-point-unit="${id}"] button.ts`)).toBeVisible();
   // 存的是每個單位的連線，沒有舊的結構
@@ -456,7 +529,9 @@ test('discussion points: a read-only graph in the 討論點 tab of step 4, the s
   await expect(page.locator('#ex-graph')).toHaveAttribute('data-point', 'p1');
   await expect(page.locator('#ex-graph [data-point-unit]')).toHaveCount(size);
   await expect(page.locator('[data-tree-row], #chain-count, #chain-prev, #chain-next, #chain-scope')).toHaveCount(0);
-  await expect(page.locator('#explore select, [data-unlink], [data-restore], [data-point-picker], .edit-mark, #chain-body a')).toHaveCount(0);
+  await expect(
+    page.locator('#explore select, [data-unlink], [data-restore], [data-point-picker], .edit-mark, #chain-body a'),
+  ).toHaveCount(0);
 
   // 方塊的按鈕到逐字稿的那個單位；點畫布上那個單位回到圖上它的方塊
   await page.click(`[data-locate="${id}"]`);
@@ -490,11 +565,24 @@ test('a run that is not analyzed has only a note and a link back', async ({ page
 
 // 有影片的一筆：範例的逐字稿和講者，加上影片編號，切好單位、分析完
 async function runWithVideo(page: Page) {
-  const post = (m: string, u: string, b: unknown) => fetch(site.url + u, { method: m, headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then((r) => r.json());
+  const post = (m: string, u: string, b: unknown) =>
+    fetch(site.url + u, { method: m, headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then(
+      (r) => r.json(),
+    );
   const sampleJson = await (await fetch(site.url + '/sample.json')).json();
-  const candidates = sampleJson.candidates.map((c: { name: string; number?: number }, i: number) => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
-  const id = (await post('POST', '/api/runs', { source: { kind: 'sample', videoId: 'abcdefghijk', title: '有影片的一筆' } })).run.id;
-  await post('PUT', `/api/runs/${id}/transcript`, { title: '有影片的一筆', videoId: 'abcdefghijk', cues: sampleJson.cues });
+  const candidates = sampleJson.candidates.map((c: { name: string; number?: number }, i: number) => ({
+    id: `c${i + 1}`,
+    number: c.number ?? null,
+    name: c.name,
+  }));
+  const id = (
+    await post('POST', '/api/runs', { source: { kind: 'sample', videoId: 'abcdefghijk', title: '有影片的一筆' } })
+  ).run.id;
+  await post('PUT', `/api/runs/${id}/transcript`, {
+    title: '有影片的一筆',
+    videoId: 'abcdefghijk',
+    cues: sampleJson.cues,
+  });
   await post('PUT', `/api/runs/${id}/speakers`, { candidates, speakers: sampleJson.speakers });
   await page.goto(`${site.url}/runs/${id}?step=units`);
   await page.click('#start-units');
@@ -504,10 +592,13 @@ async function runWithVideo(page: Page) {
   await expect(page.locator('#attack-details')).toBeVisible({ timeout: 30000 });
   return id as string;
 }
-const yt = (page: Page) => page.evaluate(() => (window as unknown as { __yt: { time: number; seeks: number[]; playing: boolean } }).__yt);
+const yt = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __yt: { time: number; seeks: number[]; playing: boolean } }).__yt);
 const playing = (page: Page) => page.locator('#ex-article .u.playing');
 
-test('the video tab: a double click plays from a unit in any tab, the playing unit is marked and followed, other tabs keep it playing, folding pauses it', async ({ page }) => {
+test('the video tab: a double click plays from a unit in any tab, the playing unit is marked and followed, other tabs keep it playing, folding pauses it', async ({
+  page,
+}) => {
   const errors = consoleErrors(page);
   const id = await runWithVideo(page);
   await page.goto(`${site.url}/runs/${id}/explore`);
@@ -604,7 +695,9 @@ test('the video tab: a double click plays from a unit in any tab, the playing un
   expect(errors).toEqual([]);
 });
 
-test('the explore page without a video has no video area; when the player script fails the plain embed shows and says it does not follow', async ({ page }) => {
+test('the explore page without a video has no video area; when the player script fails the plain embed shows and says it does not follow', async ({
+  page,
+}) => {
   // 範例沒有影片
   await page.goto(site.url + '/');
   await page.click('#load-sample');
@@ -626,7 +719,9 @@ test('the explore page without a video has no video area; when the player script
   const id = await runWithVideo(page);
   await page.unroute('https://www.youtube.com/iframe_api');
   await page.route('https://www.youtube.com/iframe_api', (r) => r.abort());
-  await page.route('https://www.youtube.com/embed/**', (r) => r.fulfill({ contentType: 'text/html', body: '<p>embed</p>' }));
+  await page.route('https://www.youtube.com/embed/**', (r) =>
+    r.fulfill({ contentType: 'text/html', body: '<p>embed</p>' }),
+  );
   await page.goto(`${site.url}/runs/${id}/explore`);
   await page.click('[data-mode="video"]');
   await expect(page.locator('#explore-video iframe')).toBeVisible();
@@ -636,19 +731,24 @@ test('the explore page without a video has no video area; when the player script
 
 // 文章裡看得到的單位（在面板右邊、視窗裡面）：candidate 是候選人的（有類別），否則是主持人的
 async function visibleUnit(page: Page, candidate: boolean) {
-  const pick = await page.locator(candidate ? '[data-unit]:not([data-fn=""])' : '[data-unit][data-fn=""]').evaluateAll((els) => {
-    const panel = document.getElementById('explore-panel')!.getBoundingClientRect();
-    for (const e of els) {
-      const r = e.getClientRects()[0];
-      if (r && r.left > panel.right + 20 && r.top > 120 && r.bottom < window.innerHeight - 200 && r.width > 40) return { id: (e as HTMLElement).dataset.unit!, x: r.left + 12, y: r.top + r.height / 2 };
-    }
-    return null;
-  });
+  const pick = await page
+    .locator(candidate ? '[data-unit]:not([data-fn=""])' : '[data-unit][data-fn=""]')
+    .evaluateAll((els) => {
+      const panel = document.getElementById('explore-panel')!.getBoundingClientRect();
+      for (const e of els) {
+        const r = e.getClientRects()[0];
+        if (r && r.left > panel.right + 20 && r.top > 120 && r.bottom < window.innerHeight - 200 && r.width > 40)
+          return { id: (e as HTMLElement).dataset.unit!, x: r.left + 12, y: r.top + r.height / 2 };
+      }
+      return null;
+    });
   expect(pick).not.toBeNull();
   return pick!;
 }
 
-test('the unit card: a 1-second rest on a candidate unit shows its category and topic with confidences; the changes of the user; no card for short hovers, the moderator, keyboard focus; leaving and dragging close it', async ({ page }) => {
+test('the unit card: a 1-second rest on a candidate unit shows its category and topic with confidences; the changes of the user; no card for short hovers, the moderator, keyboard focus; leaving and dragging close it', async ({
+  page,
+}) => {
   const errors = consoleErrors(page);
   await page.goto(site.url + '/');
   await page.click('#load-sample');
@@ -729,7 +829,10 @@ test('the unit card: a 1-second rest on a candidate unit shows its category and 
   await page.goto(runUrl + '/explore');
   await expect(page.locator('[data-unit]').first()).toBeVisible();
   await page.waitForTimeout(500);
-  const k2 = await page.locator(`[data-unit="${k.id}"]`).evaluate((el) => { const r = el.getClientRects()[0]; return { x: r.left + 12, y: r.top + r.height / 2 }; });
+  const k2 = await page.locator(`[data-unit="${k.id}"]`).evaluate((el) => {
+    const r = el.getClientRects()[0];
+    return { x: r.left + 12, y: r.top + r.height / 2 };
+  });
   await page.mouse.move(k2.x, k2.y);
   await expect(card).toBeVisible({ timeout: 1500 });
   await expect(card.locator('[data-field="function"] .uc-v')).toHaveAttribute('data-value', other);
@@ -755,11 +858,15 @@ async function analyzedExplore(page: Page) {
 const zoomPct = async (page: Page) => Number((await page.locator('#zoom-pct').textContent())!.replace('%', ''));
 // 最長的一條鏈在清單裡的位置
 async function longestChain(page: Page) {
-  const sizes = (await page.locator('[data-chain-row] .cl-size').allTextContents()).map((t) => Number(t.replace(/\D/g, '')));
+  const sizes = (await page.locator('[data-chain-row] .cl-size').allTextContents()).map((t) =>
+    Number(t.replace(/\D/g, '')),
+  );
   return sizes.indexOf(Math.max(...sizes));
 }
 
-test('on a phone: the panel is a bottom sheet that folds to a peek, the top bar stays on one line, and the graph of a point stays readable', async ({ page }) => {
+test('on a phone: the panel is a bottom sheet that folds to a peek, the top bar stays on one line, and the graph of a point stays readable', async ({
+  page,
+}) => {
   const errors = consoleErrors(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await analyzedExplore(page);
@@ -825,7 +932,9 @@ test('on a phone: the panel is a bottom sheet that folds to a peek, the top bar 
   const kb = (await page.locator(`[data-unit="${under![1]}"]`).boundingBox())!;
   expect(kb.y + kb.height).toBeLessThan(sheetTop);
   expect(kb.y).toBeGreaterThan(bar.y + bar.height - 1);
-  expect(await page.locator(`[data-unit="${under![1]}"]`).evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
+  expect(await page.locator(`[data-unit="${under![1]}"]`).evaluate((el) => getComputedStyle(el).outlineStyle)).toBe(
+    'solid',
+  );
 
   // 選最長的一個討論點：縮放不小於看得清楚的 65%，圖的第一個方塊在抽屜上面看得到；沒有小地圖
   await page.click('[data-mode="chains"]');
@@ -857,7 +966,9 @@ test('on a phone: the panel is a bottom sheet that folds to a peek, the top bar 
   expect(errors).toEqual([]);
 });
 
-test('on a wide screen: the column clears the mini-map, the graph of a point starts in view at a readable zoom, the line card stays in the window, and only keyboard focus shows a ring', async ({ page }) => {
+test('on a wide screen: the column clears the mini-map, the graph of a point starts in view at a readable zoom, the line card stays in the window, and only keyboard focus shows a ring', async ({
+  page,
+}) => {
   const errors = consoleErrors(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await analyzedExplore(page);
@@ -874,13 +985,18 @@ test('on a wide screen: the column clears the mini-map, the graph of a point sta
   const ids = await page.locator('[data-unit]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.unit!));
   await page.locator(`[data-unit="${ids[2]}"]`).focus();
   await page.keyboard.press('Tab');
-  const ring = await page.evaluate(() => { const cs = getComputedStyle(document.activeElement!); return { id: (document.activeElement as HTMLElement).dataset.unit, style: cs.outlineStyle, width: cs.outlineWidth }; });
+  const ring = await page.evaluate(() => {
+    const cs = getComputedStyle(document.activeElement!);
+    return { id: (document.activeElement as HTMLElement).dataset.unit, style: cs.outlineStyle, width: cs.outlineWidth };
+  });
   expect(ring).toEqual({ id: ids[3], style: 'solid', width: '2px' });
   const ub = (await page.locator(`[data-unit="${ids[3]}"]`).boundingBox())!;
   expect(ub.y).toBeGreaterThan(0); // 焦點移過去的那一句在畫面裡
   expect(ub.y + ub.height).toBeLessThan(900);
   await page.locator(`[data-unit="${ids[4]}"]`).click();
-  expect(await page.locator(`[data-unit="${ids[4]}"]`).evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('none');
+  expect(await page.locator(`[data-unit="${ids[4]}"]`).evaluate((el) => getComputedStyle(el).outlineStyle)).toBe(
+    'none',
+  );
 
   // 矮的視窗，選最長的一個討論點：縮放不小於 65%；整張圖放得下就都在畫面裡，放不下就從最上面開始，第一個方塊在畫面裡
   await page.setViewportSize({ width: 1440, height: 520 });
@@ -942,7 +1058,9 @@ test('on a wide screen: the column clears the mini-map, the graph of a point sta
   expect(errors).toEqual([]);
 });
 
-test('on a touch screen: a double tap on a unit plays the video from it once; one tap does not', async ({ browser }) => {
+test('on a touch screen: a double tap on a unit plays the video from it once; one tap does not', async ({
+  browser,
+}) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
   const page = await ctx.newPage();
   const errors = consoleErrors(page);
@@ -968,7 +1086,9 @@ test('on a touch screen: a double tap on a unit plays the video from it once; on
   await ctx.close();
 });
 
-test('on a touch screen: a tap on a box of the graph shows the replied-to units in the sheet until a tap on empty canvas; a folded sheet stays folded', async ({ browser }) => {
+test('on a touch screen: a tap on a box of the graph shows the replied-to units in the sheet until a tap on empty canvas; a folded sheet stays folded', async ({
+  browser,
+}) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
   const page = await ctx.newPage();
   const errors = consoleErrors(page);

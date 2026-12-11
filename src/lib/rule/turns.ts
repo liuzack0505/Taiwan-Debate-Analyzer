@@ -32,7 +32,9 @@ export function turns(cues: Cue[], speakers: SpeakerId[], trimmed: boolean[] = [
 
 /** 段落的輪次：沒略過、有文字的講者輪次 */
 export function sectionTurns(cues: Cue[], speakers: SpeakerId[], trimmed: boolean[]): Turn[] {
-  return turns(cues, speakers, trimmed).filter((t) => !t.trimmed && cues.slice(t.from, t.to + 1).some((c) => c.text.trim()));
+  return turns(cues, speakers, trimmed).filter(
+    (t) => !t.trimmed && cues.slice(t.from, t.to + 1).some((c) => c.text.trim()),
+  );
 }
 
 /** 切分單位的一輪：同一位講者連續、有文字的 cue（編號是整份逐字稿的編號） */

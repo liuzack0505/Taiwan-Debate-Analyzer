@@ -8,15 +8,37 @@ import { exchangeView, pointChains } from '#lib/rule/exchanges.ts';
 import type { Sentence, UnitLink } from '#lib/definition/type/unit.ts';
 import { viewOf } from '../../helpers/analysis-view.ts';
 
-const u = (idx: number, speaker: string): Sentence => ({ id: `s${idx}`, idx, speaker, start: idx * 10, end: idx * 10 + 9, text: `第${idx}句`, cue: idx });
+const u = (idx: number, speaker: string): Sentence => ({
+  id: `s${idx}`,
+  idx,
+  speaker,
+  start: idx * 10,
+  end: idx * 10 + 9,
+  text: `第${idx}句`,
+  cue: idx,
+});
 const units = [u(0, 'mod'), u(1, 'c1'), u(2, 'c2'), u(3, 'c1'), u(4, 'c2'), u(5, 'c1'), u(6, 'c2')];
 const links = new Map<string, UnitLink>([['s2', { replies: [{ unit: 's1', spans: [] }] }]]);
 const points = pointChains([{ id: 'p1', title: '甲', units: ['s1', 's2'] }], exchangeView(units, links));
-const analysis = viewOf({ candidates: [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: 2, name: '乙' }], units, points });
+const analysis = viewOf({
+  candidates: [
+    { id: 'c1', number: 1, name: '甲' },
+    { id: 'c2', number: 2, name: '乙' },
+  ],
+  units,
+  points,
+});
 
 // 畫布 1400 × 900，小地圖 200 寬；文章欄 720 寬，每個單位隔 300
 const box = (i: number): Rect => ({ x: 20, y: 40 + i * 300, w: 500, h: 30 });
-const noIO: ExploreIO = { move: () => {}, seek: () => false, pause: () => {}, unpick: () => {}, hideTip: () => {}, hideEdge: () => {} };
+const noIO: ExploreIO = {
+  move: () => {},
+  seek: () => false,
+  pause: () => {},
+  unpick: () => {},
+  hideTip: () => {},
+  hideEdge: () => {},
+};
 
 let overlays: ReturnType<CameraIO['overlays']>;
 let moves: { to: View; ms?: number }[];
@@ -133,7 +155,10 @@ test('the graph: the camera waits until the graph of the current point is measur
   ctl.setMode('chains');
   cam.showPendingGraph();
   expect(moves).toHaveLength(0); // 還沒量到圖
-  const boxes = new Map([['s1', { x: 0, y: 0, w: 300, h: 80 }], ['s2', { x: 0, y: 140, w: 300, h: 80 }]]);
+  const boxes = new Map([
+    ['s1', { x: 0, y: 0, w: 300, h: 80 }],
+    ['s2', { x: 0, y: 140, w: 300, h: 80 }],
+  ]);
   cam.graph = { for: 'other', boxes, size: { w: 300, h: 220 } };
   cam.showPendingGraph();
   expect(moves).toHaveLength(0); // 量到的是別的討論點

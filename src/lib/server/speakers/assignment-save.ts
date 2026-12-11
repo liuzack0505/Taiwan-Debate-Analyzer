@@ -8,7 +8,16 @@ import type { Candidate, Mark } from '#lib/definition/type/speaker.ts';
 import { badBody } from '../http.ts';
 import * as runs from '../runs.ts';
 import { refreshUnitsStage } from '../units-job.ts';
-import { MOD, OTHER, SKIP, segmentsFromMarks, speakersFromMarks, trimmedFlags, trimmedSeconds, validateMarks } from './speaker-marks.ts';
+import {
+  MOD,
+  OTHER,
+  SKIP,
+  segmentsFromMarks,
+  speakersFromMarks,
+  trimmedFlags,
+  trimmedSeconds,
+  validateMarks,
+} from './speaker-marks.ts';
 
 export const MAX_SAVED_CANDIDATES = 12;
 
@@ -17,7 +26,14 @@ export function cleanCandidates(list: unknown): Candidate[] {
   const seen = new Set<string>();
   return list.map((c) => {
     const name = typeof c?.name === 'string' ? c.name.trim().slice(0, 40) : '';
-    if (typeof c?.id !== 'string' || !/^[\w-]{1,20}$/.test(c.id) || [MOD, OTHER, SKIP].includes(c.id) || seen.has(c.id) || !name) throw badBody('candidates 格式不對');
+    if (
+      typeof c?.id !== 'string' ||
+      !/^[\w-]{1,20}$/.test(c.id) ||
+      [MOD, OTHER, SKIP].includes(c.id) ||
+      seen.has(c.id) ||
+      !name
+    )
+      throw badBody('candidates 格式不對');
     seen.add(c.id);
     const num = Number(c.number);
     return { id: c.id, number: Number.isInteger(num) && num >= 1 && num <= 99 ? num : null, name };
@@ -26,10 +42,27 @@ export function cleanCandidates(list: unknown): Candidate[] {
 
 // 算出要存的講者結果。saved：這筆原本存的（保留 meta 等）。sections：使用者這次送來的段落（沒送就保留原本存的）。
 // kinds：講者模型建議的種類（輪次開頭的 cue → 種類），只補還沒有種類的輪次
-export function assignment({ candidates, marks, cues, saved = {}, sections, kinds }: { candidates: Candidate[]; marks: unknown; cues: Cue[]; saved?: Partial<SpeakersFile>; sections?: unknown; kinds?: Map<number, SectionKind> }): SpeakersFile {
+export function assignment({
+  candidates,
+  marks,
+  cues,
+  saved = {},
+  sections,
+  kinds,
+}: {
+  candidates: Candidate[];
+  marks: unknown;
+  cues: Cue[];
+  saved?: Partial<SpeakersFile>;
+  sections?: unknown;
+  kinds?: Map<number, SectionKind>;
+}): SpeakersFile {
   let cleanSections: Section[] | undefined;
   try {
-    cleanSections = sections !== undefined ? validateSections(sections, cues.length) : saved.sections && validateSections(saved.sections, cues.length);
+    cleanSections =
+      sections !== undefined
+        ? validateSections(sections, cues.length)
+        : saved.sections && validateSections(saved.sections, cues.length);
   } catch (e) {
     if (sections !== undefined) throw badBody((e as Error).message);
     cleanSections = undefined; // 存著的段落和新的逐字稿對不上：丟掉
@@ -60,7 +93,8 @@ export function assignment({ candidates, marks, cues, saved = {}, sections, kind
 }
 
 // 段落的輪次（rule/turns.ts）：網頁的段落清單用同樣的輪次
-const kindTurns = (cues: Cue[], speakers: string[], segments: ReturnType<typeof segmentsFromMarks>) => sectionTurns(cues, speakers, trimmedFlags(segments, cues.length));
+const kindTurns = (cues: Cue[], speakers: string[], segments: ReturnType<typeof segmentsFromMarks>) =>
+  sectionTurns(cues, speakers, trimmedFlags(segments, cues.length));
 
 // 講者都沒變（例如只是確認了建議的標記，或只改了段落種類）就只更新檔案，不讓已完成的步驟作廢：
 // 分析的結果（單位、類別、交鋒）都不看段落；段落只用在標題和依段落的統計。這不是步驟的變動，別的步驟在跑時也可以存。

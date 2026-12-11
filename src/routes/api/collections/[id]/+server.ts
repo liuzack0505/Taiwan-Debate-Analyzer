@@ -9,4 +9,5 @@ export const PATCH: RequestHandler = ({ params, request }) =>
     return { collections: await collections.renameCollection(params.id, b?.name) };
   });
 
-export const DELETE: RequestHandler = ({ params }) => respond(async () => ({ collections: await collections.deleteCollection(params.id) }));
+export const DELETE: RequestHandler = ({ params }) =>
+  respond(async () => ({ collections: await collections.deleteCollection(params.id) }));

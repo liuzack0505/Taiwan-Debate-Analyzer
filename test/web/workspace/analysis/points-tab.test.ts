@@ -16,10 +16,30 @@ const { default: PointsTab } = await import('#lib/web/workspace/analysis/compone
 // 主持人問（s0，沒有人回應）。林志明問兩件事（s1），陳美玲答第一件（s2，回應 s1 的第一句）、再說一句（s3，回應整個 s1），
 // 林志明追問（s4，對 s2 的反應），陳美玲再答（s5：回應 s4，也回應 s1 的第二句，所以有兩個上層）。
 // 另一條線：林志明先鋪陳（s6）、攻擊（s7），陳美玲回應（s8）。s9 沒有連線
-const texts = ['請問兩位捷運怎麼蓋？', '請問捷運的錢從哪裡來？預算又是多少？', '中央會補助。', '而且我們有預算，你才說錯了。', '你沒有回答預算多少？', '預算是一百億。', '先說一件事。', '我的對手說錯了。', '我沒有說錯。', '謝謝大家今天的收看。'];
+const texts = [
+  '請問兩位捷運怎麼蓋？',
+  '請問捷運的錢從哪裡來？預算又是多少？',
+  '中央會補助。',
+  '而且我們有預算，你才說錯了。',
+  '你沒有回答預算多少？',
+  '預算是一百億。',
+  '先說一件事。',
+  '我的對手說錯了。',
+  '我沒有說錯。',
+  '謝謝大家今天的收看。',
+];
 const speakers = ['mod', 'c1', 'c2', 'c2', 'c1', 'c2', 'c1', 'c1', 'c2', 'c1'];
-const units: Sentence[] = texts.map((text, idx) => ({ id: `s${idx}`, idx, speaker: speakers[idx], start: idx * 30, end: idx * 30 + 20, text, cue: idx }));
-const lab = (): Label => ({ function: 'acclaim', topic: 'policy', functionConfidence: 0.9, topicConfidence: 0.9 }) as unknown as Label;
+const units: Sentence[] = texts.map((text, idx) => ({
+  id: `s${idx}`,
+  idx,
+  speaker: speakers[idx],
+  start: idx * 30,
+  end: idx * 30 + 20,
+  text,
+  cue: idx,
+}));
+const lab = (): Label =>
+  ({ function: 'acclaim', topic: 'policy', functionConfidence: 0.9, topicConfidence: 0.9 }) as unknown as Label;
 const re = (unit: string, ...spans: [number, number][]) => ({ unit, spans });
 const links: Record<string, UnitLink> = {
   s0: { asks: true },
@@ -40,16 +60,30 @@ let c: ReturnType<typeof mount> | null = null;
 const seek = vi.fn();
 const redo = vi.fn();
 
-beforeAll(() => vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} }));
+beforeAll(() =>
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  ),
+);
 afterAll(() => vi.unstubAllGlobals());
 beforeEach(() => {
   puts = [];
-  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { method: string; body: string }) => {
-    if (init?.method === 'PUT') puts.push(JSON.parse(init.body));
-    return new Response('{"ok":true}', { status: 200, headers: { 'content-type': 'application/json' } });
-  }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: string, init: { method: string; body: string }) => {
+      if (init?.method === 'PUT') puts.push(JSON.parse(init.body));
+      return new Response('{"ok":true}', { status: 200, headers: { 'content-type': 'application/json' } });
+    }),
+  );
   app.runId = 'r1';
-  app.assignment.candidates = [{ id: 'c1', number: 1, name: '林志明' }, { id: 'c2', number: 2, name: '陳美玲' }] as typeof app.assignment.candidates;
+  app.assignment.candidates = [
+    { id: 'c1', number: 1, name: '林志明' },
+    { id: 'c2', number: 2, name: '陳美玲' },
+  ] as typeof app.assignment.candidates;
   app.assignment.sections = [{ from: 0, to: 5, kind: 'cross' }];
   app.config = { labels: { section: SECTION_LABELS } } as unknown as typeof app.config;
   app.results.sentences = units;
@@ -59,13 +93,21 @@ beforeEach(() => {
   app.results.edits.clear();
   app.results.links.clear();
   for (const [k, v] of Object.entries(links)) app.results.links.set(k, v);
-  app.results.points = [{ id: 'p1', title: '捷運怎麼蓋', units: ['s0'] }, { id: 'p2', title: '捷運的經費', units: ['s1', 's2', 's3', 's4', 's5'] }, { id: 'p3', title: '誰說錯了', units: ['s6', 's7', 's8'] }];
+  app.results.points = [
+    { id: 'p1', title: '捷運怎麼蓋', units: ['s0'] },
+    { id: 'p2', title: '捷運的經費', units: ['s1', 's2', 's3', 's4', 's5'] },
+    { id: 'p3', title: '誰說錯了', units: ['s6', 's7', 's8'] },
+  ];
   app.seek = seek as never;
   seek.mockClear();
   redo.mockClear();
   target = document.createElement('div');
   document.body.append(target);
-  c = mount(PointsTab, { target, context: appContext(app), props: { analysis: app.analysis, onSeek: (t: number) => app.seek(t), onRedo: redo } });
+  c = mount(PointsTab, {
+    target,
+    context: appContext(app),
+    props: { analysis: app.analysis, onSeek: (t: number) => app.seek(t), onRedo: redo },
+  });
   flushSync();
 });
 afterEach(async () => {
@@ -102,14 +144,31 @@ const esc = () => {
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
   flushSync();
 };
-const marked = () => all('#track-graph mark[data-answered-span]').map((m) => [m.closest<HTMLElement>('[data-point-unit]')!.dataset.pointUnit, m.textContent]);
+const marked = () =>
+  all('#track-graph mark[data-answered-span]').map((m) => [
+    m.closest<HTMLElement>('[data-point-unit]')!.dataset.pointUnit,
+    m.textContent,
+  ]);
 const dimmed = () => all('#track-graph [data-point-unit].dim').map((r) => r.dataset.pointUnit);
 const px = (el: HTMLElement, k: 'left' | 'top') => parseFloat(el.style[k]);
 // 沒有回答判斷、反應的種類、線上的說明
-const NO_VERDICT = '[data-edge-tag], [data-verdict], [data-verdict-key], .vd-ico, .vd-chip, .vd-sum, .reaction, .tg-foot, #verdict-legend';
+const NO_VERDICT =
+  '[data-edge-tag], [data-verdict], [data-verdict-key], .vd-ico, .vd-chip, .vd-sum, .reaction, .tg-foot, #verdict-legend';
 // 換成另一場：單位（[講者, 文字]，每個 30 秒）、連線、討論點
-function load(spec: [string, string][], ln: Record<string, UnitLink>, points: { id: string; title: string; units: string[] }[]) {
-  app.results.sentences = spec.map(([speaker, text], idx) => ({ id: `s${idx}`, idx, speaker, start: idx * 30, end: idx * 30 + 20, text, cue: idx }));
+function load(
+  spec: [string, string][],
+  ln: Record<string, UnitLink>,
+  points: { id: string; title: string; units: string[] }[],
+) {
+  app.results.sentences = spec.map(([speaker, text], idx) => ({
+    id: `s${idx}`,
+    idx,
+    speaker,
+    start: idx * 30,
+    end: idx * 30 + 20,
+    text,
+    cue: idx,
+  }));
   app.results.links.clear();
   for (const [k, v] of Object.entries(ln)) app.results.links.set(k, v);
   app.results.points = points;
@@ -125,7 +184,9 @@ test('the list has every point with its number, title and size, and no verdict; 
   expect(q('#track-graph').dataset.track).toBe('p1');
   expect(rowIds()).toEqual(['s0']); // 沒有人回應的問題：只有問題，沒有線
   expect(all('#track-graph path').filter((p) => !p.closest('marker')).length).toBe(0);
-  expect(q('#points-hint').textContent).toBe('每個討論點是一件被爭論的事：誰提出來、對方怎麼回、後來怎麼追問。一個方塊是一段話，一條線是一個回應；點一條線或一個方塊，被回應的那幾句會標出來。');
+  expect(q('#points-hint').textContent).toBe(
+    '每個討論點是一件被爭論的事：誰提出來、對方怎麼回、後來怎麼追問。一個方塊是一段話，一條線是一個回應；點一條線或一個方塊，被回應的那幾句會標出來。',
+  );
   expect(target.querySelector(NO_VERDICT)).toBeNull();
 });
 
@@ -181,7 +242,12 @@ test('units of different turns that reply to one unit are side by side one layer
 
 test('a unit that replies to two units is one node with a line to each of them, below the lower one', () => {
   click('[data-point-row="p2"]');
-  expect(all('#track-graph path.tg-hit').map((p) => [p.dataset.edge, p.dataset.spans])).toEqual([['s2>s1', '1'], ['s4>s2', '0'], ['s5>s4', '0'], ['s5>s1', '1']]);
+  expect(all('#track-graph path.tg-hit').map((p) => [p.dataset.edge, p.dataset.spans])).toEqual([
+    ['s2>s1', '1'],
+    ['s4>s2', '0'],
+    ['s5>s4', '0'],
+    ['s5>s1', '1'],
+  ]);
   expect(all('#track-graph [data-point-unit="s5"]').length).toBe(1);
   expect(node('s5').dataset.layer).toBe('3');
   expect(px(node('s5'), 'top')).toBeGreaterThan(px(node('s4'), 'top'));
@@ -238,7 +304,11 @@ test('clicking a line, or Enter on a focused line, marks the answered sentences 
 test('a lead-in of the same turn is in one stack with its unit, above it, with no line between them', () => {
   click('[data-point-row="p3"]');
   expect(rowIds()).toEqual(['s6', 's7', 's8']);
-  expect(all('#track-graph [data-point-unit]').map((r) => [r.dataset.layer, r.dataset.stackOf])).toEqual([['0', 's6'], ['0', 's6'], ['1', 's8']]);
+  expect(all('#track-graph [data-point-unit]').map((r) => [r.dataset.layer, r.dataset.stackOf])).toEqual([
+    ['0', 's6'],
+    ['0', 's6'],
+    ['1', 's8'],
+  ]);
   expect(all('#track-graph .tg-stack').map((x) => x.dataset.stack)).toEqual(['s6']);
   const lines = all('#track-graph path.tg-line');
   expect(lines.length).toBe(1); // 鋪陳和它的單位疊在一起，不用線
@@ -257,7 +327,14 @@ test('a lead-in that is not in the stack of its unit is a node above it, joined 
   app.results.links.set('s6', { setup: 's7', replies: [re('s5')] });
   app.results.points = [{ id: 'p1', title: '誰說錯了', units: ['s5', 's6', 's7', 's8'] }];
   flushSync();
-  expect(all('#track-graph [data-point-unit]').map((r) => [r.dataset.pointUnit, r.dataset.layer, r.dataset.stackOf])).toEqual([['s5', '0', 's5'], ['s6', '1', 's6'], ['s7', '2', 's7'], ['s8', '3', 's8']]);
+  expect(
+    all('#track-graph [data-point-unit]').map((r) => [r.dataset.pointUnit, r.dataset.layer, r.dataset.stackOf]),
+  ).toEqual([
+    ['s5', '0', 's5'],
+    ['s6', '1', 's6'],
+    ['s7', '2', 's7'],
+    ['s8', '3', 's8'],
+  ]);
   expect(all('#track-graph .tg-stack')).toEqual([]);
   const lines = all('#track-graph path.tg-line');
   expect(lines.length).toBe(3);
@@ -272,44 +349,91 @@ test('a lead-in that is not in the stack of its unit is a node above it, joined 
 test('a line between two stacks stands for all the replies between them and has no tag', () => {
   // 林志明一輪問兩題（一疊），陳美玲一段話回答兩題：一條線
   load(
-    [['c1', '捷運的錢從哪裡來？'], ['c1', '預算又是多少？'], ['c2', '中央會補助，預算是一百億。']],
+    [
+      ['c1', '捷運的錢從哪裡來？'],
+      ['c1', '預算又是多少？'],
+      ['c2', '中央會補助，預算是一百億。'],
+    ],
     { s0: { asks: true }, s1: { asks: true }, s2: { replies: [re('s0', [0, 5]), re('s1', [0, 3], [3, 7])] } },
     [{ id: 'p1', title: '捷運的經費', units: ['s0', 's1', 's2'] }],
   );
-  expect(all('#track-graph [data-point-unit]').map((r) => [r.dataset.pointUnit, r.dataset.stackOf, r.dataset.layer])).toEqual([['s0', 's0', '0'], ['s1', 's0', '0'], ['s2', 's2', '1']]);
+  expect(
+    all('#track-graph [data-point-unit]').map((r) => [r.dataset.pointUnit, r.dataset.stackOf, r.dataset.layer]),
+  ).toEqual([
+    ['s0', 's0', '0'],
+    ['s1', 's0', '0'],
+    ['s2', 's2', '1'],
+  ]);
   expect(all('#track-graph path.tg-hit').map((p) => [p.dataset.edge, p.dataset.spans])).toEqual([['s2>s0', '3']]);
   expect(line('s2>s0').getAttribute('aria-label')).toBe('陳美玲回應林志明的 3 句話');
   expect(target.querySelector(NO_VERDICT)).toBeNull();
   // 點這條線：兩題被回應的句子都標出來
   pick(line('s2>s0'));
-  expect(marked()).toEqual([['s0', '捷運的錢從'], ['s1', '預算又是多少？']]);
+  expect(marked()).toEqual([
+    ['s0', '捷運的錢從'],
+    ['s1', '預算又是多少？'],
+  ]);
   expect(dimmed()).toEqual([]);
 });
 
 const LEAD = '這是一段很長的開場白，'.repeat(6); // 66 個字
 test('a unit of more than 62 characters shows three lines with a 全文 button that opens and closes it; a shorter unit has no button', () => {
   load(
-    [['c1', `${LEAD}請問預算多少？`], ['c2', '一'.repeat(62)], ['c2', '二'.repeat(63)]],
+    [
+      ['c1', `${LEAD}請問預算多少？`],
+      ['c2', '一'.repeat(62)],
+      ['c2', '二'.repeat(63)],
+    ],
     { s0: { asks: true }, s1: { replies: [re('s0')] }, s2: { replies: [re('s0')] } },
     [{ id: 'p1', title: '預算', units: ['s0', 's1', 's2'] }],
   );
-  expect(all('#track-graph [data-more]').map((b) => [b.dataset.more, b.tagName, b.textContent, b.getAttribute('aria-expanded')])).toEqual([['s0', 'BUTTON', '全文', 'false'], ['s2', 'BUTTON', '全文', 'false']]);
-  expect(all('#track-graph p.tg-text.clamp').map((x) => x.closest<HTMLElement>('[data-point-unit]')!.dataset.pointUnit)).toEqual(['s0', 's2']);
+  expect(
+    all('#track-graph [data-more]').map((b) => [
+      b.dataset.more,
+      b.tagName,
+      b.textContent,
+      b.getAttribute('aria-expanded'),
+    ]),
+  ).toEqual([
+    ['s0', 'BUTTON', '全文', 'false'],
+    ['s2', 'BUTTON', '全文', 'false'],
+  ]);
+  expect(
+    all('#track-graph p.tg-text.clamp').map((x) => x.closest<HTMLElement>('[data-point-unit]')!.dataset.pointUnit),
+  ).toEqual(['s0', 's2']);
   expect(node('s1').querySelector('.tg-more')).toBeNull(); // 剛好 62 個字：不收
   const text = (id: string) => node(id).querySelector('.tg-text')!;
   expect(text('s0').textContent).toBe(`${LEAD}請問預算多少？`); // 收著的時候文字還是全部（用三行的樣式截）
   click('[data-more="s0"]');
-  expect([text('s0').classList.contains('clamp'), q('[data-more="s0"]').textContent, q('[data-more="s0"]').getAttribute('aria-expanded')]).toEqual([false, '收起', 'true']);
+  expect([
+    text('s0').classList.contains('clamp'),
+    q('[data-more="s0"]').textContent,
+    q('[data-more="s0"]').getAttribute('aria-expanded'),
+  ]).toEqual([false, '收起', 'true']);
   expect(text('s2').classList.contains('clamp')).toBe(true); // 每個方塊各自打開
   click('[data-more="s0"]');
-  expect([text('s0').classList.contains('clamp'), q('[data-more="s0"]').textContent, q('[data-more="s0"]').getAttribute('aria-expanded')]).toEqual([true, '全文', 'false']);
+  expect([
+    text('s0').classList.contains('clamp'),
+    q('[data-more="s0"]').textContent,
+    q('[data-more="s0"]').getAttribute('aria-expanded'),
+  ]).toEqual([true, '全文', 'false']);
 });
 
 test('a collapsed unit keeps its first words when a sentence far down is marked; opened, it shows the marks', () => {
   const full = `${LEAD}請問預算多少？錢從哪裡來？`;
   load(
-    [['c1', full], ['c2', '預算是一百億。'], ['c1', '那錢呢？'], ['c2', '中央會補助。']],
-    { s0: { asks: true }, s1: { replies: [re('s0', [66, 73])] }, s2: { replies: [re('s1')] }, s3: { replies: [re('s0', [73, 79])] } },
+    [
+      ['c1', full],
+      ['c2', '預算是一百億。'],
+      ['c1', '那錢呢？'],
+      ['c2', '中央會補助。'],
+    ],
+    {
+      s0: { asks: true },
+      s1: { replies: [re('s0', [66, 73])] },
+      s2: { replies: [re('s1')] },
+      s3: { replies: [re('s0', [73, 79])] },
+    },
     [{ id: 'p1', title: '預算', units: ['s0', 's1', 's2', 's3'] }],
   );
   const text = () => node('s0').querySelector('.tg-text')!.textContent;
@@ -434,7 +558,11 @@ test('a tap or a mouse click selects a box or a line: the marks and the list col
 
 test('the tab is read-only: no verdict menu, no checklist of points, no title field, no 「這不是回應」, no restore button', () => {
   click('[data-point-row="p2"]');
-  expect(target.querySelectorAll('[data-point-picker], [data-point-list], [data-unlink], [data-restore], [data-points-restore], input, select, #point-moved, #point-loose').length).toBe(0);
+  expect(
+    target.querySelectorAll(
+      '[data-point-picker], [data-point-list], [data-unlink], [data-restore], [data-points-restore], input, select, #point-moved, #point-loose',
+    ).length,
+  ).toBe(0);
   expect(q('#point-title').tagName).toBe('H3');
   expect(puts).toEqual([]);
 });
@@ -444,14 +572,27 @@ test('a unit that replies to a unit of another point has a 回頭提 button with
   Element.prototype.scrollIntoView = function (this: HTMLElement) {
     scrolled.push(this.dataset.pointUnit ?? '');
   };
-  app.results.points = [{ id: 'p1', title: '捷運怎麼蓋', units: ['s0'] }, { id: 'p2', title: '捷運的經費', units: ['s1', 's2', 's3'] }, { id: 'p3', title: '預算多少', units: ['s4', 's5'] }];
+  app.results.points = [
+    { id: 'p1', title: '捷運怎麼蓋', units: ['s0'] },
+    { id: 'p2', title: '捷運的經費', units: ['s1', 's2', 's3'] },
+    { id: 'p3', title: '預算多少', units: ['s4', 's5'] },
+  ];
   flushSync();
   // p2 的單位後來被 p3 回應（不是回頭提）：沒有按鈕
   click('[data-point-row="p2"]');
   expect(all('#track-graph .tg-ref')).toEqual([]);
   expect(all('#track-graph .arrived')).toEqual([]);
   click('[data-point-row="p3"]');
-  expect(all('#track-graph .tg-ref').map((b) => [b.closest<HTMLElement>('[data-point-unit]')!.dataset.pointUnit, b.tagName, b.dataset.ref, b.dataset.refPoint, b.dataset.back, (b as HTMLButtonElement).disabled])).toEqual([
+  expect(
+    all('#track-graph .tg-ref').map((b) => [
+      b.closest<HTMLElement>('[data-point-unit]')!.dataset.pointUnit,
+      b.tagName,
+      b.dataset.ref,
+      b.dataset.refPoint,
+      b.dataset.back,
+      (b as HTMLButtonElement).disabled,
+    ]),
+  ).toEqual([
     ['s4', 'BUTTON', 's2', 'p2', 'true', false],
     ['s5', 'BUTTON', 's1', 'p2', 'true', false],
   ]);
@@ -477,7 +618,12 @@ test('a unit that replies to a unit of another point has a 回頭提 button with
 
 test('points can overlap: a unit is in the graph of each of its points; a stack has one 回頭提 button for each other point; an indirect reply is a dotted line', () => {
   // p3 的 s2 也在 p2；s5 回應的 s4、s1 都不在 p3：虛線接到往上最近的 s2
-  app.results.points = [{ id: 'p1', title: '捷運怎麼蓋', units: ['s0'] }, { id: 'p2', title: '捷運的經費', units: ['s1', 's2', 's3', 's4', 's5'] }, { id: 'p3', title: '預算多少', units: ['s2', 's5'] }, { id: 'p4', title: '補助', units: ['s2', 's3'] }];
+  app.results.points = [
+    { id: 'p1', title: '捷運怎麼蓋', units: ['s0'] },
+    { id: 'p2', title: '捷運的經費', units: ['s1', 's2', 's3', 's4', 's5'] },
+    { id: 'p3', title: '預算多少', units: ['s2', 's5'] },
+    { id: 'p4', title: '補助', units: ['s2', 's3'] },
+  ];
   flushSync();
   expect(q('[data-point-row="p3"]').textContent).toContain('2 段');
   click('[data-point-row="p2"]');
@@ -489,11 +635,26 @@ test('points can overlap: a unit is in the graph of each of its points; a stack 
   expect(all('#track-graph path.tg-hit').map((p) => [p.dataset.edge, p.dataset.spans])).toEqual([['s5>s2', '0']]);
   expect(node('s5').dataset.layer).toBe('1');
   // s5 回應 p2 的兩個單位（s4、s1）：一個按鈕（第一個）
-  expect(all('#track-graph .tg-ref').map((b) => [b.closest<HTMLElement>('[data-point-unit]')!.dataset.pointUnit, b.dataset.ref, b.dataset.refPoint])).toEqual([['s2', 's1', 'p2'], ['s5', 's4', 'p2']]);
+  expect(
+    all('#track-graph .tg-ref').map((b) => [
+      b.closest<HTMLElement>('[data-point-unit]')!.dataset.pointUnit,
+      b.dataset.ref,
+      b.dataset.refPoint,
+    ]),
+  ).toEqual([
+    ['s2', 's1', 'p2'],
+    ['s5', 's4', 'p2'],
+  ]);
   // 一疊的兩個單位（s2、s3）都回頭提 p2 的 s1：一疊一個按鈕
   click('[data-point-row="p4"]');
   expect(all('#track-graph [data-point-unit]').map((r) => r.dataset.stackOf)).toEqual(['s2', 's2']);
-  expect(all('#track-graph .tg-ref').map((b) => [b.closest<HTMLElement>('[data-point-unit]')!.dataset.pointUnit, b.dataset.ref, b.dataset.refPoint])).toEqual([['s2', 's1', 'p2']]);
+  expect(
+    all('#track-graph .tg-ref').map((b) => [
+      b.closest<HTMLElement>('[data-point-unit]')!.dataset.pointUnit,
+      b.dataset.ref,
+      b.dataset.refPoint,
+    ]),
+  ).toEqual([['s2', 's1', 'p2']]);
   click('[data-ref="s1"]');
   expect(q('#track-graph').dataset.track).toBe('p2');
   expect(all('#track-graph .tg-node.arrived').map((n) => n.dataset.pointUnit)).toEqual(['s1']);
@@ -520,7 +681,11 @@ test('without a redo handler the tab shows no redo button, and busy disables it'
   expect(q('#points-none')).not.toBeNull();
   expect(target.querySelector('#points-redo')).toBeNull();
   unmount(c);
-  c = mount(PointsTab, { target, context: appContext(app), props: { analysis: app.analysis, onSeek: () => {}, onRedo: redo, busy: true } });
+  c = mount(PointsTab, {
+    target,
+    context: appContext(app),
+    props: { analysis: app.analysis, onSeek: () => {}, onRedo: redo, busy: true },
+  });
   flushSync();
   expect((q('#points-redo') as HTMLButtonElement).disabled).toBe(true);
 });

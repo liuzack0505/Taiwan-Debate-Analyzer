@@ -68,7 +68,11 @@ test('the parts come in this order: explore button, summary, composition, attack
   const ids = ['#open-explore', '#h-policy', '#h-overview', '#h-matrix', '#attack-details'];
   const nodes = ids.map((i) => q(i)!);
   nodes.forEach((n, i) => expect(n, ids[i]).not.toBeNull());
-  for (let i = 1; i < nodes.length; i++) expect(nodes[i - 1].compareDocumentPosition(nodes[i]) & Node.DOCUMENT_POSITION_FOLLOWING, `${ids[i - 1]} before ${ids[i]}`).toBeTruthy();
+  for (let i = 1; i < nodes.length; i++)
+    expect(
+      nodes[i - 1].compareDocumentPosition(nodes[i]) & Node.DOCUMENT_POSITION_FOLLOWING,
+      `${ids[i - 1]} before ${ids[i]}`,
+    ).toBeTruthy();
   expect(q('#published')).toBeNull(); // 沒有發佈日期就不顯示
   expect(q('#h-overview ~ .intro')!.textContent).toContain('每位候選人的發言，分成');
   expect(target.querySelectorAll('iframe, #sentence-stage, #sentence-list, .prompter, #player').length).toBe(0);
@@ -87,7 +91,11 @@ test('summary cards: the same component as the app, one card for each candidate,
 
 test('nothing that starts work or changes data and nothing about confidence', async () => {
   await show({ bundle });
-  expect(target.querySelectorAll('[data-export], select, .notice, #publish-control, #start-summary, #retry-summary, #restart-summary, #summary-actions, #analyze, input, textarea').length).toBe(0);
+  expect(
+    target.querySelectorAll(
+      '[data-export], select, .notice, #publish-control, #start-summary, #retry-summary, #restart-summary, #summary-actions, #analyze, input, textarea',
+    ).length,
+  ).toBe(0);
   expect(target.textContent).not.toMatch(/信心|建議複查|下載|發佈|修正|重新產生|開始分析/);
 });
 

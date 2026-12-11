@@ -16,7 +16,10 @@ export interface Question {
   criteria?: Record<string, string>;
 }
 
-export function buildClassifyQuestions(speakerId: string, candidates: { id: string; label?: string }[]): Record<string, Question> {
+export function buildClassifyQuestions(
+  speakerId: string,
+  candidates: { id: string; label?: string }[],
+): Record<string, Question> {
   const targetCriteria: Record<string, string> = {};
   for (const c of candidates) {
     if (c.id !== speakerId) targetCriteria[c.id] = `Candidate ${c.label}`;
@@ -34,7 +37,7 @@ export function buildClassifyQuestions(speakerId: string, candidates: { id: stri
         '`sentence` can be part of a longer remark. Use `context_before` and `context_after` only to understand what `sentence` refers to; judge `sentence` itself.',
       criteria: {
         acclaim:
-          "Self-promotion: `speaker` praises their own record, ability, team or proposals, or says what they will do if elected (自我宣揚)",
+          'Self-promotion: `speaker` praises their own record, ability, team or proposals, or says what they will do if elected (自我宣揚)',
         attack:
           "Attack: `speaker` criticizes another candidate, a party, or the government's record, policies or character (攻擊)",
         defense:

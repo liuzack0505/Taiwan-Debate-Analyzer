@@ -20,7 +20,10 @@ const equalChars = (a: string, b: string, map: Int32Array) => {
 
 test('identical text maps every character to itself; empty inputs give an empty or all-unmatched map', () => {
   const t = '各位觀眾大家好今天談預算';
-  assert.deepEqual([...alignChars(t, t)], [...t].map((_, i) => i));
+  assert.deepEqual(
+    [...alignChars(t, t)],
+    [...t].map((_, i) => i),
+  );
   assert.deepEqual([...alignChars('', t)], []);
   assert.deepEqual([...alignChars('甲乙丙', '')], [-1, -1, -1]);
 });
@@ -99,7 +102,8 @@ test('a 24,000-character text against a damaged copy aligns correctly and fast',
 
 test('texts with nothing in common do not hang and do not match much', { timeout: 30000 }, () => {
   const r = rng(3);
-  const make = (n: number, off: number) => Array.from({ length: n }, () => String.fromCharCode(off + Math.floor(r() * 2000))).join('');
+  const make = (n: number, off: number) =>
+    Array.from({ length: n }, () => String.fromCharCode(off + Math.floor(r() * 2000))).join('');
   const map = alignChars(make(20000, 0x4e00), make(20000, 0x6e00));
   assert.ok(isMonotonic(map));
   assert.ok(matched(map) < 200);

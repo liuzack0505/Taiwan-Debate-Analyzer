@@ -15,7 +15,9 @@ afterEach(() => {
   comp = null;
   target.remove();
 });
-const stages = (s: Record<string, string>) => ({ stages: Object.fromEntries(Object.entries(s).map(([k, v]) => [k, { status: v }])) });
+const stages = (s: Record<string, string>) => ({
+  stages: Object.fromEntries(Object.entries(s).map(([k, v]) => [k, { status: v }])),
+});
 const done = (...k: string[]) => Object.fromEntries(k.map((x) => [x, 'done']));
 const show = (run: ReturnType<typeof stages> | undefined, open: StepId | null, props: Record<string, unknown> = {}) => {
   comp = mount(StepBanner, { target, props: { steps: stepStates(run, open), onPick: () => {}, ...props } });
@@ -25,7 +27,13 @@ const circles = () => [...target.querySelectorAll('.bc')].map((c) => c.getAttrib
 
 test('five steps in order, each with a circle in front', () => {
   show(undefined, 'source');
-  expect([...target.querySelectorAll('.blabel')].map((l) => l.textContent)).toEqual(['影片來源', '講者與段落', '切分單位', '逐句分類', '政見摘要']);
+  expect([...target.querySelectorAll('.blabel')].map((l) => l.textContent)).toEqual([
+    '影片來源',
+    '講者與段落',
+    '切分單位',
+    '逐句分類',
+    '政見摘要',
+  ]);
   expect(target.querySelectorAll('.bc').length).toBe(5);
 });
 

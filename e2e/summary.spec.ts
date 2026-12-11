@@ -27,7 +27,9 @@ async function analysedSample(page: Page) {
   await expect(page.locator('[data-step="analysis"] .bc[data-state="done"]')).toHaveCount(1, { timeout: 30000 }); // 做完自動換到政見摘要這一步
 }
 
-test('make the summary, check an idea against its sentences, see it go out of date after a category fix, and lose it when the analysis is redone', async ({ page }) => {
+test('make the summary, check an idea against its sentences, see it go out of date after a category fix, and lose it when the analysis is redone', async ({
+  page,
+}) => {
   const errors = consoleErrors(page);
   await analysedSample(page);
 
@@ -67,7 +69,8 @@ test('make the summary, check an idea against its sentences, see it go out of da
   await expect(page.locator('#policy-summary')).toHaveCount(0); // 逐句分類這一頁沒有政見摘要
   await page.click('#results-tabs [data-tab="units"]');
   const row = page.locator(`#sentence-list tbody tr:has(button.ts[data-seek="${at}"])`).first();
-  while ((await row.count()) === 0 && (await page.locator('#sentence-more').isVisible())) await page.click('#sentence-more');
+  while ((await row.count()) === 0 && (await page.locator('#sentence-more').isVisible()))
+    await page.click('#sentence-more');
   await row.locator('select.fn-select').selectOption('attack');
   await page.click('[data-step="summary"]');
   await expect(page.locator('[data-stale]').first()).toHaveText('可能已過時');
@@ -96,7 +99,9 @@ test('make the summary, check an idea against its sentences, see it go out of da
   expect(errors).toEqual([]);
 });
 
-test('cancelling a running summary leaves the analysis as it was and the step can be started again', async ({ page }) => {
+test('cancelling a running summary leaves the analysis as it was and the step can be started again', async ({
+  page,
+}) => {
   await analysedSample(page);
   fakes.summaryDelay = 1500;
   await page.click('[data-step="analysis"]');

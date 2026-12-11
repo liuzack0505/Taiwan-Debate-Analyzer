@@ -15,8 +15,15 @@ const api = vi.fn(async (method: string, url: string, body?: unknown) => {
   if (v instanceof Error) throw v;
   return v;
 });
-const run = (status: string, extra: Record<string, unknown> = {}) => ({ run: { id: 'r1', stages: { units: { status, ...extra } } }, units: { turns: [1] } });
-const running = (done: number, total: number) => ({ running: true, stage: 'units', progress: { phase: 'split', done, total } });
+const run = (status: string, extra: Record<string, unknown> = {}) => ({
+  run: { id: 'r1', stages: { units: { status, ...extra } } },
+  units: { turns: [1] },
+});
+const running = (done: number, total: number) => ({
+  running: true,
+  stage: 'units',
+  progress: { phase: 'split', done, total },
+});
 const idle = { running: false };
 
 let current = 'r1';
@@ -101,7 +108,11 @@ test('start: before → POST → after → running → watch; a refused start sh
   const order: string[] = [];
   replies['POST /api/runs/r1/units'] = [{ run: {} }, new Error('「逐句分類」進行中，請先取消')];
   replies['GET /api/runs/r1/progress'] = [running(0, 4)];
-  const job = make({ before: () => void order.push('before'), after: (b) => void order.push(`after ${JSON.stringify(b)}`), describe: (p) => `切分 ${p?.done}` });
+  const job = make({
+    before: () => void order.push('before'),
+    after: (b) => void order.push(`after ${JSON.stringify(b)}`),
+    describe: (p) => `切分 ${p?.done}`,
+  });
   await job.start({ mode: 'all' });
   expect(order).toEqual(['before', 'after {"mode":"all"}']);
   expect(calls.slice(0, 2)).toEqual(['POST /api/runs/r1/units {"mode":"all"}', 'GET /api/runs/r1/progress']);

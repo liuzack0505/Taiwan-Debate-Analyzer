@@ -1,7 +1,17 @@
 // 段落、回應的連線（討論線）、討論線的圖
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { pointChains, pointsOf, defaultSections, exchangeView, kindAt, sectionAt, sectionsFromTurns, validateSections, fillKinds } from '#lib/rule/exchanges.ts';
+import {
+  pointChains,
+  pointsOf,
+  defaultSections,
+  exchangeView,
+  kindAt,
+  sectionAt,
+  sectionsFromTurns,
+  validateSections,
+  fillKinds,
+} from '#lib/rule/exchanges.ts';
 import type { Sentence, UnitLink } from '#lib/definition/type/unit.ts';
 
 let n = 0;
@@ -27,15 +37,33 @@ test('a question, its answer and the comment of the asker: parents, children and
 
 test('an attack with a reply and its lead-in are one track; a unit nobody replies to is in none', () => {
   n = 0;
-  const units = [u('c1', '你的政策失敗。'), u('c1', '先講背景。'), u('c1', '你還超支。'), u('c2', '沒有超支。'), u('c2', '大家好。')];
+  const units = [
+    u('c1', '你的政策失敗。'),
+    u('c1', '先講背景。'),
+    u('c1', '你還超支。'),
+    u('c2', '沒有超支。'),
+    u('c2', '大家好。'),
+  ];
   const v = exchangeView(units, links({ s0: {}, s1: { setup: 's2' }, s2: {}, s3: re('s2'), s4: {} }));
   assert.deepEqual(v.tracks(), [['s1', 's2', 's3']]);
 });
 
 test('tracks: units joined by reply and setup links, in time order; a question alone is a track; an attack nobody answers and its lead-in are not', () => {
   n = 0;
-  const units = [u('c1', '問一？'), u('other', '問二？'), u('c2', '答一。'), u('c2', '答二。'), u('c1', '閒話。'), u('c1', '鋪陳。'), u('c1', '沒人回應的攻擊。'), u('c2', '沒人回答的問題？')];
-  const v = exchangeView(units, links({ s0: asks, s1: asks, s2: re('s0'), s3: re('s1'), s4: {}, s5: { setup: 's6' }, s6: {}, s7: asks }));
+  const units = [
+    u('c1', '問一？'),
+    u('other', '問二？'),
+    u('c2', '答一。'),
+    u('c2', '答二。'),
+    u('c1', '閒話。'),
+    u('c1', '鋪陳。'),
+    u('c1', '沒人回應的攻擊。'),
+    u('c2', '沒人回答的問題？'),
+  ];
+  const v = exchangeView(
+    units,
+    links({ s0: asks, s1: asks, s2: re('s0'), s3: re('s1'), s4: {}, s5: { setup: 's6' }, s6: {}, s7: asks }),
+  );
   assert.deepEqual(v.tracks(), [['s0', 's2'], ['s1', 's3'], ['s7']]);
   assert.equal(v.setupOf('s5'), 's6');
   assert.deepEqual(exchangeView(units, new Map()).tracks(), []);
@@ -43,19 +71,43 @@ test('tracks: units joined by reply and setup links, in time order; a question a
 
 test('setup: a lead-in points at a later unit of the same speaker and is in its track; other pointers do not count', () => {
   n = 0;
-  const units = [u('c1', '先講背景。'), u('c1', '再講一點。'), u('c1', '所以你要怎麼做？'), u('c2', '我會這樣做。'), u('c2', '補充。')];
-  const v = exchangeView(units, links({ s0: { setup: 's2' }, s1: { setup: 's2' }, s2: asks, s3: { ...re('s2'), setup: 's2' }, s4: { setup: 's3' } }));
+  const units = [
+    u('c1', '先講背景。'),
+    u('c1', '再講一點。'),
+    u('c1', '所以你要怎麼做？'),
+    u('c2', '我會這樣做。'),
+    u('c2', '補充。'),
+  ];
+  const v = exchangeView(
+    units,
+    links({
+      s0: { setup: 's2' },
+      s1: { setup: 's2' },
+      s2: asks,
+      s3: { ...re('s2'), setup: 's2' },
+      s4: { setup: 's3' },
+    }),
+  );
   assert.deepEqual(['s0', 's1', 's2', 's3', 's4'].map(v.setupOf), ['s2', 's2', undefined, undefined, undefined]); // 別人的單位、前面的單位不算
   assert.deepEqual(v.tracks(), [['s0', 's1', 's2', 's3']]);
 });
 
 test('a unit with several parents: it is under each of them and joins their tracks', () => {
   n = 0;
-  const units = [u('c1', '第一個？'), u('c1', '第二個？'), u('c1', '閒話。'), u('c2', '一起回答。'), u('c2', '回應閒話。')];
+  const units = [
+    u('c1', '第一個？'),
+    u('c1', '第二個？'),
+    u('c1', '閒話。'),
+    u('c2', '一起回答。'),
+    u('c2', '回應閒話。'),
+  ];
   const v = exchangeView(units, links({ s0: asks, s1: asks, s2: {}, s3: re('s0', 's1'), s4: re('s2') }));
   assert.deepEqual(v.pointsAt('s3'), ['s0', 's1']);
   assert.deepEqual([v.children('s0'), v.children('s1')], [['s3'], ['s3']]);
-  assert.deepEqual(v.tracks(), [['s0', 's1', 's3'], ['s2', 's4']]);
+  assert.deepEqual(v.tracks(), [
+    ['s0', 's1', 's3'],
+    ['s2', 's4'],
+  ]);
 });
 
 test('links are read safely: later units, the unit itself, the same speaker, unknown ids and skipped content do not count; spans of one target are joined', () => {
@@ -66,10 +118,28 @@ test('links are read safely: later units, the unit itself, the same speaker, unk
     links({
       s1: asks,
       s2: re('s1'),
-      s3: { replies: [{ unit: 's3', spans: [] }, { unit: 's9', spans: [] }, { unit: 's2', spans: [] }, { unit: 's0', spans: [] }, { unit: 's4', spans: [] }, { unit: 's1', spans: [[0, 1]] }, { unit: 's1', spans: [[1, 2]] }] },
+      s3: {
+        replies: [
+          { unit: 's3', spans: [] },
+          { unit: 's9', spans: [] },
+          { unit: 's2', spans: [] },
+          { unit: 's0', spans: [] },
+          { unit: 's4', spans: [] },
+          { unit: 's1', spans: [[0, 1]] },
+          { unit: 's1', spans: [[1, 2]] },
+        ],
+      },
     }),
   );
-  assert.deepEqual(v.parents('s3'), [{ unit: 's1', spans: [[0, 1], [1, 2]] }]);
+  assert.deepEqual(v.parents('s3'), [
+    {
+      unit: 's1',
+      spans: [
+        [0, 1],
+        [1, 2],
+      ],
+    },
+  ]);
   assert.deepEqual(v.pointsAt('s3'), ['s1']);
   assert.equal(v.linkOf('s2'), undefined);
   assert.deepEqual(v.children('s1'), ['s3']);
@@ -87,10 +157,30 @@ test('replies to a unit: every unit below it, in time order', () => {
 
 test('a point as a graph: a reply edge for each parent inside the point with its spans, lead-ins in a row down to their unit, the layer of each unit and its first parent; a reply to a unit of another point is a reference on both sides', () => {
   n = 0;
-  const units = [u('c1', '背景。'), u('c1', '再一點背景。'), u('c1', '問？'), u('c2', '答一。'), u('c2', '答二。'), u('c1', '不對。'), u('c2', '再答。'), u('other', '媒體問？'), u('c2', '答媒體。')];
+  const units = [
+    u('c1', '背景。'),
+    u('c1', '再一點背景。'),
+    u('c1', '問？'),
+    u('c2', '答一。'),
+    u('c2', '答二。'),
+    u('c1', '不對。'),
+    u('c2', '再答。'),
+    u('other', '媒體問？'),
+    u('c2', '答媒體。'),
+  ];
   const v = exchangeView(
     units,
-    links({ s0: { setup: 's2' }, s1: { setup: 's2' }, s2: asks, s3: { replies: [{ unit: 's2', spans: [[0, 2]] }] }, s4: re('s2'), s5: re('s3'), s6: re('s5', 's2'), s7: asks, s8: re('s7') }),
+    links({
+      s0: { setup: 's2' },
+      s1: { setup: 's2' },
+      s2: asks,
+      s3: { replies: [{ unit: 's2', spans: [[0, 2]] }] },
+      s4: re('s2'),
+      s5: re('s3'),
+      s6: re('s5', 's2'),
+      s7: asks,
+      s8: re('s7'),
+    }),
   );
   const [a, b, c] = pointChains(
     [
@@ -118,7 +208,10 @@ test('a point as a graph: a reply edge for each parent inside the point with its
       { unit: 's5', other: 's6', point: 'p3', back: false },
     ],
   });
-  assert.deepEqual([b.edges, b.layer, b.parent], [[{ from: 's7', to: 's8', kind: 'reply', spans: [] }], { s7: 0, s8: 1 }, { s8: 's7' }]);
+  assert.deepEqual(
+    [b.edges, b.layer, b.parent],
+    [[{ from: 's7', to: 's8', kind: 'reply', spans: [] }], { s7: 0, s8: 1 }, { s8: 's7' }],
+  );
   assert.deepEqual([b.refs, c.edges, c.layer], [[], [], { s6: 0 }]);
   assert.deepEqual(c.refs, [
     { unit: 's6', other: 's5', point: 'p1', back: true },
@@ -126,8 +219,14 @@ test('a point as a graph: a reply edge for each parent inside the point with its
   ]);
 });
 
-test('the kind of each turn is the user\'s: neighbouring turns of one kind become one section, unclassified turns are not saved', () => {
-  const turns = [{ from: 0, to: 1 }, { from: 2, to: 2 }, { from: 3, to: 5 }, { from: 6, to: 7 }, { from: 8, to: 9 }];
+test("the kind of each turn is the user's: neighbouring turns of one kind become one section, unclassified turns are not saved", () => {
+  const turns = [
+    { from: 0, to: 1 },
+    { from: 2, to: 2 },
+    { from: 3, to: 5 },
+    { from: 6, to: 7 },
+    { from: 8, to: 9 },
+  ];
   assert.deepEqual(sectionsFromTurns(turns, [null, null, null, null, null]), []);
   const sections = sectionsFromTurns(turns, ['statement', null, 'cross', 'cross', 'question']);
   assert.deepEqual(sections, [
@@ -143,10 +242,21 @@ test('the kind of each turn is the user\'s: neighbouring turns of one kind becom
 });
 
 test('kinds: a saved kind stays; a suggested kind fills only a turn with no kind; turns of one kind join', () => {
-  const turns = [{ from: 0, to: 4 }, { from: 5, to: 9 }, { from: 10, to: 14 }];
+  const turns = [
+    { from: 0, to: 4 },
+    { from: 5, to: 9 },
+    { from: 10, to: 14 },
+  ];
   const saved = [{ from: 0, to: 4, kind: 'statement' as const }];
-  const hints = new Map([[0, 'cross' as const], [5, 'cross' as const], [10, 'cross' as const]]);
-  assert.deepEqual(fillKinds(turns, saved, hints), [{ from: 0, to: 4, kind: 'statement' }, { from: 5, to: 14, kind: 'cross' }]);
+  const hints = new Map([
+    [0, 'cross' as const],
+    [5, 'cross' as const],
+    [10, 'cross' as const],
+  ]);
+  assert.deepEqual(fillKinds(turns, saved, hints), [
+    { from: 0, to: 4, kind: 'statement' },
+    { from: 5, to: 14, kind: 'cross' },
+  ]);
   assert.deepEqual(fillKinds(turns, null, new Map()), []);
 });
 
@@ -157,10 +267,32 @@ test('no sections: every turn is unclassified and the analysis reads one stateme
 });
 
 test('saved sections are checked: in order, not overlapping, known kinds, inside the transcript; gaps are allowed', () => {
-  assert.deepEqual(validateSections([{ from: 0, to: 2, kind: 'cross' }, { from: 3, to: 4, kind: 'question' }], 5).length, 2);
+  assert.deepEqual(
+    validateSections(
+      [
+        { from: 0, to: 2, kind: 'cross' },
+        { from: 3, to: 4, kind: 'question' },
+      ],
+      5,
+    ).length,
+    2,
+  );
   assert.deepEqual(validateSections([{ from: 1, to: 2, kind: 'cross' }], 5), [{ from: 1, to: 2, kind: 'cross' }]);
   assert.deepEqual(validateSections([], 5), []);
-  for (const bad of ['x', [{ from: 3, to: 5, kind: 'cross' }], [{ from: 0, to: 4, kind: 'debate' }], [{ from: 0, to: 2, kind: 'cross' }, { from: 2, to: 4, kind: 'cross' }], [{ from: 3, to: 4, kind: 'cross' }, { from: 0, to: 1, kind: 'cross' }], [{ from: 2, to: 1, kind: 'cross' }]])
+  for (const bad of [
+    'x',
+    [{ from: 3, to: 5, kind: 'cross' }],
+    [{ from: 0, to: 4, kind: 'debate' }],
+    [
+      { from: 0, to: 2, kind: 'cross' },
+      { from: 2, to: 4, kind: 'cross' },
+    ],
+    [
+      { from: 3, to: 4, kind: 'cross' },
+      { from: 0, to: 1, kind: 'cross' },
+    ],
+    [{ from: 2, to: 1, kind: 'cross' }],
+  ])
     assert.throws(() => validateSections(bad, 5));
 });
 
@@ -192,18 +324,61 @@ test('tracks: a reply that goes back over a later turn of that speaker does not 
     u('c2', '補充第一題。'), // s8：只回頭提 s1（c1 後來又說過話）：晚到的回應
     u('c1', '第四題？還有你第一題沒答。'), // s9：問題只有回頭提的線：自己一條線
   ];
-  const v = exchangeView(units, links({ s1: asks, s2: re('s1'), s3: { setup: 's4', ...re('s0') }, s4: asks, s5: re('s4'), s6: { asks: true, ...re('s2') }, s7: re('s6'), s8: re('s1'), s9: { asks: true, ...re('s2') } }));
+  const v = exchangeView(
+    units,
+    links({
+      s1: asks,
+      s2: re('s1'),
+      s3: { setup: 's4', ...re('s0') },
+      s4: asks,
+      s5: re('s4'),
+      s6: { asks: true, ...re('s2') },
+      s7: re('s6'),
+      s8: re('s1'),
+      s9: { asks: true, ...re('s2') },
+    }),
+  );
   assert.deepEqual(v.tracks(), [['s0', 's3', 's4', 's5'], ['s1', 's2', 's8'], ['s6', 's7'], ['s9']]);
-  const chains = pointChains(v.tracks().map((t, i) => ({ id: `p${i + 1}`, title: '', units: t })), v);
+  const chains = pointChains(
+    v.tracks().map((t, i) => ({ id: `p${i + 1}`, title: '', units: t })),
+    v,
+  );
   assert.deepEqual(chains[2].refs, [{ unit: 's6', other: 's2', point: 'p2', back: true }]);
-  assert.deepEqual(chains[1].refs.map((r) => [r.unit, r.other, r.point, r.back]), [['s2', 's6', 'p3', false], ['s2', 's9', 'p4', false]]);
+  assert.deepEqual(
+    chains[1].refs.map((r) => [r.unit, r.other, r.point, r.back]),
+    [
+      ['s2', 's6', 'p3', false],
+      ['s2', 's9', 'p4', false],
+    ],
+  );
 });
 
 test('points can overlap: a unit is in the graph of every point it is in; a unit whose reply targets are all outside the point gets an indirect line to its nearest ancestor inside it; references go to the first point that has the other unit', () => {
   n = 0;
   // c1 問（s0），c2 答（s1），再一來一往（s2…s5；s5 回應 s4 和 s2）。媒體問（s6），c2 答（s7）
-  const units = [u('c1', '兩件事？'), u('c2', '答。'), u('c1', '追問。'), u('c2', '再答。'), u('c1', '再追問。'), u('c2', '最後。'), u('other', '媒體問？'), u('c2', '答媒體。')];
-  const v = exchangeView(units, links({ s0: asks, s1: { replies: [{ unit: 's0', spans: [[0, 2]] }] }, s2: re('s1'), s3: re('s2'), s4: re('s3'), s5: re('s4', 's2'), s6: asks, s7: re('s6') }));
+  const units = [
+    u('c1', '兩件事？'),
+    u('c2', '答。'),
+    u('c1', '追問。'),
+    u('c2', '再答。'),
+    u('c1', '再追問。'),
+    u('c2', '最後。'),
+    u('other', '媒體問？'),
+    u('c2', '答媒體。'),
+  ];
+  const v = exchangeView(
+    units,
+    links({
+      s0: asks,
+      s1: { replies: [{ unit: 's0', spans: [[0, 2]] }] },
+      s2: re('s1'),
+      s3: re('s2'),
+      s4: re('s3'),
+      s5: re('s4', 's2'),
+      s6: asks,
+      s7: re('s6'),
+    }),
+  );
   const points = [
     { id: 'p1', title: '全部', units: ['s0', 's1', 's2', 's3', 's4', 's5'] },
     { id: 'p2', title: '第一件', units: ['s0', 's1', 's4'] }, // s4 回應的 s3 不在這裡：往上 s2 也不在，再往上 s1 在
@@ -214,7 +389,10 @@ test('points can overlap: a unit is in the graph of every point it is in; a unit
   assert.deepEqual(pointsOf(points).get('s4'), ['p1', 'p2']);
   const [all, first, second, other] = pointChains(points, v);
   assert.deepEqual([all.ids, all.refs], [['s0', 's1', 's2', 's3', 's4', 's5'], []]);
-  assert.equal(all.edges.some((e) => e.via), false);
+  assert.equal(
+    all.edges.some((e) => e.via),
+    false,
+  );
   assert.deepEqual(first, {
     id: 'p2',
     title: '第一件',
@@ -249,9 +427,23 @@ test('an indirect line goes to every nearest ancestor inside the point, and not 
   n = 0;
   // c1 的 s0、s1；c2 的 s2 回應 s0、s3 回應 s1；c1 的 s4 回應 s2 和 s3；c2 的 s5 回應 s4
   const units = [u('c1'), u('c1'), u('c2'), u('c2'), u('c1'), u('c2')];
-  const v = exchangeView(units, links({ s0: asks, s1: asks, s2: re('s0'), s3: re('s1'), s4: re('s2', 's3'), s5: re('s4') }));
-  const edgesOf = (ids: string[]) => pointChains([{ id: 'p1', title: '', units: ids }], v)[0].edges.map((e) => [e.from, e.to, e.via ?? false]);
-  assert.deepEqual(edgesOf(['s0', 's1', 's5']), [['s0', 's5', true], ['s1', 's5', true]]); // 往上兩層（s4，s2、s3）都不在：接到再上面一層
-  assert.deepEqual(edgesOf(['s2', 's3', 's5']), [['s2', 's5', true], ['s3', 's5', true]]);
-  assert.deepEqual(edgesOf(['s0', 's2', 's3', 's5']), [['s0', 's2', false], ['s2', 's5', true], ['s3', 's5', true]]); // 接到 s2 就不再接 s0
+  const v = exchangeView(
+    units,
+    links({ s0: asks, s1: asks, s2: re('s0'), s3: re('s1'), s4: re('s2', 's3'), s5: re('s4') }),
+  );
+  const edgesOf = (ids: string[]) =>
+    pointChains([{ id: 'p1', title: '', units: ids }], v)[0].edges.map((e) => [e.from, e.to, e.via ?? false]);
+  assert.deepEqual(edgesOf(['s0', 's1', 's5']), [
+    ['s0', 's5', true],
+    ['s1', 's5', true],
+  ]); // 往上兩層（s4，s2、s3）都不在：接到再上面一層
+  assert.deepEqual(edgesOf(['s2', 's3', 's5']), [
+    ['s2', 's5', true],
+    ['s3', 's5', true],
+  ]);
+  assert.deepEqual(edgesOf(['s0', 's2', 's3', 's5']), [
+    ['s0', 's2', false],
+    ['s2', 's5', true],
+    ['s3', 's5', true],
+  ]); // 接到 s2 就不再接 s0
 });

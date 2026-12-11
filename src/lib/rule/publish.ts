@@ -95,7 +95,8 @@ function sureOf(l: Label, field: 'function' | 'topic', user: string | undefined)
   const conf = field === 'function' ? l.functionConfidence : l.topicConfidence;
   const asked = l.recheck?.[field];
   const out: BundleSure = {};
-  if (typeof conf === 'number' && (asked === undefined || asked === l[field])) out.conf = Math.round(conf * 1000) / 1000;
+  if (typeof conf === 'number' && (asked === undefined || asked === l[field]))
+    out.conf = Math.round(conf * 1000) / 1000;
   if (asked !== undefined) out.rechecked = true;
   return out.conf !== undefined || out.rechecked ? out : undefined;
 }
@@ -109,9 +110,16 @@ export function buildBundle(input: BundleInput): Bundle {
   for (const [id, r] of input.links ?? []) {
     exchanges = true;
     if (!known.has(id)) continue;
-    const replies = (r.replies ?? []).filter((t) => known.has(t.unit)).map((t) => ({ unit: t.unit, spans: (t.spans ?? []).map(([a, b]) => [a, b] as [number, number]) }));
+    const replies = (r.replies ?? [])
+      .filter((t) => known.has(t.unit))
+      .map((t) => ({ unit: t.unit, spans: (t.spans ?? []).map(([a, b]) => [a, b] as [number, number]) }));
     const setup = r.setup && known.has(r.setup) ? r.setup : undefined;
-    if (r.asks === true || replies.length || setup) links[id] = { ...(r.asks === true ? { asks: true } : {}), ...(replies.length ? { replies } : {}), ...(setup ? { setup } : {}) };
+    if (r.asks === true || replies.length || setup)
+      links[id] = {
+        ...(r.asks === true ? { asks: true } : {}),
+        ...(replies.length ? { replies } : {}),
+        ...(setup ? { setup } : {}),
+      };
   }
   const raw = new Map(input.labels);
   const eff = effectiveLabels({ labels: raw, overrides: input.overrides, edits: input.edits });
@@ -119,11 +127,33 @@ export function buildBundle(input: BundleInput): Bundle {
     const m = raw.get(id)!;
     const fn = sureOf(m, 'function', eff.overrides.get(id));
     const topic = sureOf(m, 'topic', input.edits?.[id]?.topic);
-    labels[id] = { function: eff.fn(id)!, topic: l.topic, target: l.target, defenseType: l.defenseType, ...(fn || topic ? { sure: { ...(fn ? { function: fn } : {}), ...(topic ? { topic } : {}) } } : {}) };
+    labels[id] = {
+      function: eff.fn(id)!,
+      topic: l.topic,
+      target: l.target,
+      defenseType: l.defenseType,
+      ...(fn || topic ? { sure: { ...(fn ? { function: fn } : {}), ...(topic ? { topic } : {}) } } : {}),
+    };
   }
-  const sentences = input.sentences.map((s) => ({ id: s.id, start: s.start, end: s.end, speaker: s.speaker, text: s.text }));
+  const sentences = input.sentences.map((s) => ({
+    id: s.id,
+    start: s.start,
+    end: s.end,
+    speaker: s.speaker,
+    text: s.text,
+  }));
   const summary: BundleSummary | null = input.summary
-    ? { candidates: input.summary.candidates.filter((c) => !c.error && c.directions.length).map((c) => ({ id: c.id, directions: c.directions.map((d) => ({ title: d.title, ideas: d.ideas.map((i) => ({ text: i.text, sentenceIds: [...i.sentenceIds] })) })) })) }
+    ? {
+        candidates: input.summary.candidates
+          .filter((c) => !c.error && c.directions.length)
+          .map((c) => ({
+            id: c.id,
+            directions: c.directions.map((d) => ({
+              title: d.title,
+              ideas: d.ideas.map((i) => ({ text: i.text, sentenceIds: [...i.sentenceIds] })),
+            })),
+          })),
+      }
     : null;
   return {
     version: BUNDLE_VERSION,
@@ -136,7 +166,13 @@ export function buildBundle(input: BundleInput): Bundle {
     labels,
     summary: summary && summary.candidates.length ? summary : null,
     ...(exchanges ? { sections: unitSections(input.sections ?? [], input.sentences), links } : {}),
-    ...(exchanges && input.points ? { points: input.points.map((p) => ({ id: p.id, title: p.title, units: p.units.filter((u) => known.has(u)) })).filter((p) => p.units.length) } : {}),
+    ...(exchanges && input.points
+      ? {
+          points: input.points
+            .map((p) => ({ id: p.id, title: p.title, units: p.units.filter((u) => known.has(u)) }))
+            .filter((p) => p.units.length),
+        }
+      : {}),
   };
 }
 

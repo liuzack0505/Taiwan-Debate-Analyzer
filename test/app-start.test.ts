@@ -15,7 +15,7 @@ test('npm start without a build stops and says to run npm run build', async () =
   try {
     const err = await run(process.execPath, [path.join(dir, 'scripts', 'start.mjs')], { cwd: dir }).then(
       () => null,
-      (e) => e
+      (e) => e,
     );
     expect(err).not.toBeNull();
     expect(err.code).toBe(1);

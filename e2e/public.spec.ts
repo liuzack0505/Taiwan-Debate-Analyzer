@@ -14,7 +14,13 @@ const out = path.join(mkdtempSync(path.join(tmpdir(), 'debate-public-e2e-')), 's
 let server: Server;
 let base = '';
 
-const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.txt': 'text/plain' };
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript',
+  '.json': 'application/json',
+  '.css': 'text/css',
+  '.txt': 'text/plain',
+};
 // 和靜態主機一樣：網址對到檔案；資料夾回 index.html；找不到回 404.html（狀態 404）
 function serve(dir: string): Promise<Server> {
   const s = createServer((req, res) => {
@@ -36,8 +42,15 @@ test.beforeAll(async () => {
   test.setTimeout(240000);
   const examples = writeExamples();
   // 分區：第一場和第三場在「2026地方選舉」，第二場不在任何一區（其他）
-  writeFileSync(path.join(examples, 'collections.json'), JSON.stringify([{ id: 's1', name: '2026地方選舉', runs: [FIXTURE_IDS[0], FIXTURE_IDS[2]] }]));
-  execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'build-public.mjs')], { cwd: ROOT, env: { ...process.env, EXAMPLES_DIR: examples, PUBLIC_OUT: out }, stdio: 'pipe' });
+  writeFileSync(
+    path.join(examples, 'collections.json'),
+    JSON.stringify([{ id: 's1', name: '2026地方選舉', runs: [FIXTURE_IDS[0], FIXTURE_IDS[2]] }]),
+  );
+  execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'build-public.mjs')], {
+    cwd: ROOT,
+    env: { ...process.env, EXAMPLES_DIR: examples, PUBLIC_OUT: out },
+    stdio: 'pipe',
+  });
   server = await serve(out);
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
@@ -50,19 +63,38 @@ async function watch(page: Page) {
   const urls: string[] = [];
   page.on('request', (r) => urls.push(r.url()));
   await stubYouTube(page);
-  await page.route('https://i.ytimg.com/**', (route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="9"/>' }));
+  await page.route('https://i.ytimg.com/**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="9"/>',
+    }),
+  );
   return urls;
 }
-const only = (urls: string[]) => urls.filter((u) => !u.startsWith(base) && !u.startsWith('https://www.youtube.com/') && !u.startsWith('https://i.ytimg.com/') && !u.startsWith('https://fonts.') && !u.startsWith('data:'));
+const only = (urls: string[]) =>
+  urls.filter(
+    (u) =>
+      !u.startsWith(base) &&
+      !u.startsWith('https://www.youtube.com/') &&
+      !u.startsWith('https://i.ytimg.com/') &&
+      !u.startsWith('https://fonts.') &&
+      !u.startsWith('data:'),
+  );
 
-test('home: the first collection is open, its cards come in title (stroke) order, and a card opens its analysis page', async ({ page }) => {
+test('home: the first collection is open, its cards come in title (stroke) order, and a card opens its analysis page', async ({
+  page,
+}) => {
   const urls = await watch(page);
   await page.goto(base + '/');
   await expect(page.locator('h1')).toHaveText('政見發表會逐句分析');
   await expect(page.locator('#h-runs')).toHaveText('2026地方選舉');
   await expect(page.locator('#runs-count')).toHaveText('共 2 場');
   // 市長候選人辯論會（市 5 畫）排在新港市長候選人電視政見發表會（新 13 畫）前面，和發佈的先後無關
-  expect(await page.locator('a.tile').evaluateAll((els) => els.map((e) => e.getAttribute('data-id')))).toEqual([FIXTURE_IDS[2], FIXTURE_IDS[0]]);
+  expect(await page.locator('a.tile').evaluateAll((els) => els.map((e) => e.getAttribute('data-id')))).toEqual([
+    FIXTURE_IDS[2],
+    FIXTURE_IDS[0],
+  ]);
   await expect(page.locator('a.tile').nth(1)).toContainText('新港市長候選人電視政見發表會');
   await expect(page.locator('a.tile').nth(1)).toContainText('2026/10/29 發布');
   await page.locator('a.tile').nth(1).click();
@@ -72,14 +104,18 @@ test('home: the first collection is open, its cards come in title (stroke) order
   expect(urls.some((u) => u.includes('/api/'))).toBe(false);
 });
 
-test('collections: a click shows another one and puts it in the address; the address opens it; the analysis page links back to its collection', async ({ page }) => {
+test('collections: a click shows another one and puts it in the address; the address opens it; the analysis page links back to its collection', async ({
+  page,
+}) => {
   await watch(page);
   await page.goto(base + '/');
   await expect(page.locator('#collections .pub-coll')).toHaveText(['2026地方選舉2', '其他1']);
   await page.click('[data-collection="other"]');
   await expect(page).toHaveURL(`${base}/?collection=other`);
   await expect(page.locator('#h-runs')).toHaveText('其他');
-  expect(await page.locator('a.tile').evaluateAll((els) => els.map((e) => e.getAttribute('data-id')))).toEqual([FIXTURE_IDS[1]]);
+  expect(await page.locator('a.tile').evaluateAll((els) => els.map((e) => e.getAttribute('data-id')))).toEqual([
+    FIXTURE_IDS[1],
+  ]);
   await page.reload();
   await expect(page.locator('#h-runs')).toHaveText('其他');
   await page.locator('a.tile').first().click();
@@ -103,7 +139,9 @@ test('on a phone the collections are one row of buttons above the cards', async 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
-test('the statistics page has its parts in order, no video, plain-text times and none of the editing parts', async ({ page }) => {
+test('the statistics page has its parts in order, no video, plain-text times and none of the editing parts', async ({
+  page,
+}) => {
   const urls = await watch(page);
   await page.goto(`${base}/a/${FIXTURE_IDS[0]}/`);
   const order = await page.locator('main h2').allTextContents();
@@ -111,18 +149,34 @@ test('the statistics page has its parts in order, no video, plain-text times and
   await expect(page.locator('#published')).toHaveText('2026/10/29 發布');
   await expect(page.locator('.pchip')).toHaveCount(3);
   await expect(page.locator('#open-explore')).toHaveText('探索');
-  await expect(page.locator('[data-export], select, .notice, #publish-control, #summary-actions, iframe, #sentence-list, button.ts')).toHaveCount(0);
+  await expect(
+    page.locator(
+      '[data-export], select, .notice, #publish-control, #summary-actions, iframe, #sentence-list, button.ts',
+    ),
+  ).toHaveCount(0);
   await expect(page.locator('main')).not.toContainText(/信心|建議複查|下載|重新產生|開始分析/);
   await expect(page.locator('#attack-details')).toBeVisible();
   await page.click('#atk-next');
   await expect(page.locator('#atk-index')).toHaveText('2 / 2');
-  expect(await page.locator('#attack-details .ts').first().evaluate((e) => e.tagName)).toBe('SPAN');
-  expect(await page.locator('#policy-summary .idea .ts').first().evaluate((e) => e.tagName)).toBe('SPAN');
+  expect(
+    await page
+      .locator('#attack-details .ts')
+      .first()
+      .evaluate((e) => e.tagName),
+  ).toBe('SPAN');
+  expect(
+    await page
+      .locator('#policy-summary .idea .ts')
+      .first()
+      .evaluate((e) => e.tagName),
+  ).toBe('SPAN');
   expect(only(urls)).toEqual([]);
   expect(urls.some((u) => u.includes('/api/'))).toBe(false);
 });
 
-test('the explore button opens the read-only explore page, and its back link returns to the statistics page', async ({ page }) => {
+test('the explore button opens the read-only explore page, and its back link returns to the statistics page', async ({
+  page,
+}) => {
   const urls = await watch(page);
   await page.goto(`${base}/a/${FIXTURE_IDS[2]}/`);
   expect(await page.locator('main h2').allTextContents()).toEqual(['發言組成', '攻擊誰']);
@@ -150,7 +204,11 @@ test('the explore button opens the read-only explore page, and its back link ret
   await page.locator('.u[data-unit="s5"]').dispatchEvent('click');
   await expect(page.locator('#ex-graph .tg-node.arrived')).toHaveAttribute('data-point-unit', 's5');
   await expect(page.locator('.vd-sum, .vd-ico, .vd-chip, #verdict-legend, [data-verdict-key]')).toHaveCount(0); // 沒有回答判斷
-  await expect(page.locator('[data-unlink], [data-restore], #explore select, #chain-edit-hint, .edit-mark, [data-point-picker], #chain-body a')).toHaveCount(0);
+  await expect(
+    page.locator(
+      '[data-unlink], [data-restore], #explore select, #chain-edit-hint, .edit-mark, [data-point-picker], #chain-body a',
+    ),
+  ).toHaveCount(0);
   // 其他分頁都打得開
   for (const m of ['attacks', 'conclusion', 'composition']) {
     await page.click(`[data-mode="${m}"]`);
@@ -198,7 +256,10 @@ test('at 375 px no page scrolls sideways, and the explore panel is the bottom sh
   for (const url of [`${base}/`, `${base}/a/${FIXTURE_IDS[0]}/`, `${base}/a/${FIXTURE_IDS[2]}/explore/`]) {
     await page.goto(url);
     await expect(page.locator('h1')).toBeVisible();
-    const w = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+    const w = await page.evaluate(() => ({
+      sw: document.documentElement.scrollWidth,
+      cw: document.documentElement.clientWidth,
+    }));
     expect(w.sw).toBeLessThanOrEqual(w.cw);
   }
   const panel = await page.locator('#explore-panel').boundingBox();

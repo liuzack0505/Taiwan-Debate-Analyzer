@@ -9,7 +9,14 @@ import type { Label, UnitLink } from '#lib/definition/type/unit.ts';
 import { analysisFile, savedRunOf, settings, speakersFile } from '../../helpers/saved-run.ts';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
-vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, status: 200, json: async () => (url.endsWith('/progress') ? { running: false } : url === '/api/runs' ? { runs: [] } : {}) })));
+vi.stubGlobal(
+  'fetch',
+  vi.fn(async (url: string) => ({
+    ok: true,
+    status: 200,
+    json: async () => (url.endsWith('/progress') ? { running: false } : url === '/api/runs' ? { runs: [] } : {}),
+  })),
+);
 const { AppState } = await import('#lib/web/app.svelte.ts');
 const { runBundle } = await import('#lib/rule/publish.ts');
 const { analysedRun } = await import('#lib/rule/saved-run.ts');
@@ -18,13 +25,50 @@ const { bundleView } = await import('../../../src/public/lib/adapt.ts');
 // 一個 cue 一個單位。s0 是開場前略過的內容；主持人問（s1），兩位候選人互相攻擊和回應，
 // 一句攻擊非候選人（s7），一句被使用者改成自我宣揚（s8），兩句改了細節（s9 的主題、s10 的防禦方式）
 const plan: [string, string, string?][] = [
-  ['mod', ''], ['mod', ''], ['c1', 'acclaim'], ['c1', 'attack', 'c2'], ['c2', 'defense'], ['c2', 'attack', 'c1'],
-  ['c1', 'defense'], ['c1', 'attack', 'other_actor'], ['c2', 'attack', 'c1'], ['c1', 'acclaim'], ['c2', 'defense'], ['mod', ''],
+  ['mod', ''],
+  ['mod', ''],
+  ['c1', 'acclaim'],
+  ['c1', 'attack', 'c2'],
+  ['c2', 'defense'],
+  ['c2', 'attack', 'c1'],
+  ['c1', 'defense'],
+  ['c1', 'attack', 'other_actor'],
+  ['c2', 'attack', 'c1'],
+  ['c1', 'acclaim'],
+  ['c2', 'defense'],
+  ['mod', ''],
 ];
-const cues = plan.map((_, i) => ({ start: i * 10, end: i * 10 + 9, text: `這是第${i}段發言，內容夠長，不會併到旁邊。` }));
-const candidates = [{ id: 'c1', number: 1, name: '甲' }, { id: 'c2', number: 2, name: '乙' }];
-const label = (id: string, fn: string, target = 'none'): Label => ({ id, function: fn, functionConfidence: 0.8, functionProbs: {}, topic: 'policy', topicConfidence: 0.7, target, targetConfidence: 0.8, defenseType: fn === 'defense' ? 'denial' : 'not_defense', defenseConfidence: 0.8 });
-const skipped: Segment = { state: 0, speaker: 'mod', from: 0, to: 0, time: { start: 0, end: 9 }, trimmed: true, reason: 'pre-show', note: null } as Segment;
+const cues = plan.map((_, i) => ({
+  start: i * 10,
+  end: i * 10 + 9,
+  text: `這是第${i}段發言，內容夠長，不會併到旁邊。`,
+}));
+const candidates = [
+  { id: 'c1', number: 1, name: '甲' },
+  { id: 'c2', number: 2, name: '乙' },
+];
+const label = (id: string, fn: string, target = 'none'): Label => ({
+  id,
+  function: fn,
+  functionConfidence: 0.8,
+  functionProbs: {},
+  topic: 'policy',
+  topicConfidence: 0.7,
+  target,
+  targetConfidence: 0.8,
+  defenseType: fn === 'defense' ? 'denial' : 'not_defense',
+  defenseConfidence: 0.8,
+});
+const skipped: Segment = {
+  state: 0,
+  speaker: 'mod',
+  from: 0,
+  to: 0,
+  time: { start: 0, end: 9 },
+  trimmed: true,
+  reason: 'pre-show',
+  note: null,
+} as Segment;
 const re = (unit: string): { unit: string; spans: [number, number][] } => ({ unit, spans: [] });
 const links: [string, UnitLink][] = [
   ['s1', { asks: true }],
@@ -34,7 +78,17 @@ const links: [string, UnitLink][] = [
   ['s9', { setup: 's10' }],
   ['s10', { replies: [re('s8')] }],
 ];
-const summary: SummaryFile = { model: 'fake', at: 'x', candidates: [{ id: 'c1', inputIds: ['s2', 's9'], directions: [{ title: '交通', ideas: [{ text: '蓋捷運', sentenceIds: ['s2'] }] }] }] };
+const summary: SummaryFile = {
+  model: 'fake',
+  at: 'x',
+  candidates: [
+    {
+      id: 'c1',
+      inputIds: ['s2', 's9'],
+      directions: [{ title: '交通', ideas: [{ text: '蓋捷運', sentenceIds: ['s2'] }] }],
+    },
+  ],
+};
 
 const saved = savedRunOf({
   transcript: { cues, videoId: 'vid' },
@@ -43,16 +97,24 @@ const saved = savedRunOf({
     speakers: plan.map(([sp]) => sp),
     marks: [{ cue: 2, speaker: 'c1' }],
     segments: [skipped],
-    sections: [{ from: 1, to: 6, kind: 'statement' }, { from: 7, to: 11, kind: 'cross' }],
+    sections: [
+      { from: 1, to: 6, kind: 'statement' },
+      { from: 7, to: 11, kind: 'cross' },
+    ],
   }),
   analysis: analysisFile({
     groups: cues.map((_, i) => i),
     settings: settings({ minUnitChars: 4 }),
-    labels: plan.flatMap(([sp, fn, t], i) => (sp.startsWith('c') ? [[`s${i}`, label(`s${i}`, fn, t)] as [string, Label]] : [])),
+    labels: plan.flatMap(([sp, fn, t], i) =>
+      sp.startsWith('c') ? [[`s${i}`, label(`s${i}`, fn, t)] as [string, Label]] : [],
+    ),
     overrides: [['s8', 'acclaim']],
     edits: { s9: { topic: 'character' }, s10: { defenseType: 'shift_blame' } },
     links,
-    points: [{ id: 'p1', title: '開場的問題', units: ['s1', 's2'] }, { id: 'p2', title: '互相攻擊', units: ['s3', 's4', 's5', 's6'] }],
+    points: [
+      { id: 'p1', title: '開場的問題', units: ['s1', 's2'] },
+      { id: 'p2', title: '互相攻擊', units: ['s3', 's4', 's5', 's6'] },
+    ],
   }),
   summary,
 });
@@ -82,7 +144,8 @@ test('the app and the public site give the same units, categories and labels', a
   const { live, pub } = await views();
   const unit = (v: AnalysisView) => v.units.map((s) => [s.id, s.speaker, s.text, s.start, s.end]);
   expect(unit(pub)).toEqual(unit(live));
-  const pick = (l?: { topic: string; target: string; defenseType: string }) => (l ? { topic: l.topic, target: l.target, defenseType: l.defenseType } : undefined);
+  const pick = (l?: { topic: string; target: string; defenseType: string }) =>
+    l ? { topic: l.topic, target: l.target, defenseType: l.defenseType } : undefined;
   for (const s of live.units) {
     expect(pub.eff(s.id), s.id).toBe(live.eff(s.id));
     expect(pick(pub.labels.get(s.id)), s.id).toEqual(pick(live.labels.get(s.id)));
@@ -96,7 +159,8 @@ test('the app and the public site give the same section of each unit, the same t
   expect(kinds(pub)).toEqual(kinds(live));
   expect(kinds(live).map(([, k]) => k)).toContain('cross');
   expect(pub.exchanges.tracks()).toEqual(live.exchanges.tracks());
-  const points = (v: AnalysisView) => v.points!.map((p) => ({ id: p.id, title: p.title, ids: p.ids, parent: p.parent, layer: p.layer }));
+  const points = (v: AnalysisView) =>
+    v.points!.map((p) => ({ id: p.id, title: p.title, ids: p.ids, parent: p.parent, layer: p.layer }));
   expect(points(pub)).toEqual(points(live));
 });
 

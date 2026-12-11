@@ -25,7 +25,8 @@ export function paragraphs(units: Sentence[], sections: Section[] | null | undef
     const newSection = kind !== null && kind !== lastKind;
     const prev = out[out.length - 1];
     if (prev && prev.speaker === u.speaker && !newSection) prev.units.push(u);
-    else out.push({ id: u.id, speaker: u.speaker, start: u.start, units: [u], ...(newSection ? { heading: kind! } : {}) });
+    else
+      out.push({ id: u.id, speaker: u.speaker, start: u.start, units: [u], ...(newSection ? { heading: kind! } : {}) });
     if (kind !== null) lastKind = kind;
   }
   return out;
@@ -47,9 +48,17 @@ export function unitAt<T extends { start: number }>(units: readonly T[], t: numb
 }
 
 /** 回應的連線：從 y1 到 y2，在文章欄左邊（x0）往左彎出去，越長彎越多但不超過 maxBend。mid 是放說明的點 */
-export function edgePath(x0: number, y1: number, y2: number, maxBend = 178): { d: string; mid: { x: number; y: number } } {
+export function edgePath(
+  x0: number,
+  y1: number,
+  y2: number,
+  maxBend = 178,
+): { d: string; mid: { x: number; y: number } } {
   const bend = Math.min(maxBend, 28 + Math.min(150, Math.abs(y1 - y2) * 0.12));
-  return { d: `M ${x0} ${y1} C ${x0 - bend} ${y1}, ${x0 - bend} ${y2}, ${x0} ${y2}`, mid: { x: x0 - bend * 0.75, y: (y1 + y2) / 2 } };
+  return {
+    d: `M ${x0} ${y1} C ${x0 - bend} ${y1}, ${x0 - bend} ${y2}, ${x0} ${y2}`,
+    mid: { x: x0 - bend * 0.75, y: (y1 + y2) / 2 },
+  };
 }
 
 /**
@@ -68,8 +77,11 @@ export function placeCard(
     { left: at.x - gap - size.w, top: at.y + gap },
     { left: at.x - gap - size.w, top: at.y - gap - size.h },
   ];
-  const into = (v: number, len: number, max: number) => (len + 2 * margin >= max ? margin : clamp(v, margin, max - len - margin));
-  const overlap = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  const into = (v: number, len: number, max: number) =>
+    len + 2 * margin >= max ? margin : clamp(v, margin, max - len - margin);
+  const overlap = (a: Rect, b: Rect) =>
+    Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
+    Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
   let best: { left: number; top: number } = { left: margin, top: margin };
   let bestScore = Infinity;
   for (const t of tries) {

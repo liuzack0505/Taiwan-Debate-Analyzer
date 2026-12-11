@@ -41,7 +41,9 @@ export function moveCandidate<T extends { number?: Num }>(rows: T[], from: numbe
 }
 
 // 候選人標籤：「3號 柯文哲」；沒有號次就只有名字（和網頁一致）
-export function candidateLabels(candidates: Pick<Candidate, 'id' | 'name' | 'number'>[]): (Candidate & { label: string })[] {
+export function candidateLabels(
+  candidates: Pick<Candidate, 'id' | 'name' | 'number'>[],
+): (Candidate & { label: string })[] {
   return candidates.map((c, i) => {
     const name = String(c.name || '').trim();
     const num = c.number ?? null;
@@ -53,4 +55,7 @@ export function candidateLabels(candidates: Pick<Candidate, 'id' | 'name' | 'num
 export const ROLE_NAME: Readonly<Record<string, string>> = { mod: '主持人', other: '媒體提問人', trimmed: '略過內容' };
 
 /** 講者的名稱（給模型讀的）：ROLE_NAME，候選人用標籤 */
-export const speakerName = (cands: { id: string; label: string }[]) => (id: string): string => ROLE_NAME[id] ?? cands.find((c) => c.id === id)?.label ?? '未知';
+export const speakerName =
+  (cands: { id: string; label: string }[]) =>
+  (id: string): string =>
+    ROLE_NAME[id] ?? cands.find((c) => c.id === id)?.label ?? '未知';

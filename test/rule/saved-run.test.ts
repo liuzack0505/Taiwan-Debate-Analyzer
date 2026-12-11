@@ -20,24 +20,64 @@ type Cue = import('#lib/definition/type/cue.ts').Cue;
 type Candidate = import('#lib/definition/type/speaker.ts').Candidate;
 type Label = import('#lib/definition/type/unit.ts').Label;
 
-const sample = JSON.parse(readFileSync(new URL('../../static/sample.json', import.meta.url), 'utf8')) as { cues: Cue[]; candidates: { name: string; number?: number | null }[] };
+const sample = JSON.parse(readFileSync(new URL('../../static/sample.json', import.meta.url), 'utf8')) as {
+  cues: Cue[];
+  candidates: { name: string; number?: number | null }[];
+};
 const truth: string[] = JSON.parse(readFileSync(new URL('../../scripts/sample-truth.json', import.meta.url), 'utf8'));
-const candidates = sample.candidates.map((c, i): Candidate => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
+const candidates = sample.candidates.map(
+  (c, i): Candidate => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }),
+);
 const transcript = { cues: sample.cues };
 
-const label = (id: string, fn: string): Label => ({ id, function: fn, functionConfidence: 0.9, functionProbs: {}, topic: 'policy', topicConfidence: 0.9, target: 'none', targetConfidence: 0.9, defenseType: 'not_defense', defenseConfidence: 0.9 });
+const label = (id: string, fn: string): Label => ({
+  id,
+  function: fn,
+  functionConfidence: 0.9,
+  functionProbs: {},
+  topic: 'policy',
+  topicConfidence: 0.9,
+  target: 'none',
+  targetConfidence: 0.9,
+  defenseType: 'not_defense',
+  defenseConfidence: 0.9,
+});
 
 test('speakerCues marks the skipped cues and gives them the speaker trimmed', () => {
   const cues = [0, 1, 2, 3].map((i) => ({ start: i, end: i + 1, text: `第${i}句。` }));
-  const seg = { state: 0, speaker: 'mod', from: 1, to: 2, time: { start: 1, end: 3 }, trimmed: true, reason: 'pre-show', note: null };
+  const seg = {
+    state: 0,
+    speaker: 'mod',
+    from: 1,
+    to: 2,
+    time: { start: 1, end: 3 },
+    trimmed: true,
+    reason: 'pre-show',
+    note: null,
+  };
   const { cues: out, who } = speakerCues({ cues }, { speakers: ['mod', 'mod', 'c1', 'c1'], segments: [seg] });
-  assert.deepEqual(out.map((c) => Boolean(c.trimmed)), [false, true, true, false]);
+  assert.deepEqual(
+    out.map((c) => Boolean(c.trimmed)),
+    [false, true, true, false],
+  );
   assert.deepEqual(who, ['mod', 'trimmed', 'trimmed', 'c1']);
 });
 
 test('effectiveLabels applies an edit to the label and an override to the category', () => {
-  const eff = effectiveLabels(analysisFile({ labels: [['s0', label('s0', 'attack')], ['s1', label('s1', 'acclaim')]], overrides: [['s1', 'defense']], edits: { s0: { topic: 'character' } } }));
-  assert.deepEqual([eff.labels.get('s0')!.topic, eff.fn('s0'), eff.fn('s1'), eff.fn('s9')], ['character', 'attack', 'defense', undefined]);
+  const eff = effectiveLabels(
+    analysisFile({
+      labels: [
+        ['s0', label('s0', 'attack')],
+        ['s1', label('s1', 'acclaim')],
+      ],
+      overrides: [['s1', 'defense']],
+      edits: { s0: { topic: 'character' } },
+    }),
+  );
+  assert.deepEqual(
+    [eff.labels.get('s0')!.topic, eff.fn('s0'), eff.fn('s1'), eff.fn('s9')],
+    ['character', 'attack', 'defense', undefined],
+  );
 });
 
 test('analysedRun: a finished, complete analysis with its transcript and speakers, otherwise null', () => {
@@ -45,7 +85,12 @@ test('analysedRun: a finished, complete analysis with its transcript and speaker
   assert.equal(analysedRun(ok), ok);
   assert.equal(analysedRun({ ...ok, transcript: null }), null);
   assert.equal(analysedRun({ ...ok, analysis: analysisFile({ complete: false }) }), null);
-  assert.equal(analysedRun(savedRunOf({ transcript, speakers: speakersFile(), analysis: analysisFile() }, { analysis: 'running' })), null);
+  assert.equal(
+    analysedRun(
+      savedRunOf({ transcript, speakers: speakersFile(), analysis: analysisFile() }, { analysis: 'running' }),
+    ),
+    null,
+  );
 });
 
 test('the units of a saved analysis are exactly the units the analysis job classified', async () => {
@@ -60,9 +105,17 @@ test('the units of a saved analysis are exactly the units the analysis job class
     await new Promise((r) => setTimeout(r, 25));
     g = full(await runs.getRun(id));
   }
-  const classified = buildItems({ transcript, speakers, groups: g.analysis.groups, minChars: g.analysis.settings.minUnitChars });
+  const classified = buildItems({
+    transcript,
+    speakers,
+    groups: g.analysis.groups,
+    minChars: g.analysis.settings.minUnitChars,
+  });
   const units = unitsAsAnalysed(g);
-  assert.deepEqual(units.map((u) => [u.id, u.speaker, u.text]), classified.sents.map((u) => [u.id, u.speaker, u.text]));
+  assert.deepEqual(
+    units.map((u) => [u.id, u.speaker, u.text]),
+    classified.sents.map((u) => [u.id, u.speaker, u.text]),
+  );
   assert.equal(classified.fingerprint, g.analysis.fingerprint);
   const ids = new Set(units.map((u) => u.id));
   assert.ok(g.analysis.labels.length > 0 && g.analysis.labels.every(([k]) => ids.has(k)), 'every label is a unit');
@@ -75,7 +128,10 @@ test('the sample speakers file has marks and gives the same units and fingerprin
   assert.deepEqual(now.speakers, truth);
   const before = { candidates, speakers: truth, segments: [] };
   const groups = buildItems({ transcript, speakers: before }).sents.map((s) => s.cue);
-  assert.equal(buildItems({ transcript, speakers: now, groups }).fingerprint, buildItems({ transcript, speakers: before, groups }).fingerprint);
+  assert.equal(
+    buildItems({ transcript, speakers: now, groups }).fingerprint,
+    buildItems({ transcript, speakers: before, groups }).fingerprint,
+  );
 });
 
 test('no module in src/lib loads itself back through its imports', () => {
@@ -90,12 +146,16 @@ test('no module in src/lib loads itself back through its imports', () => {
   };
   walk(root);
   // 只看執行時的載入（import type 不算）
-  const deps = new Map(files.map((f) => {
-    const src = fs.readFileSync(f, 'utf8');
-    const out = [...src.matchAll(/^(?:import|export)\s+(type\s+)?[^'"]*?from\s+['"](\.[^'"]+)['"]/gm)].filter((m) => !m[1]).map((m) => path.resolve(path.dirname(f), m[2]));
-    for (const m of src.matchAll(/^import\s+['"](\.[^'"]+)['"]/gm)) out.push(path.resolve(path.dirname(f), m[1]));
-    return [f, out.filter((d) => fs.existsSync(d))];
-  }));
+  const deps = new Map(
+    files.map((f) => {
+      const src = fs.readFileSync(f, 'utf8');
+      const out = [...src.matchAll(/^(?:import|export)\s+(type\s+)?[^'"]*?from\s+['"](\.[^'"]+)['"]/gm)]
+        .filter((m) => !m[1])
+        .map((m) => path.resolve(path.dirname(f), m[2]));
+      for (const m of src.matchAll(/^import\s+['"](\.[^'"]+)['"]/gm)) out.push(path.resolve(path.dirname(f), m[1]));
+      return [f, out.filter((d) => fs.existsSync(d))];
+    }),
+  );
   const cycles: string[] = [];
   const done = new Set<string>();
   const visit = (f: string, stack: string[]) => {

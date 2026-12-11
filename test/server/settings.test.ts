@@ -4,7 +4,16 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, test } from 'vitest';
-import { publicSettings, saveSettings, SETTINGS, settingKey, settingNum, settingText, updateEnvText, validateChanges } from '#lib/server/settings.ts';
+import {
+  publicSettings,
+  saveSettings,
+  SETTINGS,
+  settingKey,
+  settingNum,
+  settingText,
+  updateEnvText,
+  validateChanges,
+} from '#lib/server/settings.ts';
 
 const names = SETTINGS.map((d) => d.env);
 let saved: Record<string, string | undefined>;
@@ -16,8 +25,9 @@ beforeEach(() => {
   process.env.SETTINGS_ENV_FILE = path.join(dir, '.env');
 });
 afterEach(() => {
-  for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k];
-  else process.env[k] = v;
+  for (const [k, v] of Object.entries(saved))
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
 });
 
 test('defaults, invalid values and values out of range', () => {
@@ -45,7 +55,10 @@ test('keys are given to the page only as set and the last 4 characters', () => {
 });
 
 test('every change is checked first; one bad value refuses the whole save', () => {
-  assert.deepEqual(validateChanges({ ANALYSIS_BATCH: 30, SPLIT_MODEL: ' a/b ' }), { ANALYSIS_BATCH: '30', SPLIT_MODEL: 'a/b' });
+  assert.deepEqual(validateChanges({ ANALYSIS_BATCH: 30, SPLIT_MODEL: ' a/b ' }), {
+    ANALYSIS_BATCH: '30',
+    SPLIT_MODEL: 'a/b',
+  });
   assert.throws(() => validateChanges({ ANALYSIS_BATCH: 0 }), /5–100/);
   assert.throws(() => validateChanges({ ANALYSIS_BATCH: 2.5 }), /整數/);
   assert.throws(() => validateChanges({ NOPE: 1 }), /沒有這個設定/);
@@ -55,15 +68,39 @@ test('every change is checked first; one bad value refuses the whole save', () =
 });
 
 test('.env: a line is replaced, a missing one goes after its commented line or at the end, the rest stays', () => {
-  const text = ['# 金鑰', 'TYPESAFE_API_KEY=old', '', '# OPENROUTER_MODEL=nvidia/x', '# 其他', 'DATA_DIR=./data', ''].join('\n');
+  const text = [
+    '# 金鑰',
+    'TYPESAFE_API_KEY=old',
+    '',
+    '# OPENROUTER_MODEL=nvidia/x',
+    '# 其他',
+    'DATA_DIR=./data',
+    '',
+  ].join('\n');
   const out = updateEnvText(text, { TYPESAFE_API_KEY: 'new', OPENROUTER_MODEL: 'a/b', ANALYSIS_BATCH: '30' });
-  assert.equal(out, ['# 金鑰', 'TYPESAFE_API_KEY=new', '', '# OPENROUTER_MODEL=nvidia/x', 'OPENROUTER_MODEL=a/b', '# 其他', 'DATA_DIR=./data', 'ANALYSIS_BATCH=30', ''].join('\n'));
+  assert.equal(
+    out,
+    [
+      '# 金鑰',
+      'TYPESAFE_API_KEY=new',
+      '',
+      '# OPENROUTER_MODEL=nvidia/x',
+      'OPENROUTER_MODEL=a/b',
+      '# 其他',
+      'DATA_DIR=./data',
+      'ANALYSIS_BATCH=30',
+      '',
+    ].join('\n'),
+  );
 });
 
 test('saving writes .env and applies at once; a failed write changes nothing', async () => {
   writeFileSync(process.env.SETTINGS_ENV_FILE!, '# 我的設定\nDATA_DIR=./data\n');
   const p = await saveSettings({ ANALYSIS_BATCH: 30, TYPESAFE_API_KEY: 'ts-key-1234' });
-  assert.equal(readFileSync(process.env.SETTINGS_ENV_FILE!, 'utf8'), '# 我的設定\nDATA_DIR=./data\nANALYSIS_BATCH=30\nTYPESAFE_API_KEY=ts-key-1234\n');
+  assert.equal(
+    readFileSync(process.env.SETTINGS_ENV_FILE!, 'utf8'),
+    '# 我的設定\nDATA_DIR=./data\nANALYSIS_BATCH=30\nTYPESAFE_API_KEY=ts-key-1234\n',
+  );
   assert.equal(settingNum('ANALYSIS_BATCH'), 30);
   assert.deepEqual(p.values.TYPESAFE_API_KEY, { set: true, last4: '1234', default: null });
   await assert.rejects(saveSettings({ ANALYSIS_BATCH: 0 }), /5–100/);

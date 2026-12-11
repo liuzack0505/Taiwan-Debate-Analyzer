@@ -66,7 +66,11 @@ test('a timer send that fails is reported; a flush that fails throws', async () 
 
 test('a save scheduled while an earlier one is being sent makes the earlier one not the latest', async () => {
   let release!: () => void;
-  save = new DebouncedSave<number>({ delay: 500, send: (_r, b) => (b === 1 ? new Promise<void>((r) => (release = r)) : Promise.resolve()), onSent: (latest) => void events.push(`sent ${latest}`) });
+  save = new DebouncedSave<number>({
+    delay: 500,
+    send: (_r, b) => (b === 1 ? new Promise<void>((r) => (release = r)) : Promise.resolve()),
+    onSent: (latest) => void events.push(`sent ${latest}`),
+  });
   save.schedule('r1', 1);
   await vi.advanceTimersByTimeAsync(500);
   save.schedule('r1', 2);

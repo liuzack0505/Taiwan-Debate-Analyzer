@@ -11,12 +11,16 @@ function hash(s: string): number {
 
 const RULES = {
   defense: /抹黑|不實|造謠|澄清|事實上|指控|扭曲|不是事實|誤解|主要是因為|實際負擔|說我|至於|估算過/,
-  attack: /失敗|浪費|跳票|空頭|騙|貪|弊|無能|只會|沒有做|做不到|延宕|落後|不負責|拖延|倒數|超支|卻沒有|沒有說|說成|從來沒有/,
+  attack:
+    /失敗|浪費|跳票|空頭|騙|貪|弊|無能|只會|沒有做|做不到|延宕|落後|不負責|拖延|倒數|超支|卻沒有|沒有說|說成|從來沒有/,
   acclaim: /我會|我將|我要|承諾|推動|爭取|完成|任內|政績|打造|規劃|我們會|我當選|提出/,
   other: /大家好|謝謝|感謝|各位|鄉親|晚安|早安|午安/,
 };
 
-export function mockClassify(item: { id: string; text: string; speakerId: string }, candidates: Pick<Candidate, 'id' | 'number' | 'name'>[]): Label {
+export function mockClassify(
+  item: { id: string; text: string; speakerId: string },
+  candidates: Pick<Candidate, 'id' | 'number' | 'name'>[],
+): Label {
   const t = item.text;
   let fn = 'other';
   for (const k of ['defense', 'attack', 'acclaim', 'other'] as const) {
@@ -30,7 +34,9 @@ export function mockClassify(item: { id: string; text: string; speakerId: string
   const others = candidates.filter((c) => c.id !== item.speakerId);
   let target = 'none';
   if (fn === 'attack' || fn === 'defense') {
-    const hit = others.find((c) => (c.number && t.includes(`${c.number}號`)) || (c.name && t.includes(c.name.slice(0, 1))));
+    const hit = others.find(
+      (c) => (c.number && t.includes(`${c.number}號`)) || (c.name && t.includes(c.name.slice(0, 1))),
+    );
     target = hit ? hit.id : 'other_actor';
   }
   const r = hash(t);
@@ -55,7 +61,10 @@ export function mockClassify(item: { id: string; text: string; speakerId: string
 // 主持人串場的話（沒有問號）不會結束等待回答的問題，所以媒體問一題、兩位候選人輪流回答都連得到。
 // 另外（範例資料只有申論，這樣才看得到交鋒）：分類是攻擊、對象是一位候選人的單位開啟一個交鋒（攻擊）；
 // 那位候選人之後分類是防禦的單位，回應前面最近一句攻擊他的話
-export function mockLinks(units: Pick<Sentence, 'id' | 'speaker' | 'text'>[], labelOf: (id: string) => Pick<Label, 'function' | 'target'> | undefined = () => undefined): [string, UnitLink][] {
+export function mockLinks(
+  units: Pick<Sentence, 'id' | 'speaker' | 'text'>[],
+  labelOf: (id: string) => Pick<Label, 'function' | 'target'> | undefined = () => undefined,
+): [string, UnitLink][] {
   const out: [string, UnitLink][] = [];
   const isQ = (t: string) => /[？?]/.test(t);
   const isCand = (id: string) => /^c\d+$/.test(id);

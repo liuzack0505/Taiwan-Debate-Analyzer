@@ -56,11 +56,24 @@
   } = $props();
 
   // 只放「回頭提」（這個單位回應別的討論點裡的話）；同一疊到同一個討論點只留一個按鈕
-  let refsOf = $derived(Map.groupBy((chain.refs ?? []).filter((r) => r.back).filter((r, i, all) => all.findIndex((x) => sg.stackOf.get(x.unit) === sg.stackOf.get(r.unit) && x.point === r.point) === i), (r) => r.unit));
+  let refsOf = $derived(
+    Map.groupBy(
+      (chain.refs ?? [])
+        .filter((r) => r.back)
+        .filter(
+          (r, i, all) =>
+            all.findIndex((x) => sg.stackOf.get(x.unit) === sg.stackOf.get(r.unit) && x.point === r.point) === i,
+        ),
+      (r) => r.unit,
+    ),
+  );
   let opened = new SvelteSet<string>();
   const toggle = (id: string) => (opened.has(id) ? opened.delete(id) : opened.add(id));
   const arrive = (el: HTMLElement, on: boolean) => {
-    if (on && !fixed) requestAnimationFrame(() => requestAnimationFrame(() => el.scrollIntoView({ block: 'center', inline: 'center' })));
+    if (on && !fixed)
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => el.scrollIntoView({ block: 'center', inline: 'center' })),
+      );
   };
   let ids = $derived(chain.ids.filter((id) => byId.has(id)));
   let heights = new SvelteMap<string, number>();
@@ -72,11 +85,26 @@
   // 方塊的寬度：圖比畫面寬時用窄一點的方塊，窄到最窄還是放不下才要左右捲
   const WIDTHS = [340, 300, 270, 240];
   let room = $state(0);
-  let graph = $derived({ ids: sg.stacks.map((st) => st.id), edges: sg.edges.map((e) => ({ ...e, spans: [] })), layer: sg.layer });
-  let W = $derived(fixed || !room ? WIDTHS[0] : (WIDTHS.find((w) => layoutGraph(graph, new Map(), { w }).size.w <= room - 24) ?? WIDTHS.at(-1)!));
+  let graph = $derived({
+    ids: sg.stacks.map((st) => st.id),
+    edges: sg.edges.map((e) => ({ ...e, spans: [] })),
+    layer: sg.layer,
+  });
+  let W = $derived(
+    fixed || !room
+      ? WIDTHS[0]
+      : (WIDTHS.find((w) => layoutGraph(graph, new Map(), { w }).size.w <= room - 24) ?? WIDTHS.at(-1)!),
+  );
   /** 幾個字以上的單位才收起來（大約三行） */
   let LONG = $derived(Math.round((62 * W) / WIDTHS[0]));
-  let stackHeights = $derived(new Map(sg.stacks.map((st) => [st.id, st.ids.reduce((h, id) => h + (heights.get(id) || MIN_H), 0) + GAP * (st.ids.length - 1)])));
+  let stackHeights = $derived(
+    new Map(
+      sg.stacks.map((st) => [
+        st.id,
+        st.ids.reduce((h, id) => h + (heights.get(id) || MIN_H), 0) + GAP * (st.ids.length - 1),
+      ]),
+    ),
+  );
   let layout = $derived(layoutGraph(graph, stackHeights, { w: W, minH: MIN_H }));
   // 每個單位的方塊：在它那一疊裡由上到下
   let boxes = $derived.by(() => {
@@ -100,7 +128,18 @@
       const b = layout.boxes.get(e.to);
       if (!a || !b) return [];
       const replies = e.links.filter((l) => l.kind === 'reply' && byId.has(l.from) && byId.has(l.to));
-      return [{ ...e, key: `${e.to}>${e.from}`, ...graphPath({ ...a, h: stackHeights.get(e.from) ?? a.h }, b, 32, { floor: layout.floor.get(e.from), mids: layout.routes.get(`${e.from}>${e.to}`) }), replies, spans: replies.reduce((n, l) => n + l.spans.length, 0) }];
+      return [
+        {
+          ...e,
+          key: `${e.to}>${e.from}`,
+          ...graphPath({ ...a, h: stackHeights.get(e.from) ?? a.h }, b, 32, {
+            floor: layout.floor.get(e.from),
+            mids: layout.routes.get(`${e.from}>${e.to}`),
+          }),
+          replies,
+          spans: replies.reduce((n, l) => n + l.spans.length, 0),
+        },
+      ];
     }),
   );
 
@@ -114,9 +153,17 @@
   let activeLinks = $derived.by(() => {
     const c = cur;
     if (!c) return [];
-    return 'edge' in c ? (edges.find((e) => e.key === c.edge)?.replies ?? []) : edges.flatMap((e) => e.replies.filter((l) => l.to === c.node));
+    return 'edge' in c
+      ? (edges.find((e) => e.key === c.edge)?.replies ?? [])
+      : edges.flatMap((e) => e.replies.filter((l) => l.to === c.node));
   });
-  let active = $derived(new Set(cur && 'edge' in cur ? [cur.edge] : edges.filter((e) => e.replies.some((l) => activeLinks.includes(l))).map((e) => e.key)));
+  let active = $derived(
+    new Set(
+      cur && 'edge' in cur
+        ? [cur.edge]
+        : edges.filter((e) => e.replies.some((l) => activeLinks.includes(l))).map((e) => e.key),
+    ),
+  );
   let lit = $derived.by(() => {
     const ends = new Set<string>();
     const spans = new Map<string, [number, number][]>();
@@ -130,10 +177,13 @@
   const edgeLabel = (e: (typeof edges)[number]) => {
     const p = byId.get(e.from)!;
     const c = byId.get(e.to)!;
-    return e.kind === 'setup' ? `${nameOf(p.speaker)}為後面的話鋪陳` : `${nameOf(c.speaker)}回應${nameOf(p.speaker)}${e.spans ? `的 ${e.spans} 句話` : ''}`;
+    return e.kind === 'setup'
+      ? `${nameOf(p.speaker)}為後面的話鋪陳`
+      : `${nameOf(c.speaker)}回應${nameOf(p.speaker)}${e.spans ? `的 ${e.spans} 句話` : ''}`;
   };
   // 被回應的單位告訴用的地方（選了的）；取消或換討論點就清掉
-  const same = (a: Pick | null, b: Pick) => !!a && ('edge' in a ? 'edge' in b && a.edge === b.edge : 'node' in b && a.node === b.node);
+  const same = (a: Pick | null, b: Pick) =>
+    !!a && ('edge' in a ? 'edge' in b && a.edge === b.edge : 'node' in b && a.node === b.node);
   function tap(p: Pick, e: Event) {
     if ((e.target as Element).closest('button, a')) return;
     picked = same(picked, p) ? null : p;
@@ -141,7 +191,8 @@
   // 點空白的地方（方塊、線和「回應的是」以外）：取消。探索頁的畫布自己會叫 unpick（拖曳之後的點擊不算），面板上的按鈕不取消
   $effect(() => {
     const key = (e: KeyboardEvent) => e.key === 'Escape' && (picked = null);
-    const click = (e: MouseEvent) => !fixed && !(e.target as Element).closest?.('[data-point-unit], .tg-hit, #replied-units') && (picked = null);
+    const click = (e: MouseEvent) =>
+      !fixed && !(e.target as Element).closest?.('[data-point-unit], .tg-hit, #replied-units') && (picked = null);
     window.addEventListener('keydown', key);
     window.addEventListener('click', click);
     return () => (window.removeEventListener('keydown', key), window.removeEventListener('click', click));
@@ -150,14 +201,19 @@
     const by = new Map<string, [number, number][]>();
     for (const l of activeLinks) by.set(l.from, [...(by.get(l.from) ?? []), ...l.spans]);
     const order = [...byId.keys()];
-    onReplied?.([...by].map(([id, spans]) => ({ id, spans })).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)));
+    onReplied?.(
+      [...by].map(([id, spans]) => ({ id, spans })).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)),
+    );
   });
   $effect(() => () => onReplied?.([]));
   // 圖比畫面寬時：一開始左右捲到最上面第一個方塊在中間（不然圖的開頭可能在畫面外面）；從別條線跳過來的由 arrive 捲
   let scroller = $state<HTMLElement | null>(null);
   let centred: string | null = null;
   $effect(() => {
-    const first = ids.length && heights.size >= ids.length ? [...boxes.values()].reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x < a.x) ? b : a)) : null;
+    const first =
+      ids.length && heights.size >= ids.length
+        ? [...boxes.values()].reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x < a.x) ? b : a))
+        : null;
     if (fixed || !scroller || !first || focus || centred === chain.id) return;
     centred = chain.id;
     scroller.scrollLeft = Math.max(0, first.x + W / 2 - scroller.clientWidth / 2);

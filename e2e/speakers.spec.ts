@@ -4,15 +4,35 @@ import { Fakes, sleep, startSite, stubYouTube, unitsThenAnalysis } from './suppo
 
 let fakes: Fakes;
 let site: Awaited<ReturnType<typeof startSite>>;
-const post = (m: string, u: string, b?: unknown) => fetch(site.url + u, { method: m, headers: { 'content-type': 'application/json' }, body: b === undefined ? undefined : JSON.stringify(b) }).then((r) => r.json());
+const post = (m: string, u: string, b?: unknown) =>
+  fetch(site.url + u, {
+    method: m,
+    headers: { 'content-type': 'application/json' },
+    body: b === undefined ? undefined : JSON.stringify(b),
+  }).then((r) => r.json());
 
 // 新的一筆：轉錄好、講者這一步做完（沿用確認過的三位候選人，一開始全部是主持人）
 async function newRun({ withDescription = false } = {}) {
-  const id = (await post('POST', '/api/transcript', { url: 'https://www.youtube.com/watch?v=abcdefghijk', candidates: [{ name: '林志明', number: 1 }, { name: '陳美玲', number: 2 }, { name: '張建國', number: 3 }], moderator: '王大明' })).runId;
-  for (let i = 0; i < 200 && (await post('GET', `/api/runs/${id}`)).run.stages.transcript.status === 'running'; i++) await sleep(100);
+  const id = (
+    await post('POST', '/api/transcript', {
+      url: 'https://www.youtube.com/watch?v=abcdefghijk',
+      candidates: [
+        { name: '林志明', number: 1 },
+        { name: '陳美玲', number: 2 },
+        { name: '張建國', number: 3 },
+      ],
+      moderator: '王大明',
+    })
+  ).runId;
+  for (let i = 0; i < 200 && (await post('GET', `/api/runs/${id}`)).run.stages.transcript.status === 'running'; i++)
+    await sleep(100);
   const g = await post('GET', `/api/runs/${id}`);
   // 帶影片編號時會讀影片說明（講者模型的參考；模擬模式不問模型）
-  await post('POST', '/api/speakers', { runId: id, ...(withDescription ? { videoId: 'abcdefghijk' } : {}), cues: g.transcript.cues });
+  await post('POST', '/api/speakers', {
+    runId: id,
+    ...(withDescription ? { videoId: 'abcdefghijk' } : {}),
+    cues: g.transcript.cues,
+  });
   return id;
 }
 
@@ -34,10 +54,17 @@ async function mark(page: Page, i: number, speaker: string) {
   await page.click(`#turn-menu [data-speaker="${speaker}"]`);
   await expect(page.locator('#turn-menu')).toHaveCount(0);
 }
-const heads = (page: Page) => page.locator('#transcript .turn').evaluateAll((els) => els.map((e) => `${e.id.replace('turn-', '')}:${e.querySelector('.turn-head .b')?.textContent}`));
+const heads = (page: Page) =>
+  page
+    .locator('#transcript .turn')
+    .evaluateAll((els) =>
+      els.map((e) => `${e.id.replace('turn-', '')}:${e.querySelector('.turn-head .b')?.textContent}`),
+    );
 const saved = async (page: Page) => expect(page.locator('#save-status')).toHaveText('已儲存');
 
-test('place, change, move and remove turn points; skipped lines are dimmed; a reload shows the saved marks', async ({ page }) => {
+test('place, change, move and remove turn points; skipped lines are dimmed; a reload shows the saved marks', async ({
+  page,
+}) => {
   const id = await newRun();
   await page.goto(`${site.url}/runs/${id}?step=speakers`);
   await expect(page.locator('#transcript .line')).toHaveCount(30);
@@ -80,10 +107,16 @@ test('place, change, move and remove turn points; skipped lines are dimmed; a re
   expect(await heads(page)).toEqual(['0:提問', '7:3', '10:提問']);
   await expect(page.locator('#turn-10')).toHaveClass(/trimmed/);
   const sp = (await post('GET', `/api/runs/${id}`)).speakers;
-  expect(sp.marks).toEqual([{ cue: 0, speaker: 'other' }, { cue: 7, speaker: 'c3' }, { cue: 10, speaker: 'skip' }]);
+  expect(sp.marks).toEqual([
+    { cue: 0, speaker: 'other' },
+    { cue: 7, speaker: 'c3' },
+    { cue: 10, speaker: 'skip' },
+  ]);
 });
 
-test('after step 1 the candidates cannot be changed: the chips are plain text and there is no search again button', async ({ page }) => {
+test('after step 1 the candidates cannot be changed: the chips are plain text and there is no search again button', async ({
+  page,
+}) => {
   const id = await newRun();
   await page.goto(`${site.url}/runs/${id}?step=speakers`);
   await expect(page.locator('#cand-chips .chip')).toHaveCount(3);
@@ -115,7 +148,9 @@ test('changing the speakers of a run with an analysis asks first; cancel keeps e
   expect((await post('GET', `/api/runs/${id}`)).run.stages.analysis.status).toBe('pending');
 });
 
-test('the speaker step shows the cost of 重新建議; the description schedule makes no suggestion; suggestions from voices can be removed like any turn point', async ({ page }) => {
+test('the speaker step shows the cost of 重新建議; the description schedule makes no suggestion; suggestions from voices can be removed like any turn point', async ({
+  page,
+}) => {
   const id = await newRun({ withDescription: true }); // 說明裡有「0:02 林志明」的時間表
   await page.goto(`${site.url}/runs/${id}?step=speakers`);
   await expect(page.locator('#speakers-info')).toContainText('重新建議粗估約');
@@ -124,7 +159,13 @@ test('the speaker step shows the cost of 重新建議; the description schedule 
   await expect(page.locator('#save-status')).toHaveText('這份逐字稿沒有說話者辨識的結果，所以沒有建議');
   // 說話者辨識建議的換人點（模擬模式不問講者模型）：和其他換人點一樣可以拿掉
   const g = await post('GET', `/api/runs/${id}`);
-  await post('PUT', `/api/runs/${id}/speakers`, { candidates: g.speakers.candidates, marks: [{ cue: 5, speaker: 'c1', suggested: true }, { cue: 12, speaker: 'c2', suggested: true }] });
+  await post('PUT', `/api/runs/${id}/speakers`, {
+    candidates: g.speakers.candidates,
+    marks: [
+      { cue: 5, speaker: 'c1', suggested: true },
+      { cue: 12, speaker: 'c2', suggested: true },
+    ],
+  });
   await page.reload();
   const suggested = page.locator('#transcript .turn.suggested');
   await expect(suggested).toHaveCount(2);
@@ -141,7 +182,10 @@ test('step 1 of a saved run: rename, renumber, add, delete, drag and find again 
   await expect(page.locator('#cand-rows .pre-name').first()).toHaveValue('林志明');
   await expect(page.locator('#saved-candidates .pre-mod')).toHaveCount(0);
   await expect(page.locator('#rediscover')).toBeVisible();
-  const list = async () => (await post('GET', `/api/runs/${id}`)).speakers.candidates.map((c: { name: string; number: number | null }) => `${c.name}:${c.number}`);
+  const list = async () =>
+    (await post('GET', `/api/runs/${id}`)).speakers.candidates.map(
+      (c: { name: string; number: number | null }) => `${c.name}:${c.number}`,
+    );
 
   await page.locator('#cand-rows [data-cand="c1"] .pre-name').fill('林志明二世');
   await page.locator('#cand-rows [data-cand="c1"] .pre-name').press('Enter');
@@ -183,7 +227,7 @@ test('step 1 of a saved run: find again keeps the candidates and says that nothi
   await expect(page.locator('#cand-rows .pre-row[data-cand]')).toHaveCount(3);
 });
 
-test('step 1 of a saved run: the sample\'s candidates cannot be edited', async ({ page }) => {
+test("step 1 of a saved run: the sample's candidates cannot be edited", async ({ page }) => {
   await page.goto(site.url + '/');
   await page.click('#load-sample');
   await expect(page).toHaveURL(/\/runs\//);
@@ -193,7 +237,9 @@ test('step 1 of a saved run: the sample\'s candidates cannot be edited', async (
   await expect(page.locator('#add-candidate, #rediscover, #cand-rows [data-del]')).toHaveCount(0);
 });
 
-test('sections: every turn starts unclassified, the user classifies turns, kinds are saved with the speakers, a row click focuses its sentence; the next analysis reads them', async ({ page }) => {
+test('sections: every turn starts unclassified, the user classifies turns, kinds are saved with the speakers, a row click focuses its sentence; the next analysis reads them', async ({
+  page,
+}) => {
   const id = await newRun();
   await page.goto(`${site.url}/runs/${id}?step=speakers`);
   await mark(page, 5, 'c1');
@@ -220,7 +266,9 @@ test('sections: every turn starts unclassified, the user classifies turns, kinds
   await expect(page.locator('.line[data-i="15"]')).toBeInViewport();
   await unitsThenAnalysis(page);
   await page.click('#analyze');
-  await expect.poll(async () => (await post('GET', `/api/runs/${id}`)).run.stages.analysis.status, { timeout: 30000 }).toBe('done');
+  await expect
+    .poll(async () => (await post('GET', `/api/runs/${id}`)).run.stages.analysis.status, { timeout: 30000 })
+    .toBe('done');
   await expect(page.locator('#points-count')).toBeVisible(); // 討論點出現在結果裡
   await expect(page.locator('#exchanges')).toHaveCount(0); // 沒有交鋒表
   const g = await post('GET', `/api/runs/${id}`);
@@ -228,7 +276,9 @@ test('sections: every turn starts unclassified, the user classifies turns, kinds
   expect(Array.isArray(g.analysis.links)).toBe(true);
 });
 
-test('a kind change after the analysis asks nothing and keeps the analysis and the reply results; 只重做交鋒分析 still runs and keeps the labels', async ({ page }) => {
+test('a kind change after the analysis asks nothing and keeps the analysis and the reply results; 只重做交鋒分析 still runs and keeps the labels', async ({
+  page,
+}) => {
   const id = await newRun();
   await page.goto(`${site.url}/runs/${id}?step=speakers`);
   await mark(page, 5, 'c1');
@@ -239,7 +289,9 @@ test('a kind change after the analysis asks nothing and keeps the analysis and t
   await saved(page);
   await unitsThenAnalysis(page);
   await page.click('#analyze');
-  await expect.poll(async () => (await post('GET', `/api/runs/${id}`)).run.stages.analysis.status, { timeout: 30000 }).toBe('done');
+  await expect
+    .poll(async () => (await post('GET', `/api/runs/${id}`)).run.stages.analysis.status, { timeout: 30000 })
+    .toBe('done');
   await expect(page.locator('#comp .comp-name')).toHaveCount(3);
   const { labels, links } = (await post('GET', `/api/runs/${id}`)).analysis;
   await expect(page.locator('#redo-exchanges')).toBeVisible();
@@ -261,10 +313,14 @@ test('a kind change after the analysis asks nothing and keeps the analysis and t
   await expect(page.locator('#replies-stale, #results-replies-stale')).toHaveCount(0);
   const before = await page.locator('#comp .comp-meta').allTextContents();
   // 等重做的請求回來（狀態在重做開始前也是 done，重做會先清掉舊的連線），再等它做完
-  const started = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith(`/api/runs/${id}/analysis`));
+  const started = page.waitForResponse(
+    (r) => r.request().method() === 'POST' && r.url().endsWith(`/api/runs/${id}/analysis`),
+  );
   await page.click('#redo-exchanges');
   await started;
-  await expect.poll(async () => (await post('GET', `/api/runs/${id}`)).run.stages.analysis.status, { timeout: 30000 }).toBe('done');
+  await expect
+    .poll(async () => (await post('GET', `/api/runs/${id}`)).run.stages.analysis.status, { timeout: 30000 })
+    .toBe('done');
   await expect(page.locator('#progress')).toHaveCount(0, { timeout: 30000 });
   await expect.poll(() => page.locator('#comp .comp-meta').allTextContents(), { timeout: 30000 }).toEqual(before); // 分類沒有變，統計也一樣
   const after = await post('GET', `/api/runs/${id}`);
@@ -273,11 +329,19 @@ test('a kind change after the analysis asks nothing and keeps the analysis and t
   expect('sections' in after.analysis).toBe(false);
 });
 
-test('a turn point that needs a speaker is tagged; the next step waits until the user chooses one', async ({ page }) => {
+test('a turn point that needs a speaker is tagged; the next step waits until the user chooses one', async ({
+  page,
+}) => {
   const id = await newRun();
   const g = await post('GET', `/api/runs/${id}`);
   // 說話者辨識建議的換人點，但不知道是誰
-  await post('PUT', `/api/runs/${id}/speakers`, { candidates: g.speakers.candidates, marks: [{ cue: 5, speaker: 'c1' }, { cue: 12, speaker: 'other', suggested: true, unknown: true }] });
+  await post('PUT', `/api/runs/${id}/speakers`, {
+    candidates: g.speakers.candidates,
+    marks: [
+      { cue: 5, speaker: 'c1' },
+      { cue: 12, speaker: 'other', suggested: true, unknown: true },
+    ],
+  });
   await page.goto(`${site.url}/runs/${id}?step=speakers`);
   await expect(page.locator('#turn-12 [data-unknown="12"]')).toHaveText('選擇講者');
   await expect(page.locator('#turn-12 .turn-head strong')).toHaveText('未知講者');
@@ -289,12 +353,17 @@ test('a turn point that needs a speaker is tagged; the next step waits until the
   await saved(page);
   await expect(page.locator('[data-unknown]')).toHaveCount(0);
   await expect(page.locator('#to-units')).toBeEnabled();
-  expect((await post('GET', `/api/runs/${id}`)).speakers.marks).toEqual([{ cue: 5, speaker: 'c1' }, { cue: 12, speaker: 'c2' }]);
+  expect((await post('GET', `/api/runs/${id}`)).speakers.marks).toEqual([
+    { cue: 5, speaker: 'c1' },
+    { cue: 12, speaker: 'c2' },
+  ]);
   await page.click('#to-units');
   await expect(page.locator('#step-units')).toBeVisible();
 });
 
-test('two candidates in a row are listed as a reminder with a tag on the turn; look jumps there, no problem hides it, a cross-examination kind makes it normal', async ({ page }) => {
+test('two candidates in a row are listed as a reminder with a tag on the turn; look jumps there, no problem hides it, a cross-examination kind makes it normal', async ({
+  page,
+}) => {
   const id = await newRun();
   await page.goto(`${site.url}/runs/${id}?step=speakers`);
   await expect(page.locator('#transcript .line')).toHaveCount(30);

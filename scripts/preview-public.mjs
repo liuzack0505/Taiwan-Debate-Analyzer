@@ -6,7 +6,16 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.css': 'text/css; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+};
 
 export function createPreview(dir, base = '') {
   const prefix = base.replace(/\/+$/, '');
@@ -41,5 +50,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   }
   const base = (process.env.PUBLIC_BASE || '').replace(/\/+$/, '');
   const port = Number(process.env.PORT) || 4173;
-  createPreview(dir, base).listen(port, '127.0.0.1', () => console.log(`公開網站預覽：http://localhost:${port}${base}/（Ctrl+C 結束）`));
+  createPreview(dir, base).listen(port, '127.0.0.1', () =>
+    console.log(`公開網站預覽：http://localhost:${port}${base}/（Ctrl+C 結束）`),
+  );
 }

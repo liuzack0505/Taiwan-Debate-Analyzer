@@ -20,7 +20,9 @@ export interface DebateFixture {
   claudeSplit: Record<string, number[]>;
 }
 
-export const debate = JSON.parse(readFileSync(new URL('../fixtures/taipei-debate-2026.json', import.meta.url), 'utf8')) as DebateFixture;
+export const debate = JSON.parse(
+  readFileSync(new URL('../fixtures/taipei-debate-2026.json', import.meta.url), 'utf8'),
+) as DebateFixture;
 
 export const turnText = (row: number | string) => debate.turns.find((t) => String(t.row) === String(row))!.text;
 
@@ -38,4 +40,6 @@ export interface VoiceFixture {
   voices: import('#lib/definition/type/cue.ts').VoiceSegment[];
   turns: { row: number; speaker: string; start: number | null }[];
 }
-export const tvbs = JSON.parse(readFileSync(new URL('../fixtures/tvbs-voices-2026.json', import.meta.url), 'utf8')) as VoiceFixture;
+export const tvbs = JSON.parse(
+  readFileSync(new URL('../fixtures/tvbs-voices-2026.json', import.meta.url), 'utf8'),
+) as VoiceFixture;

@@ -20,7 +20,17 @@ const fake = createServer((req, res) => {
 let app: RunningApp;
 before(async () => {
   await new Promise<void>((r) => fake.listen(0, r));
-  app = await startApp({ SETTINGS_ENV_FILE: envFile, OPENROUTER_API_KEY: 'sk-or-good-3f9a', TYPESAFE_API_KEY: undefined, MOCK: '1', OPENROUTER_KEY_ENDPOINT: `http://127.0.0.1:${(fake.address() as AddressInfo).port}/key`, DATA_DIR: path.join(dir, 'data') }, { cwd: dir }); // 在暫存資料夾跑：不會讀到專案真的 .env
+  app = await startApp(
+    {
+      SETTINGS_ENV_FILE: envFile,
+      OPENROUTER_API_KEY: 'sk-or-good-3f9a',
+      TYPESAFE_API_KEY: undefined,
+      MOCK: '1',
+      OPENROUTER_KEY_ENDPOINT: `http://127.0.0.1:${(fake.address() as AddressInfo).port}/key`,
+      DATA_DIR: path.join(dir, 'data'),
+    },
+    { cwd: dir },
+  ); // 在暫存資料夾跑：不會讀到專案真的 .env
 });
 after(async () => {
   await app?.stop();
@@ -28,7 +38,11 @@ after(async () => {
 });
 
 const call = async (method: string, url: string, body?: unknown) => {
-  const r = await fetch(`${app.url}${url}`, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const r = await fetch(`${app.url}${url}`, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
   const text = await r.text();
   return { status: r.status, text, json: JSON.parse(text) };
 };
@@ -48,7 +62,11 @@ test('PUT refuses a bad value and saves nothing; a good save goes to .env, the n
   assert.equal(bad.status, 400);
   assert.match(bad.json.error, /每句附上的前文/);
   assert.ok(!readFileSync(envFile, 'utf8').includes('ANALYSIS_BATCH'));
-  const ok = await call('PUT', '/api/settings', { ANALYSIS_BATCH: 30, LOW_CONFIDENCE: 60, TYPESAFE_API_KEY: 'ts-secret-7777' });
+  const ok = await call('PUT', '/api/settings', {
+    ANALYSIS_BATCH: 30,
+    LOW_CONFIDENCE: 60,
+    TYPESAFE_API_KEY: 'ts-secret-7777',
+  });
   assert.equal(ok.status, 200);
   assert.ok(!ok.text.includes('ts-secret'));
   assert.deepEqual(ok.json.values.TYPESAFE_API_KEY, { set: true, last4: '7777', default: null });

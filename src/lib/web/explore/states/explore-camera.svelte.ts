@@ -8,7 +8,20 @@
 // - 討論點的圖量好了才移過去（控制器的 pending），放在空白裡、從圖的最上面或標出來的方塊開始。
 // - 使用者拖曳、縮放、全部顯示、小地圖：都留在看得到的那一區（逐字稿或圖），而且不再跟隨。
 import { untrack } from 'svelte';
-import { centerColumn, clampView, firstView, fitView, graphView, isPhone, READABLE_K, zoomAt, type Rect, type Size, type Space, type View } from '../../shared/utils/camera.ts';
+import {
+  centerColumn,
+  clampView,
+  firstView,
+  fitView,
+  graphView,
+  isPhone,
+  READABLE_K,
+  zoomAt,
+  type Rect,
+  type Size,
+  type Space,
+  type View,
+} from '../../shared/utils/camera.ts';
 import type { GraphBox } from '../../shared/utils/track-graph.ts';
 import type { ExploreController } from './explore-controller.svelte.ts';
 
@@ -38,7 +51,11 @@ export class ExploreCamera {
   units = $state<ReadonlyMap<string, Rect>>(new Map());
   article = $state<Rect>({ x: 0, y: 0, w: 720, h: 1 });
   /** 量好的討論點的圖：是哪一個討論點的（for）、每個方塊在圖裡的位置、圖的大小 */
-  graph = $state<{ for: string; boxes: ReadonlyMap<string, GraphBox>; size: Size }>({ for: '', boxes: new Map(), size: { w: 1, h: 1 } });
+  graph = $state<{ for: string; boxes: ReadonlyMap<string, GraphBox>; size: Size }>({
+    for: '',
+    boxes: new Map(),
+    size: { w: 1, h: 1 },
+  });
   panelOpen = $state(true);
   /** 第一次放好視角了 */
   ready = $state(false);
@@ -140,7 +157,11 @@ export class ExploreCamera {
   jump(p: { x: number; y: number }): void {
     this.#host.userMoved();
     this.#io.stop();
-    this.view = this.bound({ ...this.view, x: this.vp.w / 2 - p.x * this.view.k, y: this.vp.h / 2 - p.y * this.view.k });
+    this.view = this.bound({
+      ...this.view,
+      x: this.vp.w / 2 - p.x * this.view.k,
+      y: this.vp.h / 2 - p.y * this.view.k,
+    });
   }
 
   /**
@@ -154,14 +175,21 @@ export class ExploreCamera {
       const unit = this.#host.takePending()?.unit ?? null;
       const top = [...this.graph.boxes.values()].reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x < a.x) ? b : a));
       const first = { x: this.graphAt.x + top.x, y: this.graphAt.y + top.y, w: top.w, h: top.h };
-      this.#io.animate(graphView(this.graphRect, first, unit ? this.boxOf(unit) : null, this.freeSpace(), this.limits, { pad: this.phone ? 16 : 32 }));
+      this.#io.animate(
+        graphView(this.graphRect, first, unit ? this.boxOf(unit) : null, this.freeSpace(), this.limits, {
+          pad: this.phone ? 16 : 32,
+        }),
+      );
     });
   }
 
   #columnAt(id: string): View | null {
     const b = this.units.get(id);
     if (!b) return null;
-    return centerColumn({ x: this.article.x, w: this.article.w }, b.y + b.h / 2, this.freeSpace(), this.limits, { pad: this.#columnPad, minK: READABLE_K });
+    return centerColumn({ x: this.article.x, w: this.article.w }, b.y + b.h / 2, this.freeSpace(), this.limits, {
+      pad: this.#columnPad,
+      minK: READABLE_K,
+    });
   }
 
   /** 這個單位在沒被蓋住的空白裡（上下各留 40） */

@@ -17,9 +17,24 @@ const { fakeModel, routeModel } = await import('../../helpers/model.ts');
 type CallOptions = import('#lib/server/model-call.ts').CallOptions;
 type RunError = import('#lib/server/runs.ts').RunError;
 
-const cues = Array.from({ length: 6 }, (_, i) => ({ start: i * 5, end: i * 5 + 5, text: `這是第${i}句，主持人陳主持請王小明和李大華兩位候選人發言。` }));
-const saved = speakersFile({ candidates: [{ id: 'c1', number: 1, name: '王小明' }], speakers: cues.map(() => 'c1'), marks: [{ cue: 0, speaker: 'c1' }], modelCost: 0.5 });
-const found = JSON.stringify({ candidates: [{ name: '王小明', number: 1 }, { name: '李大華', number: 2 }], moderator: '陳主持' });
+const cues = Array.from({ length: 6 }, (_, i) => ({
+  start: i * 5,
+  end: i * 5 + 5,
+  text: `這是第${i}句，主持人陳主持請王小明和李大華兩位候選人發言。`,
+}));
+const saved = speakersFile({
+  candidates: [{ id: 'c1', number: 1, name: '王小明' }],
+  speakers: cues.map(() => 'c1'),
+  marks: [{ cue: 0, speaker: 'c1' }],
+  modelCost: 0.5,
+});
+const found = JSON.stringify({
+  candidates: [
+    { name: '王小明', number: 1 },
+    { name: '李大華', number: 2 },
+  ],
+  moderator: '陳主持',
+});
 
 let restore: (() => void) | null = null;
 afterEach(() => {
@@ -51,7 +66,10 @@ test('rediscover adds the new candidates, keeps the old ones, and adds the cost 
   const id = await runWith('youtube');
   model(() => ({ content: found, usage: { cost: 0.25 } }));
   const r = await stage.rediscover(id);
-  assert.deepEqual(r.speakers.candidates.map((c) => c.name), ['王小明', '李大華']);
+  assert.deepEqual(
+    r.speakers.candidates.map((c) => c.name),
+    ['王小明', '李大華'],
+  );
   assert.equal(r.addedCandidates, 1);
   assert.equal(r.speakers.moderator, '陳主持');
   assert.equal(r.speakers.modelCost, 0.75);
@@ -73,14 +91,20 @@ test('rediscover can be cancelled: it stops the paid request and saves nothing',
   assert.equal(cancelRequest(id), true);
   await assert.rejects(pending, (e: RunError) => e.status === 409 && e.message === '已取消');
   const got = await runs.getRun(id);
-  assert.deepEqual(got.speakers!.candidates.map((c) => c.name), ['王小明']);
+  assert.deepEqual(
+    got.speakers!.candidates.map((c) => c.name),
+    ['王小明'],
+  );
   assert.equal(got.speakers!.modelCost, 0.5);
 });
 
 test('the first suggestion without a run returns the found candidates, their cost and no warning', async () => {
   model(() => ({ content: found, usage: { cost: 0.1 } }));
   const r = await stage.discoverSpeakers({ cues });
-  assert.deepEqual(r.candidates.map((c) => c.name), ['王小明', '李大華']);
+  assert.deepEqual(
+    r.candidates.map((c) => c.name),
+    ['王小明', '李大華'],
+  );
   assert.equal(r.modelCost, 0.1);
   assert.equal(r.warning, null);
   await assert.rejects(stage.discoverSpeakers({ cues: [] }), /cues 需為/);

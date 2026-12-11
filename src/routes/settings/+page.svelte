@@ -9,7 +9,7 @@
     untrack(() => {
       app.closeRun();
       app.view = 'settings';
-    })
+    }),
   );
 </script>
 

@@ -17,7 +17,11 @@ after(async () => {
 });
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const api = async (method: string, url: string, body?: unknown): Promise<{ status: number; body: any }> => {
-  const res = await fetch(`${app.url}${url}`, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await fetch(`${app.url}${url}`, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
   return { status: res.status, body: await res.json() };
 };
 
@@ -30,14 +34,20 @@ test('the collection API changes data/collections.json and every answer is the w
   r = await api('POST', '/api/collections', { name: '2026公投' });
   const b = r.body.collections[1];
   r = await api('PUT', '/api/collections/order', { ids: [b.id, a.id] });
-  assert.deepEqual(r.body.collections.map((s: { name: string }) => s.name), ['2026公投', '2026地方選舉']);
+  assert.deepEqual(
+    r.body.collections.map((s: { name: string }) => s.name),
+    ['2026公投', '2026地方選舉'],
+  );
   r = await api('PATCH', `/api/collections/${a.id}`, { name: '2024總統大選' });
   assert.equal(r.body.collections[1].name, '2024總統大選');
   r = await api('PUT', `/api/runs/${run.id}/collection`, { collection: a.id });
   assert.deepEqual(r.body.collections[1].runs, [run.id]);
   assert.deepEqual(JSON.parse(readFileSync(path.join(dataDir, 'collections.json'), 'utf8')), r.body.collections);
   r = await api('DELETE', `/api/collections/${a.id}`);
-  assert.deepEqual(r.body.collections.map((s: { id: string }) => s.id), [b.id]);
+  assert.deepEqual(
+    r.body.collections.map((s: { id: string }) => s.id),
+    [b.id],
+  );
   assert.equal((await api('GET', `/api/runs/${run.id}`)).status, 200, 'the run stays');
 });
 
@@ -50,7 +60,10 @@ test('bad requests are refused', async () => {
   assert.equal((await api('PUT', '/api/collections/order', { ids: 'x' })).status, 400);
   assert.equal((await api('PUT', `/api/runs/${run.id}/collection`, {})).status, 400);
   assert.equal((await api('PUT', `/api/runs/${run.id}/collection`, { collection: 's00000000' })).status, 404);
-  assert.equal((await api('PUT', '/api/runs/11111111-1111-4111-8111-111111111111/collection', { collection: null })).status, 404);
+  assert.equal(
+    (await api('PUT', '/api/runs/11111111-1111-4111-8111-111111111111/collection', { collection: null })).status,
+    404,
+  );
   const r = await api('PUT', `/api/runs/${run.id}/collection`, { collection: null });
   assert.equal(r.status, 200);
 });

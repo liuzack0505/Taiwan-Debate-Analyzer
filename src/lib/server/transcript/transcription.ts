@@ -27,7 +27,8 @@ export function confirmedCandidates(list: unknown): Candidate[] {
   }
   return out;
 }
-export const cleanModerator = (m: unknown): string | null => (typeof m === 'string' && m.trim() ? m.trim().slice(0, 40) : null);
+export const cleanModerator = (m: unknown): string | null =>
+  typeof m === 'string' && m.trim() ? m.trim().slice(0, 40) : null;
 
 export interface TranscriptRequest {
   url?: unknown;
@@ -44,13 +45,22 @@ export async function startTranscription(b: TranscriptRequest): Promise<{ runId:
   const got = b.runId !== undefined ? await runs.getRun(b.runId as string) : null;
   const url = b.url ?? got?.run.source.url;
   if (!parseVideoId(url)) throw badBody('看不出這是 YouTube 影片網址');
-  const reference = b.reference !== undefined ? String(b.reference ?? '') : got ? ((await runs.getReference(got.run.id)) ?? '') : '';
+  const reference =
+    b.reference !== undefined ? String(b.reference ?? '') : got ? ((await runs.getReference(got.run.id)) ?? '') : '';
   const candidates = b.candidates !== undefined ? confirmedCandidates(b.candidates) : (got?.run.candidates ?? []);
   const moderator = b.moderator !== undefined ? cleanModerator(b.moderator) : (got?.run.moderator ?? null);
   // 新的分析一開始就記下影片代號和標題（標題通常已經在找候選人時讀過，這裡用快取），轉錄進行中頁面才有縮圖和標題
   const videoId = parseVideoId(url)!;
   const meta = got ? null : await getVideoMeta(videoId);
-  const runId = got ? got.run.id : (await runs.createRun({ source: { kind: 'youtube', url: String(url), videoId, ...(meta?.title ? { title: meta.title } : {}) }, candidates, moderator })).id;
+  const runId = got
+    ? got.run.id
+    : (
+        await runs.createRun({
+          source: { kind: 'youtube', url: String(url), videoId, ...(meta?.title ? { title: meta.title } : {}) },
+          candidates,
+          moderator,
+        })
+      ).id;
   const run = await startJob(runId, 'transcript', {
     // 標成進行中之後才改對照逐字稿：別的步驟在跑（409）時什麼都不改。
     // 重做：後面的步驟一開始就作廢（不等轉錄做完；做完時也會作廢），和網頁一致（重做前已經問過使用者）
@@ -60,9 +70,24 @@ export async function startTranscription(b: TranscriptRequest): Promise<{ runId:
       else if (b.reference !== undefined && got) await runs.clearReference(runId); // 重做時把欄位清掉：不再用舊的對照逐字稿
     },
     work: async (job) => {
-      const r = await buildTranscript({ url, reference, candidates, moderator, onProgress: (p) => void job.progress(p), signal: job.signal });
+      const r = await buildTranscript({
+        url,
+        reference,
+        candidates,
+        moderator,
+        onProgress: (p) => void job.progress(p),
+        signal: job.signal,
+      });
       if (r.cost) console.log(`語音辨識花費約 US$${r.cost.toFixed(3)}（${r.via}）`);
-      const data = { videoId: r.videoId, title: r.title, lang: 'zh', auto: r.via === 'cloud', via: r.via, cues: r.cues, ...(r.voices.length ? { voices: r.voices } : {}) };
+      const data = {
+        videoId: r.videoId,
+        title: r.title,
+        lang: 'zh',
+        auto: r.via === 'cloud',
+        via: r.via,
+        cues: r.cues,
+        ...(r.voices.length ? { voices: r.voices } : {}),
+      };
       await job.finish(data, {
         // 和原本一樣：沒有標題時存 null
         source: { videoId: r.videoId, title: r.title as string, confirmed: true, reference: r.reference ?? undefined },
@@ -73,4 +98,3 @@ export async function startTranscription(b: TranscriptRequest): Promise<{ runId:
   });
   return { runId, run };
 }
-

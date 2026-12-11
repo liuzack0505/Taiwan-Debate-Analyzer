@@ -26,7 +26,10 @@ test('toTraditional converts Simplified Chinese to Traditional and leaves Tradit
 
 test('cuesFromChars cuts after every punctuation mark and keeps the mark in the cue text', () => {
   const cues = cuesFromChars(charsOf('獨裁和阿爸的經營底下，不僅弊病叢生，也是弊案不斷。'));
-  assert.deepEqual(cues.map((c) => c.text), ['獨裁和阿爸的經營底下，', '不僅弊病叢生，', '也是弊案不斷。']);
+  assert.deepEqual(
+    cues.map((c) => c.text),
+    ['獨裁和阿爸的經營底下，', '不僅弊病叢生，', '也是弊案不斷。'],
+  );
   // 每個 cue 的時間取自它自己的字：第一個 cue 有 10 個字
   assert.ok(Math.abs(cues[0].start - 0) < 1e-9 && Math.abs(cues[0].end - 1.0) < 1e-9);
   assert.ok(Math.abs(cues[1].start - 1.0) < 1e-9 && Math.abs(cues[1].end - 1.6) < 1e-9);
@@ -34,8 +37,14 @@ test('cuesFromChars cuts after every punctuation mark and keeps the mark in the 
 });
 
 test('cuesFromChars cuts at every kind of mark, keeps a text without marks as one cue, and ignores nothing', () => {
-  assert.deepEqual(cuesFromChars(charsOf('好、壞；對？錯！完。')).map((c) => c.text), ['好、', '壞；', '對？', '錯！', '完。']);
-  assert.deepEqual(cuesFromChars(charsOf('沒有標點的一句話')).map((c) => c.text), ['沒有標點的一句話']);
+  assert.deepEqual(
+    cuesFromChars(charsOf('好、壞；對？錯！完。')).map((c) => c.text),
+    ['好、', '壞；', '對？', '錯！', '完。'],
+  );
+  assert.deepEqual(
+    cuesFromChars(charsOf('沒有標點的一句話')).map((c) => c.text),
+    ['沒有標點的一句話'],
+  );
   assert.deepEqual(cuesFromChars([]), []);
 });
 
@@ -45,7 +54,10 @@ test('a cue that spans a chunk boundary without a mark is closed at the boundary
   const chars = [...first, ...second];
   const breaks = new Set([first.length - 1]);
   const cues = cuesFromChars(chars, { breaks });
-  assert.deepEqual(cues.map((c) => c.text), ['我們今天來談', '預算的問題。']);
+  assert.deepEqual(
+    cues.map((c) => c.text),
+    ['我們今天來談', '預算的問題。'],
+  );
   assert.ok(Math.abs(cues[0].end - 0.6) < 1e-9, 'first cue ends at its own last character');
   assert.equal(cues[1].start, 120);
   // 沒有 breaks 時同一段文字是一個 cue（跨過兩塊）
@@ -55,14 +67,20 @@ test('a cue that spans a chunk boundary without a mark is closed at the boundary
 test('cue times stay on their cues when the conversion changes the text length', () => {
   const chars = charsOf('内存条，很便宜。', 5);
   const cues = cuesFromChars(chars, { convert: (t) => t.replace('内存条', '記憶體模組') });
-  assert.deepEqual(cues.map((c) => c.text), ['記憶體模組，', '很便宜。']);
+  assert.deepEqual(
+    cues.map((c) => c.text),
+    ['記憶體模組，', '很便宜。'],
+  );
   assert.ok(Math.abs(cues[0].start - 5) < 1e-9 && Math.abs(cues[0].end - 5.3) < 1e-9);
   assert.ok(Math.abs(cues[1].start - 5.3) < 1e-9 && Math.abs(cues[1].end - 5.6) < 1e-9);
 });
 
 test('cuesFromChars with the Traditional conversion gives Traditional cues with their own times', () => {
   const cues = cuesFromChars(charsOf('我们将会失去所有的一切。'), { convert: toTraditional });
-  assert.deepEqual(cues.map((c) => c.text), ['我們將會失去所有的一切。']);
+  assert.deepEqual(
+    cues.map((c) => c.text),
+    ['我們將會失去所有的一切。'],
+  );
   assert.ok(Math.abs(cues[0].end - 1.1) < 1e-9);
 });
 

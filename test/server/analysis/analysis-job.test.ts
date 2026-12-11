@@ -11,7 +11,9 @@ process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-analysi
 process.env.ANALYSIS_BATCH = '10';
 process.env.ANALYSIS_BATCH_DELAY_MS = '40'; // 慢一點，測試才有辦法在中途取消
 
-const { buildSentences, segmentsFromMarks, speakersFromMarks, marksFromSpeakers } = await import('#lib/rule/segment.ts');
+const { buildSentences, segmentsFromMarks, speakersFromMarks, marksFromSpeakers } = await import(
+  '#lib/rule/segment.ts'
+);
 const runs = await import('#lib/server/runs.ts');
 type FullRun = import('../../helpers/saved-run.ts').FullRun;
 type Cue = import('#lib/definition/type/cue.ts').Cue;
@@ -21,9 +23,17 @@ const { cancelJob, runningJob } = await import('#lib/server/stage-jobs.ts');
 const cancelAnalysis = (id: string) => cancelJob(id, 'analysis');
 const isAnalyzing = (id: string) => runningJob(id) === 'analysis';
 
-const sample = JSON.parse(readFileSync(new URL('../../../static/sample.json', import.meta.url), 'utf8')) as { cues: Cue[]; candidates: { name: string; number?: number | null }[]; speakers: string[] };
-const truth: string[] = JSON.parse(readFileSync(new URL('../../../scripts/sample-truth.json', import.meta.url), 'utf8'));
-const candidates = sample.candidates.map((c, i): Candidate => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
+const sample = JSON.parse(readFileSync(new URL('../../../static/sample.json', import.meta.url), 'utf8')) as {
+  cues: Cue[];
+  candidates: { name: string; number?: number | null }[];
+  speakers: string[];
+};
+const truth: string[] = JSON.parse(
+  readFileSync(new URL('../../../scripts/sample-truth.json', import.meta.url), 'utf8'),
+);
+const candidates = sample.candidates.map(
+  (c, i): Candidate => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }),
+);
 const transcript = { cues: sample.cues };
 const speakers = speakersFile({ candidates, speakers: truth });
 const file = (id: string, name: string) => path.join(runs.runsDir(), id, name);
@@ -51,7 +61,10 @@ const total = buildItems({ transcript, speakers }).items.length; // 模擬模式
 test('buildItems: sentences come from the saved files and only candidate sentences are items', () => {
   const { items, sents } = buildItems({ transcript, speakers });
   const direct = buildSentences(sample.cues, truth);
-  assert.deepEqual(sents.map((s) => [s.id, s.text]), direct.map((s) => [s.id, s.text]));
+  assert.deepEqual(
+    sents.map((s) => [s.id, s.text]),
+    direct.map((s) => [s.id, s.text]),
+  );
   assert.equal(items.length, direct.filter((s) => s.speaker.startsWith('c')).length);
   assert.ok(items.length > 20, '要夠多句才能分成好幾批');
   assert.ok(items.every((i) => /^c\d$/.test(i.speakerId)));
@@ -113,7 +126,7 @@ test('continue is refused without partial labels, or when the sentences changed'
   const a = JSON.parse(readFileSync(file(id, 'analysis.json'), 'utf8'));
   writeFileSync(file(id, 'analysis.json'), JSON.stringify({ ...a, fingerprint: 'other' }));
   await assert.rejects(startAnalysis(id, { mode: 'continue' }), { status: 409, message: /無法接續/ });
-  assert.equal((full(await runs.getRun(id))).run.stages.analysis.status, 'failed'); // 被拒絕不會動到狀態
+  assert.equal(full(await runs.getRun(id)).run.stages.analysis.status, 'failed'); // 被拒絕不會動到狀態
   const fin = await (async () => {
     await startAnalysis(id, { mode: 'restart' });
     return waitFor(id, done, 'done');
@@ -171,18 +184,43 @@ test('buildItems: each item carries the next 2 units as contextAfter in the same
 test('buildItems: a stretch the user marked as skip is not classified, and marks derive the same items as the plain speakers', () => {
   // truth 的講者轉成標記，再在候選人發言中間標一段略過
   const marks = marksFromSpeakers(truth);
-  const plain = buildItems({ transcript, speakers: { candidates, speakers: speakersFromMarks(marks, truth.length), segments: segmentsFromMarks(marks, candidates, sample.cues) } });
-  assert.deepEqual(plain.items.map((i) => [i.id, i.text]), buildItems({ transcript, speakers }).items.map((i) => [i.id, i.text]));
+  const plain = buildItems({
+    transcript,
+    speakers: {
+      candidates,
+      speakers: speakersFromMarks(marks, truth.length),
+      segments: segmentsFromMarks(marks, candidates, sample.cues),
+    },
+  });
+  assert.deepEqual(
+    plain.items.map((i) => [i.id, i.text]),
+    buildItems({ transcript, speakers }).items.map((i) => [i.id, i.text]),
+  );
   const first = marks.find((m) => m.speaker.startsWith('c'))!;
   const skipFrom = first.cue + 1;
   const skipTo = first.cue + 4;
   const next = marks.find((m) => m.cue > skipTo);
-  const withSkip = [...marks.filter((m) => m.cue < skipFrom), { cue: skipFrom, speaker: 'skip' }, { cue: skipTo + 1, speaker: first.speaker }, ...marks.filter((m) => m.cue > skipTo + 1)];
-  const sp = { candidates, speakers: speakersFromMarks(withSkip, truth.length), segments: segmentsFromMarks(withSkip, candidates, sample.cues) };
+  const withSkip = [
+    ...marks.filter((m) => m.cue < skipFrom),
+    { cue: skipFrom, speaker: 'skip' },
+    { cue: skipTo + 1, speaker: first.speaker },
+    ...marks.filter((m) => m.cue > skipTo + 1),
+  ];
+  const sp = {
+    candidates,
+    speakers: speakersFromMarks(withSkip, truth.length),
+    segments: segmentsFromMarks(withSkip, candidates, sample.cues),
+  };
   const skipped = buildItems({ transcript, speakers: sp });
-  const skippedText = sample.cues.slice(skipFrom, skipTo + 1).map((c) => c.text).join('');
+  const skippedText = sample.cues
+    .slice(skipFrom, skipTo + 1)
+    .map((c) => c.text)
+    .join('');
   assert.ok(skippedText.length > 10 && next);
-  assert.ok(!skipped.items.some((i) => skippedText.includes(i.text.slice(0, 8)) && i.text.length > 8), '略過的內容不會送去分類');
+  assert.ok(
+    !skipped.items.some((i) => skippedText.includes(i.text.slice(0, 8)) && i.text.length > 8),
+    '略過的內容不會送去分類',
+  );
   assert.ok(skipped.items.length < plain.items.length);
 });
 
@@ -191,18 +229,33 @@ test('the analysis uses the units of the unit step and refuses to start without 
   const { id: bare } = await runs.createRun({ source: { kind: 'sample' } });
   await runs.completeStage(bare, 'transcript', transcript);
   await runs.completeStage(bare, 'speakers', speakers, { candidates });
-  await assert.rejects(startAnalysis(bare), (e: Error & { status?: number }) => e.status === 409 && /切分單位/.test(e.message));
+  await assert.rejects(
+    startAnalysis(bare),
+    (e: Error & { status?: number }) => e.status === 409 && /切分單位/.test(e.message),
+  );
   // 舊紀錄：「切分單位」標成做完，但沒有 units.json：改回還沒做
   await runs.setStage(bare, 'units', { status: 'done' });
   await assert.rejects(startAnalysis(bare), /切分單位/);
-  assert.equal((full(await runs.getRun(bare))).run.stages.units.status, 'pending');
+  assert.equal(full(await runs.getRun(bare)).run.stages.units.status, 'pending');
   // 每一輪一個單位：分析就用這個分組
   const { currentPlan } = await import('#lib/server/units-job.ts');
   const { turns } = currentPlan({ transcript, speakers }, null);
-  const file = { model: 'test', turns: turns.map((t) => ({ speaker: t.speaker, from: t.cues[0], to: t.cues.at(-1)!, starts: [t.cues[0]], fallback: false })) };
+  const file = {
+    model: 'test',
+    turns: turns.map((t) => ({
+      speaker: t.speaker,
+      from: t.cues[0],
+      to: t.cues.at(-1)!,
+      starts: [t.cues[0]],
+      fallback: false,
+    })),
+  };
   await runs.completeStage(bare, 'units', file);
   await startAnalysis(bare);
   const g = await waitFor(bare, done, 'done');
-  assert.deepEqual(g.analysis.groups, turns.map((t) => t.cues[0]));
+  assert.deepEqual(
+    g.analysis.groups,
+    turns.map((t) => t.cues[0]),
+  );
   assert.equal(g.analysis.split!.model, 'test');
 });

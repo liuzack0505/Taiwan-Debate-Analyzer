@@ -26,9 +26,20 @@ beforeEach(() => {
       if (m === 'POST') state = { state: 'current', publishedAt: '2026-10-29T00:00:00Z' };
       if (m === 'DELETE') state = { state: 'none' };
       return new Response(JSON.stringify(state), { status: 200, headers: { 'content-type': 'application/json' } });
-    })
+    }),
   );
-  app.catalog.runs = [{ id: 'r1', stages: { transcript: { status: 'done' }, speakers: { status: 'done' }, units: { status: 'done' }, analysis: { status: 'done' }, summary: { status: 'pending' } } }];
+  app.catalog.runs = [
+    {
+      id: 'r1',
+      stages: {
+        transcript: { status: 'done' },
+        speakers: { status: 'done' },
+        units: { status: 'done' },
+        analysis: { status: 'done' },
+        summary: { status: 'pending' },
+      },
+    },
+  ];
   app.runId = 'r1';
   app.results.partial = false;
   app.publish = null;

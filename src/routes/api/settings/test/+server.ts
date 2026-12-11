@@ -13,7 +13,10 @@ export const POST: RequestHandler = ({ request }) =>
     const at = new Date().toISOString();
     if (!key) return { state: 'invalid', at, message: '還沒有金鑰' };
     try {
-      const r = await fetch(endpoint(), { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10000) });
+      const r = await fetch(endpoint(), {
+        headers: { Authorization: `Bearer ${key}` },
+        signal: AbortSignal.timeout(10000),
+      });
       if (r.ok) return { state: 'ok', at };
       if (r.status === 401 || r.status === 403) return { state: 'invalid', at };
       return { state: 'unreachable', at, message: `OpenRouter 回傳 ${r.status}` };

@@ -22,12 +22,27 @@ export const turnAsk = (messages: ChatInput[]): TurnAsk => {
 };
 
 /** pick：這一輪的第 k 個單位的連線（replies、asks、setup；指的是 cue）。沒有給的欄位是「沒有」：replies []、asks false、setup null */
-export function fakeExchangeChat(pick: (unit: { from: number; to: number }, k: number, turn: TurnAsk) => Record<string, unknown> = () => ({}), cost = 0.001) {
+export function fakeExchangeChat(
+  pick: (unit: { from: number; to: number }, k: number, turn: TurnAsk) => Record<string, unknown> = () => ({}),
+  cost = 0.001,
+) {
   const calls: ExchangeCall[] = [];
   const fn = async (messages: ChatInput[], opts: CallOptions): Promise<ChatResult> => {
     const turn = turnAsk(messages);
     calls.push({ ...turn, messages, opts });
-    return { content: JSON.stringify({ units: turn.units.map((u, k) => ({ from: u.from, to: u.to, replies: [], asks: false, setup: null, ...pick(u, k, turn) })) }), usage: { cost } };
+    return {
+      content: JSON.stringify({
+        units: turn.units.map((u, k) => ({
+          from: u.from,
+          to: u.to,
+          replies: [],
+          asks: false,
+          setup: null,
+          ...pick(u, k, turn),
+        })),
+      }),
+      usage: { cost },
+    };
   };
   return { fn, calls };
 }
@@ -38,7 +53,15 @@ export function fakeExchangeChat(pick: (unit: { from: number; to: number }, k: n
 export const pointsAsk = (messages: ChatInput[]): string[][] => {
   const text = String(messages[1].content);
   if (!text.startsWith('這場辯論的線：\n\n# 線\n')) throw new Error(`不是整理討論點的請求：${text.slice(0, 40)}`);
-  return text.split(/^# 線$/m).slice(1).map((block) => block.trim().split('\n').map((line) => line.split(' ')[0]));
+  return text
+    .split(/^# 線$/m)
+    .slice(1)
+    .map((block) =>
+      block
+        .trim()
+        .split('\n')
+        .map((line) => line.split(' ')[0]),
+    );
 };
 
 export interface PointsCall {
@@ -53,7 +76,10 @@ export function fakePointsChat(title: (track: string[], k: number) => string = (
   const fn = async (messages: ChatInput[], opts: CallOptions): Promise<ChatResult> => {
     const tracks = pointsAsk(messages);
     calls.push({ tracks, messages, opts });
-    return { content: JSON.stringify({ points: tracks.map((units, k) => ({ title: title(units, k), units })) }), usage: { cost } };
+    return {
+      content: JSON.stringify({ points: tracks.map((units, k) => ({ title: title(units, k), units })) }),
+      usage: { cost },
+    };
   };
   return { fn, calls };
 }

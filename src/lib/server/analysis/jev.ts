@@ -15,7 +15,11 @@ export interface JevOpts {
   concurrency?: number;
 }
 export const jevModel = (): string => settingText('JEV_MODEL');
-const opts = (o: JevOpts) => ({ signal: o.signal, model: o.model ?? jevModel(), concurrency: o.concurrency ?? settingNum('JEV_CONCURRENCY') });
+const opts = (o: JevOpts) => ({
+  signal: o.signal,
+  model: o.model ?? jevModel(),
+  concurrency: o.concurrency ?? settingNum('JEV_CONCURRENCY'),
+});
 
 /** 逐句分類用關鍵字的假分類（不送 Jev）：模擬模式，或沒有 Jev 的金鑰。只管分類；用 OpenRouter 的步驟看 modelsOn() */
 export function isMock(): boolean {
@@ -36,7 +40,11 @@ interface JevResponse {
   usage?: { input_tokens?: number };
 }
 
-export async function callJev(state: Record<string, unknown>, questions: Record<string, Question>, model: string = jevModel()): Promise<JevResponse> {
+export async function callJev(
+  state: Record<string, unknown>,
+  questions: Record<string, Question>,
+  model: string = jevModel(),
+): Promise<JevResponse> {
   const body = JSON.stringify({ model, state, questions });
   for (let attempt = 0; attempt < 5; attempt++) {
     const res = await fetch(ENDPOINT, {
@@ -77,7 +85,11 @@ export interface ClassifyResult {
   results: (Label | undefined)[];
 }
 
-export async function classify(items: ClassifyItem[], candidates: Candidate[], o: JevOpts = {}): Promise<ClassifyResult> {
+export async function classify(
+  items: ClassifyItem[],
+  candidates: Candidate[],
+  o: JevOpts = {},
+): Promise<ClassifyResult> {
   const { signal, model: jm, concurrency } = opts(o);
   if (isMock()) return { mode: 'mock', model: 'mock', results: items.map((it) => mockClassify(it, candidates)) };
 
