@@ -1,5 +1,3 @@
-// 一個步驟的工作在網頁這邊（step-job.svelte.ts）：輪詢進度、空檔、做完、失敗、換了分析、停止、開始、取消。
-// 轉錄、切分單位、逐句分類、政見摘要都用同一個，所以這些只在這裡測一次（假的 api、假的計時器）
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { StepJob, type StepJobOptions } from '#lib/web/step-job.svelte.ts';
 
@@ -69,7 +67,7 @@ test('while the step runs: running, progress text and the local stage; polls eve
   await tick();
   expect([job.running, job.progress, job.error, done.length, loaded]).toEqual([false, null, '', 1, 1]);
   await tick(5000);
-  expect(calls.filter((c) => c.endsWith('/progress')).length).toBe(3); // 做完就不再問
+  expect(calls.filter((c) => c.endsWith('/progress')).length).toBe(3);
 });
 
 test('the gap: the run says running but memory has no progress yet, so it keeps polling', async () => {
@@ -93,7 +91,7 @@ test('another run opened: no change, no more polling; stop() stops; a failed rea
   current = 'r2';
   replies['GET /api/runs/r1/progress'] = [running(4, 4)];
   await tick();
-  expect(job.progressText).toBe('2 / 4'); // 看的是別筆：不動畫面
+  expect(job.progressText).toBe('2 / 4');
   await tick(5000);
   const n = calls.length;
   current = 'r1';

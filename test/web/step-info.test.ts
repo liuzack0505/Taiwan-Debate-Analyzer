@@ -1,4 +1,3 @@
-// 每一步卡片上的說明文字：純函式，給狀態就算出文字
 import { expect, test } from 'vitest';
 import {
   analyzeInfo,
@@ -73,7 +72,7 @@ test('the exchange estimates are empty without an exchange model and never count
 test('the exchange estimate counts turns like the server: a skipped unit ends a turn', () => {
   const m = 'anthropic/claude-haiku-4.5';
   const split = [s(0, 'c1'), s(1, 'trimmed'), s(2, 'c1')]; // 甲、略過、甲：伺服器送兩次請求
-  const two = [s(0, 'c1'), s(2, 'mod')]; // 一樣的字數、兩輪
+  const two = [s(0, 'c1'), s(2, 'mod')];
   expect(exchangeEstimateText(split, m)).toBe(exchangeEstimateText(two, m));
 });
 

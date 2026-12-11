@@ -19,15 +19,6 @@
   import ExplorePanel from './ExplorePanel.svelte';
   import Switcher from './Switcher.svelte';
 
-  // 探索頁：全螢幕的畫布上只有整篇逐字稿（像文章）；左上角浮著面板，分成發言組成、討論點、攻擊、結論四個模式，右下是小地圖。
-  // 手機（窄於 700 px）：面板是底部的抽屜、沒有小地圖、文章欄比較窄，上面一列的按鈕只有圖示；移到單位或鏈不會縮到看不清楚字
-  // 討論點：畫布上有兩區，一次只看得到一區：逐字稿，和選了的討論點的圖（TrackGraph，和第 4 步一樣），圖在文章欄的右邊、
-  // 和這個討論點的第一個單位一樣高。進這個模式就移到圖；一定有一個選了的討論點（第一次是第一個）。
-  // 圖上每個方塊有一個按鈕移到逐字稿的那個單位；在逐字稿點一個在討論點裡的單位就回到圖上它的方塊。
-  // 拖曳和縮放留在看得到的那一區裡，另一區藏起來。面板是全部討論點的清單（ChainMode）。
-  // 攻擊：點矩陣的一格，一次看一句攻擊和它的回應（回應連到攻擊）。結論：點一項主張，標出它依據的單位。
-  // 換模式就清掉前一個模式標出來的東西。資料都從 analysis 來（本機網站是 app.analysis，公開網站是資料包算的）：這一頁不知道資料從哪裡來。
-  // 這一頁是唯讀的
   let {
     analysis,
     title,
@@ -35,7 +26,6 @@
     backLabel,
   }: { analysis: AnalysisView; title: string; backHref: string; backLabel: string } = $props();
 
-  // ---- 選了什麼、怎麼換：都在控制器（web/explore/states/explore-controller.svelte.ts）；這一頁管畫布、量位置、卡片和小地圖 ----
   const ctl = new ExploreController(() => analysis, {
     move: (to) => ('unit' in to ? cam.moveToUnit(to.unit) : cam.follow(to.follow, to.always)),
     seek: (t) => Boolean(player?.seek(t)),
@@ -54,17 +44,14 @@
   let inGraph = $derived(ctl.inGraph);
   let lit = $derived(ctl.lit);
   let graph = $state<ReturnType<typeof TrackGraph> | null>(null);
-  // 手動改了類別，這一格一句攻擊也沒有了：回到表格
   $effect(() => {
     void ctl.attackItems;
     untrack(() => ctl.dropEmptyCell());
   });
 
-  // ---- 影片（面板的「影片」分頁）：在任何分頁連點兩下一句就從它開始播；播的時候標出正在播的單位，跟隨時畫布跟著它 ----
   let videoId = $derived(analysis.videoId);
   let player = $state<ReturnType<typeof Player> | null>(null);
 
-  // ---- 畫布：視角和移動在相機（web/explore/states/explore-camera.svelte.ts）；這一頁量位置交給它 ----
   let canvas = $state<ReturnType<typeof ExploreCanvas> | null>(null);
   let viewport = $state<HTMLDivElement | null>(null);
   let layout = $state<HTMLDivElement | null>(null);
@@ -84,7 +71,6 @@
   let phone = $derived(cam.phone);
   const GRAPH_PAD = 24;
 
-  // 量每個單位（第一行）、段落和文章欄在畫布上的位置；換版面寬度、字型載入或內容變了才需要再量
   function measure() {
     if (!layout) return;
     const base = layout.getBoundingClientRect();
@@ -135,7 +121,6 @@
       window.removeEventListener('keydown', key);
     };
   });
-  // 內容變了（打開這一筆）就重新量；第一次量好之後，相機放好第一個視角
   $effect(() => {
     void paras;
     void tick().then(() => {
@@ -152,7 +137,7 @@
     });
   });
 
-  // 鍵盤把焦點移到一個單位：相機決定要不要移。滑鼠點的單位本來就在眼前，畫布不動
+  // 滑鼠點的單位本來就在眼前，畫布不動
   function focusIn(e: FocusEvent) {
     const el = e.target as HTMLElement;
     const id = el.dataset?.unit;
@@ -165,16 +150,11 @@
       if (id && ctl.follow) cam.follow(id);
     });
   });
-  // 收起面板就暫停影片
   $effect(() => {
     if (!cam.panelOpen) untrack(() => player?.pause());
   });
-  // 討論點的圖量好了才移過去（控制器的 pending）
   $effect(() => cam.showPendingGraph());
-  // ---- 連線 ----
-  // child 回應 parent
   type Edge = { key: string; d: string; mid: { x: number; y: number }; child: string; parent: string };
-  // 要畫的連線（回應的單位 → 被回應的單位）：攻擊是每個回應到那一句攻擊；討論點（線在它的圖上）和主張不畫線
   let pairs = $derived.by<[string, string][]>(() => {
     const attack = ctl.attack;
     if (attack) return attack.replies.map((r) => [r.id, attack.attack.id] as [string, string]);
@@ -194,7 +174,6 @@
     });
   });
 
-  // ---- 單位的說明（滑鼠停 1 秒的浮動卡片）：類別、主題和模型的信心，只有候選人的單位有 ----
   const CARD_DELAY = 500;
   type UnitCard = { id: string; left: number; top?: number; bottom?: number; card: UnitCardFields };
   let unitTip = $state<UnitCard | null>(null);
@@ -212,7 +191,6 @@
       const card = analysis.card(id);
       const r = el.getClientRects()[0];
       if (!card || !r) return;
-      // 放在這一句開頭的下面；下面放不下就放上面；不超出視窗，也不蓋到展開的面板
       const W = 300;
       const H = card.fn.changed || card.topic.changed || card.fn.jev || card.topic.jev ? 190 : 140;
       const panel = cam.panelOpen && !phone ? document.getElementById('explore-panel')?.getBoundingClientRect() : null;
@@ -227,7 +205,6 @@
   function leaveUnit(id: string) {
     if (unitTip?.id === id || tipTimer) hideTip();
   }
-  // 畫布動了（拖曳、滾輪、縮放、從面板移動、跟隨）就收起來，也不再等著打開
   $effect(() => {
     void cam.view;
     untrack(() => (tipTimer || unitTip) && hideTip());
@@ -235,8 +212,7 @@
   onMount(() => () => (hideTip(), ctl.dispose()));
   const pct = (c: number) => `${Math.round(c * 100)}%`;
 
-  // ---- 連線的說明（浮動卡片） ----
-  // hover 是指標（或得到焦點的連線中間）的位置；卡片畫出來之後量它的大小，再放到不超出視窗、盡量不蓋到選了的單位的地方
+  // 卡片畫出來之後量它的大小，再放到不超出視窗、盡量不蓋到選了的單位的地方
   let hover = $state<{ edge: Edge; x: number; y: number } | null>(null);
   const showAt = (edge: Edge, x: number, y: number) => (hover = { edge, x, y });
   let edgeCard = $state<HTMLDivElement | null>(null);
@@ -273,7 +249,6 @@
       label: analysis.L('section', p.heading!),
     }));
   });
-  // 小地圖畫看得到的那一區：圖這一區是每個方塊（講者的顏色），四邊留一點空白
   let mapAt = $derived(inGraph ? { x: cam.graphAt.x - GRAPH_PAD, y: cam.graphAt.y - GRAPH_PAD } : { x: 0, y: 0 });
   let mapWorld = $derived<Size>(
     inGraph ? { w: cam.graph.size.w + 2 * GRAPH_PAD, h: cam.graph.size.h + 2 * GRAPH_PAD } : cam.world,
@@ -449,7 +424,6 @@
   .ex-back { flex: 0 0 auto; font-size: 15px; text-decoration: none; white-space: nowrap; }
   .ex-back .lbl { margin-left: 4px; }
   .ex-bar h1 { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* 縮放的按鈕：不換行、不被擠小；手機上只有圖示（名稱還在 aria-label） */
   .ex-zoom { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
   .ex-zoom .pct { min-width: 52px; text-align: center; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--muted); }
   .zb { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 40px; height: 40px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--line); color: var(--ink); font-size: 15px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; }
@@ -467,7 +441,6 @@
   .ex-main { flex: 1 1 auto; min-height: 0; display: flex; }
   .ex-stage { position: relative; flex: 1 1 auto; min-width: 0; }
   .ex-layout { position: relative; padding: 80px; width: max-content; }
-  /* 畫布上的兩區（逐字稿、討論點的圖）：一次只看得到一區，另一區淡出之後藏起來（也點不到、聚焦不到：inert） */
   .ex-sec { transition: opacity 0.25s; }
   .ex-sec.off { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.25s, visibility 0s 0.25s; }
   .ex-graph { position: absolute; cursor: default; }

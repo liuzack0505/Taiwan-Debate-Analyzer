@@ -1,4 +1,3 @@
-// 文字的小工具：前幾個字、標出來的範圍
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { markSpans, preview } from '#lib/rule/text.ts';
@@ -33,7 +32,7 @@ test('marked spans: the text in pieces, marked or not; spans can overlap, be out
       [2, 3],
     ]),
     [{ text: '一二三', on: true }],
-  ); // 相連的併成一段
+  );
   assert.deepEqual(markSpans('一二三', [[0, 1]]), [
     { text: '一', on: true },
     { text: '二三', on: false },

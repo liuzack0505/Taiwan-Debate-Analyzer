@@ -1,4 +1,3 @@
-// 設定頁：三區和目前的值、改了會在下面那條列出來、改回原值就不算變更、加減到範圍的盡頭、TypeSafe 沒有測試按鈕、存好的金鑰只看得到最後 4 個字
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
@@ -122,12 +121,11 @@ test('the save bar floats at the bottom only while there are unsaved changes; wi
   const barEl = () => q('.save-bar');
   expect(barEl().dataset.floating).toBe('false');
   expect(barEl().classList.contains('floating')).toBe(false);
-  // 沒有變更時按鈕還在（鍵盤還是走得到），只是不能存
   expect(q<HTMLButtonElement>('#settings-save').disabled).toBe(true);
   row('ANALYSIS_BATCH').querySelector<HTMLButtonElement>('[aria-label="增加每批句數"]')!.click();
   flushSync();
   expect(barEl().classList.contains('floating')).toBe(true);
-  expect(q('.save-names').textContent).toBe('：每批句數。'); // 手機上浮著的列只寫數目，名稱藏起來
+  expect(q('.save-names').textContent).toBe('：每批句數。');
   expect(q<HTMLButtonElement>('#settings-save').disabled).toBe(false);
   row('ANALYSIS_BATCH').querySelector<HTMLButtonElement>('[aria-label="減少每批句數"]')!.click();
   flushSync();

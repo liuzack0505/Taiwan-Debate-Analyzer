@@ -1,4 +1,3 @@
-// 類別、主題、防禦方式的中文名稱（本機網站的設定 API 和公開網站共用）
 export const FUNCTION_LABELS: Record<string, string> = {
   acclaim: '自我宣揚',
   attack: '攻擊',
@@ -18,5 +17,4 @@ export const DEFENSE_LABELS: Record<string, string> = {
   not_defense: '—',
 };
 
-// 辯論的段落
 export const SECTION_LABELS: Record<string, string> = { statement: '申論', question: '提問', cross: '交叉詰問' };

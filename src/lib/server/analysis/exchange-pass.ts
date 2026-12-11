@@ -1,10 +1,3 @@
-// 回應的連線（分析裡分類之後的階段）：每一輪發言（每一位說話者，主持人和媒體也算）送一次請求給語言模型（OpenRouter，預設 Claude Haiku 5.5），
-// 整場逐字稿放在可以快取的前段，請模型對這一輪的每個單位回答三件事：它對著先前別人說的哪些話說（replies）、
-// 有沒有要對方回答（asks）、是不是在為自己這一輪後面的一個單位鋪陳（setup）。
-// 模型用 cue（逐字稿的小段）的編號指一段話；這裡檢查之後換成單位的編號，和被回應的那一句在單位文字裡的位置
-// （cue 所在的句子：往前、往後到強標點）。這個檔案以外都只看單位。
-// 回答要通過檢查（這一輪的每個單位剛好一次、依序；asks 是 true 或 false；replies 指到這個單位之前、別人說的話；
-// setup 指到自己這一輪後面的單位），不通過就把原因告訴模型重問一次，還是不通過的欄位不用。
 // 提示詞只講原則，不放任何一場辯論的例子：它要能用在任何形式的辯論。好不好由使用者看圖決定
 import '../env.ts';
 import { ROLE_NAME } from '#lib/rule/candidates.ts';
@@ -14,16 +7,11 @@ import type { ReplyLink, Sentence, UnitLink } from '#lib/definition/type/unit.ts
 import { askChecked, modelsOn, type ChatInput } from '../model-call.ts';
 import { settingNum, settingText } from '../settings.ts';
 
-/** 找回應連線的模型（設定頁的「找交鋒」）；分析開始時讀一次。討論線的標題也用這個模型 */
 export const exchangeModel = (): string => settingText('EXCHANGE_MODEL');
-/** 同時送幾輪（設定頁的「同時找交鋒的輪數」） */
 export const exchangeConcurrency = (): number => settingNum('EXCHANGE_CONCURRENCY');
-/** 模擬模式或沒有 OpenRouter 金鑰：用 mockLinks（只看輪次的順序），不送請求 */
-// 找交鋒（和複查、討論點）要不要問模型：有 OpenRouter 金鑰、不是模擬模式。
 // DEBATE_TEST_MOCK_REPLIES=1 只給網頁測試用：其他步驟照樣問假的模型，回應的連線用模擬的（依輪次和類別），測試的資料才固定
 export const canExchange = (): boolean => modelsOn() && process.env.DEBATE_TEST_MOCK_REPLIES !== '1';
 
-/** 和量測一樣：不送 temperature，輸出最多 12000 token，要 OpenRouter 回報花費 */
 export const EXCHANGE_REQUEST = { temperature: null, extra: { max_tokens: 12000, usage: { include: true } } } as const;
 
 export const EXCHANGE_SYSTEM = `你是辯論分析師。你的工作是讓沒有看這場辯論的人看得出來：每一段話是對著哪一段話說的。
@@ -56,7 +44,6 @@ export type ExchangeUnit = Pick<Sentence, 'id' | 'speaker' | 'text' | 'cue'>;
 const isCandidate = (id: string) => /^c\d+$/.test(id);
 const SECTION_NAME: Record<SectionKind, string> = { statement: '申論或結論', cross: '交叉詰問', question: '媒體提問' };
 
-/** 說話者的名字（和量測一樣）：ROLE_NAME（主持人、媒體提問人），候選人的名字 */
 export const roleName =
   (candidates: { id: string; name?: string; label?: string }[]) =>
   (speaker: string): string => {
@@ -65,31 +52,25 @@ export const roleName =
     return c?.name || c?.label || speaker;
   };
 
-/** 一輪裡的一個單位：編號，和它的 cue 範圍（from、to 都包含） */
 export interface TurnUnit {
   id: string;
   from: number;
   to: number;
 }
-/** 一輪發言：同一位說話者連續的單位；略過的內容不算，也會把前後分成兩輪 */
 export interface ExchangeTurn {
   speaker: string;
   units: TurnUnit[];
 }
-/** 整場的輪次，和檢查要用的東西 */
 export interface ExchangeIndex {
   turns: ExchangeTurn[];
-  /** cue → 它所在的單位（略過的內容沒有） */
   unitAt: Map<number, string>;
   speakerOf: Map<string, string>;
   cues: number;
-  /** cue → 它所在的句子在單位文字裡的位置（往前、往後到強標點）；找不到位置的 cue 沒有 */
   spanAt: Map<number, [number, number]>;
 }
 
 const STRONG_END = /[。？！!?]["”’」』）)]*$/;
 
-// 一個單位裡每個 cue 所在的句子：cue 的文字依序在單位的文字裡找位置，再往前、往後延伸到強標點
 function sentenceSpans(
   text: string,
   from: number,
@@ -116,8 +97,7 @@ function sentenceSpans(
   });
 }
 
-// units：全部的單位（依時間，略過的內容也在裡面，才算得出每個單位的 cue 範圍）；cues：逐字稿有幾個 cue；
-// cueText：每個 cue 的文字（有給才算得出被回應的句子的位置）
+// units：全部的單位（略過的內容也在裡面，才算得出每個單位的 cue 範圍）
 export function exchangeIndex(units: ExchangeUnit[], cues: number, cueText?: (cue: number) => string): ExchangeIndex {
   const unitAt = new Map<number, string>();
   const speakerOf = new Map<string, string>();
@@ -131,7 +111,6 @@ export function exchangeIndex(units: ExchangeUnit[], cues: number, cueText?: (cu
     if (cueText) sentenceSpans(u.text, u.cue, to, cueText, spanAt);
     speakerOf.set(u.id, u.speaker);
   });
-  // 一輪送一次請求：rule/turns.ts 的找交鋒輪次（略過的單位結束一輪）
   const turns: ExchangeTurn[] = exchangeTurns(units).map((t) => ({
     speaker: t.speaker,
     units: t.units.map((u) => ({ id: u.id, from: u.cue, to: toOf.get(u.id)! })),
@@ -139,7 +118,6 @@ export function exchangeIndex(units: ExchangeUnit[], cues: number, cueText?: (cu
   return { turns, unitAt, speakerOf, cues, spanAt };
 }
 
-// 整場逐字稿：一輪一段，開頭一行【說話者】，每個單位一行，每個 cue 前面有它的編號
 export function exchangeTranscript(
   index: ExchangeIndex,
   cueText: (cue: number) => string,
@@ -157,7 +135,6 @@ export function exchangeTranscript(
     .join('\n\n');
 }
 
-// 一輪的請求：系統提示、使用者訊息分兩段：整場逐字稿（標 cache_control，之後的請求從快取讀）和這一輪的指定
 export function buildExchangeMessages(transcript: string, turn: ExchangeTurn, name: string): ChatInput[] {
   return [
     { role: 'system', content: EXCHANGE_SYSTEM },
@@ -174,21 +151,17 @@ export function buildExchangeMessages(transcript: string, turn: ExchangeTurn, na
   ];
 }
 
-/** 檢查的結果：每個單位的連線（沒通過的欄位已經拿掉；links 是 null 表示結構不對，整份不能用）和所有的問題 */
 export interface TurnCheck {
   links: [string, UnitLink][] | null;
   errors: string[];
-  /** 欄位的形狀不對的單位（重問之後還在裡面的，不對的欄位不用） */
   bad: Set<string>;
 }
 
-// 檢查模型對一輪的回答，把 cue 換成單位和句子的位置
 export function validateTurn(raw: unknown, turn: ExchangeTurn, index: ExchangeIndex): TurnCheck {
   const list = (raw as { units?: unknown })?.units;
   if (!Array.isArray(list) || !list.length) return { links: null, errors: ['沒有 units 陣列'], bad: new Set() };
   const errors: string[] = [];
   const bad = new Set<string>();
-  // 結構：照給的單位，依序、一個都不少、不切開也不合併
   for (let n = 0; n < Math.max(list.length, turn.units.length); n++) {
     const want = turn.units[n];
     const got = list[n] as { from?: unknown; to?: unknown } | undefined;
@@ -218,7 +191,6 @@ export function validateTurn(raw: unknown, turn: ExchangeTurn, index: ExchangeIn
           index.unitAt.has(c) &&
           index.speakerOf.get(index.unitAt.get(c)!) !== turn.speaker,
       );
-      // 有對的也有不對的：對的留著，不對的告訴模型（重問之後還是這樣，就只用對的）
       if (good.length < arr.length)
         errors.push(
           `${name} 的 replies 只能是這個單位之前、別人說的話的編號；不對的編號：${arr.filter((c) => !good.includes(c)).join('、')}`,
@@ -245,19 +217,14 @@ export function validateTurn(raw: unknown, turn: ExchangeTurn, index: ExchangeIn
   return { links, errors, bad };
 }
 
-/** 一輪的結果：每個單位的連線、重問之後還是不通過的原因（空的是通過）、花費 */
 export interface TurnLinks {
   links: [string, UnitLink][];
   errors: string[];
-  /** 重問之後欄位的形狀還是不對的單位（結構不對就是整輪）：它們的連線不完整 */
   bad: string[];
   requests: number;
-  /** OpenRouter 回報的花費（美元） */
   cost: number;
 }
 
-// 一輪：最多兩個請求。第二個請求帶上模型的回答和問題；還是不通過就用最後一份結構對的回答（不通過的欄位不用），
-// 兩份的結構都不對就整輪都沒有連線。網路、金鑰、取消（ModelCallError）直接丟出去：分析失敗，接續時再做這一輪
 export async function exchangeTurn(
   turn: ExchangeTurn,
   transcript: string,
@@ -285,7 +252,6 @@ export async function exchangeTurn(
   };
 }
 
-// 給複查模型的整場逐字稿：換段落種類的地方一行「## 段落：…」，每一輪前面空一行，每個單位一行「編號|說話者|文字」
 export function unitTranscript(
   units: ExchangeUnit[],
   sections: Section[] | null | undefined,

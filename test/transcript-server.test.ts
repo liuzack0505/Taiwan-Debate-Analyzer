@@ -11,7 +11,6 @@ import { startApp, type RunningApp } from './helpers/app.ts';
 const tmp = mkdtempSync(path.join(tmpdir(), 'debate-transcript-'));
 const dataDir = path.join(tmp, 'data');
 
-// seconds 秒的 16 kHz 靜音 wav（只需要長度夠）
 function wavFile(seconds: number, name = 'audio.wav') {
   const pcm = Buffer.alloc(seconds * 32000);
   const h = Buffer.alloc(44);
@@ -33,12 +32,11 @@ function wavFile(seconds: number, name = 'audio.wav') {
   return file;
 }
 
-// 假的 OpenRouter：/chat 找候選人（在文字裡有的名字才回）、/audio 辨識（簡體、帶標點、每字 0.1 秒）
 const TEXT = '各位观众大家好，今天谈预算。';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let audioRequests: any[] = [];
 let chatRequests: string[] = [];
-let audioStarted = 0; // 語音辨識請求「開始」的次數（請求一到就算，不等整段音訊上傳完）
+let audioStarted = 0; // 請求一到就算，不等整段音訊上傳完
 let audioMode = 'ok'; // ok | fail | slow
 let chatMode = 'good'; // good | garbage | slow
 const fake = createServer((req, res) => {
@@ -59,7 +57,7 @@ const fake = createServer((req, res) => {
       ];
       return res.end(JSON.stringify({ text: TEXT, words, segments, usage: { seconds: 8, cost: 0.002 } }));
     }
-    const basic = basicAnswer(body.messages ?? []); // 講者模型、分析的步驟：最小的答案，不算在找候選人的請求裡
+    const basic = basicAnswer(body.messages ?? []);
     if (basic) return res.end(JSON.stringify({ choices: [{ message: { content: basic } }] }));
     chatRequests.push(body.messages.at(-1).content);
     if (chatMode === 'slow') await new Promise((r) => setTimeout(r, 1500));
@@ -89,10 +87,10 @@ const start = async (env: Record<string, string>) => {
   apps.push(a);
   return a.url;
 };
-let named: string; // 標題和說明裡有候選人名字的伺服器
-let blank: string; // 標題和說明沒有名字的伺服器
-let long: string; // 影片比較長（7 段），測取消用
-let mock: string; // 模擬模式（MOCK=1）：不送任何要付費的請求
+let named: string;
+let blank: string;
+let long: string;
+let mock: string;
 before(async () => {
   await new Promise<void>((r) => fake.listen(0, r));
   const base = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
@@ -147,7 +145,6 @@ const CANDS = [
 ];
 const REF_FULL = '[00:00] 各位觀眾，大家好。\n[00:05] 今天談預算。';
 
-// 開始轉錄（202 { runId }），等轉錄這一步結束；回傳 runId、每次輪詢看到的進度、和結束時的步驟狀態
 async function transcribe(base: string, body: unknown) {
   const res = await post(base, '/api/transcript', body);
   assert.equal(res.status, 202);
@@ -162,8 +159,6 @@ async function transcribe(base: string, body: unknown) {
   const stage = readRun(runId).stages.transcript;
   return { runId, seen, stage };
 }
-
-// ---- POST /api/candidates ----
 
 test('candidates: the title and description are read and the names come back, with no run and no audio', async () => {
   reset();
@@ -195,7 +190,6 @@ test('candidates: nobody named gives an empty list with the reason; a model fail
   assert.deepEqual(failed.candidates, []);
   assert.match(failed.warning, /無法使用/);
   chatMode = 'good';
-  // 說明裡沒有名字：模型回的名字不在文字裡，全部被丟掉 → 找不到
   const none = await (await post(blank, '/api/candidates', { url: URL_OK })).json();
   assert.deepEqual(none.candidates, []);
   assert.match(none.warning, /找不到候選人/);
@@ -203,8 +197,6 @@ test('candidates: nobody named gives an empty list with the reason; a model fail
   assert.equal(bad.status, 400);
   assert.equal((await post(named, '/api/candidates', {})).status, 400);
 });
-
-// ---- POST /api/transcript ----
 
 test('transcript: URL only → audio is transcribed, the confirmed names go along as keywords, the run keeps candidates and moderator', async () => {
   reset();
@@ -225,7 +217,6 @@ test('transcript: URL only → audio is transcribed, the confirmed names go alon
   assert.equal(audioRequests[0].language, 'zh');
   const t = readTranscript(runId);
   assert.equal(t.via, 'cloud');
-  // 說話者辨識：每一段音訊的說話者和文字（繁體）、影片裡的時間都存在逐字稿裡；請求有要求說話者辨識
   assert.deepEqual(t.voices, [
     { piece: 0, voice: 0, start: 0, end: 0.6, text: '各位觀眾大家好，' },
     { piece: 0, voice: 1, start: 0.7, end: 1.2, text: '今天談預算。' },
@@ -263,12 +254,10 @@ test('transcript: the start answers at once with the run id, before any audio is
   assert.ok(Date.now() - t0 < 1500, 'answered before the slow transcription request finished');
   assert.equal(run.id, runId);
   assert.equal(run.stages.transcript.status, 'running');
-  assert.equal(run.source.videoId, 'abcdefghijk'); // 轉錄還在進行時，頁面就有縮圖和標題可以顯示
+  assert.equal(run.source.videoId, 'abcdefghijk');
   assert.ok(run.source.title);
-  // 已經在跑：同一筆再開始一次是 409，跑著的那份不受影響
   const again = await post(named, '/api/transcript', { runId });
   assert.equal(again.status, 409);
-  // 沒有任何連線開著（就像網頁關掉了）：轉錄照樣做完
   for (let i = 0; i < 200 && readRun(runId).stages.transcript.status === 'running'; i++) await sleep(25);
   assert.equal(readRun(runId).stages.transcript.status, 'done');
   assert.equal(readTranscript(runId).cues.length, 2);
@@ -279,7 +268,7 @@ test('transcript: an empty confirmed list sends no keyword list', async () => {
   reset();
   const { runId } = await transcribe(named, { url: URL_OK, candidates: [] });
   assert.equal(audioRequests.length, 1);
-  assert.equal(audioRequests[0].provider.options.azure.phraseList, undefined); // 只有說話者辨識，沒有關鍵字清單
+  assert.equal(audioRequests[0].provider.options.azure.phraseList, undefined);
   assert.equal(readRun(runId).candidates.length, 0);
 });
 
@@ -288,7 +277,7 @@ test('transcript: a reference with timestamps and punctuation needs no audio and
   const { runId } = await transcribe(named, { url: URL_OK, reference: REF_FULL, candidates: CANDS });
   assert.equal(audioRequests.length, 0);
   assert.equal(readTranscript(runId).via, 'reference');
-  assert.equal(readTranscript(runId).voices, undefined); // 沒有轉錄音訊：沒有說話者
+  assert.equal(readTranscript(runId).voices, undefined);
   assert.deepEqual(
     readTranscript(runId).cues.map((c: { text: string }) => c.text),
     ['各位觀眾，', '大家好。', '今天談預算。'],
@@ -311,7 +300,7 @@ test('transcript: a reference without timestamps is aligned to the transcribed a
     readTranscript(runId).cues.map((c: { text: string }) => c.text),
     ['各位觀眾，', '大家好。', '今天談預算。'],
   );
-  assert.equal(readTranscript(runId).voices.length, 2); // 對照逐字稿：還是轉錄了音訊，說話者也留著
+  assert.equal(readTranscript(runId).voices.length, 2);
   assert.deepEqual(readRun(runId).source.reference, { timestamps: false, punctuation: true });
 });
 
@@ -346,7 +335,6 @@ test('transcript: a chunk that keeps failing fails the step with the time range 
   assert.equal(stage.status, 'failed');
   assert.match(stage.error, /第 0–8 秒轉錄失敗.*500.*boom/);
   assert.equal(audioRequests.length, 5, 'one try plus four retries');
-  // 從這一步繼續：用紀錄裡存的網址和候選人重試，這次成功
   reset();
   const again = await transcribe(named, { runId });
   assert.equal(again.stage.status, 'done');
@@ -361,7 +349,6 @@ test('transcript: cancel stops further chunk requests, marks the step failed "�
   const res = await post(long, '/api/transcript', { url: URL_OK, candidates: [] });
   assert.equal(res.status, 202);
   const { runId } = await res.json();
-  // 等到開始送辨識請求，進度裡看得到總共幾段
   let progress: { stage?: string; done?: number; total?: number } | null = null;
   for (let i = 0; i < 200 && !(audioRequests.length && progress?.stage === 'chunks'); i++) {
     progress = (await (await fetch(`${long}/api/runs/${runId}/progress`)).json()).progress;
@@ -381,8 +368,7 @@ test('transcript: cancel stops further chunk requests, marks the step failed "�
   assert.equal(st.status, 'failed');
   assert.match(st.error, /已取消/);
   assert.deepEqual(await (await fetch(`${long}/api/runs/${runId}/progress`)).json(), { running: false });
-  assert.equal((await post(long, `/api/runs/${runId}/transcript/cancel`, {})).status, 404); // 沒有在跑的工作
-  // 取消之後可以重新開始
+  assert.equal((await post(long, `/api/runs/${runId}/transcript/cancel`, {})).status, 404);
   reset();
   const again = await post(long, '/api/transcript', { runId });
   assert.equal(again.status, 202);
@@ -390,8 +376,6 @@ test('transcript: cancel stops further chunk requests, marks the step failed "�
   assert.equal(readRun(runId).stages.transcript.status, 'done');
   assert.equal(audioRequests.length, 7);
 });
-
-// ---- POST /api/speakers 沿用確認過的候選人 ----
 
 const speakerCues = [
   { text: '各位觀眾大家好，', start: 0 },
@@ -473,18 +457,16 @@ test('transcript in mock mode: audio is refused with the reason; a reference wit
   const ok = await transcribe(mock, { url: URL_OK, reference: REF_FULL, candidates: CANDS });
   assert.equal(ok.stage.status, 'done');
   assert.equal(readTranscript(ok.runId).via, 'reference');
-  // 找候選人也不送請求：說明為什麼
   const res = await post(mock, '/api/candidates', { url: URL_OK });
   const body = await res.json();
   assert.deepEqual(body.candidates, []);
   assert.match(body.warning, /模擬模式/);
   assert.equal(chatRequests.length, 0);
-  // 設定：模擬模式下沒有語言模型（金鑰有設也一樣），逐句分類是模擬的
   const config = await (await fetch(`${mock}/api/config`)).json();
   assert.deepEqual(
     [config.mode, config.speakers.available, config.units.model, config.exchanges.model],
     ['mock', false, null, null],
   );
   const live = await (await fetch(`${named}/api/config`)).json();
-  assert.deepEqual([live.mode, live.speakers.available], ['mock', true]); // 沒有 Jev 金鑰：分類模擬，語言模型照樣有
+  assert.deepEqual([live.mode, live.speakers.available], ['mock', true]);
 });

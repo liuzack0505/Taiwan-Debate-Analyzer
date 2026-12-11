@@ -4,9 +4,6 @@
   import type { Sentence } from '#lib/definition/type/unit.ts';
   import type { Who } from '../../util.ts';
 
-  // 「回應的是」：圖上選了的方塊（或線）回應的單位：講者、時間和全文，被回應的那幾句標出來。
-  // 第 4 步的「討論點」分頁和探索頁的面板都用它，放在原本是清單的那一欄（column，高度固定）。
-  // 放不下就在這一欄裡捲；換了內容就捲到第一個標出來的地方
   let {
     replied,
     byId,
@@ -16,7 +13,6 @@
     replied: { id: string; spans: [number, number][] }[];
     byId: ReadonlyMap<string, Sentence>;
     who: (id: string) => Who;
-    /** 放這一塊的那一欄（它自己捲） */
     column: HTMLElement | null;
   } = $props();
 
@@ -25,7 +21,7 @@
       byId.get(r.id) ? [{ ...r, unit: byId.get(r.id)!, segs: markSpans(byId.get(r.id)!.text, r.spans) }] : [],
     ),
   );
-  // 捲到第一個標出來的地方（上面留一點）；這一欄沒有自己捲（手機的抽屜）就不動
+  // 這一欄沒有自己捲（手機的抽屜）就不動
   $effect(() => {
     void shown;
     if (!column || column.scrollHeight <= column.clientHeight) return;

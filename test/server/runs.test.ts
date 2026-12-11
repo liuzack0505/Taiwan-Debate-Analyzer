@@ -26,7 +26,7 @@ test('createRun makes data/<uuid>/run.json with five pending steps and validates
   await assert.rejects(createRun({ source: { kind: 'tv' } }), /source\.kind/);
   await assert.rejects(createRun({}), /source\.kind/);
   const other = await createRun({ source: { kind: 'paste' } });
-  assert.notEqual(other.id, run.id); // 每次新的 uuid
+  assert.notEqual(other.id, run.id);
 });
 
 test('setStage records running, done and failed with times and the error text', async () => {
@@ -73,10 +73,10 @@ test('finishing an earlier step again discards the later steps (state and file)'
   await completeStage(id, 'speakers', { speakers: ['mod'] });
   await completeStage(id, 'analysis', { labels: [] });
   assert.ok(existsSync(path.join(runsDir(), id, 'analysis.json')));
-  const run = await completeStage(id, 'speakers', { speakers: ['c1'] }); // 重新切分
+  const run = await completeStage(id, 'speakers', { speakers: ['c1'] });
   assert.equal(run.stages.analysis.status, 'pending');
   assert.ok(!existsSync(path.join(runsDir(), id, 'analysis.json')));
-  assert.equal(run.stages.transcript.status, 'done'); // 前面的不動
+  assert.equal(run.stages.transcript.status, 'done');
   assert.deepEqual((await getRun(id)).speakers.speakers, ['c1']);
 });
 
@@ -97,7 +97,7 @@ test('listRuns is newest first, ignores foreign folders and survives corrupt or 
   assert.ok(!ids.includes('not-a-run'));
   const bads = list.filter((r) => r.unreadable);
   assert.deepEqual(bads.map((r) => r.id).sort(), [bad, old].sort());
-  assert.equal(list.at(-1)!.unreadable, true); // 讀不了的排最後
+  assert.equal(list.at(-1)!.unreadable, true);
   assert.equal(list[0].stages!.transcript.status, 'pending');
 });
 
@@ -137,7 +137,7 @@ test('recoverInterrupted turns steps left running into failed so they can be sta
   assert.equal(run.stages.speakers.status, 'failed');
   assert.equal(run.stages.speakers.error, INTERRUPTED);
   assert.equal(run.stages.transcript.status, 'done');
-  assert.equal(await recoverInterrupted(), 0); // 再跑一次不會再改
+  assert.equal(await recoverInterrupted(), 0);
 });
 
 test('concurrent writes to one run are serialised: run.json stays valid and no temp files are left', async () => {
@@ -158,8 +158,6 @@ test('concurrent writes to one run are serialised: run.json stays valid and no t
   assert.ok(readdirSync(path.join(runsDir(), id)).every((f) => !f.endsWith('.tmp')));
 });
 
-// ---- 切分單位和政見摘要 ----
-
 test('redoing the speakers keeps units.json and sets the unit step pending; completing the unit step resets the analysis and the summary', async () => {
   const { id } = await createRun({ source: youtube });
   await completeStage(id, 'transcript', { cues });
@@ -176,7 +174,6 @@ test('redoing the speakers keeps units.json and sets the unit step pending; comp
   assert.equal(run.stages.analysis.status, 'pending');
   assert.equal(run.stages.summary.status, 'pending');
   assert.ok(!existsSync(path.join(runsDir(), id, 'analysis.json')));
-  // 重做逐字稿：單位也丟掉
   run = await completeStage(id, 'transcript', { cues });
   assert.ok(!existsSync(path.join(runsDir(), id, 'units.json')));
 });
@@ -235,12 +232,12 @@ test('a write with an owner happens only while that step runs', async () => {
   await completeStage(id, 'speakers', { speakers: ['mod'] });
   await completeStage(id, 'analysis', { labels: [] });
   const owner = { owner: 'summary' as const };
-  assert.equal(await updateStageFile(id, 'summary', () => ({ n: 1 }), owner), null); // 還沒開始：不寫
+  assert.equal(await updateStageFile(id, 'summary', () => ({ n: 1 }), owner), null);
   assert.ok(!existsSync(path.join(runsDir(), id, 'summary.json')));
   await setStage(id, 'summary', { status: 'running' });
   assert.deepEqual(await updateStageFile(id, 'summary', (cur) => ({ n: (cur?.n ?? 0) + 1 }), owner), { n: 1 });
   assert.deepEqual(await updateStageFile(id, 'summary', (cur) => ({ n: cur.n + 1 }), owner), { n: 2 });
-  assert.equal((await setStage(id, 'summary', { status: 'pending' }, owner))?.stages.summary.status, 'pending'); // 這一步被重設
+  assert.equal((await setStage(id, 'summary', { status: 'pending' }, owner))?.stages.summary.status, 'pending');
   assert.equal(await updateStageFile(id, 'summary', () => ({ n: 99 }), owner), null);
   assert.equal(await completeStage(id, 'summary', { n: 99 }, owner), null);
   assert.equal(await setStage(id, 'summary', { status: 'done' }, owner), null);

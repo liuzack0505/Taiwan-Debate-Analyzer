@@ -1,4 +1,3 @@
-// 發言順序的提醒（turn-order.ts）：輪流發言不提醒；兩位候選人接著講要提醒（沒分類的一輪也看，交叉詰問裡和它的邊上不算）；中間有略過、同一位候選人連著兩輪、主持人交給媒體都不提醒
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { turnOrderChecks } from '#lib/web/workspace/speakers/utils/turn-order.ts';
@@ -31,10 +30,8 @@ test('an unclassified turn is checked too, and its kind is null', () => {
 test('candidates may follow each other in a cross-examination, and next to its edge', () => {
   const s = [sec('cross', 1, 4)];
   assert.deepEqual(turnOrderChecks(turnsOf('H1212H'), s), []);
-  // 段落的邊界常差一輪：交叉詰問旁邊的一對也不算
   assert.deepEqual(turnOrderChecks(turnsOf('H1212'), [sec('statement', 0, 1), sec('cross', 2, 4)]), []);
   assert.deepEqual(turnOrderChecks(turnsOf('H1212'), [sec('cross', 1, 3), sec('question', 4, 4)]), []);
-  // 兩輪都不在交叉詰問：算
   assert.equal(turnOrderChecks(turnsOf('H1212'), [sec('statement', 0, 4)]).length, 3);
 });
 

@@ -1,10 +1,6 @@
-// 呼叫語言模型（OpenRouter）的地方：找候選人、講者模型、切分單位、找交鋒、複查、討論點、政見摘要都經過這裡。
-// 對外：askChecked（問、檢查答案、答案不對就把它和原因送回去重問、加總花費）、modelsOn / mockMode（什麼時候送請求）、
-// setModelAdapter（測試換成假的模型）。裡面：OpenRouter 的金鑰、端點、重試（429 / 5xx / 連不上）、取消。
 import './env.ts'; // 這個模組載入時就讀設定，要先讀 .env
 import { settingText } from './settings.ts';
 
-/** 呼叫模型失敗（網路、金鑰、流量限制、取消）或模型的輸出用不了；status 是回給網頁的 HTTP 狀態 */
 export class ModelCallError extends Error {
   status: number;
   constructor(message: string, status = 502) {
@@ -13,12 +9,9 @@ export class ModelCallError extends Error {
   }
 }
 
-/** 一段文字；cache_control 讓供應商快取到這一段為止的前段（找交鋒把整場逐字稿放在快取的前段） */
 export type ContentPart = { type: 'text'; text: string; cache_control?: { type: 'ephemeral' } };
 export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string };
-/** chatFull 收的訊息：內容可以分成好幾段（標快取用） */
 export type ChatInput = { role: 'system' | 'user' | 'assistant'; content: string | ContentPart[] };
-/** OpenRouter 回報的用量；cost 是這個請求的花費（美元） */
 export interface ChatUsage {
   prompt_tokens?: number;
   completion_tokens?: number;
@@ -35,30 +28,21 @@ export interface ChatOptions {
   model?: string;
   /** null：不送 temperature（用模型的預設值）；沒給是 0 */
   temperature?: number | null;
-  /** 併進請求的其他欄位（例如 max_tokens） */
   extra?: Record<string, unknown>;
   fetchImpl?: FetchLike;
   sleepImpl?: (ms: number, signal?: AbortSignal) => Promise<unknown>;
 }
 
-/** 一次請求的選項（給 adapter 的） */
 export interface CallOptions {
   signal?: AbortSignal;
   model?: string;
   temperature?: number | null;
   extra?: Record<string, unknown>;
 }
-/** 送一次請求、拿回文字和用量的地方：平常是 OpenRouter，測試換成假的 */
 export type ChatAdapter = (messages: ChatInput[], opts: CallOptions) => Promise<ChatResult>;
 
-// ---- 什麼時候送請求 ----
-
-/** 模擬模式（MOCK=1）：不送任何要付費的請求（語言模型、Jev、語音辨識） */
 export const mockMode = (): boolean => process.env.MOCK === '1';
-/** 用 OpenRouter 的步驟要不要送請求：有 OpenRouter 金鑰、不是模擬模式（和 Jev 的金鑰無關） */
 export const modelsOn = (): boolean => !mockMode() && hasKey();
-
-// ---- OpenRouter ----
 
 const ENDPOINT = process.env.OPENROUTER_ENDPOINT || 'https://openrouter.ai/api/v1/chat/completions';
 const sleep = (ms: number, signal?: AbortSignal): Promise<void> =>
@@ -70,10 +54,8 @@ const sleep = (ms: number, signal?: AbortSignal): Promise<void> =>
 export function hasKey(): boolean {
   return Boolean(process.env.OPENROUTER_API_KEY);
 }
-// 文字模型：找候選人、講者模型（turn-names.ts）和政見摘要都用這一個（OPENROUTER_MODEL，沒設就用 Claude Haiku 5.5）。
-// 切分單位另外用 SPLIT_MODEL
 export const DEFAULT_MODEL = 'anthropic/claude-haiku-5.5';
-export const modelName = (): string => settingText('OPENROUTER_MODEL'); // 設定頁存的值，每次呼叫都重新讀
+export const modelName = (): string => settingText('OPENROUTER_MODEL');
 
 // 模型有時會包 ```json 或前後加文字，取第一個完整的 JSON 物件
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -88,13 +70,11 @@ export function parseJsonLoose(raw: unknown): any {
   throw new Error('回應不是 JSON');
 }
 
-/** chat 用到的 fetch：只看 ok、status、json()、text() */
 export type FetchLike = (
   url: string,
   init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal },
 ) => Promise<{ ok: boolean; status?: number; json?: () => Promise<any>; text?: () => Promise<string> }>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-// OpenRouter 的一次請求：文字和用量（一律要求回報花費 usage.cost）。步驟不直接呼叫，走 askChecked
 export async function chatFull(
   messages: ChatInput[],
   {
@@ -159,10 +139,7 @@ export async function chatFull(
   throw lastErr || new ModelCallError('OpenRouter 沒有回應');
 }
 
-// ---- adapter：測試可以換成假的 ----
-
 let adapter: ChatAdapter = (messages, opts) => chatFull(messages, opts);
-/** 換成假的模型（只給測試用）；回傳換回原本的函式 */
 export function setModelAdapter(fake: ChatAdapter): () => void {
   const prev = adapter;
   adapter = fake;
@@ -171,29 +148,18 @@ export function setModelAdapter(fake: ChatAdapter): () => void {
   };
 }
 
-// ---- 問、檢查、重問 ----
-
-/** check 的結果：value 是這次答案能用的部分（沒有就不給），errors 空的才算通過 */
 export interface Checked<T> {
   value?: T | null;
   errors: string[];
 }
 export interface Asked<T> {
-  /** 最後一個有 value 的答案（都沒有就是 null） */
   value: T | null;
-  /** 最後一次答案的問題（空的：通過） */
   errors: string[];
   requests: number;
-  /** 這些請求的花費合計（美元，OpenRouter 回報的） */
   cost: number;
 }
 export const FIX_PROMPT = '這個回答有問題，請修正後重新輸出完整的 JSON：';
 
-/**
- * 問模型、檢查答案。答案不通過（不是 JSON、check 丟錯誤或回傳 errors）就重問，重問時把原本的請求、
- * 模型的錯答案和問題一起送回去（最多 retries 次）。請求本身失敗（金鑰、網路、流量限制、取消）是 ModelCallError，
- * 直接丟出去，不當成錯答案重問。各步驟自己決定答案最後還是不通過時怎麼辦
- */
 export async function askChecked<T>({
   messages,
   check,

@@ -5,10 +5,6 @@
   import { href } from '../lib/paths.ts';
   import { bundleView } from '../lib/adapt.ts';
 
-  // 公開的統計頁：返回連結、標題和候選人、「探索」按鈕、政見摘要、發言組成、攻擊誰（點格子看攻擊和回應）。
-  // 用的都是本機網站的元件，全部唯讀：沒有影片（時間只是文字）、沒有下載、信心數字，也沒有任何開始工作或修改資料的控制項。
-  // 逐字稿、影片和回應鏈在探索頁（/a/<id>/explore）。bundle 是 null 代表找不到這筆
-  // home：回到哪一個分區（null 就是回到所有分析）
   let {
     bundle,
     publishedAt = null,

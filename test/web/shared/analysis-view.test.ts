@@ -1,5 +1,3 @@
-// 兩個網站看同一份分析：本機網站（openRun → app.analysis）和公開網站（資料包 → bundleView）
-// 要給出一樣的單位、類別、主題、段落、討論線、討論點、攻擊和回應、政見摘要和候選人。卡片不比（每個網站有自己的卡片）
 import { afterEach, expect, test, vi } from 'vitest';
 import type { AnalysisView } from '#lib/web/shared/utils/analysis-view.ts';
 import { sectionAt } from '#lib/rule/exchanges.ts';
@@ -22,8 +20,6 @@ const { runBundle } = await import('#lib/rule/publish.ts');
 const { analysedRun } = await import('#lib/rule/saved-run.ts');
 const { bundleView } = await import('../../../src/public/lib/adapt.ts');
 
-// 一個 cue 一個單位。s0 是開場前略過的內容；主持人問（s1），兩位候選人互相攻擊和回應，
-// 一句攻擊非候選人（s7），一句被使用者改成自我宣揚（s8），兩句改了細節（s9 的主題、s10 的防禦方式）
 const plan: [string, string, string?][] = [
   ['mod', ''],
   ['mod', ''],

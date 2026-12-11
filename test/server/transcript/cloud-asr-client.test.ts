@@ -14,7 +14,6 @@ import {
   wavSeconds,
 } from '#lib/server/transcript/cloud-asr.ts';
 
-// 16 kHz 單聲道 16-bit 的靜音 wav（只需要長度對）
 function silentWav(seconds: number) {
   const rate = 16000;
   const pcm = Buffer.alloc(Math.round(seconds * rate) * 2);
@@ -35,7 +34,6 @@ function silentWav(seconds: number) {
   return Buffer.concat([h, pcm]);
 }
 
-// 假的 OpenRouter 語音端點：每個請求依序拿一個回應（{ status, body }），用完回預設內容
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const requests: { auth: string | undefined; body: any }[] = [];
 let script: { status: number; body: unknown }[] = [];
@@ -159,7 +157,7 @@ test('a refused request drops diarization first, then the keyword list, and the 
   reset([{ status: 400, body: { error: { message: 'Provider returned 400' } } }]);
   let r = await transcribeChunk(wav2s, { ...noWait, phrases: ['侯友宜'] });
   assert.equal(requests.length, 2);
-  assert.deepEqual(requests[1].body.provider, { options: { azure: { phraseList: { phrases: ['侯友宜'] } } } }); // 先拿掉說話者辨識
+  assert.deepEqual(requests[1].body.provider, { options: { azure: { phraseList: { phrases: ['侯友宜'] } } } });
   assert.equal(r.text, '你好，世界。');
   reset([
     { status: 400, body: { error: { message: 'no' } } },
@@ -167,9 +165,8 @@ test('a refused request drops diarization first, then the keyword list, and the 
   ]);
   r = await transcribeChunk(wav2s, { ...noWait, phrases: ['侯友宜'] });
   assert.equal(requests.length, 3);
-  assert.equal(requests[2].body.provider, undefined); // 再拿掉清單
+  assert.equal(requests[2].body.provider, undefined);
   assert.deepEqual(r.segments, []);
-  // 沒有清單：拿掉說話者辨識還是 400 就不再重送
   reset([
     { status: 400, body: { error: { message: 'bad audio' } } },
     { status: 400, body: { error: { message: 'bad audio' } } },
@@ -206,7 +203,7 @@ test('transcribeChunk returns the voice segments with a speaker number; segments
     { start: 1.2, end: 2, speaker: 0, text: '我是甲。' },
   ]);
   reset();
-  assert.deepEqual((await transcribeChunk(wav2s, noWait)).segments, []); // 服務沒有回 segments
+  assert.deepEqual((await transcribeChunk(wav2s, noWait)).segments, []);
 });
 
 test('a chunk that keeps failing fails the transcription and the message names the time range', async () => {
@@ -224,9 +221,8 @@ test('a chunk that keeps failing fails the transcription and the message names t
 
 test('transcribeAudio covers every chunk in order with video-time offsets and reports progress', async () => {
   const wav = silentWav(250);
-  const chunks = planChunks([], 250); // 0–120、120–250
+  const chunks = planChunks([], 250);
   const seen: string[][] = [];
-  // 第二段比第一段先回來也要排在後面
   const request = async (w: Buffer, { phrases }: { phrases: string[] }) => {
     const sec = Math.round(wavSeconds(w));
     seen.push(phrases);
@@ -265,7 +261,6 @@ test('transcribeAudio covers every chunk in order with video-time offsets and re
   );
   assert.deepEqual(progress.map((p) => p.done!).sort(), [1, 2]);
   assert.deepEqual(warns, []);
-  // 說話者：時間換成影片裡的秒數，記下是第幾段音訊（編號每一段重新算）
   assert.deepEqual(voices, [
     { piece: 0, voice: 0, start: 0.5, end: 1.9, text: '前面，' },
     { piece: 1, voice: 0, start: 120.5, end: 121.9, text: '後面。' },
@@ -307,7 +302,7 @@ test('one chunk fails: the chunks being sent are aborted, no other chunk is sent
       signal?.addEventListener('abort', () => (aborted.push(sec), reject(new Error('aborted')))),
     );
   };
-  const chunks = planChunks([], 370); // 三段
+  const chunks = planChunks([], 370);
   assert.equal(chunks.length, 3);
   await assert.rejects(
     transcribeAudio(silentWav(370), chunks, { concurrency: 2, request }),

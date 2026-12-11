@@ -1,4 +1,3 @@
-// 字元串 → 字幕（cue）：在每個標點後面切，cue 的文字保留它結尾的標點，時間取自它自己的字。
 // 簡體 → 繁體的轉換在切好 cue 之後做（一個 cue 一個 cue 轉），這樣就算詞組轉換改變了字數，時間也還在對的 cue 上。
 import { Converter } from 'opencc-js/cn2t';
 import type { Cue } from '#lib/definition/type/cue.ts';
@@ -7,7 +6,6 @@ import type { Cue } from '#lib/definition/type/cue.ts';
 const toTw = Converter({ from: 'cn', to: 'tw' });
 export const toTraditional = (text: unknown): string => toTw(String(text));
 
-/** 一個辨識出的字：mark 是這個字後面的標點，可能是空字串 */
 export interface AsrChar {
   ch: string;
   start: number;
@@ -15,8 +13,6 @@ export interface AsrChar {
   mark?: string;
 }
 
-// breaks：Set，裡面的字元索引後面一定要結束 cue（每一段辨識的結尾；不補標點，句子還是會接著下一個 cue 繼續）
-// convert：每個 cue 的文字轉換函式（預設不轉）。回傳 [{ start, end, text }]，依時間排序，後一個 cue 開始前前一個一定結束
 export function cuesFromChars(
   chars: AsrChar[],
   {

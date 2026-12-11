@@ -1,4 +1,3 @@
-// 第 4 版單位：依存好的 groups（每個單位開頭的 cue）切，換講者一定切，太短的併進同一輪的鄰居；沒有 groups 就和第 3 版一樣
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'vitest';
@@ -6,7 +5,6 @@ import { buildSentences, CURRENT_UNITS, MIN_UNIT_CHARS, unitStarts } from '#lib/
 import type { Cue } from '#lib/definition/type/cue.ts';
 
 const cue = (i: number, text: string): Cue => ({ start: i * 2, end: i * 2 + 2, text });
-// 一輪提問：先講政績（兩句），再問兩個問題；第二個問題的那句前面還有一段評論
 const cues = [
   cue(0, '當市長就是要解決問題，'),
   cue(1, '要解決問題就要對症下藥。'),
@@ -28,10 +26,10 @@ test('units start only at the saved cues or at a speaker change, and cover every
   assert.deepEqual(
     units.map((u) => [u.speaker, u.text]),
     [
-      ['c1', '當市長就是要解決問題，要解決問題就要對症下藥。台北市的都更案件數是之前的2.4倍。'], // 三句，一件事
+      ['c1', '當市長就是要解決問題，要解決問題就要對症下藥。台北市的都更案件數是之前的2.4倍。'],
       ['c1', '請問你知道斯文里2期難推動的原因是什麼嗎？'],
-      ['c1', '我剛剛問的幾個實際案例你都沒有回答，'], // 一句的前半：評論
-      ['c1', '而且雙導師制度需要多少導師你知道嗎？'], // 一句的後半：新的問題
+      ['c1', '我剛剛問的幾個實際案例你都沒有回答，'],
+      ['c1', '而且雙導師制度需要多少導師你知道嗎？'],
       ['c2', '好，我來回答這兩個問題。'], // 「好，」太短，併進同一輪的下一個單位
     ],
   );

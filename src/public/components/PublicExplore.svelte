@@ -4,7 +4,6 @@
   import { bundleView } from '../lib/adapt.ts';
   import { href } from '../lib/paths.ts';
 
-  // 公開的探索頁：和本機網站同一個探索頁元件，資料從資料包來、唯讀（沒有任何修改的控制項）。bundle 是 null 代表找不到這筆
   let { id, bundle }: { id: string; bundle: Bundle | null } = $props();
   let view = $derived(bundle ? bundleView(bundle) : null);
 </script>

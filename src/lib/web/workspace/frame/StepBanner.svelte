@@ -1,11 +1,8 @@
 <script lang="ts">
   import type { StepId, StepState } from '../../util.ts';
 
-  // 五個步驟的列：每步前面一個圓形表示狀態（打勾＝做完、實心＝現在看的、灰色＝還沒做），沒有狀態文字。
-  // 只依傳進來的狀態畫，不呼叫 API；onPick 沒給就不能點（新分析頁）。重做的按鈕在每一步自己的卡片裡，步驟列沒有
   let { steps, onPick }: { steps: StepState[]; onPick?: (id: StepId) => void } = $props();
 
-  // 給讀螢幕的人的狀態（畫面上不顯示文字）
   const speak = (st: StepState) =>
     st.overlay === 'failed'
       ? '失敗'

@@ -1,4 +1,3 @@
-// 分析紀錄和分區：讀清單、刪除（也從分區拿掉）、步驟狀態先畫在畫面上、分區的寫入用伺服器回的清單、讀不到清單時留著舊的
 import { beforeEach, expect, test, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));

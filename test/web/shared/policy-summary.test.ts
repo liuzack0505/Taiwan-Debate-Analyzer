@@ -1,4 +1,3 @@
-// 政見摘要元件：只依傳進來的資料畫，按鈕和時間按鈕只回報（不呼叫 API）
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { AppState } from '#lib/web/app.svelte.ts';
@@ -82,7 +81,7 @@ test('directions, ideas and one timestamp for each idea that seeks; no cited-sen
     '降低房價',
   ]);
   const stamps = [...c1.querySelectorAll<HTMLElement>('.ts')];
-  expect(stamps.map((b) => b.textContent)).toEqual(['1:05', '3:15', '4:20']); // 每項主張一個時間：依據的句子裡最早的一句（s9 不在句子裡，不算）
+  expect(stamps.map((b) => b.textContent)).toEqual(['1:05', '3:15', '4:20']); // s9 不在句子裡，不算
   stamps[1].click();
   expect(onSeek).toHaveBeenCalledWith(195);
   expect(c1.querySelectorAll('[data-cite], [data-toggle]')).toHaveLength(0);
@@ -97,11 +96,11 @@ test('a failed candidate shows its reason while the others render, and a candida
 
 test('an out-of-date candidate is marked; the others are not; the component has no start or cancel buttons', () => {
   show({ summary, stale: ['c1'] });
-  expect(q('#summary-stale')).toBeNull(); // 設計稿沒有過時的提示列：只有候選人卡片上的標記
+  expect(q('#summary-stale')).toBeNull();
   expect(q('[data-cand="c1"] [data-stale]')!.textContent).toBe('可能已過時');
   expect(q('[data-cand="c3"] [data-stale]')).toBeNull();
   expect(q('[data-cand="c3"] .chip-s')!.textContent).toBe('已產生');
-  expect(q('#start-summary')).toBeNull(); // 第 5 步的頁面自己有按鈕
+  expect(q('#start-summary')).toBeNull();
   expect(q('#cancel-summary')).toBeNull();
   expect(q('.idea-text')!.textContent).toBe('興建捷運綠線');
 });

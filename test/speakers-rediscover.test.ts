@@ -17,16 +17,15 @@ const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.m
 const truth: string[] = JSON.parse(readFileSync(new URL('../scripts/sample-truth.json', import.meta.url), 'utf8'));
 const dataDir = path.join(mkdtempSync(path.join(tmpdir(), 'debate-rediscover-')), 'data');
 const cues = sample.cues.map(({ text, start }) => ({ text, start }));
-const cs = sample.candidates.map((c, i) => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name })); // c1..c3，順序同 truth
+const cs = sample.candidates.map((c, i) => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
 
-// 假的 OpenRouter：找候選人時回範例的三位；mode 'garbage' 時回不能用的內容
 let mode = 'good';
 const fake = createServer((req, res) => {
   let body = '';
   req.on('data', (d) => (body += d));
   req.on('end', () => {
     res.setHeader('content-type', 'application/json');
-    const basic = basicAnswer(JSON.parse(body || '{}').messages ?? []); // 講者模型、分析的步驟：最小的答案
+    const basic = basicAnswer(JSON.parse(body || '{}').messages ?? []);
     if (basic) return res.end(JSON.stringify({ choices: [{ message: { content: basic } }] }));
     const content =
       mode === 'garbage'
@@ -35,7 +34,7 @@ const fake = createServer((req, res) => {
             candidates: sample.candidates.map((c) => ({ name: c.name, number: c.number })),
             moderator: null,
           });
-    res.end(JSON.stringify({ choices: [{ message: { content } }], usage: { cost: 0.001 } })); // 找候選人一次 US$0.001
+    res.end(JSON.stringify({ choices: [{ message: { content } }], usage: { cost: 0.001 } }));
   });
 });
 
@@ -87,7 +86,6 @@ const waitStage = async (id: string, stage: string, status: string) => {
   throw new Error(`${stage} 沒有變成 ${status}`);
 };
 
-// 在沒有金鑰的伺服器上建一筆：逐字稿存好、講者步驟完成但沒有任何候選人（金鑰是後來才設定的情況）
 async function runWithoutKey() {
   const id = (await api(noKey, 'POST', '/api/runs', { source: { kind: 'paste' } })).body.run.id;
   assert.equal((await api(noKey, 'PUT', `/api/runs/${id}/transcript`, { cues })).status, 200);
@@ -116,7 +114,6 @@ test('a run loaded without a key gets its candidates after a rerun with the key'
     readJson(id, 'speakers.json').candidates.map((c: { id: string }) => c.id),
     ['c1', 'c2', 'c3'],
   );
-  // 花費：原本存的加上這次找候選人的（講者模型的假答案不算錢）
   const before = readJson(id, 'speakers.json').modelCost;
   assert.ok(Math.abs(before - 0.001) < 1e-9, String(before));
   await rediscover(withKey, id);
@@ -196,7 +193,6 @@ test('refused while an analysis is running, for the built-in sample, and for an 
   assert.equal((await rediscover(withKey, '00000000-0000-4000-8000-000000000000')).status, 404);
 });
 
-// 有已完成的分析的一筆：marks 是範例的標準答案；only 指定只有哪幾位候選人（其餘的發言歸主持人）
 async function runWithAnalysis(only = cs) {
   const id = (await api(withKey, 'POST', '/api/runs', { source: { kind: 'paste' } })).body.run.id;
   await api(withKey, 'PUT', `/api/runs/${id}/transcript`, { cues });

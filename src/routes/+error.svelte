@@ -4,7 +4,6 @@
   import { getApp } from '#lib/web/context.ts';
   const app = getApp();
 
-  // 找不到或編號不對：不打開任何一筆，連回首頁
   $effect(() => untrack(() => app.closeRun()));
 </script>
 

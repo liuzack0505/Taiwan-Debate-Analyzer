@@ -1,4 +1,3 @@
-// 「選擇講者」標籤（說話者辨識建議、但不知道是誰的換人點）和「切分單位」這一步的畫面
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
@@ -6,7 +5,6 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 
 const { AppState } = await import('#lib/web/app.svelte.ts');
 const { appContext } = await import('#lib/web/context.ts');
-// 這個檔案自己的 AppState（不改全域的那一個），用 context 給元件
 const app = new AppState();
 const { whoOf } = await import('#lib/web/util.ts');
 const { default: Transcript } = await import('#lib/web/workspace/speakers/components/Transcript.svelte');
@@ -18,7 +16,7 @@ const candidates = [
   { id: 'c2', number: 2, name: '乙' },
 ];
 const who = (id: string) => whoOf(candidates, id);
-// 12 句：主持人 0–3、甲 4–7、不知道是誰 8–11；每句都夠長，不會被併掉
+// 每句都夠長，不會被併掉
 const cues = Array.from({ length: 12 }, (_, i) => ({
   start: i * 5,
   end: i * 5 + 5,
@@ -105,7 +103,6 @@ test('the unit step lists every turn; turns without units are marked; units show
   expect(target.querySelectorAll('.u-turn.unsplit')).toHaveLength(3);
   expect(q<HTMLButtonElement>('#start-units')!.disabled).toBe(false);
   unmount(c);
-  // 每一輪都切好了：甲的一輪切成兩個單位
   const turns = splitTurns(app.assignment.cues, app.analysisSpeakers());
   const file = {
     model: 'm',
@@ -128,7 +125,6 @@ test('the unit step lists every turn; turns without units are marked; units show
     '6',
   ]);
   expect(q('#units-count')!.textContent).toContain('已切 4 個單位');
-  // 只有收起／展開的按鈕，沒有改單位的控制項
   expect(
     target.querySelectorAll('#units-list button:not([data-fold]), #units-list select, #units-list input'),
   ).toHaveLength(0);
@@ -168,7 +164,6 @@ test('each turn is folded to its first unit; its button opens it, and 全部展�
   const units = (turn: number) =>
     [...target.querySelectorAll(`[data-turn="${turn}"] .u-unit`)].map((e) => e.getAttribute('data-unit'));
   const fold = (turn: number) => q<HTMLButtonElement>(`[data-fold="${turn}"]`)!;
-  // 收起來：每一輪只有第一個單位，按鈕說有幾個單位
   expect(target.querySelectorAll('.u-turn.folded')).toHaveLength(3);
   expect(units(4)).toEqual(['4']);
   expect(fold(4).textContent).toBe('展開 3 個單位');
@@ -176,14 +171,12 @@ test('each turn is folded to its first unit; its button opens it, and 全部展�
   expect(fold(4).getAttribute('aria-controls')).toBe('units-4');
   expect(q('#units-4')).not.toBeNull();
   expect(q('#units-toggle-all')!.textContent).toBe('全部展開');
-  // 展開一輪
   fold(4).click();
   flushSync();
   expect(units(4)).toEqual(['4', '5', '6']);
   expect(fold(4).getAttribute('aria-expanded')).toBe('true');
   expect(fold(4).textContent).toBe('收起');
-  expect(units(8)).toEqual(['8']); // 其他輪還是收著
-  // 全部展開、全部收起
+  expect(units(8)).toEqual(['8']);
   q<HTMLButtonElement>('#units-toggle-all')!.click();
   flushSync();
   expect(target.querySelectorAll('.u-turn.folded')).toHaveLength(0);
@@ -192,7 +185,6 @@ test('each turn is folded to its first unit; its button opens it, and 全部展�
   flushSync();
   expect(target.querySelectorAll('.u-turn.folded')).toHaveLength(3);
   expect(units(4)).toEqual(['4']);
-  // 收起和展開不改單位，也不問伺服器（按鈕都在畫面上，切分的按鈕照舊）
   expect(q('#to-analysis')).not.toBeNull();
   unmount(c);
 });

@@ -1,4 +1,3 @@
-// 把一輪發言切成單位：送給模型的內容、檢查結果、重問一次、退回「一句一個單位」
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import {
@@ -16,7 +15,6 @@ import { ModelCallError } from '#lib/server/model-call.ts';
 import { buildSentences } from '#lib/rule/segment.ts';
 import type { Cue } from '#lib/definition/type/cue.ts';
 
-// 把一段文字切成像雲端辨識那樣的 cue：每個標點後面切
 const toCues = (text: string, from = 0): Cue[] =>
   text
     .replace(/\n/g, '')
@@ -25,7 +23,7 @@ const toCues = (text: string, from = 0): Cue[] =>
     .map((t, k) => ({ start: from + k, end: from + k + 1, text: t }));
 
 import { handUnits, turnText } from '../helpers/debate.ts';
-// 人工切的單位 → 每個單位開頭的 cue 編號（人工的切點都在標點後面，所以剛好落在 cue 的邊界）
+// 人工的切點都在標點後面，所以剛好落在 cue 的邊界
 function handStarts(row: number, cues: Cue[]): number[] {
   const starts: number[] = [];
   let pos = 0;
@@ -132,7 +130,6 @@ test('an invalid split is asked again with the reason; a valid second answer is 
     () => splitTurn(one(cues), cues, '1號 甲'),
   );
   assert.deepEqual(r, { starts: [0, 1], fallback: false, cost: 0.004 });
-  // 重問時把模型的錯答案和原因一起送回去
   assert.deepEqual(assistant, ['{"units":[[0,0]]}']);
   assert.match(sent[1], /這個回答有問題.*\n最後一個單位要在第 1 段結束/s);
 });
@@ -153,7 +150,7 @@ test('still invalid after the retry, or a failing model, falls back to one unit 
     throw new ModelCallError('無法連到 OpenRouter');
   };
   assert.deepEqual(await usingModel(down, () => splitTurn(t, cues, '甲')), { starts: [0, 2], fallback: true, cost: 0 });
-  assert.equal(calls, 1); // 連線問題不重問
+  assert.equal(calls, 1);
 });
 
 test('a one-piece turn is not sent', async () => {

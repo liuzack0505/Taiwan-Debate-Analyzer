@@ -1,14 +1,10 @@
-// 段落（申論、提問、交叉詰問）和回應的連線：每個單位對著先前的哪些話說、有沒有要對方回答、在為哪個單位鋪陳。
-// 分析只存每個單位的連線（links）；討論線、要判斷的問題、判斷的依據、圖都在讀的時候從連線算，
-// 所以它們不會互相對不上。純函式，網頁、伺服器和公開網站共用，三邊算出一樣的結果。
-// 段落只用在標題和依段落的統計，不決定分析裡的任何事。
 import { speakingOrder } from './turns.ts';
 import type { SpeakerId } from '#lib/definition/type/speaker.ts';
 import type { Point, ReplyLink, Sentence, UnitLink } from '#lib/definition/type/unit.ts';
 
 export type SectionKind = 'statement' | 'question' | 'cross';
 export const SECTION_KINDS: SectionKind[] = ['statement', 'question', 'cross'];
-/** 一段：連續的 cue（from、to 都包含），一種段落 */
+/** from、to 都包含 */
 export interface Section {
   from: number;
   to: number;
@@ -17,21 +13,15 @@ export interface Section {
 
 const isCandidate = (id: SpeakerId) => /^c\d+$/.test(id);
 
-// 段落由使用者一輪一輪分類，程式不猜：存的段落可以留空，沒分類的地方在分析裡當成申論。
-
-/** 沒有存段落時：整份是一段申論 */
 export const defaultSections = (n: number): Section[] => (n ? [{ from: 0, to: n - 1, kind: 'statement' }] : []);
 
-/** 使用者給這個 cue 的段落；沒分類是 null */
 export function kindAt(sections: Section[] | null | undefined, cue: number): SectionKind | null {
   return sections?.find((s) => cue >= s.from && cue <= s.to)?.kind ?? null;
 }
 
-/** 分析用的段落：沒分類的當成申論 */
 export const sectionAt = (sections: Section[] | null | undefined, cue: number): SectionKind =>
   kindAt(sections, cue) ?? 'statement';
 
-// 每一輪發言的種類（null 是沒分類）做成要存的段落：相鄰、同一種的發言併成一段，沒分類的不存
 export function sectionsFromTurns(turns: { from: number; to: number }[], kinds: (SectionKind | null)[]): Section[] {
   const out: Section[] = [];
   turns.forEach((t, k) => {
@@ -44,7 +34,6 @@ export function sectionsFromTurns(turns: { from: number; to: number }[], kinds: 
   return out;
 }
 
-// 每一輪的種類：存著的段落裡那一輪開頭的種類；hints（講者模型建議的種類，輪次開頭的 cue → 種類）只補還沒有種類的輪次
 export function fillKinds(
   turns: { from: number; to: number }[],
   sections: Section[] | null | undefined,
@@ -56,7 +45,6 @@ export function fillKinds(
   );
 }
 
-// 檢查使用者存的段落：依序、不重疊、在逐字稿裡、種類已知；中間可以留空（沒分類）。回傳整理過的；不對就丟出原因
 export function validateSections(x: unknown, n: number): Section[] {
   if (!Array.isArray(x)) throw new Error('sections 必須是陣列');
   let next = 0;
@@ -70,30 +58,20 @@ export function validateSections(x: unknown, n: number): Section[] {
   });
 }
 
-// ---- 回應的連線 ----
-
 export interface ExchangeView {
   linkOf: (id: string) => UnitLink | undefined;
-  /** 這個單位對著哪些單位說（存在、在它之前、別人說的），和被回應的那幾句 */
   parents: (id: string) => ReplyLink[];
-  /** 直接回應這個單位的單位，依時間 */
   children: (id: string) => string[];
-  /** 這個單位在為哪個單位鋪陳（同一位說話者、在它之後） */
   setupOf: (id: string) => string | undefined;
-  /** 要對方回答 */
   isQuestion: (id: string) => boolean;
-  /** 這個單位直接指到的單位（parents 的單位編號） */
   pointsAt: (id: string) => string[];
-  /** 這個單位下面全部的單位（回應它的、回應那些回應的…），依時間 */
   repliesTo: (id: string) => string[];
-  /** 討論線：一個問題或攻擊，和一路接著它談下去的單位（依時間）；至少有一條回應的連線，或有一個問題。依第一個單位的時間。
-   * 回頭提更早的話的連線（對方後來又說過話）不把兩條線接在一起：新的問題和它的鋪陳開新的線，圖上用「回頭提」的標記連過去 */
   tracks: () => string[][];
 }
 
 type LinkUnit = Pick<Sentence, 'id' | 'speaker'>;
 
-// 從連線算。回應只能指到在它之前、別人說的單位；鋪陳只能指到同一位說話者、在它之後的單位；不對的連線不算。
+// 回應只能指到在它之前、別人說的單位；鋪陳只能指到同一位說話者、在它之後的單位；不對的連線不算。
 // 所以連線不會繞圈：往上（被回應的話）一定在前面
 export function exchangeView(all: readonly LinkUnit[], links: ReadonlyMap<string, UnitLink>): ExchangeView {
   const kept = all.filter((u) => u.speaker !== 'trimmed');
@@ -130,9 +108,8 @@ export function exchangeView(all: readonly LinkUnit[], links: ReadonlyMap<string
     walk(id);
     return [...out].sort(byTime);
   };
-  // 輪次：誰接著誰說（rule/turns.ts 的 speakingOrder；略過的單位不打斷一輪）
   const { turnOf, speakers: turnSpeaker } = speakingOrder(kept);
-  // 直接的回應：對著對方最近的那一輪（中間對方沒有再說過話）。不是的話是「回頭提」：對方後來又說過話，這個單位回去講更早的那一輪
+  // 直接的回應：對著對方最近的那一輪（中間對方沒有再說過話）
   const isDirect = (child: string, parent: string): boolean => {
     const sp = speakerOf.get(parent);
     for (let k = turnOf.get(parent)! + 1; k < turnOf.get(child)!; k++) if (turnSpeaker[k] === sp) return false;
@@ -199,28 +176,20 @@ export function exchangeView(all: readonly LinkUnit[], links: ReadonlyMap<string
   };
 }
 
-// ---- 討論線 ----
-
-/** 圖上的一條線：from 在上面（被回應的單位，或鋪陳），to 在下面（回應的單位，或被鋪陳的單位） */
+/** from 在上面（被回應的單位，或鋪陳），to 在下面（回應的單位，或被鋪陳的單位） */
 export interface GraphEdge {
   from: string;
   to: string;
   kind: 'reply' | 'setup';
-  /** 回應的線：from 的文字裡被回應的那幾句（空的是整個單位） */
   spans: [number, number][];
-  /** 不是直接的回應：中間隔著不在這個討論點裡的話 */
   via?: boolean;
 }
-/** 一條討論線：單位（依時間）、圖上的線、每個單位在第幾層（最上層是 0，一個單位在它上面的單位的下一層） */
 export interface Chain {
-  /** 討論線的編號（p3） */
   id: string;
   ids: string[];
   edges: GraphEdge[];
   layer: Record<string, number>;
-  /** 單位 → 樹狀清單裡它上面的單位（它的第一條線；最上層的沒有） */
   parent: Record<string, string>;
-  /** 接到別條討論線的回應（回頭提）：unit 在這條線裡，other 在 point 那條線裡；back 是 unit 回應 other（other 在前面），不是的話是 other 後來回應 unit */
   refs: TrackRef[];
 }
 export interface TrackRef {
@@ -233,14 +202,12 @@ export interface PointChain extends Chain {
   title: string;
 }
 
-/** 單位 → 它在哪些討論點（談兩件事的單位在兩個討論點裡） */
 export function pointsOf(points: readonly Point[]): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const p of points) for (const u of p.units) out.set(u, [...(out.get(u) ?? []), p.id]);
   return out;
 }
 
-// 每條討論線做成一張圖：回應的線從被回應的單位到回應的單位；同一個單位的幾個鋪陳依時間串成一串，最後一個接到那個單位
 export function pointChains(points: readonly Point[], view: Pick<ExchangeView, 'parents' | 'setupOf'>): PointChain[] {
   // 一個單位可以在幾個討論點裡：跳過去時到第一個有它的討論點
   const home = new Map<string, string>();

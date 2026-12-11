@@ -7,7 +7,6 @@
   let url = $state('');
   let error = $state('');
 
-  // 網址通過檢查才換頁：換到 /new?url=…，在那裡找候選人、開始轉錄。不通過就留在首頁說明原因
   function submit(e: SubmitEvent) {
     e.preventDefault();
     const value = url.trim();

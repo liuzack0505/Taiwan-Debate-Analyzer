@@ -8,17 +8,6 @@
   import type { Sentence } from '#lib/definition/type/unit.ts';
   import type { Who } from '../../util.ts';
 
-  // 一條討論線畫成圖：一個方塊是一個單位（全文都看得到），一條線是一個回應（從被回應的單位到回應的單位），虛線是鋪陳。
-  // 一個單位裡不同的問題被不同的單位回應：它下面有幾個方塊。一個單位回應兩個單位：它上面有兩條線。
-  // 點一條線（或回應的方塊）：被回應的那幾句在上面的方塊裡標出來，其他的方塊變淡。
-  // 方塊先只顯示開頭三行，按「全文」打開。
-  // 一個單位回頭提別條線的話（或別條線後來回來講它）：方塊下面有一個按鈕，按了到那條線的那個方塊。
-  // 圖沒有自己的上下捲動（整頁只有一個捲軸）；圖比畫面寬時才左右捲。
-  // 選了的方塊（或線）回應的單位告訴用的地方（onReplied）：討論點分頁和探索頁的面板把它們寫在那一欄。
-  // 滑鼠指著不算：點一下方塊或線才選它（滑鼠和觸控一樣），選了的標記、變淡和回應的單位留著；鍵盤聚焦一條線再按 Enter 或空白鍵也一樣
-  // 探索頁把圖放在可以移動、縮放的畫布上（fixed）：方塊固定最寬、圖自己不捲也不捲進畫面（畫布來移），
-  // 量好的方塊位置告訴探索頁（onLayout），每個方塊多一個「在逐字稿看」的圖示按鈕（onLocate），正在播的單位有記號（playing）
-  // 只依傳進來的資料畫
   let {
     chain,
     byId,
@@ -37,25 +26,16 @@
     byId: ReadonlyMap<string, Sentence>;
     who: (id: string) => Who;
     onSeek?: (t: number) => void;
-    /** 選了的方塊或線回應的單位（依時間）和被回應的那幾句；沒有選是空的 */
     onReplied?: (units: { id: string; spans: [number, number][] }[]) => void;
-    /** 別條討論線的標題（給「回頭提」的按鈕） */
     refTitle?: (point: string) => string;
-    /** 按了「回頭提」的按鈕：到那條線的那個單位 */
     onJump?: (point: string, unit: string) => void;
-    /** 一開始捲到、標出來的單位（從別條線跳過來的） */
     focus?: string | null;
-    /** 在畫布上：方塊固定最寬，圖自己不左右捲、不把方塊捲進畫面 */
     fixed?: boolean;
-    /** 每個方塊都量好之後（和之後每次變動）：方塊的位置（圖的左上角是 0, 0）和圖的大小 */
     onLayout?: (boxes: ReadonlyMap<string, GraphBox>, size: { w: number; h: number }) => void;
-    /** 按了方塊上「在逐字稿看」的按鈕；沒有給就沒有按鈕 */
     onLocate?: (id: string) => void;
-    /** 影片正在播的單位 */
     playing?: string | null;
   } = $props();
 
-  // 只放「回頭提」（這個單位回應別的討論點裡的話）；同一疊到同一個討論點只留一個按鈕
   let refsOf = $derived(
     Map.groupBy(
       (chain.refs ?? [])
@@ -77,12 +57,10 @@
   };
   let ids = $derived(chain.ids.filter((id) => byId.has(id)));
   let heights = new SvelteMap<string, number>();
-  // 輪次：誰接著誰說（rule/turns.ts 的 speakingOrder，從全部的單位算）
   let turnOf = $derived(speakingOrder(byId.values()).turnOf);
   const GAP = 8;
   const MIN_H = 80;
   let sg = $derived(stackGraph({ ids, edges: chain.edges }, (id) => turnOf.get(id) ?? -1));
-  // 方塊的寬度：圖比畫面寬時用窄一點的方塊，窄到最窄還是放不下才要左右捲
   const WIDTHS = [340, 300, 270, 240];
   let room = $state(0);
   let graph = $derived({
@@ -106,7 +84,6 @@
     ),
   );
   let layout = $derived(layoutGraph(graph, stackHeights, { w: W, minH: MIN_H }));
-  // 每個單位的方塊：在它那一疊裡由上到下
   let boxes = $derived.by(() => {
     const out = new Map<string, GraphBox>();
     for (const st of sg.stacks) {
@@ -143,9 +120,6 @@
     }),
   );
 
-  // 標出來的回應：選了一條線就是那條線代表的每個回應；選了一個方塊就是它往上的每個回應
-  // 點一下方塊或線就選它（picked，滑鼠和觸控一樣），點別的換成它；再點一下、點空白、Esc 或換討論點才取消。
-  // 選了的那一個：標記、變淡和 onReplied 都看它
   type Pick = { edge: string } | { node: string };
   let picked = $state<Pick | null>(null);
   export const unpick = () => (picked = null);
@@ -181,14 +155,13 @@
       ? `${nameOf(p.speaker)}為後面的話鋪陳`
       : `${nameOf(c.speaker)}回應${nameOf(p.speaker)}${e.spans ? `的 ${e.spans} 句話` : ''}`;
   };
-  // 被回應的單位告訴用的地方（選了的）；取消或換討論點就清掉
   const same = (a: Pick | null, b: Pick) =>
     !!a && ('edge' in a ? 'edge' in b && a.edge === b.edge : 'node' in b && a.node === b.node);
   function tap(p: Pick, e: Event) {
     if ((e.target as Element).closest('button, a')) return;
     picked = same(picked, p) ? null : p;
   }
-  // 點空白的地方（方塊、線和「回應的是」以外）：取消。探索頁的畫布自己會叫 unpick（拖曳之後的點擊不算），面板上的按鈕不取消
+  // 探索頁的畫布自己會叫 unpick（拖曳之後的點擊不算）
   $effect(() => {
     const key = (e: KeyboardEvent) => e.key === 'Escape' && (picked = null);
     const click = (e: MouseEvent) =>

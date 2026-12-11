@@ -1,5 +1,3 @@
-// app-runtime「Development reloads keep running jobs」：npm run dev 時改了伺服器的檔案，
-// 進行中的分析和轉錄照樣做完、進度一直看得到、也不會被標成中斷。
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -18,13 +16,11 @@ const sample = JSON.parse(readFileSync(path.join(ROOT, 'static/sample.json'), 'u
 const truth: string[] = JSON.parse(readFileSync(path.join(ROOT, 'scripts/sample-truth.json'), 'utf8'));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-// 假的語音辨識：每段 1.2 秒才回
 const fake = createServer((req, res) => {
   let body = '';
   req.on('data', (d) => (body += d));
   req.on('end', async () => {
     if (req.url === '/chat') {
-      // 語言模型的請求（講者模型、分析的步驟）：最小的答案
       res.setHeader('content-type', 'application/json');
       return res.end(
         JSON.stringify({ choices: [{ message: { content: basicAnswer(JSON.parse(body).messages) ?? '{}' } }] }),
@@ -126,7 +122,6 @@ const api = async (method: string, url: string, body?: unknown): Promise<{ statu
 test('editing a server file while an analysis and a transcription run does not lose, stop or duplicate them', {
   timeout: 120000,
 }, async () => {
-  // 分析：範例資料加上標準答案的講者
   const id = (await api('POST', '/api/runs', { source: { kind: 'sample' } })).body.run.id;
   await api('PUT', `/api/runs/${id}/transcript`, { cues: sample.cues });
   const cs = sample.candidates.map((c: { name: string; number?: number }, i: number) => ({
@@ -137,7 +132,6 @@ test('editing a server file while an analysis and a transcription run does not l
   assert.equal((await api('PUT', `/api/runs/${id}/speakers`, { candidates: cs, speakers: truth })).status, 200);
   await splitUnitsOver(base, id); // 分析要先切好單位
   assert.equal((await api('POST', `/api/runs/${id}/analysis`, {})).status, 202);
-  // 轉錄：4 段，每段 1.2 秒
   const t = await api('POST', '/api/transcript', { url: 'https://youtu.be/abcdefghijk', candidates: [] });
   assert.equal(t.status, 202);
   const tid = t.body.runId;
@@ -150,7 +144,6 @@ test('editing a server file while an analysis and a transcription run does not l
   await sleep(1500);
   assert.match(log, /questions\.ts/, 'vite saw the change');
 
-  // 重新載入之後：進度還看得到、還是同一份工作（再開始一次是 409）
   const live = (await api('GET', `/api/runs/${id}/progress`)).body;
   assert.equal(live.running, true);
   assert.equal(live.stage, 'analysis');
@@ -160,7 +153,6 @@ test('editing a server file while an analysis and a transcription run does not l
   assert.equal(tlive.stage, 'transcript');
   assert.equal((await api('POST', '/api/transcript', { runId: tid })).status, 409);
 
-  // 兩份工作都做完，沒有被標成中斷
   let a, tr;
   for (let i = 0; i < 400; i++) {
     a = (await api('GET', `/api/runs/${id}`)).body;

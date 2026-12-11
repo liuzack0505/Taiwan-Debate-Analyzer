@@ -6,7 +6,6 @@
   import { parseVideoId } from '#lib/rule/youtube.ts';
   const app = getApp();
 
-  // 新的分析（第 1 步）：網址在 ?url=，還沒有紀錄；打開就自己找候選人，按「開始轉錄」才建立紀錄。沒有可用的網址就回首頁
   let url = $derived((page.url.searchParams.get('url') ?? '').trim());
   $effect(() => {
     const u = url;

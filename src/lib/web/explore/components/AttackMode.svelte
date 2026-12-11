@@ -8,8 +8,6 @@
   import Switcher from './Switcher.svelte';
   import { tapTwice } from '../utils/double-tap.ts';
 
-  // 面板的「攻擊」模式：「攻擊誰」矩陣；點一格，面板換成這一格的攻擊（一次一句、上一句、下一句、回到表格），
-  // 每一句附上回應它的單位（被攻擊的人連到這句攻擊的，任何類別，標出類別）。點攻擊句或回應，畫布就移到那裡
   let {
     analysis,
     cell,
@@ -24,9 +22,7 @@
     onPlay = () => {},
   }: {
     analysis: AnalysisView;
-    /** 選了的格子（攻擊者、對象） */
     cell: { a: string; t: string } | null;
-    /** 這一格的攻擊（依時間） */
     items: AttackItem[];
     index: number;
     focusId: string | null;
@@ -35,7 +31,6 @@
     onIndex: (i: number) => void;
     onBack: () => void;
     onUnit: (id: string) => void;
-    /** 連點兩下清單裡的一句：影片從那裡播 */
     onPlay?: (id: string) => void;
   } = $props();
   const who = (id: string) => analysis.who(id);
@@ -43,7 +38,6 @@
   const L = (kind: string, key: string) => analysis.L(kind, key);
 
   let item = $derived(cell ? items[index] : undefined);
-  // 一格裡的攻擊是一個圈：最後一句的下一句是第一句
   const step = (by: number) => onIndex(stepIndex(index, by, items.length, 'wrap'));
   const nameOf = (id: string) => {
     if (id === 'other_actor') return '非候選人';

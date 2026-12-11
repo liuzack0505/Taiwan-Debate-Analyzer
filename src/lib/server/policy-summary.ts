@@ -1,6 +1,3 @@
-// 政見摘要：把每位候選人自己的政見句子（見 rule/policy.ts）送給語言模型，請它整理成最多三個政見方向，
-// 每個方向底下有幾項更具體的主張，每項主張都要引用它依據的句子。這個檔案是提示詞、驗證和單一候選人的呼叫；
-// 背景工作（一位一位做、存檔、取消）在 summary-job.ts。
 import './env.ts';
 import { capInputs, type PolicyInput } from '#lib/rule/policy.ts';
 export { capInputs, MAX_CHARS, MAX_SENTENCES } from '#lib/rule/policy.ts';
@@ -42,8 +39,6 @@ export function buildMessages({ label, inputs }: { label: string; inputs: Policy
 const text = (v: unknown, max: number): string =>
   typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max).trim() : '';
 
-// 整理模型的輸出：最多 3 個方向、每個方向最多 5 項主張；引用的編號只留這位候選人真的送過的句子；
-// 沒有有效引用的主張丟掉，沒有主張的方向丟掉。什麼都沒剩（但有送句子）就是不能用，丟 Error（呼叫端會重問）
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function validateSummary(raw: any, inputs: PolicyInput[]): SummaryDirection[] {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.directions)) throw new Error('缺少 directions 陣列');
@@ -71,7 +66,6 @@ export function validateSummary(raw: any, inputs: PolicyInput[]): SummaryDirecti
   return out;
 }
 
-// 一位候選人：送一次請求。輸出不能用就把原因告訴模型重問（最多 retries 次）；網路、金鑰這類問題（ModelCallError）不重問，直接丟出去
 export async function summarizeCandidate({
   label,
   inputs,
@@ -83,7 +77,6 @@ export async function summarizeCandidate({
   inputs: PolicyInput[];
   signal?: AbortSignal;
   retries?: number;
-  /** 摘要這一步開始時讀的模型（一次摘要的每位候選人都用同一個） */
   model?: string;
 }): Promise<{ directions: SummaryDirection[]; truncated: boolean; inputIds: string[]; cost: number }> {
   const { inputs: sent, truncated } = capInputs(inputs);

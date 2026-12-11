@@ -1,4 +1,3 @@
-// 每一步卡片上的說明文字（句數、輪數、花費的粗估）：純函式，AppState 用 $derived 呼叫，給它現在的狀態
 import { classifyEstimate, exchangeEstimate, formatEstimate, summaryEstimate, turnModelEstimate } from './estimates.ts';
 import { capInputs, policyInputs } from '#lib/rule/policy.ts';
 import { exchangeTurns } from '#lib/rule/turns.ts';
@@ -9,7 +8,6 @@ import type { Who } from './util.ts';
 
 export type SplitState = { state: 'idle' | 'running' | 'ok' | 'error'; error: string };
 
-/** 第 2 步上面的狀態：找候選人的進度、錯誤，或找到幾位 */
 export function splitStatus(p: {
   split: SplitState;
   splitText: string;
@@ -27,7 +25,6 @@ export function splitStatus(p: {
   return '';
 }
 
-/** 找交鋒的粗估（OpenRouter）：整場逐字稿的字數、全部說話者的輪數（rule/turns.ts 的 exchangeTurns）；沒有交鋒模型（模擬）是空的 */
 export function exchangeEstimateText(sents: readonly Sentence[], model: string | null | undefined): string {
   if (!model) return '';
   const turns = exchangeTurns(sents); // 伺服器一輪送一次請求：和它一樣分輪（略過的單位結束一輪）
@@ -35,7 +32,6 @@ export function exchangeEstimateText(sents: readonly Sentence[], model: string |
   return formatEstimate(exchangeEstimate(chars, turns.length, model));
 }
 
-/** 第 4 步的說明：送去分類的句數、不分析的句數，加上分類和找交鋒的粗估。講者還沒切好就只說要先切 */
 export function analyzeInfo(p: {
   split: SplitState['state'];
   sents: readonly Sentence[];
@@ -60,14 +56,12 @@ export function analyzeInfo(p: {
   return { text: counts + estimate, counts, estimate, items: items.length };
 }
 
-/** 「只重做交鋒分析」的粗估（沒有分析或沒有交鋒模型就是空的） */
 export function redoExchangesInfo(sentences: readonly Sentence[], model: string | null | undefined): string {
   if (!sentences.length) return '';
   const est = exchangeEstimateText(sentences, model);
   return est ? `只重做交鋒分析${est}` : '';
 }
 
-/** 第 2 步的說明：換人點和輪次，加上講者模型的粗估（送整份逐字稿的文字）。只在建議做完之後出現，所以是「重新建議」 */
 export function speakersInfo(p: {
   cues: readonly Cue[];
   marks: number;
@@ -78,7 +72,6 @@ export function speakersInfo(p: {
   return `${p.marks} 個換人點、${p.turns} 輪發言。重新建議${formatEstimate(turnModelEstimate(chars, p.model))}`;
 }
 
-/** 第 5 步的說明：每位候選人送出去的政見句子（和伺服器一樣截掉太多的），加上粗估 */
 export function summaryInfo(p: {
   sentences: Sentence[];
   labels: ReadonlyMap<string, Label>;

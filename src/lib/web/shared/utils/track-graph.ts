@@ -1,4 +1,3 @@
-// 討論點的圖（TrackGraph）：單位疊成一疊一疊、排成一層一層，和方塊之間的線。純函式
 import type { Chain, GraphEdge } from '#lib/rule/exchanges.ts';
 import type { Size } from './camera.ts';
 
@@ -24,12 +23,7 @@ interface LayoutOpts {
   minH?: number;
 }
 
-/**
- * 討論線排成一層一層的圖：一個單位在它上面的單位的下一層，同一層依時間由左到右，再盡量放在上面、下面相連的單位的正中間。
- * heights 是量好的每個方塊的高度（還沒量到的用 minH）；每一層的高度是那一層最高的方塊。
- * 沒有線連在一起的幾群各排各的，依時間由上到下放（不然一群裡很高的方塊會把另一群的線拉得很長）。
- * 跨過好幾層的線在中間每一層有自己的位置，不會從別的方塊後面穿過去
- */
+/** 沒有線連在一起的幾群各排各的，依時間由上到下放（不然一群裡很高的方塊會把另一群的線拉得很長） */
 export function layoutGraph(
   chain: LayoutChain,
   heights: ReadonlyMap<string, number>,
@@ -74,7 +68,7 @@ function layoutGroup(
   heights: ReadonlyMap<string, number>,
   { w = 340, gapX = 28, gapY = 64, minH = 80 }: LayoutOpts,
 ): GraphLayout {
-  const PASS_W = 20; // 一條經過的線佔的寬度
+  const PASS_W = 20;
   const at = new Map(chain.ids.map((id, i) => [id, i]));
   const layerOf = new Map(chain.ids.map((id) => [id, chain.layer[id] ?? 0]));
   const layers: string[][] = [];
@@ -106,7 +100,6 @@ function layoutGroup(
   }
   const wOf = (id: string) => (layerOf.has(id) ? w : PASS_W);
   const x = new Map<string, number>(); // 中心
-  // 一層：依想要的位置排（一樣就依時間），由左到右放，不重疊；再整層往左移回想要的位置附近
   const place = (ids: string[], want: (id: string) => number | null) => {
     let next = 0;
     const list = ids
@@ -159,10 +152,6 @@ function layoutGroup(
   };
 }
 
-/**
- * 圖上一條線的路徑：從上面方塊的下緣中間到下面方塊的上緣中間。
- * floor：上面方塊那一層的下緣（線先直直往下到那裡才彎）；mids：線在中間每一層經過的位置（直直穿過那一層）
- */
 export function graphPath(
   a: GraphBox,
   b: GraphBox,
@@ -196,12 +185,10 @@ export function graphPath(
   return { d: `${d} C ${x1} ${y1 + c}, ${x2} ${y2 - c}, ${x2} ${y2}`, mid: { x: at(lo, x1, x1, x2, x2), y: want } };
 }
 
-/** 圖上的一疊：同一輪發言裡，回應同一些單位的單位（依時間由上到下）。id 是第一個單位的編號 */
 export interface GraphStack {
   id: string;
   ids: string[];
 }
-/** 兩疊之間的一條線：links 是它代表的單位之間的線 */
 export interface StackEdge {
   from: string;
   to: string;
@@ -216,8 +203,6 @@ export interface StackGraph {
   layer: Record<string, number>;
 }
 
-// 辯論是一輪一輪說的：一輪裡回應同一疊話的單位疊成一疊（一個回答切成的幾段、連著問的幾個問題、鋪陳和它的問題），
-// 圖上一輪對一輪只有一條線，不是每個單位一條。turnOf：單位在整場的第幾輪
 export function stackGraph(chain: Pick<Chain, 'ids' | 'edges'>, turnOf: (id: string) => number): StackGraph {
   const inside = new Set(chain.ids);
   const edges = chain.edges.filter((e) => inside.has(e.from) && inside.has(e.to));

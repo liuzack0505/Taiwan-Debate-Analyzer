@@ -1,7 +1,3 @@
-// 發佈：把一筆做完的分析整理成公開網站用的資料包（rule/publish.ts），存到 examples/<id>.json，
-// 並記在 examples/index.json（最新的在前面）。examples 資料夾在啟動網站的資料夾裡，EXAMPLES_DIR 可以換地方。
-// 檔案都是先寫暫存檔再 rename（writeJson）：寫到一半失敗，舊檔不變；索引最後才寫，所以索引只列寫完整的資料包。
-// examples/collections.json 是公開網站的分區（data/collections.json 只留發佈了的分析、沒有發佈分析的分區不列），發佈、取消發佈和改分區時都重寫。
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm } from 'node:fs/promises';
@@ -20,7 +16,7 @@ export interface IndexEntry {
   candidates: string[];
   duration: number;
   publishedAt: string;
-  hash: string; // 發佈時資料包內容的雜湊：之後分析改了就和現在算出來的不一樣
+  hash: string;
 }
 export type PublishState = { state: 'none' } | { state: 'current' | 'changed'; publishedAt: string };
 
@@ -45,7 +41,7 @@ export async function readIndex(): Promise<IndexEntry[]> {
   try {
     raw = await readFile(path.join(examplesDir(), 'index.json'), 'utf8');
   } catch {
-    return []; // 還沒有發佈過
+    return [];
   }
   try {
     const list = JSON.parse(raw);
@@ -55,7 +51,6 @@ export async function readIndex(): Promise<IndexEntry[]> {
   }
 }
 
-// 這一筆現在的資料包（分析要做完才行）
 export async function bundleOf(id: string): Promise<Bundle> {
   const got = analysedRun(await runs.getRun(id));
   if (!got) throw new runs.RunError('分析還沒做完，不能發佈', 409);
@@ -75,7 +70,6 @@ export async function publishState(id: string): Promise<PublishState> {
   }
 }
 
-// 公開網站的分區：照本機的順序和名字，只留發佈了的分析，沒有發佈分析的分區不列。還沒發佈過、也沒有這個檔案就不寫
 async function writePublicCollections(index: IndexEntry[]): Promise<void> {
   const dir = examplesDir();
   const file = path.join(dir, 'collections.json');
@@ -88,7 +82,7 @@ async function writePublicCollections(index: IndexEntry[]): Promise<void> {
   await deps.write(file, list);
 }
 
-// 分區改了：重寫公開網站的分區（和發佈排在同一個佇列，讀到的索引是最新的）
+// 和發佈排在同一個佇列，讀到的索引是最新的
 export const syncPublicCollections = (): Promise<void> => serial(async () => writePublicCollections(await readIndex()));
 
 export function publish(id: string): Promise<IndexEntry> {

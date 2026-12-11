@@ -14,7 +14,6 @@ export const GET: RequestHandler = () =>
     units: { model: canSplit() ? splitModel() : null },
     exchanges: { model: canExchange() ? exchangeModel() : null },
     model: isMock() ? null : jevModel(),
-    // 設定頁存的值：每次都重新讀
     lowConfidence: settingNum('LOW_CONFIDENCE') / 100,
     contextBefore: settingNum('CONTEXT_BEFORE'),
     minUnitChars: settingNum('MIN_UNIT_CHARS'),

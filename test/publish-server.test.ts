@@ -1,4 +1,3 @@
-// 發佈：POST/GET/DELETE /api/runs/:id/publish 和 examples 資料夾（資料包、索引、重新發佈、取消、換地方）
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -70,12 +69,12 @@ test('status codes: bad id 400, unknown run 404, analysis not done 409', async (
   const id = await newRun('沒分析', { analyse: false });
   assert.equal((await api('POST', `/api/runs/${id}/publish`)).status, 409);
   assert.equal((await api('GET', `/api/runs/${id}/publish`)).body.state, 'none');
-  assert.equal(existsSync(path.join(examples, 'index.json')), false); // 失敗不會留下任何檔案
+  assert.equal(existsSync(path.join(examples, 'index.json')), false);
 });
 
 test('publish writes the bundle and the index; the bundle has the public fields and nothing private', async () => {
   const id = await newRun('新港市長候選人');
-  assert.equal((await api('GET', `/api/runs/${id}/publish`)).body.state, 'none'); // 還沒有索引檔也行
+  assert.equal((await api('GET', `/api/runs/${id}/publish`)).body.state, 'none');
   const r = await api('POST', `/api/runs/${id}/publish`);
   assert.equal(r.status, 200);
   assert.equal(r.body.state, 'current');
@@ -86,7 +85,6 @@ test('publish writes the bundle and the index; the bundle has the public fields 
   assert.equal(b.candidates.length, 3);
   assert.ok(b.sentences.length > 20);
   assert.ok(Object.keys(b.labels).length > 10);
-  // 分析有交鋒：段落、連線和討論點也在裡面；沒有判斷和反應
   assert.deepEqual(Object.keys(b).sort(), [
     'candidates',
     'duration',
@@ -163,7 +161,7 @@ test('a category correction makes the copy "changed"; publishing again replaces 
   assert.equal(st.body.publishedAt, first.publishedAt);
   await new Promise((r) => setTimeout(r, 20));
   await api('POST', `/api/runs/${id}/publish`);
-  assert.equal(bundleFile(id).labels[sid].function, to); // 手動修正過的類別
+  assert.equal(bundleFile(id).labels[sid].function, to);
   const again = indexFile().find((e: { id: string }) => e.id === id);
   assert.equal(again.publishedAt, first.publishedAt);
   assert.notEqual(again.hash, first.hash);
@@ -174,7 +172,7 @@ test('a category correction makes the copy "changed"; publishing again replaces 
   assert.equal(existsSync(path.join(examples, `${id}.json`)), false);
   assert.ok(!indexFile().some((e: { id: string }) => e.id === id));
   assert.equal((await api('GET', `/api/runs/${id}/publish`)).body.state, 'none');
-  assert.equal((await api('DELETE', `/api/runs/${id}/publish`)).status, 200); // 沒發佈過也沒關係
+  assert.equal((await api('DELETE', `/api/runs/${id}/publish`)).status, 200);
 });
 
 test('the policy summary is in the bundle when it exists', async () => {

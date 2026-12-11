@@ -1,7 +1,3 @@
-// 分區：使用者把分析分成幾區（例如 2026地方選舉、2026公投），首頁一次只看一區。
-// 分區只是一份清單 data/collections.json（照使用者排的順序，每一區記它有哪些分析的編號）；分析的資料夾都在 data/runs/，不會搬動，
-// 所以分析進行中也能改名、刪除、移動。一筆分析最多在一區；不在任何一區的就是「未歸類」（不記在檔案裡，不能改名、不能刪）。
-// 每次改了都重寫公開網站用的 examples/collections.json（publish-store.ts），不用重新發佈。
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -17,7 +13,7 @@ export async function readCollections(): Promise<Collection[]> {
   try {
     raw = await readFile(file(), 'utf8');
   } catch {
-    return []; // 還沒有分區
+    return [];
   }
   try {
     const list = JSON.parse(raw);
@@ -28,7 +24,7 @@ export async function readCollections(): Promise<Collection[]> {
   }
 }
 
-// 改分區排隊做（每次都是讀了再寫）；寫完再更新公開網站的分區
+// 改分區排隊做（每次都是讀了再寫）
 let queue: Promise<unknown> = Promise.resolve();
 function change(fn: (list: Collection[]) => Collection[] | null): Promise<Collection[]> {
   const next = queue
@@ -36,7 +32,7 @@ function change(fn: (list: Collection[]) => Collection[] | null): Promise<Collec
     .then(async () => {
       const cur = await readCollections();
       const out = fn(cur);
-      if (!out) return cur; // 沒有改
+      if (!out) return cur;
       await runs.writeJson(file(), out);
       return out;
     });
@@ -54,7 +50,6 @@ const find = (list: Collection[], id: unknown): Collection => {
   return s;
 };
 
-// 名字：去掉前後空白後不能是空的、最多 20 個字、不能和別的分區同名、不能叫「未歸類」
 export function checkName(name: unknown, list: Collection[], self?: string): string {
   if (typeof name !== 'string' || !name.trim()) throw new runs.RunError('分區的名字不能是空的');
   const n = name.trim();
@@ -64,7 +59,6 @@ export function checkName(name: unknown, list: Collection[], self?: string): str
   return n;
 }
 
-// 新的分區放在最後
 export function createCollection(name: unknown): Promise<Collection[]> {
   return change((list) => [...list, { id: `s${randomUUID().slice(0, 8)}`, name: checkName(name, list), runs: [] }]);
 }
@@ -77,7 +71,6 @@ export function renameCollection(id: string, name: unknown): Promise<Collection[
   });
 }
 
-// 刪掉分區：它的分析回到未歸類（分析本身不刪）
 export function deleteCollection(id: string): Promise<Collection[]> {
   return change((list) => {
     find(list, id);
@@ -85,7 +78,6 @@ export function deleteCollection(id: string): Promise<Collection[]> {
   });
 }
 
-// 新的順序：每一個分區剛好一次
 export function orderCollections(ids: unknown): Promise<Collection[]> {
   return change((list) => {
     if (
@@ -99,7 +91,6 @@ export function orderCollections(ids: unknown): Promise<Collection[]> {
   });
 }
 
-// 把一筆分析移到某一區；collection 是 null 就是移到未歸類
 export async function moveRun(runId: string, collection: unknown): Promise<Collection[]> {
   if (!(await runs.runExists(runId))) throw new runs.RunError('找不到這次分析', 404);
   return change((list) => {
@@ -113,7 +104,6 @@ export async function moveRun(runId: string, collection: unknown): Promise<Colle
   });
 }
 
-// 刪除分析時從分區拿掉
 export function dropRun(runId: string): Promise<Collection[]> {
   return change((list) =>
     list.some((s) => s.runs.includes(runId))

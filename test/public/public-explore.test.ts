@@ -1,5 +1,3 @@
-// 公開的探索頁：和本機網站同一個探索頁元件，資料從資料包來；唯讀（沒有「這不是回應」、判斷不是選單）、
-// 返回連結回統計頁、找不到這筆、不送任何請求
 import { flushSync, mount, unmount } from 'svelte';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { fixtureBundleExchanges } from '../helpers/examples.ts';
@@ -62,7 +60,6 @@ test('the chain mode is read-only: the graph from the links of the bundle, no co
   const rows = all('[data-chain-row]');
   expect(rows.map((r) => r.dataset.chainRow)).toEqual(['p1', 'p2']);
   expect(q('[data-mode="chains"]').textContent).toBe('討論點');
-  // 第一個討論點選了：畫布是它的圖（和 app 同一個元件，從資料包的 links 算）
   expect(q('#explore').dataset.section).toBe('graph');
   expect(q('#chain-name').textContent).toBe('改善通勤的做法');
   expect(q('#ex-graph').dataset.point).toBe('p1');
@@ -70,7 +67,6 @@ test('the chain mode is read-only: the graph from the links of the bundle, no co
   click('[data-chain-row="p2"]');
   expect(q('#chain-name').textContent).toBe('捷運的經費');
   expect(all('[data-point-unit]').map((r) => r.dataset.pointUnit)).toEqual(['s7', 's8', 's9']);
-  // 方塊上的按鈕：到逐字稿的那個單位
   click('[data-locate="s8"]');
   expect(q('#explore').dataset.section).toBe('article');
   expect(q('.u[data-unit="s8"]').classList.contains('focus')).toBe(true);
@@ -79,7 +75,6 @@ test('the chain mode is read-only: the graph from the links of the bundle, no co
       '[data-unlink], [data-restore], select, #chain-edit-hint, #chain-undo, .edit-mark, [data-point-picker], #chain-body a',
     ).length,
   ).toBe(0);
-  // 沒有任何回答判斷
   expect(q('[data-verdict-key], .vd-sum, .vd-ico, .vd-chip, #verdict-legend')).toBeNull();
 });
 

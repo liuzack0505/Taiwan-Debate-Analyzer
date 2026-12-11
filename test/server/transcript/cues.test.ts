@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { cuesFromChars, toTraditional } from '#lib/server/transcript/cues.ts';
 
-// 把「文字（含標點）」做成 chars：每個字 0.1 秒，從 t0 開始
 function charsOf(text: string, t0 = 0) {
   const out: { ch: string; start: number; end: number; mark: string }[] = [];
   let t = t0;
@@ -30,7 +29,6 @@ test('cuesFromChars cuts after every punctuation mark and keeps the mark in the 
     cues.map((c) => c.text),
     ['獨裁和阿爸的經營底下，', '不僅弊病叢生，', '也是弊案不斷。'],
   );
-  // 每個 cue 的時間取自它自己的字：第一個 cue 有 10 個字
   assert.ok(Math.abs(cues[0].start - 0) < 1e-9 && Math.abs(cues[0].end - 1.0) < 1e-9);
   assert.ok(Math.abs(cues[1].start - 1.0) < 1e-9 && Math.abs(cues[1].end - 1.6) < 1e-9);
   assert.ok(Math.abs(cues[2].start - 1.6) < 1e-9 && Math.abs(cues[2].end - 2.2) < 1e-9);
@@ -60,7 +58,6 @@ test('a cue that spans a chunk boundary without a mark is closed at the boundary
   );
   assert.ok(Math.abs(cues[0].end - 0.6) < 1e-9, 'first cue ends at its own last character');
   assert.equal(cues[1].start, 120);
-  // 沒有 breaks 時同一段文字是一個 cue（跨過兩塊）
   assert.equal(cuesFromChars(chars).length, 1);
 });
 

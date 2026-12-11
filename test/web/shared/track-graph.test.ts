@@ -1,4 +1,3 @@
-// 討論點的圖：回應鏈的層、疊成一疊、排成一層一層、方塊之間的線
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { exchangeView, pointChains } from '#lib/rule/exchanges.ts';
@@ -20,7 +19,6 @@ const re = (...to: string[]): UnitLink => ({ replies: to.map((unit) => ({ unit, 
 const viewOf = (units: Sentence[], m: Record<string, UnitLink>) => exchangeView(units, new Map(Object.entries(m)));
 
 test('a point without the response of a candidate; a lead-in is above its attack', () => {
-  // 媒體問 s0；c1 的回應 s1 不在這個討論點；c2 的 s2 在。另外：鋪陳 s3、攻擊 s4、回應 s5
   const units = [
     u(0, 'other', '請問午餐和機場？'),
     u(1, 'c1', '機場的回答'),
@@ -61,7 +59,7 @@ test('graph layout: a unit is one layer below the units above it; two children a
     { w: 100, gapX: 20, gapY: 50, minH: 40 },
   );
   assert.deepEqual(Object.fromEntries(g.boxes), {
-    a: { x: 60, y: 0, w: 100, h: 60 }, // 在兩個回應的正中間
+    a: { x: 60, y: 0, w: 100, h: 60 },
     b: { x: 0, y: 110, w: 100, h: 40 }, // 還沒量到高度：minH
     c: { x: 120, y: 110, w: 100, h: 90 },
   });
@@ -88,7 +86,6 @@ test('graph layout: a unit with two parents is below the middle of them; one uni
     ],
   );
   assert.deepEqual(g.size, { w: 220, h: 130 });
-  // 鋪陳接在它的單位上面：一直線
   const line = layoutGraph(
     {
       ids: ['x', 'y', 'z'],
@@ -147,7 +144,6 @@ test('graph layout: boxes of one layer never overlap, also with crossing links',
 test('graph path: from the middle of the bottom of the upper box to the middle of the top of the lower box', () => {
   const near = graphPath({ x: 0, y: 0, w: 100, h: 40 }, { x: 200, y: 100, w: 100, h: 40 });
   assert.equal(near.d, 'M 50 40 C 50 70, 250 70, 250 100');
-  // 上下相隔不到兩個 tagUp：標記在線的中點
   assert.equal(near.mid.y, 70);
   assert.ok(Math.abs(near.mid.x - 150) < 0.01, `x ${near.mid.x}`);
   assert.match(
@@ -173,12 +169,10 @@ test('graph path: on a tall line the tag is on the curve a fixed distance above 
     else hi = m;
   }
   assert.ok(Math.abs(40 + 200 * (1.5 * lo * (1 - lo) + lo ** 3) - 208) < 0.01, 'the tag is a point of the curve');
-  // tagUp 可以改；剛好兩個 tagUp 高的線還是中點
   assert.equal(graphPath(a, b, 10).mid.y, 230);
   assert.ok(graphPath(a, b, 10).mid.x > tall.mid.x);
   assert.equal(graphPath(a, b, 100).mid.y, 140);
   assert.equal(graphPath(a, b, 150).mid.y, 140);
-  // 直的線：x 不變
   assert.equal(graphPath(a, { ...b, x: 0 }).mid.x, 50);
 });
 
@@ -193,7 +187,6 @@ const su = (from: string, to: string) => ({ from, to, kind: 'setup' as const, sp
 const turns = (m: Record<string, number>) => (id: string) => m[id];
 
 test('stack graph: units of one turn that reply to the same units are one stack; the lines between two stacks are one edge with every link', () => {
-  // q（第 0 輪）；a1、a2（第 1 輪）都回應 q；f（第 2 輪）回應 a1；b（第 3 輪）回應 f 和 q
   const edges = [rp('q', 'a1', [[0, 3]]), rp('q', 'a2'), rp('a1', 'f'), rp('f', 'b'), rp('q', 'b', [[3, 6]])];
   const g = stackGraph({ ids: ['q', 'a1', 'a2', 'f', 'b'], edges }, turns({ q: 0, a1: 1, a2: 1, f: 2, b: 3 }));
   assert.deepEqual(g.stacks, [
@@ -222,7 +215,6 @@ test('stack graph: units of one turn that reply to the same units are one stack;
 });
 
 test('stack graph: units of one turn that reply to different units of one stack are one stack; units that reply to different stacks, and units of different turns, are separate stacks', () => {
-  // q1、q2 一疊，p 是另一輪。a、b 同一輪：a 回應 q1，b 回應 q1 和 q2（都是同一疊）；e 同一輪但回應 p；c 在後面一輪也回應 q1；d 和 c 同一輪、沒有回應任何單位
   const g = stackGraph(
     {
       ids: ['p', 'q1', 'q2', 'a', 'b', 'e', 'c', 'd'],
@@ -246,7 +238,6 @@ test('stack graph: units of one turn that reply to different units of one stack 
 });
 
 test('stack graph: a lead-in is in the stack of its unit when both are in one turn, with no line; a lead-in of another turn keeps its dashed line', () => {
-  // 同一輪：l 為 q 鋪陳，r 回應 q
   const same = stackGraph({ ids: ['l', 'q', 'r'], edges: [rp('q', 'r'), su('l', 'q')] }, turns({ l: 0, q: 0, r: 1 }));
   assert.deepEqual(same.stacks, [
     { id: 'l', ids: ['l', 'q'] },
@@ -254,7 +245,6 @@ test('stack graph: a lead-in is in the stack of its unit when both are in one tu
   ]);
   assert.deepEqual(same.edges, [{ from: 'l', to: 'r', kind: 'reply', via: false, links: [rp('q', 'r')] }]);
   assert.deepEqual(same.layer, { l: 0, r: 1 });
-  // l 回應了 x，所以和 q 不是一疊：鋪陳的線留著
   const apart = stackGraph(
     { ids: ['x', 'l', 'q', 'r'], edges: [rp('x', 'l'), rp('q', 'r'), su('l', 'q')] },
     turns({ x: 0, l: 1, q: 1, r: 2 }),
@@ -275,7 +265,6 @@ test('stack graph: a lead-in is in the stack of its unit when both are in one tu
 });
 
 test('stack graph: a joined edge is a reply edge when one of its links is a reply, and indirect only when all its links are', () => {
-  // a1、a2 一疊（都回應 q）；b1、b2 一疊（都回應 a1）；a2 也為 b1 鋪陳：a 疊到 b 疊的線有回應也有鋪陳
   const mixed = stackGraph(
     {
       ids: ['q', 'a1', 'a2', 'b1', 'b2'],
@@ -301,7 +290,6 @@ test('stack graph: a joined edge is a reply edge when one of its links is a repl
 });
 
 test('stack graph: a top stack is one layer above its nearest lower stack; edges to units outside the chain do not count', () => {
-  // q → a → f → b；late（最上層）只接到 b：放在 b 的上一層，不是第 0 層
   const g = stackGraph(
     {
       ids: ['q', 'a', 'f', 'late', 'b'],
@@ -334,7 +322,6 @@ test('layoutGraph：沒有線連在一起的幾群各排各的，由上到下放
     new Map([['a', 300]]),
     { w: 100, gapX: 20, gapY: 50, minH: 40 },
   );
-  // 第二群在第一群下面，不是旁邊：很高的 a 不會把 x 到 y 的線拉長
   assert.equal(g.boxes.get('x')!.y, g.boxes.get('b')!.y + 40 + 50);
   assert.equal(g.boxes.get('y')!.y - (g.boxes.get('x')!.y + 40), 50);
   assert.equal(g.boxes.get('x')!.x, 0);
@@ -354,11 +341,10 @@ test('layoutGraph、graphPath：跨過一層的線在中間那一層有自己的
   const a = g.boxes.get('a')!;
   assert.equal(route[0].y, a.y);
   assert.equal(route[0].h, 40);
-  assert.ok(route[0].x < a.x || route[0].x > a.x + a.w); // 在 a 的旁邊
+  assert.ok(route[0].x < a.x || route[0].x > a.x + a.w);
   assert.equal(g.routes.has('q>a'), false);
   const p = graphPath(g.boxes.get('q')!, g.boxes.get('b')!, 32, { floor: g.floor.get('q'), mids: route });
   assert.ok(p.d.includes(`L ${route[0].x} ${route[0].y + route[0].h}`));
-  // floor：比同一層矮的方塊，線先直直往下
   assert.match(
     graphPath({ x: 0, y: 0, w: 100, h: 40 }, { x: 200, y: 150, w: 100, h: 40 }, 32, { floor: 100 }).d,
     /^M 50 40 L 50 100 C /,

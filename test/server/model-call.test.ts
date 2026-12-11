@@ -1,4 +1,3 @@
-// model-call.ts：假模型的接口、問了再檢查（答案不對就把它和原因送回去重問）、花費加總、什麼時候送請求
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'vitest';
 import {
@@ -50,14 +49,12 @@ test('a bad answer is sent back with the reasons; the last value is kept; costs 
   assert.equal(r.value, 2, 'the last answer that gave a value');
   assert.deepEqual(r.errors, ['ok 要是 true']);
   assert.ok(Math.abs(r.cost - 0.003) < 1e-9);
-  // 第二個請求：原本的問題、模型的錯答案、哪裡不對
   const second = f.calls[1].messages;
   assert.equal(second.length, 3);
   assert.equal(second[1].role, 'assistant');
   assert.equal(textOf(second[1]), '不是 json');
   assert.ok(textOf(second[2]).startsWith(FIX_PROMPT));
   assert.match(textOf(second[2]), /不是 JSON/);
-  // 第三個請求：只帶上一個錯答案，不是越疊越長
   assert.equal(f.calls[2].messages.length, 3);
   assert.equal(textOf(f.calls[2].messages[1]), '{"ok":false,"n":2}');
 });

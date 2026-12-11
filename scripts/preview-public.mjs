@@ -1,6 +1,3 @@
-// npm run preview:public：用一個很小的靜態伺服器在本機看建好的公開網站（build-public/）。
-// 和一般的靜態主機一樣：網址對到檔案、資料夾回 index.html、找不到回 404.html（狀態 404）。
-// PORT 換連接埠（預設 4173），PUBLIC_OUT 是建置的資料夾，PUBLIC_BASE 要和建置時用的一樣（網址子路徑）
 import { createServer } from 'node:http';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';

@@ -3,11 +3,6 @@
   import RepliedUnits from '../../../shared/components/RepliedUnits.svelte';
   import TrackGraph from '../../../shared/components/TrackGraph.svelte';
 
-  // 第 4 步的「討論點」分頁：左邊是全部討論線的清單，右邊是選了的那一條：標題，和它的圖（TrackGraph）：
-  // 一個方塊是一個單位（講者、時間、全文），一條線是一個回應；點一條線，被回應的那幾句在上面的方塊裡標出來。
-  // 點了圖上的一個方塊或一條線，左邊那一欄換成「回應的是」：它回應的單位（全文，被回應的那幾句標出來，放不下就在這一欄裡捲）；取消選擇就換回清單。
-  // 這個分頁是唯讀的（線、討論線、標題都不能改）。資料在 analysis；時間按鈕只回報 onSeek，
-  // 有 onRedo 才顯示「只重做交鋒分析」（busy 時不能按）
   let {
     analysis,
     onSeek,
@@ -15,9 +10,7 @@
     busy = false,
   }: { analysis: AnalysisView; onSeek: (t: number) => void; onRedo?: () => void; busy?: boolean } = $props();
   let picked = $state('');
-  // 從別條線的「回頭提」按鈕跳過來時，要標出來的單位
   let focus = $state<string | null>(null);
-  // 換討論點時，圖的開頭如果已經捲出畫面上面：捲回這個討論點的開頭
   let detail = $state<HTMLElement | null>(null);
   const pick = (id: string) => {
     picked = id;
@@ -38,7 +31,7 @@
   let at = $derived(chains.findIndex((c) => c.id === current));
   let chain = $derived(at >= 0 ? chains[at] : null);
 
-  // 「回應的是」：圖告訴這裡選了的方塊（或線）回應哪些單位；清單藏起來（不拿掉，捲到哪裡才會留著）
+  // 清單藏起來（不拿掉，捲到哪裡才會留著）
   let replied = $state<{ id: string; spans: [number, number][] }[]>([]);
   let shownReplied = $derived(replied.filter((r) => byId.has(r.id)));
   // 窄的視窗（清單在圖的上面）不換
@@ -98,7 +91,6 @@
   /* 這一欄的高度固定（視窗扣掉頁首）：換成「回應的是」再換回來，高度都不變 */
   .pt-list { position: sticky; top: 68px; box-sizing: border-box; height: calc(100vh - 84px); overflow-y: auto; padding: 8px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
   .pt-list ol { list-style: none; margin: 0; padding: 0; }
-  /* 「回應的是」：這一欄暫時不捲；清單藏著（留著它捲到的位置） */
   .pl-row { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 0; border-radius: 12px; background: transparent; color: var(--ink); font-size: var(--fs-s); text-align: left; cursor: pointer; }
   .pl-row:hover { background: color-mix(in srgb, var(--line) 70%, transparent); }
   .pl-row[aria-current='true'] { background: var(--accent-tint); font-weight: 600; }

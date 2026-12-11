@@ -1,5 +1,3 @@
-// 探索頁的相機（web/explore/states/explore-camera.svelte.ts）：沒被蓋住的空白、移到單位、跟隨、鍵盤焦點、全部顯示和縮放、小地圖、
-// 討論點的圖量好了才移過去。不用 DOM：量好的位置直接給，畫布換成記下視角的假 CameraIO
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { ExploreCamera, PANEL_COVER, type CameraIO } from '#lib/web/explore/states/explore-camera.svelte.ts';
 import { ExploreController, type ExploreIO } from '#lib/web/explore/states/explore-controller.svelte.ts';
@@ -29,7 +27,6 @@ const analysis = viewOf({
   points,
 });
 
-// 畫布 1400 × 900，小地圖 200 寬；文章欄 720 寬，每個單位隔 300
 const box = (i: number): Rect => ({ x: 20, y: 40 + i * 300, w: 500, h: 30 });
 const noIO: ExploreIO = {
   move: () => {},
@@ -51,7 +48,6 @@ beforeEach(() => {
   stops = 0;
   ctl = new ExploreController(() => analysis, noIO);
   cam = new ExploreCamera(ctl, {
-    // 動畫直接跳到終點
     animate: (to, ms) => (moves.push({ to, ms }), (cam.view = to)),
     stop: () => void stops++,
     overlays: () => overlays,
@@ -63,7 +59,6 @@ beforeEach(() => {
 });
 afterEach(() => ctl.dispose());
 
-/** 單位在畫面上的中間高度和左邊 */
 const onScreen = (r: Rect, v: View = cam.view) => ({ midY: (r.y + r.h / 2) * v.k + v.y, left: r.x * v.k + v.x });
 
 test('free space: the open panel covers the left of a wide window, the mini-map the right; a phone loses the sheet at the bottom', () => {
@@ -106,11 +101,11 @@ test('follow: no move before the first view, nor for a unit in view (unless alwa
   cam.follow('s6');
   expect(moves).toHaveLength(0);
   cam.start();
-  cam.follow('s1'); // 在最上面，看得到
+  cam.follow('s1');
   expect(moves).toHaveLength(0);
   cam.follow('s1', true);
   expect(moves).toHaveLength(1);
-  cam.follow('s6'); // 在下面，看不到
+  cam.follow('s6');
   expect(moves).toHaveLength(2);
   ctl.setMode('chains');
   cam.follow('s0', true);
@@ -125,7 +120,7 @@ test('keyboard focus: a unit in view does not move; a unit under the phone sheet
   expect([moves.length, ctl.follow]).toEqual([0, true]);
   cam.view = { ...cam.view, y: 0 };
   const k = cam.view.k;
-  cam.focusUnit('s3'); // 在抽屜下面
+  cam.focusUnit('s3');
   const { to } = moves.at(-1)!;
   expect([to.k, to.x]).toEqual([k, cam.view.x]);
   expect(onScreen(box(3), to).midY).toBeCloseTo(492 / 2);
@@ -154,14 +149,14 @@ test('the graph: the camera waits until the graph of the current point is measur
   cam.start();
   ctl.setMode('chains');
   cam.showPendingGraph();
-  expect(moves).toHaveLength(0); // 還沒量到圖
+  expect(moves).toHaveLength(0);
   const boxes = new Map([
     ['s1', { x: 0, y: 0, w: 300, h: 80 }],
     ['s2', { x: 0, y: 140, w: 300, h: 80 }],
   ]);
   cam.graph = { for: 'other', boxes, size: { w: 300, h: 220 } };
   cam.showPendingGraph();
-  expect(moves).toHaveLength(0); // 量到的是別的討論點
+  expect(moves).toHaveLength(0);
   cam.graph = { for: 'p1', boxes, size: { w: 300, h: 220 } };
   expect(cam.graphAt).toEqual({ x: 720 + 320, y: box(1).y });
   expect(cam.boxOf('s2')).toEqual({ x: 1040, y: box(1).y + 140, w: 300, h: 80 });
@@ -170,7 +165,6 @@ test('the graph: the camera waits until the graph of the current point is measur
   expect(ctl.pending).toBeNull();
   cam.showPendingGraph();
   expect(moves).toHaveLength(1);
-  // 拖曳留在圖這一區：拖到很遠也拉回來
   const pulled = cam.bound({ ...cam.view, x: 99999 });
   expect(pulled.x).toBeLessThan(99999);
 });

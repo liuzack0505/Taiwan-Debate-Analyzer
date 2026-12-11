@@ -1,7 +1,6 @@
 <script lang="ts">
   import { STEP_IDS, STEP_LABEL } from '../util.ts';
 
-  // 首頁的五個步驟：只是說明（不是按鈕或連結，還沒有分析可以打開），所以是平的編號清單，沒有卡片、陰影或手指游標
   const NOTE: Record<string, string> = {
     source: '貼上網址、確認候選人，把影片轉成逐字稿。',
     speakers: '標出每一段是誰在說話，是申論、提問還是交叉詰問。',

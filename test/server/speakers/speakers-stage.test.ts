@@ -1,5 +1,3 @@
-// 講者這一步的動作（src/lib/server/speakers/speakers-stage.ts），直接呼叫、不開 HTTP 伺服器：
-// 檢查（範例、還沒有講者）、重新找的合併和花費、取消重新找（什麼都不存）、沒有 runId 的第一次建議
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';

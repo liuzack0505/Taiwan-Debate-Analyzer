@@ -1,4 +1,3 @@
-// 段落、回應的連線（討論線）、討論線的圖
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import {
@@ -88,7 +87,7 @@ test('setup: a lead-in points at a later unit of the same speaker and is in its 
       s4: { setup: 's3' },
     }),
   );
-  assert.deepEqual(['s0', 's1', 's2', 's3', 's4'].map(v.setupOf), ['s2', 's2', undefined, undefined, undefined]); // 別人的單位、前面的單位不算
+  assert.deepEqual(['s0', 's1', 's2', 's3', 's4'].map(v.setupOf), ['s2', 's2', undefined, undefined, undefined]);
   assert.deepEqual(v.tracks(), [['s0', 's1', 's2', 's3']]);
 });
 
@@ -235,7 +234,6 @@ test("the kind of each turn is the user's: neighbouring turns of one kind become
     { from: 8, to: 9, kind: 'question' },
   ]);
   assert.deepEqual(validateSections(sections, 10), sections);
-  // 畫面看到沒分類；分析時當成申論
   assert.equal(kindAt(sections, 2), null);
   assert.equal(sectionAt(sections, 2), 'statement');
   assert.equal(kindAt(sections, 5), 'cross');
@@ -355,7 +353,6 @@ test('tracks: a reply that goes back over a later turn of that speaker does not 
 
 test('points can overlap: a unit is in the graph of every point it is in; a unit whose reply targets are all outside the point gets an indirect line to its nearest ancestor inside it; references go to the first point that has the other unit', () => {
   n = 0;
-  // c1 問（s0），c2 答（s1），再一來一往（s2…s5；s5 回應 s4 和 s2）。媒體問（s6），c2 答（s7）
   const units = [
     u('c1', '兩件事？'),
     u('c2', '答。'),
@@ -403,7 +400,6 @@ test('points can overlap: a unit is in the graph of every point it is in; a unit
     ],
     layer: { s0: 0, s1: 1, s4: 2 },
     parent: { s1: 's0', s4: 's1' },
-    // 別的討論點裡的單位：在第一個有它的討論點（p1）
     refs: [
       { unit: 's1', other: 's2', point: 'p1', back: false },
       { unit: 's4', other: 's3', point: 'p1', back: true },
@@ -425,7 +421,6 @@ test('points can overlap: a unit is in the graph of every point it is in; a unit
 
 test('an indirect line goes to every nearest ancestor inside the point, and not past them', () => {
   n = 0;
-  // c1 的 s0、s1；c2 的 s2 回應 s0、s3 回應 s1；c1 的 s4 回應 s2 和 s3；c2 的 s5 回應 s4
   const units = [u('c1'), u('c1'), u('c2'), u('c2'), u('c1'), u('c2')];
   const v = exchangeView(
     units,

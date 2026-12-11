@@ -1,5 +1,3 @@
-// 2026 台北市長辯論（ETtoday 文字紀錄）的測試資料：整場辯論，包括主持人。
-// 人工切好的單位要剛好蓋住整個發言；角色標記只拿來當「這一輪在回應哪一輪」的標準答案
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { claudeUnits, debate as fixture, handUnits, tvbs } from './helpers/debate.ts';
@@ -32,7 +30,6 @@ test('each hand split covers its turn exactly once, in order, with no empty unit
     assert.equal(units.join(''), byRow.get(row)!.text, `turn ${row}`);
     assert.ok(units.every((u) => u.trim().length > 0));
   }
-  // 有面向的單一提問是一個單位；分開的幾問各自一個單位
   assert.equal(handUnits(52).length, 2); // 問候＋一個有好幾個面向的問題
   assert.equal(handUnits(55).length, 4); // 四個可以分開回答的問題
 });

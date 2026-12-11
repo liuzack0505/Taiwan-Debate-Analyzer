@@ -1,6 +1,3 @@
-// 政見摘要是伺服器上的背景工作（run 的第五個步驟）：由一次請求啟動，之後不依賴任何瀏覽器連線。
-// 一位候選人一位候選人做，每做完一位就存進 data/<uuid>/summary.json，所以取消、失敗或伺服器被停掉，已經做完的都還在。
-// 它只讀分析的結果（標記、類別、使用者手動改的類別），完全不改分析。
 import './env.ts';
 import { policyInputs } from '#lib/rule/policy.ts';
 import type { Run } from '#lib/definition/type/run.ts';
@@ -16,8 +13,6 @@ import { JobStopped, startJob } from './stage-jobs.ts';
 
 const progressOf = (done: number, total: number) => ({ phase: 'summary', done, total });
 
-// mode: 'restart' 每位候選人都重做（丟掉舊結果）；'continue' 只做還沒有結果（失敗或沒做到）的候選人
-
 export async function startSummary(runId: string, { mode = 'restart' }: { mode?: string } = {}): Promise<Run> {
   if (!['restart', 'continue'].includes(mode)) throw new runs.RunError("mode 必須是 'restart' 或 'continue'", 400);
   const got = analysedRun(await runs.getRun(runId));
@@ -31,7 +26,6 @@ export async function startSummary(runId: string, { mode = 'restart' }: { mode?:
       409,
     );
 
-  // 和網頁看到的一樣：從存好的檔案重建句子，再依標記、類別和使用者改過的類別選出每位候選人的政見句子
   const eff = effectiveLabels(got.analysis);
   const cands = candidateLabels(got.speakers.candidates);
   const perCandidate = policyInputs({
@@ -50,10 +44,9 @@ export async function startSummary(runId: string, { mode = 'restart' }: { mode?:
   const keptCost = mode === 'continue' ? (got.summary?.modelCost ?? 0) : 0;
 
   // 這一步開始時讀設定（設定頁存的值）：模型和同時做幾位候選人；做到一半改了設定也不換
-  const model = modelName(); // 和找候選人、講者模型同一個
+  const model = modelName();
   const concurrency = settingNum('SUMMARY_CONCURRENCY');
   const order = perCandidate.map((p) => p.id);
-  // 一位候選人的結果（換掉同一位候選人舊的）
   const withEntry =
     (entry: SummaryCandidate, cost: number) =>
     (cur: SummaryFile | null): SummaryFile => {
@@ -84,14 +77,11 @@ export async function startSummary(runId: string, { mode = 'restart' }: { mode?:
         return;
       const results = new Map(keep.map((c) => [c.id, c]));
       let done = keep.length;
-      // 候選人同時做（最多 concurrency 位）：每位是獨立的一次請求，完成一位就存一位。
-      // 一位失敗記在結果裡、其他位照做；取消或這一步被重設（JobStopped）：其他位也停
       const queue = perCandidate.filter((p) => !results.has(p.id));
       await pool(queue, { concurrency, signal: job.signal }, async (p, signal) => {
         let entry: SummaryCandidate;
         let cost = 0;
-        if (!p.inputs.length)
-          entry = { id: p.id, inputIds: [], directions: [] }; // 沒有政見句子：不送請求
+        if (!p.inputs.length) entry = { id: p.id, inputIds: [], directions: [] };
         else {
           try {
             const r = await summarizeCandidate({ label: labelOf.get(p.id) || p.id, inputs: p.inputs, signal, model });

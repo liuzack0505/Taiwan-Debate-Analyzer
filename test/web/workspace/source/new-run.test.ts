@@ -1,5 +1,3 @@
-// 新分析頁的表單：同一個網址不重找、換網址就丟掉找到的候選人、送出的候選人格式、
-// 開始轉錄的順序（先顯示轉錄中，讀好清單之後才標重做的那一筆，再換頁）
 import { beforeEach, expect, test, vi } from 'vitest';
 
 const goto = vi.fn(async () => {});

@@ -1,6 +1,3 @@
-// 講者模型：讀說話者辨識的每個說話段（時間、第幾段音訊、說話者編號、文字），加上候選人、主持人和影片說明，
-// 判斷每個說話段是誰（候選人、主持人或其他人）和它是哪一種段落（申論、提問、交叉詰問）。
-// 答案不能用（不是已知的講者、少了編號）就當成不知道，交給使用者選。沒有金鑰或模擬模式不送任何請求。
 import '../env.ts';
 import { SECTION_KINDS, type SectionKind } from '#lib/rule/exchanges.ts';
 import { fmtTime, MOD, OTHER } from '#lib/rule/segment.ts';
@@ -11,11 +8,9 @@ import { askChecked, modelName, ModelCallError, modelsOn, type ChatMessage } fro
 import { splitConcurrency } from '../unit-split.ts';
 import { marksFromTurns, voiceTurns, type TurnName, type VoiceTurn } from './voices.ts';
 
-// 講者模型和找候選人、政見摘要是同一個模型：modelName()（OPENROUTER_MODEL，設定頁可以改）
-/** 一次請求的說話段數；前一批的最後幾段一起送，當作上下文 */
 export const TURN_BATCH = 40;
 export const TURN_CONTEXT = 5;
-/** 每個說話段最多送多少字（頭尾都留：交棒常在結尾、自我介紹在開頭） */
+/** 頭尾都留：交棒常在結尾、自我介紹在開頭 */
 export const TURN_TEXT_MAX = 300;
 
 export const canName = modelsOn;
@@ -66,7 +61,6 @@ cross：交叉詰問（候選人互相提問和回答，包括主持人在中間
   ];
 }
 
-// 模型的答案 → 每個編號的講者和種類；不認得的講者或種類當成 null。格式不對（不是陣列）就丟出原因
 export function validateNames(raw: unknown, numbers: number[], speakerIds: string[]): TurnName[] {
   const list = (raw as { turns?: unknown })?.turns;
   if (!Array.isArray(list)) throw new Error('沒有 turns 陣列');
@@ -88,9 +82,7 @@ const nothing = (k: number): TurnName[] => Array.from({ length: k }, () => ({ sp
 export interface NamedTurns {
   names: TurnName[];
   model: string | null;
-  /** 沒有答案的批次數 */
   failed: number;
-  /** 請求的花費合計（美元） */
   cost: number;
 }
 
@@ -134,7 +126,6 @@ export async function nameTurns({
     });
     let out: TurnName[] | null = null;
     try {
-      // 答案不能用就把它和原因送回去重問；還是不能用：這一批都不知道是誰
       const r = await askChecked({
         messages,
         check: (json) => ({ value: validateNames(json, numbers, ids), errors: [] }),
@@ -154,15 +145,12 @@ export async function nameTurns({
   return { names: results.flat(), model, failed, cost };
 }
 
-/** 建議的換人點，和每一輪開頭的段落種類（cue → 種類） */
 export interface TurnSuggestions {
   marks: Mark[];
   kinds: Map<number, SectionKind>;
-  /** 講者模型的花費（美元） */
   cost: number;
 }
 
-// 說話者辨識 → 說話段 → 講者模型給名字和種類 → 換人點。沒有說話段就沒有建議
 export async function suggestTurns({
   voices,
   cues,

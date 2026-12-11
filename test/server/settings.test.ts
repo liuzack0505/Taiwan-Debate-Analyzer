@@ -1,4 +1,3 @@
-// 設定：預設值、範圍、金鑰不外流、寫進 .env（保留其他行和註解，寫成功才生效）
 import assert from 'node:assert/strict';
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

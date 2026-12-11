@@ -6,8 +6,6 @@
   import type { Who } from '../../util.ts';
   import Badge from './Badge.svelte';
 
-  // 矩陣某一格的詳細內容：這一格的攻擊一次看一句，附上對方的回應。只依傳進來的資料畫，不呼叫 API；
-  // 時間按鈕只回報 onSeek，換上一句／下一句不會動影片；沒給 onSeek 時間就只是文字
   let {
     attacker = null,
     target = null,
@@ -30,7 +28,6 @@
   const L = (kind: string, key: string) => analysis.L(kind, key);
 
   let item = $derived(items[index]);
-  // 上一句／下一句停在兩端（探索頁的面板是一個圈）
   const go = (by: number) => {
     const i = stepIndex(index, by, items.length, 'stop');
     if (i !== index) onIndex(i);
@@ -41,7 +38,6 @@
     else return;
     e.preventDefault();
   };
-  // 回應的類別（任何類別都可能是回應），防禦再加上防禦方式：「防禦・否認」
   const how = (id: string) => {
     const fn = eff(id);
     const t = analysis.labels.get(id)?.defenseType;

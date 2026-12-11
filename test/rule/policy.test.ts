@@ -45,7 +45,6 @@ const labels = new Map<string, Label>([
   ['s4', label('acclaim', 'character')], // 人格：不送
   ['s5', label('acclaim', 'policy')], // 主持人：不是候選人
   ['s6', label('other', 'policy')],
-  // s7 沒有標記
 ]);
 
 test('policyInputs: own acclaim and defense sentences about policy, in transcript order', () => {
@@ -75,7 +74,6 @@ test('policyInputs: a manual category fix moves a sentence in or out', () => {
     r[0].inputs.map((i) => i.id),
     ['s0', 's3', 's6'],
   );
-  // 改成自我宣揚也要有政策主題：人格句子改類別還是不送
   const r2 = policyInputs({ sentences, labels, overrides: new Map([['s4', 'acclaim']]), candidates: cands });
   assert.ok(!r2[0].inputs.some((i) => i.id === 's4'));
 });
@@ -109,7 +107,7 @@ test('staleCandidates: unchanged, added, removed, reordered, and no summary', ()
 
 test('staleCandidates: a candidate without a result or with an error is not stale, and an irrelevant fix changes nothing', () => {
   const s = summary({ c1: ['s0'], c2: [] }, { c2: { error: '失敗' } });
-  assert.deepEqual(staleCandidates(s, current({ c1: ['s0'], c2: ['s5'], c3: ['s7'] })), []); // c2 失敗、c3 沒有摘要
-  const r = policyInputs({ sentences, labels, overrides: new Map([['s4', 'defense']]), candidates: cands }); // 人格句子改類別：送出的句子不變
+  assert.deepEqual(staleCandidates(s, current({ c1: ['s0'], c2: ['s5'], c3: ['s7'] })), []);
+  const r = policyInputs({ sentences, labels, overrides: new Map([['s4', 'defense']]), candidates: cands });
   assert.deepEqual(staleCandidates(summary({ c1: ['s0', 's1'], c2: ['s2'] }), r), []);
 });

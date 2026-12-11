@@ -1,8 +1,6 @@
 <script lang="ts">
   import type { Rect, Size, View } from '../../shared/utils/camera.ts';
 
-  // 小地圖：整個畫布縮小（寬和高各自縮放，長長的逐字稿也放得下）。段落是細條（講者顏色），段落種類是底色，
-  // 選了的鏈或主張的單位有記號，框是目前看得到的地方；點或拖曳就把畫布移到那裡
   let {
     world,
     vp,
@@ -19,14 +17,13 @@
     paras: { rect: Rect; color: string }[];
     bands: { y: number; h: number; kind: string; label: string }[];
     marks: Rect[];
-    /** 影片正在播的單位 */
     playing?: Rect | null;
-    /** 畫布上的一點（世界座標）移到視窗中間 */
     onJump: (p: { x: number; y: number }) => void;
   } = $props();
 
   const W = 132;
   let H = $derived(Math.max(160, Math.min(380, vp.h * 0.45)));
+  // 寬和高各自縮放，長長的逐字稿也放得下
   let sx = $derived(W / Math.max(1, world.w));
   let sy = $derived(H / Math.max(1, world.h));
   let frame = $derived({

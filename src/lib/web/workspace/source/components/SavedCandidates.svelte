@@ -5,13 +5,10 @@
   import { nextNumber, validNumber } from '#lib/rule/candidates.ts';
   const app = getApp();
 
-  // 一筆已經存好的分析，第 1 步的「候選人」卡片：和新分析頁一樣的列（號次圓圈、姓名、號次、刪除），加入候選人、再找一次。
-  // 轉錄做完就能改（和講者與段落是同一份資料、同一種儲存，有分析時先確認）；轉錄進行中和範例資料只能看，欄位停用、沒有任何控制項
   let editable = $derived(app.assignment.canEdit);
   let draft = $state<{ name: string; number: string | number } | null>(null);
   let draftName = $state<HTMLInputElement>();
 
-  // 姓名或號次改好（離開欄位或按 Enter）就存；姓名清空就還原
   function commit(id: string, e: Event) {
     const row = (e.currentTarget as HTMLElement).closest('.pre-row') as HTMLElement;
     const name = (row.querySelector('.pre-name') as HTMLInputElement).value.trim().slice(0, 40);

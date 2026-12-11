@@ -38,7 +38,6 @@ const transcript = { cues: sample.cues };
 const speakers = speakersFile({ candidates, speakers: truth });
 const file = (id: string, name: string) => path.join(runs.runsDir(), id, name);
 
-// 一筆切分完成、可以分析的分析
 async function readyRun() {
   const { id } = await runs.createRun({ source: { kind: 'sample' } });
   await runs.completeStage(id, 'transcript', transcript);
@@ -78,9 +77,9 @@ test('a complete analysis is saved as done with every candidate sentence labelle
   const g = await waitFor(id, done, 'done');
   assert.equal(g.analysis.complete, true);
   const raw = g.analysis as unknown as Record<string, unknown>;
-  assert.deepEqual([raw.units, raw.ends, raw.candidates], [undefined, undefined, undefined]); // 沒有程式讀的欄位不存
+  assert.deepEqual([raw.units, raw.ends, raw.candidates], [undefined, undefined, undefined]);
   assert.equal(g.analysis.labels.length, total);
-  assert.equal(g.run.stages.analysis.progress, undefined); // 結束後進度被清掉
+  assert.equal(g.run.stages.analysis.progress, undefined);
   assert.ok(!isAnalyzing(id));
 });
 
@@ -96,12 +95,12 @@ test('cancel keeps the labels of finished batches; continue classifies only the 
   assert.ok(kept >= 10 && kept < total, `部分結果 ${kept} / ${total}`);
 
   const run = await startAnalysis(id, { mode: 'continue' });
-  assert.equal(run.stages.analysis.progress!.done, kept); // 從已標記的句數接著做，不是從 0
+  assert.equal(run.stages.analysis.progress!.done, kept);
   const fin = await waitFor(id, done, 'done after continue');
   assert.equal(fin.analysis.complete, true);
   assert.equal(fin.analysis.labels.length, total);
   const before = new Map(g.analysis.labels);
-  for (const [sid, l] of fin.analysis.labels) if (before.has(sid)) assert.deepEqual(l, before.get(sid)); // 先前的標記沒被改
+  for (const [sid, l] of fin.analysis.labels) if (before.has(sid)) assert.deepEqual(l, before.get(sid));
 });
 
 test('restart discards the partial labels and classifies everything again', async () => {
@@ -118,7 +117,7 @@ test('restart discards the partial labels and classifies everything again', asyn
 
 test('continue is refused without partial labels, or when the sentences changed', async () => {
   const id = await readyRun();
-  await assert.rejects(startAnalysis(id, { mode: 'continue' }), { status: 409 }); // 還沒有任何結果
+  await assert.rejects(startAnalysis(id, { mode: 'continue' }), { status: 409 });
   await startAnalysis(id);
   await waitFor(id, (g) => g.analysis?.labels.length >= 10, 'first batch');
   cancelAnalysis(id);
@@ -126,7 +125,7 @@ test('continue is refused without partial labels, or when the sentences changed'
   const a = JSON.parse(readFileSync(file(id, 'analysis.json'), 'utf8'));
   writeFileSync(file(id, 'analysis.json'), JSON.stringify({ ...a, fingerprint: 'other' }));
   await assert.rejects(startAnalysis(id, { mode: 'continue' }), { status: 409, message: /無法接續/ });
-  assert.equal(full(await runs.getRun(id)).run.stages.analysis.status, 'failed'); // 被拒絕不會動到狀態
+  assert.equal(full(await runs.getRun(id)).run.stages.analysis.status, 'failed');
   const fin = await (async () => {
     await startAnalysis(id, { mode: 'restart' });
     return waitFor(id, done, 'done');
@@ -139,7 +138,7 @@ test('a second start while running is refused and the first keeps going', async 
   await startAnalysis(id);
   await assert.rejects(startAnalysis(id), { status: 409 });
   await assert.rejects(runs.setStage(id, 'analysis', { status: 'running' }), { status: 409 });
-  await assert.rejects(runs.setStage(id, 'speakers', { status: 'running' }), { status: 409 }); // 後面的步驟在跑，不能重新切分
+  await assert.rejects(runs.setStage(id, 'speakers', { status: 'running' }), { status: 409 });
   assert.equal((await waitFor(id, done, 'done')).analysis.labels.length, total);
 });
 
@@ -182,7 +181,6 @@ test('buildItems: each item carries the next 2 units as contextAfter in the same
 });
 
 test('buildItems: a stretch the user marked as skip is not classified, and marks derive the same items as the plain speakers', () => {
-  // truth 的講者轉成標記，再在候選人發言中間標一段略過
   const marks = marksFromSpeakers(truth);
   const plain = buildItems({
     transcript,
@@ -225,7 +223,6 @@ test('buildItems: a stretch the user marked as skip is not classified, and marks
 });
 
 test('the analysis uses the units of the unit step and refuses to start without them', async () => {
-  // 沒有切分單位：不能開始，訊息說要先做那一步
   const { id: bare } = await runs.createRun({ source: { kind: 'sample' } });
   await runs.completeStage(bare, 'transcript', transcript);
   await runs.completeStage(bare, 'speakers', speakers, { candidates });
@@ -233,11 +230,9 @@ test('the analysis uses the units of the unit step and refuses to start without 
     startAnalysis(bare),
     (e: Error & { status?: number }) => e.status === 409 && /切分單位/.test(e.message),
   );
-  // 舊紀錄：「切分單位」標成做完，但沒有 units.json：改回還沒做
   await runs.setStage(bare, 'units', { status: 'done' });
   await assert.rejects(startAnalysis(bare), /切分單位/);
   assert.equal(full(await runs.getRun(bare)).run.stages.units.status, 'pending');
-  // 每一輪一個單位：分析就用這個分組
   const { currentPlan } = await import('#lib/server/units-job.ts');
   const { turns } = currentPlan({ transcript, speakers }, null);
   const file = {

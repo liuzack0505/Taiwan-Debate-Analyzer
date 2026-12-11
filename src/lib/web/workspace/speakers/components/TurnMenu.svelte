@@ -4,7 +4,6 @@
   import type { Who } from '../../../util.ts';
   import { ROLE_NAME } from '#lib/rule/candidates.ts';
 
-  // 「換人」選單：選這一句開始的發言者（主持人、某位候選人、其他、略過）
   let {
     at,
     start,
@@ -14,8 +13,8 @@
     onClose,
   }: {
     at: { i: number; anchor: HTMLElement } | null;
-    start: number; // 這一句的開始時間
-    current: string; // 這一句目前的講者
+    start: number;
+    current: string;
     candidates: Who[];
     onChoose: (i: number, speaker: string) => void;
     onClose: () => void;
@@ -40,7 +39,6 @@
     });
   });
 
-  // 點選單外面（但不是點另一句的文字或第一段的標題）就關掉；Esc 也關掉
   function outside(e: MouseEvent) {
     if (!at) return;
     const t = e.target as HTMLElement;

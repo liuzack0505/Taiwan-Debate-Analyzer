@@ -16,7 +16,7 @@ interface YtLike {
   ): Promise<{ basic_info?: { title?: string; short_description?: string } }>;
 }
 
-// 影片標題與說明。失敗時回傳 null（不會讓講者切分失敗）
+// 失敗時回傳 null（不會讓講者切分失敗）
 export async function getVideoMeta(
   videoId: string,
   {

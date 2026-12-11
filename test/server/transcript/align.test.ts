@@ -40,7 +40,7 @@ test('a substituted character stays unmatched and its neighbours still line up',
 
 test('inserted and deleted characters shift the mapping without losing the rest', () => {
   const a = '獨裁和阿爸的經營底下不僅弊病叢生也是弊案不斷';
-  const b = '獨裁和惡霸的經營底下啊不僅弊病叢生也是弊案不斷哦'; // 阿爸→惡霸（替換）、多了「啊」「哦」
+  const b = '獨裁和惡霸的經營底下啊不僅弊病叢生也是弊案不斷哦';
   const map = alignChars(a, b);
   const ca = [...a];
   const cb = [...b];
@@ -61,22 +61,21 @@ function rng(seed: number) {
   };
 }
 
-// 用一份很長的亂數文字做出「另一份」：隨機替換、刪除、插入，中間再整段刪掉一塊、整段插入一塊（只有一邊有的文字）
 function mutate(n: number, seed: number) {
   const r = rng(seed);
   const ch = () => String.fromCharCode(0x4e00 + Math.floor(r() * 2500));
   const a = Array.from({ length: n }, ch);
   const b = [];
-  const truth = new Array(n).fill(-1); // a 的第 i 個字在 b 的位置（沒被刪、沒被替換才算）
+  const truth = new Array(n).fill(-1);
   for (let i = 0; i < n; i++) {
-    if (i === Math.floor(n / 3)) i += 1500; // 整段只有 a 有
+    if (i === Math.floor(n / 3)) i += 1500;
     if (i >= n) break;
-    if (i === Math.floor((n * 2) / 3)) for (let k = 0; k < 1000; k++) b.push(ch()); // 整段只有 b 有
+    if (i === Math.floor((n * 2) / 3)) for (let k = 0; k < 1000; k++) b.push(ch());
     const x = r();
-    if (x < 0.01) continue; // 刪除
-    if (x < 0.02) for (let k = 0, len = 1 + Math.floor(r() * 5); k < len; k++) b.push(ch()); // 插入一小段
+    if (x < 0.01) continue;
+    if (x < 0.02) for (let k = 0, len = 1 + Math.floor(r() * 5); k < len; k++) b.push(ch());
     if (x > 0.95) {
-      b.push(ch()); // 替換
+      b.push(ch());
       continue;
     }
     truth[i] = b.length;
@@ -95,7 +94,6 @@ test('a 24,000-character text against a damaged copy aligns correctly and fast',
   const known = truth.map((t, i) => [i, t]).filter(([, t]) => t >= 0);
   const right = known.filter(([i, t]) => map[i] === t).length;
   assert.ok(right / known.length > 0.97, `correct ${right} of ${known.length}`);
-  // 沒有對的字不該被硬配到別的地方太多
   const wrong = known.filter(([i, t]) => map[i] >= 0 && map[i] !== t).length;
   assert.ok(wrong / known.length < 0.005, `wrong ${wrong}`);
 });

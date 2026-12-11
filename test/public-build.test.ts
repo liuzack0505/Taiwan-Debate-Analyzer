@@ -1,4 +1,3 @@
-// 公開網站的建置：輸出的靜態檔案、每筆發佈的分析一頁、examples 的複本，而且沒有本機網站的 API 或程式碼
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -57,7 +56,6 @@ test('nothing of the local app is in the build: no API address, no server code, 
   }
 });
 
-// ---- npm run preview:public 的伺服器 ----
 test('the preview server serves pages like a static host: files, folders, the 404 page with status 404, and a base path', async () => {
   const { createPreview } = await import('../scripts/preview-public.mjs');
   const run = async (base: string, fn: (url: string) => Promise<void>) => {
@@ -81,7 +79,7 @@ test('the preview server serves pages like a static host: files, folders, the 40
     const missing = await fetch(`${u}/a/00000000-0000-4000-8000-000000000000/`);
     assert.equal(missing.status, 404);
     assert.match(await missing.text(), /<html/);
-    assert.equal((await fetch(`${u}/../../etc/passwd`)).status, 404); // 資料夾外面的檔案不給
+    assert.equal((await fetch(`${u}/../../etc/passwd`)).status, 404);
   });
   await run('/debate', async (u) => {
     assert.equal((await fetch(`${u}/debate/`)).status, 200);
@@ -89,7 +87,6 @@ test('the preview server serves pages like a static host: files, folders, the 40
   });
 });
 
-// ---- 沒有 examples 資料夾（或沒有任何發佈的分析）時也要建得起來，網站只顯示空的清單 ----
 test('the build works without an examples folder or without any analysis, and the list is empty', () => {
   const emptyDir = mkdtempSync(path.join(tmpdir(), 'debate-public-empty-'));
   for (const dir of [path.join(emptyDir, 'missing'), emptyDir]) {

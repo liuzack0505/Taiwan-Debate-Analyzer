@@ -1,4 +1,3 @@
-// 攻擊矩陣每一格的內容：時間順序、回應（被攻擊的人回應這句攻擊的單位，任何類別）、沒有回應、空的一格、手動改類別
 import { expect, test } from 'vitest';
 import { attackPairs, attacksOf } from '#lib/web/shared/utils/attacks.ts';
 import type { Label, Sentence } from '#lib/definition/type/unit.ts';
@@ -28,8 +27,7 @@ const lab = (id: string, fn: string, target = 'none'): [string, Label] => [
   },
 ];
 
-// c2 攻擊 c1 兩次（a2 比 a1 晚說但 id 在前，用來確認依時間排序）、攻擊非候選人一次；c1 回應 a1 兩次（一句防禦、一句反擊）、a2 沒有回應；
-// c3 也連到 a1（不是被攻擊的人，不算）；o1 連到 x1（對象不是候選人，沒有回應）
+// a2 比 a1 晚說但 id 在前，用來確認依時間排序
 const sentences = [
   s('a2', 0, 'c2', 20),
   s('a1', 1, 'c2', 10),
@@ -49,7 +47,6 @@ const labels = new Map([
   lab('n1', 'acclaim'),
 ]);
 const parents: Record<string, string> = { d1: 'a1', d2: 'a1', o1: 'x1', n1: 'a1' };
-// 回應一個單位的單位（app 給的是交鋒算的 repliesTo；這裡直接從上面的表做）
 const repliesFrom = (m: Record<string, string>) => (id: string) => Object.keys(m).filter((k) => m[k] === id);
 const base = { sentences, labels, repliesTo: repliesFrom(parents), eff: (id: string) => labels.get(id)?.function };
 
@@ -69,7 +66,7 @@ test('a pair without attacks gives nothing; other_actor is a target like a candi
   expect(attackPairs({ ...base, attacker: 'c1', target: 'c2' }).map((x) => x.attack.id)).toEqual(['d2']);
   const other = attackPairs({ ...base, attacker: 'c2', target: 'other_actor' });
   expect(other.map((x) => x.attack.id)).toEqual(['x1']);
-  expect(other[0].replies).toEqual([]); // o1 回應 x1，但對象不是候選人：沒有回應
+  expect(other[0].replies).toEqual([]);
 });
 
 test('a reply of any category counts, but only from the attacked candidate', () => {

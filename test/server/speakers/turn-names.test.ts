@@ -1,4 +1,3 @@
-// 講者模型：每個說話段的講者和段落種類。模型呼叫換成假的；沒有金鑰或模擬模式不送請求
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'vitest';
 import { DEFAULT_MODEL, modelName, ModelCallError, type ChatInput } from '#lib/server/model-call.ts';
@@ -119,7 +118,7 @@ test('every voice turn is asked once, in batches; a bad answer is asked again; a
   );
   assert.equal(out.failed, 1);
   assert.equal(calls.length, 3); // 第一批問了兩次（第一次不是 JSON），第二批一次（網路問題不重問）
-  const again = calls.find((m) => m.length > 2)!; // 重問時帶著錯的答案
+  const again = calls.find((m) => m.length > 2)!;
   assert.equal(again[2].role, 'assistant');
   assert.equal(textOf(again[2]), 'not json');
   assert.ok(Math.abs(out.cost - 0.002) < 1e-9);

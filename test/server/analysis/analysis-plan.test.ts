@@ -1,4 +1,3 @@
-// 開始分析之前的決定（planAnalysis）：純函式，不用假的 Jev、不用資料夾，每一種「模式 × 存好的狀態」直接測
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -13,7 +12,7 @@ const { buildItems, planAnalysis, UnitsNotDone } = await import('#lib/server/ana
 const { splitTurns } = await import('#lib/rule/turns.ts');
 const { speakerCues } = await import('#lib/rule/saved-run.ts');
 
-// 主持人 0、甲 1–3、乙 4–5；每句都夠長
+// 每句都夠長
 const cues = Array.from({ length: 6 }, (_, i) => ({
   start: i,
   end: i + 1,
@@ -30,7 +29,6 @@ const speakers = speakersFile({
 });
 const transcript = { cues } as never;
 const sc = speakerCues({ cues }, speakers);
-// 切分單位：每一輪都切好（甲 1–2 一個單位、3 一個；乙一個），字數 8
 const unitsFile = (all = true): UnitsFile => ({
   model: 'm',
   minUnitChars: 8,

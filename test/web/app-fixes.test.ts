@@ -1,5 +1,3 @@
-// AppState 的幾個錯誤（重構研究找到的）：探索頁不放略過的內容、換了一筆之後上一筆的講者建議不改畫面、
-// 分析做完時政見摘要跟著伺服器（伺服器作廢了就不再顯示）
 import { flushSync } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
 import { analysisFile } from '../helpers/saved-run.ts';
@@ -36,7 +34,6 @@ const stages = (over: Record<string, string> = {}) =>
       ...over,
     }).map(([k, v]) => [k, { status: v }]),
   );
-// cue 0–1 是略過的內容（主持人開場前），2–3 主持人，4–7 候選人
 const speakers = {
   candidates,
   marks: [
@@ -70,7 +67,7 @@ test('the explore page gets no skipped units, so skipped content is never shown 
     ['s0', 'trimmed'],
     ['s1', 'mod'],
     ['s2', 'c1'],
-  ]); // 分析用的單位照舊（編號是位置）
+  ]);
   expect(app.analysis.units.map((s) => [s.id, s.speaker])).toEqual([
     ['s1', 'mod'],
     ['s2', 'c1'],
@@ -101,7 +98,7 @@ test('a speaker suggestion still running for run A changes nothing after run B i
 
   const other = { ...speakers, marks: [{ cue: 6, speaker: 'c1' }] };
   await app.openRun('r2', fullRun('r2', { speakers: other, analysis: null }) as never);
-  expect([app.assignment.suggesting, app.busy]).toEqual([false, null]); // 換了一筆：不再顯示「講者與段落」進行中
+  expect([app.assignment.suggesting, app.busy]).toEqual([false, null]);
 
   answer({
     speakers: { marks: [{ cue: 1, speaker: 'c1' }], sections: null },
@@ -159,7 +156,7 @@ test('a run read while its transcription is still saving (the transcript file is
     }) as never,
   );
   flushSync();
-  expect(app.jobs.transcript.running).toBe(true); // 還在輪詢：做完時才會接著打開這筆
+  expect(app.jobs.transcript.running).toBe(true);
 });
 
 test('e: a run without a transcript opened after a run with marks shows none of the earlier speaker state', async () => {

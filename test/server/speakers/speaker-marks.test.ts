@@ -16,7 +16,6 @@ import {
   validateMarks,
 } from '#lib/server/speakers/speaker-marks.ts';
 
-// 目標影片說明裡的時間表（原樣）
 const DESC = `主持人：李進勇 主任委員
 0:13 中選會主任委員李進勇委員
 0:44 程序說明
@@ -45,8 +44,6 @@ const seg = (speaker: string, from: number, to: number, extra = {}) => ({
   reason: null,
   ...extra,
 });
-
-// ---- 候選人（自動找出來） ----
 
 test('stripHonorific removes titles from the end and the start but never leaves fewer than two characters', () => {
   assert.equal(stripHonorific('侯友宜先生'), '侯友宜');
@@ -84,7 +81,7 @@ test('validateCandidates keeps names that literally occur, in order, without tit
     { id: 'c2', number: null, name: '賴清德' },
     { id: 'c3', number: null, name: '柯文哲' },
   ]);
-  assert.equal(r.moderator, '李進勇'); // 主持人不算候選人
+  assert.equal(r.moderator, '李進勇');
 });
 
 test('validateCandidates uses a ballot number only when the text states it, caps the count and tolerates junk', () => {
@@ -144,13 +141,13 @@ test('identifyCandidates reads the title and description first and stops there w
     identifyCandidates({ meta: META, cues: cuesWithIntro, onProgress: (p) => stages.push(p.stage) }),
   );
   assert.equal(calls.length, 1);
-  assert.doesNotMatch(textOf(calls[0][1]), /逐字稿開頭/); // 第一層沒有逐字稿
+  assert.doesNotMatch(textOf(calls[0][1]), /逐字稿開頭/);
   assert.match(textOf(calls[0][1]), /2:35 侯友宜先生/);
   assert.equal(r.tier, 1);
   assert.deepEqual(
     r.candidates.map((c) => c.name),
     ['侯友宜', '賴清德', '柯文哲'],
-  ); // 蔡英文沒有出現在文字裡
+  );
   assert.equal(r.moderator, '李進勇');
   assert.deepEqual(stages, ['candidates']);
 });
@@ -174,7 +171,7 @@ test('identifyCandidates falls back to the transcript opening when the metadata 
   r = await usingModel(
     (m) => (calls.push(m), intro),
     () => identifyCandidates({ meta: null, cues: cuesWithIntro }),
-  ); // 貼上的逐字稿：沒有 meta，直接第二層
+  );
   assert.equal(calls.length, 1);
   assert.equal(r.tier, 2);
 });
@@ -209,8 +206,6 @@ test('identifyCandidates fails with a clear 502 when nothing names a candidate, 
   );
   assert.equal(n, 3);
 });
-
-// ---- identify（模型用假的） ----
 
 const cands = [
   { id: 'c1', number: 1, name: '侯友宜' },
@@ -265,8 +260,6 @@ test('chatFull: a missing key is a clear 503 error; 429 and 5xx are retried with
       v === undefined ? delete process.env[k] : (process.env[k] = v);
   }
 });
-
-// ---- 講者標記（marks）----
 
 const cueList = (n: number) =>
   Array.from({ length: n }, (_, i) => ({ start: i * 10, end: i * 10 + 10, text: `第${i}句` }));

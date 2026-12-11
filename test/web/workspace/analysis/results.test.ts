@@ -1,5 +1,3 @@
-// 分析的結果：讀進一份分析、改類別和細節（改回模型的不留）、0.5 秒後才存、清掉時排隊中的不送、
-// 只看候選人的單位判斷分類做完了沒有、只重做交鋒時拿掉連線和討論點
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { Results } from '#lib/web/workspace/analysis/states/results.svelte.ts';
 import type { Label } from '#lib/definition/type/unit.ts';
@@ -75,7 +73,7 @@ test('apply reads the units from the files, the labels, the fixes, the links and
 test('a fix back to the model is not kept; fixes are saved together after 0.5 s', async () => {
   results.apply(g);
   results.setOverride('s1', 'attack');
-  results.setOverride('s2', 'attack'); // 改回模型的
+  results.setOverride('s2', 'attack');
   results.setEdit('s1', { topic: 'character' });
   await vi.advanceTimersByTimeAsync(499);
   expect(puts).toEqual([]);

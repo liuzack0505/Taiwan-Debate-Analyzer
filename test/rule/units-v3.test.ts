@@ -3,7 +3,6 @@ import { test } from 'vitest';
 import type { Sentence } from '#lib/definition/type/unit.ts';
 import { buildSentences, CURRENT_UNITS, MIN_UNIT_CHARS } from '#lib/rule/segment.ts';
 
-// texts：每個 cue 的文字；speakers：每個 cue 的講者（預設都是 c1）
 const build = (texts: string[], speakers: string[] = texts.map(() => 'c1')) =>
   buildSentences(
     texts.map((text, i) => ({ text, start: i, end: i + 1 })),

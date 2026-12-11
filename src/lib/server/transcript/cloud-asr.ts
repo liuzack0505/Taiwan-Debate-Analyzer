@@ -1,5 +1,3 @@
-// 雲端語音辨識（OpenRouter 的 /audio/transcriptions）：把音訊切成約 2 分鐘的段落（切在安靜的地方），
-// 每段送去辨識，拿回帶標點的文字和每個字的時間。這個檔案同時有純函式（切段、切 wav、關鍵字清單），方便測試。
 import { pool } from '../pool.ts';
 import { settingText } from '../settings.ts';
 import { spawn } from 'node:child_process';
@@ -13,12 +11,9 @@ export interface Span {
   end: number;
 }
 
-export const CHUNK_TARGET = 120; // 預設的每段目標長度（秒，設定頁的「音訊切段長度」）；端點每個請求有 60 秒的處理上限，2 分鐘的音訊實測 2–4 秒
-export const CHUNK_WINDOW = 20; // 在目標前後各 20 秒內找安靜的地方切
+export const CHUNK_TARGET = 120; // 端點每個請求有 60 秒的處理上限，2 分鐘的音訊實測 2–4 秒
+export const CHUNK_WINDOW = 20;
 
-// ---- 切段 ----
-
-// ffmpeg silencedetect 的輸出（stderr）→ [{ start, end }]。只留有頭有尾的靜音
 export function parseSilences(log: unknown): Span[] {
   const out: Span[] = [];
   let start: number | null = null;
@@ -34,7 +29,6 @@ export function parseSilences(log: unknown): Span[] {
   return out;
 }
 
-// 每個切點選在目標長度附近的靜音中央（±window 秒內最接近的），沒有就切在目標長度。回傳 [{ start, end }]，涵蓋 0..total
 export function planChunks(
   silences: Span[],
   total: number,
@@ -59,9 +53,7 @@ export function planChunks(
   return chunks;
 }
 
-// ---- wav ----
-
-// 找 wav 的 fmt 和 data 區塊（ffmpeg 寫的檔頭不一定剛好 44 位元組）
+// ffmpeg 寫的檔頭不一定剛好 44 位元組
 export interface WavInfo {
   channels: number;
   sampleRate: number;
@@ -95,7 +87,6 @@ export function parseWav(buf: Buffer): WavInfo {
   throw new Error('wav 缺少 data 區塊');
 }
 
-// 從 wav 切出 [startSec, endSec) 一段，重新包成新的 wav
 export function wavSlice(buf: Buffer, startSec: number, endSec: number): Buffer {
   const info = parseWav(buf);
   const frame = (info.channels * info.bits) / 8;
@@ -124,8 +115,6 @@ export const wavSeconds = (buf: Buffer): number => {
   return i.dataLength / (i.sampleRate * ((i.channels * i.bits) / 8));
 };
 
-// ---- ffmpeg ----
-
 interface RunOpts {
   signal?: AbortSignal;
 }
@@ -145,24 +134,20 @@ function runFfmpeg(args: string[], { signal }: RunOpts = {}): Promise<string> {
   });
 }
 
-// 任何音訊檔 → 16 kHz 單聲道 16-bit wav（每分鐘約 1.9 MB，寫在暫存資料夾）
 export const toWav = (source: string, wavFile: string, opts?: RunOpts): Promise<string> =>
   runFfmpeg(
     ['-loglevel', 'error', '-y', '-i', source, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wavFile],
     opts,
   );
 
-// 找安靜的地方（−35 dB 以下、至少 0.4 秒）
 export async function detectSilences(wavFile: string, opts?: RunOpts): Promise<Span[]> {
   const log = await runFfmpeg(['-i', wavFile, '-af', 'silencedetect=noise=-35dB:d=0.4', '-f', 'null', '-'], opts);
   return parseSilences(log);
 }
 
-// ---- 請求 ----
-
-export const MARKS = '，。？！、；：'; // 辨識結果裡的標點（全形）；強標點是句子結尾
+export const MARKS = '，。？！、；：';
 export const STRONG_MARKS = '。？！';
-export const MAX_HINTS = 30; // 預設：關鍵字清單最多幾個（設定頁的「關鍵字上限」）（實測 200 個可以、500 個會被拒絕，太多不相干的詞反而會聽錯）
+export const MAX_HINTS = 30; // 實測 200 個可以、500 個會被拒絕，太多不相干的詞反而會聽錯
 
 export class CloudAsrError extends Error {
   status: number;
@@ -176,9 +161,8 @@ export const transcribeModel = (): string => settingText('TRANSCRIBE_MODEL');
 const audioEndpoint = () =>
   process.env.OPENROUTER_AUDIO_ENDPOINT || 'https://openrouter.ai/api/v1/audio/transcriptions';
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-const retryBase = () => Number(process.env.CLOUD_ASR_RETRY_MS || 2000); // 重試等待的基準（毫秒）；只給測試用
+const retryBase = () => Number(process.env.CLOUD_ASR_RETRY_MS || 2000); // 只給測試用
 
-// 候選人和主持人的名字 → 關鍵字清單（去空白、去重、最多 MAX_HINTS 個，只放名字）
 export function buildKeywordHints({
   candidates = [],
   moderator = null,
@@ -196,14 +180,12 @@ export function buildKeywordHints({
   return out.slice(0, max);
 }
 
-// 一個 wav 段落 → { text, words, segments, cost, seconds }。每一段都要求說話者辨識（segments 帶 speaker）。
-// 429 / 5xx / 連線失敗會重試（等 2、4、8、16 秒）；被拒絕（400）時先不帶說話者辨識再送一次，再不行就連關鍵字清單也不帶
 export interface AsrWord {
   word?: string;
   start: number;
   end: number;
 }
-/** 說話者辨識的一段：時間是這一段音訊裡的秒數，speaker 只在這一段音訊裡有意義 */
+/** speaker 只在這一段音訊裡有意義 */
 export interface AsrSegment {
   start: number;
   end: number;
@@ -220,7 +202,6 @@ export interface ChunkResult {
 export interface ChunkOptions {
   phrases?: string[];
   signal?: AbortSignal;
-  /** 轉錄開始時讀的模型：同一部影片的每一段都用同一個 */
   model?: string;
   fetchImpl?: typeof fetch;
   sleepImpl?: (ms: number) => Promise<unknown>;
@@ -297,7 +278,6 @@ export async function transcribeChunk(
   };
 }
 
-// 回應裡的 segments → 有說話者編號、有文字、時間合理的段；沒有說話者的段不要（服務沒做說話者辨識時就是空的）
 export function segmentsOf(raw: unknown): AsrSegment[] {
   if (!Array.isArray(raw)) return [];
   const out: AsrSegment[] = [];
@@ -317,9 +297,6 @@ export function segmentsOf(raw: unknown): AsrSegment[] {
   return out;
 }
 
-// 辨識結果（含標點的文字 + 每個詞的時間）→ [{ ch, start, end, mark }]：每個「內容字元」一筆，mark 是它後面的標點。
-// 詞可能是單一個中文字，也可能是「2024」「NCC」這種多字元的詞：多字元的詞把時間平均分給每個字元。
-// 字元數對不上時（不應該發生）依比例對應，並回報 mismatch。offset 是這一段在整部影片裡的起點（秒）
 export function charsFromResponse(
   text: unknown,
   words: AsrWord[],
@@ -357,7 +334,6 @@ export function charsFromResponse(
   };
 }
 
-// 整段音訊：依 chunks 切出每一段送去辨識（最多 concurrency 個同時，結果依時間順序接起來），回傳 { chars, breaks, cost }
 type ChunkLike = Pick<ChunkResult, 'text' | 'words'> & Partial<ChunkResult>;
 export interface AudioOptions {
   phrases?: string[];
@@ -382,7 +358,6 @@ export async function transcribeAudio(
     request = transcribeChunk,
   }: AudioOptions = {},
 ): Promise<{ chars: AsrChar[]; breaks: Set<number>; voices: VoiceSegment[]; cost: number }> {
-  // 一段失敗：其他段的請求也中止（不再花錢），等它們都停了才丟出這一段的錯誤
   let done = 0;
   let results: ChunkLike[];
   try {
@@ -406,8 +381,8 @@ export async function transcribeAudio(
     throw e;
   }
   const chars: AsrChar[] = [];
-  const breaks = new Set<number>(); // 每一段最後一個字的索引
-  const voices: VoiceSegment[] = []; // 說話者辨識：時間換成影片裡的秒數，記下是哪一段音訊
+  const breaks = new Set<number>();
+  const voices: VoiceSegment[] = [];
   let cost = 0;
   results.forEach((r, i) => {
     const { chars: part, mismatch } = charsFromResponse(r.text, r.words, chunks[i].start);

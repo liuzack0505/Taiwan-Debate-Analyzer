@@ -4,10 +4,6 @@
   import { api } from '../util.ts';
   const app = getApp();
 
-  // 設定頁（依設計稿的「設定」）：API 金鑰、模型、流程參數三區，最後一列寫還有幾項沒存。
-  // 有還沒存的變更（或存的時候出錯）時，這一列浮在視窗下面；沒有變更時只是頁面最後的一列，不佔畫面
-  // 金鑰：伺服器只回「有沒有設定」和最後 4 個字；欄位空著就保留存好的金鑰，打了新的才換。
-  // 存的時候伺服器寫進 .env、馬上生效（已經在跑的步驟用原本的值）
   interface Def {
     env: string;
     group: 'keys' | 'models' | 'pipeline' | 'advanced';
@@ -30,7 +26,7 @@
 
   let defs = $state<Def[]>([]);
   let saved = $state<Record<string, Value>>({});
-  let edits = $state<Record<string, string | number>>({}); // 改過但還沒存的值（金鑰：打的新金鑰）
+  let edits = $state<Record<string, string | number>>({});
   let shown = $state<Record<string, boolean>>({});
   let test = $state<Test | null>(null);
   let testing = $state(false);
@@ -53,7 +49,6 @@
   const group = (g: Def['group']) => defs.filter((d) => d.group === g);
   const current = (d: Def) => (d.env in edits ? edits[d.env] : saved[d.env]?.value);
   const keyName = (d: Def) => `${d.label.split('（')[0]} 金鑰`;
-  // 和存好的值不一樣的才算變更；金鑰是打了東西才算
   let changed = $derived(
     defs.filter((d) => {
       if (!(d.env in edits)) return false;
@@ -66,11 +61,8 @@
     error = '';
   };
   const step = (d: Def, by: number) => set(d, Math.min(d.max!, Math.max(d.min!, Number(current(d)) + by)));
-  // 儲存列要不要浮在視窗下面
   let floating = $derived(changed.length > 0 || Boolean(error));
-  // 金鑰以外的設定和預設值不一樣的（包括還沒存的改動）
   let notDefault = $derived(defs.filter((d) => d.kind !== 'key' && String(current(d)) !== String(d.default)));
-  // 全部恢復預設：金鑰以外的設定都改回預設值，打到一半的金鑰也清掉；和其他改動一樣要按「儲存設定」才會存
   function resetAll() {
     edits = Object.fromEntries(defs.filter((d) => d.kind !== 'key').map((d) => [d.env, d.default as string | number]));
     error = '';
@@ -111,7 +103,6 @@
 
   const time = (iso: string) =>
     new Date(iso).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
-  // 金鑰卡片右上角的狀態
   function chip(d: Def): { text: string; tone: 'ok' | 'warn' | 'bad' } {
     if (d.env === 'OPENROUTER_API_KEY' && test)
       return test.state === 'ok'
@@ -314,7 +305,6 @@
   .slider-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
   .slider-row input { width: 100%; margin: 14px 0 0; accent-color: var(--accent); }
   .slider-ends { display: flex; justify-content: space-between; font-size: var(--fs-2xs); color: var(--muted); }
-  /* 沒有變更：頁面最後的一列（平的，不浮）。有變更或出錯：浮在視窗下面 */
   .save-bar { position: static; }
   .save-row { padding: 12px 0; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; border-top: 1px solid var(--line); }
   .save-bar.floating { position: sticky; bottom: 0; z-index: 10; margin-top: -24px; padding-bottom: 20px; pointer-events: none; }
@@ -328,7 +318,6 @@
     .settings-toc { position: static; flex: 1 1 100%; flex-direction: row; flex-wrap: wrap; }
     .settings-toc a { padding: 8px 14px; font-size: var(--fs-m); }
   }
-  /* 手機：浮著的列只有一行（變更的名稱藏起來，數目還在），按鈕小一點 */
   @media (max-width: 640px) {
     .save-bar.floating { padding-bottom: 8px; }
     .save-row { flex-wrap: nowrap; gap: 8px; }

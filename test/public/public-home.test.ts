@@ -1,4 +1,3 @@
-// 公開首頁：標題、卡片（最新的在前）、數量、空的清單、讀不到清單
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
@@ -52,7 +51,7 @@ test('a card shows the thumbnail with the length, the title, the candidates and 
   expect(a.textContent).toContain('新港市長候選人電視政見發表會');
   expect(a.textContent).toContain('甲、乙');
   expect(a.textContent).toMatch(/2026\/10\/29 發布/);
-  expect(b.querySelector('img')).toBeNull(); // 沒有影片：中性的底圖
+  expect(b.querySelector('img')).toBeNull();
   expect(b.querySelector('.len')!.textContent).toBe('1:38:20');
 });
 

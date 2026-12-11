@@ -1,4 +1,3 @@
-// 切分單位這一步（背景工作）：只切還沒有單位的輪次、每切好一輪就存、進度、取消後接著做、已經都切好就不送請求、擋下不能開始的情況
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -21,7 +20,6 @@ const cands = [
   { id: 'c1', number: 1, name: '甲' },
   { id: 'c2', number: 2, name: '乙' },
 ];
-// 每一輪兩句、每句兩段：主持人 0–3、甲 4–7、乙 8–11、甲 12–15
 const cues = Array.from({ length: 16 }, (_, i) => ({
   start: i * 5,
   end: i * 5 + 5,
@@ -35,7 +33,7 @@ const marks = [
 
 let calls = 0;
 let wait = 0;
-let slowAfterFirst = false; // 第一個請求馬上回，其他的要等（取消用）
+let slowAfterFirst = false;
 const keep = { env: { ...process.env } };
 beforeEach(() => {
   calls = 0;
@@ -43,7 +41,6 @@ beforeEach(() => {
   slowAfterFirst = false;
   process.env.OPENROUTER_API_KEY = 'test';
   delete process.env.MOCK;
-  // 假的模型：整輪一個單位；wait 毫秒後才回（可以被取消）；每個請求花費 US$0.001
   restoreModel = fakeModel(async (messages, { signal }) => {
     calls++;
     const ms = slowAfterFirst ? (calls === 1 ? 0 : 500) : wait;
@@ -122,7 +119,6 @@ test('a cancel keeps the finished turns, and the next start splits only the othe
   const id = await newRun();
   slowAfterFirst = true;
   await startUnits(id);
-  // 等第一輪存好再取消
   for (let i = 0; i < 200 && !(full(await runs.getRun(id)).units?.turns?.length >= 1); i++)
     await new Promise((r) => setTimeout(r, 10));
   cancelUnits(id);
@@ -163,7 +159,7 @@ test('without keys or in mock mode every turn uses one unit per sentence and the
   const g = await settle(id);
   assert.equal(g.run.stages.units.status, 'done');
   assert.equal(calls, 0);
-  assert.deepEqual(g.units.turns[1].starts, [4, 6]); // 兩句
+  assert.deepEqual(g.units.turns[1].starts, [4, 6]);
   assert.ok(g.units.turns.every((u: { fallback: boolean }) => u.fallback));
 });
 

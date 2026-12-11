@@ -11,7 +11,6 @@ export default defineConfig({
     globalSetup: ['test/global-setup.ts'],
     testTimeout: 30000,
     projects: [
-      // 伺服器、規則與 API 的測試（Node）：test/server、test/rule 和 test/ 根目錄
       {
         extends: true,
         test: {
@@ -21,7 +20,7 @@ export default defineConfig({
           environment: 'node',
         },
       },
-      // 網頁的程式（test/web、test/public）：在 jsdom 裡跑，用瀏覽器版的 Svelte
+      // 在 jsdom 裡跑，用瀏覽器版的 Svelte
       {
         extends: true,
         resolve: { conditions: ['browser'] },

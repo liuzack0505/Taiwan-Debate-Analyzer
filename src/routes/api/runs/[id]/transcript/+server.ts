@@ -2,7 +2,6 @@ import type { RequestHandler } from './$types';
 import { badBody, readBody, respond } from '#lib/server/http.ts';
 import * as runs from '#lib/server/runs.ts';
 
-// 範例資料（和舊的貼上逐字稿）：逐字稿由瀏覽器給，存下來並把「抓逐字稿」標成完成
 export const PUT: RequestHandler = ({ params, request }) =>
   respond(async () => {
     const b = (await readBody(request)) || {};

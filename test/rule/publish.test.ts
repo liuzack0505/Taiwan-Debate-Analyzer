@@ -1,4 +1,3 @@
-// 公開網站的資料包：類別（含手動修正）、連結、只放公開頁面要顯示的欄位
 import { expect, test } from 'vitest';
 import { buildBundle, type Bundle } from '#lib/rule/publish.ts';
 import type { Candidate } from '#lib/definition/type/speaker.ts';
@@ -82,7 +81,7 @@ test('labels keep the plain fields; without the links of an analysis the bundle 
   expect(b.labels.s2).toMatchObject({ function: 'attack', target: 'c1' });
   expect(b.labels.s3).toMatchObject({ function: 'defense', defenseType: 'denial' });
   expect('links' in b).toBe(false);
-  expect(b.labels.s0).toBeUndefined(); // 主持人的句子沒有分類
+  expect(b.labels.s0).toBeUndefined();
 });
 
 test('a manual correction becomes the category of the bundle', () => {
@@ -98,7 +97,7 @@ test('corrected details become the topic, target and defense method of the bundl
   });
   expect(b.labels.s2).toMatchObject({ function: 'attack', target: 'c2', topic: 'character' });
   expect(b.labels.s3).toMatchObject({ defenseType: 'apology' });
-  expect(b.labels.s1.target).toBe('none'); // 沒改的句子不變
+  expect(b.labels.s1.target).toBe('none');
 });
 
 test('the summary keeps directions and ideas only; a candidate that failed is left out; no summary gives null', () => {
@@ -164,8 +163,7 @@ test('version 5 with links: the links of the units and the sections; no reaction
     target: 'none',
     defenseType: 'not_defense',
     sure: { function: { conf: 0.93 }, topic: { conf: 0.88 } },
-  }); // 沒有言語行為、上層、追問
-  // 沒有連線的和不在資料包裡的單位不放；指到不在資料包裡的單位（回應、鋪陳）也拿掉；被回應的那幾句留著
+  });
   expect(b.links).toEqual({
     s1: { asks: true },
     s2: { replies: [{ unit: 's1', spans: [[0, 2]] }] },
@@ -186,13 +184,11 @@ test('an analysis without links gives no links, reactions, sections, judgments o
     points: [{ id: 'p1', title: '捷運', units: ['s1', 's2'] }],
   });
   for (const k of ['links', 'reactions', 'sections', 'judgments', 'points']) expect(k in b).toBe(false);
-  // 找過連線、但一條都沒有：還是算分析過
   const none = buildBundle({ ...base, links: [['s1', {}]] });
   expect(none.links).toEqual({});
 });
 
 test('the sections of the bundle are positions in its units, not cue numbers', () => {
-  // 單位的 cue：0、5、9、14；段落用 cue 編號
   const units = sentences.map((u, i) => ({ ...u, cue: [0, 5, 9, 14][i] }));
   const b = buildBundle({
     ...base,
@@ -231,7 +227,7 @@ test('the bundle holds the discussion points as the analysis saved them; a point
       ],
     }).points,
   ).toEqual([{ id: 'p1', title: '有略過的', units: ['s1'] }]);
-  expect('points' in buildBundle({ ...base, links })).toBe(false); // 沒有整理過討論點
+  expect('points' in buildBundle({ ...base, links })).toBe(false);
   expect(buildBundle({ ...base, links, points: [] }).points).toEqual([]);
 });
 
@@ -254,6 +250,6 @@ test('the card data: the confidence only for the model value, a recheck mark, no
     labels: [lab('s3', 'attack', { recheck: { function: 'defense' } })],
     overrides: [['s3', 'other']],
   });
-  expect(changed.labels.s3.sure).toEqual({ topic: { conf: 0.88 } }); // 複查過、使用者又改了：類別沒有信心也沒有複查
-  expect(JSON.stringify(b)).not.toMatch(/"defense"|functionProbs|recheck"/); // 不放重選前的答案和機率
+  expect(changed.labels.s3.sure).toEqual({ topic: { conf: 0.88 } });
+  expect(JSON.stringify(b)).not.toMatch(/"defense"|functionProbs|recheck"/);
 });

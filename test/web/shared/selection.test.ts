@@ -1,4 +1,3 @@
-// 選擇的規則：一個圈、夾在範圍裡、兩端停住、主張的鍵、單位在哪些討論點、統計的矩陣選哪一格
 import { expect, test } from 'vitest';
 import {
   cellOrFirst,

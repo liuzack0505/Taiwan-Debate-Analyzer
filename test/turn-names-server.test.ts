@@ -1,4 +1,3 @@
-// 「重新建議」用講者模型：假的 OpenRouter 替每個說話段回答講者和種類。使用者標的換人點和選的種類留著；沒有說話者辨識就沒有建議
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -13,7 +12,6 @@ import type { VoiceSegment } from '#lib/definition/type/cue.ts';
 process.env.DATA_DIR = path.join(mkdtempSync(path.join(tmpdir(), 'debate-turn-names-')), 'data');
 const runs = await import('#lib/server/runs.ts');
 
-// 假的講者模型：依說話段的文字回答（「主持人」開頭是主持人，「賴」是 c2，「侯」是 c1，其他不知道）；種類都是 cross
 const requests: string[] = [];
 const fake = createServer((req, res) => {
   let body = '';
@@ -108,15 +106,12 @@ test('suggest asks the turn model: named turns become marks, the same speaker jo
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.ok(requests.includes('fake/turns'));
   const s = (await call('GET', `/api/runs/${id}`)).json.speakers;
-  // 10：c2（101 秒）；15 的 c2 併掉；25：c1；30：使用者標的 c1 留著（模型的主持人落在同一個 cue，不用）；35：不知道是誰
   assert.deepEqual(s.marks, [
     { cue: 10, speaker: 'c2', suggested: true },
     { cue: 25, speaker: 'c1', suggested: true },
     { cue: 30, speaker: 'c1' },
     { cue: 35, speaker: 'other', suggested: true, unknown: true },
   ]);
-  // 輪次：主持人 0–9、c2 10–24、c1 25–34（兩個 c1 標記是同一輪）、其他 35–39。
-  // 種類：c1 那一輪開頭在使用者選的申論裡，留著；其他輪次用建議的交叉詰問
   assert.deepEqual(s.sections, [
     { from: 0, to: 24, kind: 'cross' },
     { from: 25, to: 34, kind: 'statement' },
@@ -136,13 +131,11 @@ test('a run without voice segments gets no suggestions and no kinds, and nothing
 
 test('cancel stops the suggestions on the server and saves nothing; a closed page alone does not stop them', async () => {
   const voices = [v(0, 0, 99, '主持人：慢慢說，請賴清德先生回答。'), v(1, 101, 149, '賴：我覺得這個問題很重要。')];
-  // 按「取消」：伺服器停掉，什麼都不存
   const id = await runWith(voices, { marks: [{ cue: 30, speaker: 'c1' }] });
   const req = call('POST', `/api/runs/${id}/speakers/suggest`);
   await new Promise((r) => setTimeout(r, 300));
   assert.equal((await call('POST', `/api/runs/${id}/speakers/cancel`)).json.cancelled, true);
   assert.equal((await req).status, 409);
-  // 網頁關掉（請求斷了）但沒有按取消：伺服器做完，照樣存
   const id2 = await runWith(voices, { marks: [{ cue: 30, speaker: 'c1' }] });
   const ac = new AbortController();
   const gone = fetch(`${app.url}/api/runs/${id2}/speakers/suggest`, {

@@ -5,7 +5,6 @@
   const app = getApp();
 
   let { data } = $props();
-  // 在探索頁打開這一筆（不顯示頁首和步驟）
   $effect(() => {
     const { id, full } = data;
     untrack(() => app.openRun(id, full, { view: 'explore' }));

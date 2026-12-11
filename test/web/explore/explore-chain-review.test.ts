@@ -1,6 +1,3 @@
-// 探索頁的討論點（唯讀）：畫布上有兩區，一次只看得到一區：逐字稿，和選了的討論點的圖（和第 4 步一樣的圖）。
-// 面板是全部討論點的清單；方塊上的按鈕到逐字稿，在逐字稿點討論點裡的單位回到圖。沒有任何修改的控制項。
-// 用真的 app 狀態，fetch 換成假的
 import { flushSync, mount, unmount } from 'svelte';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import type { Label, Sentence, UnitLink } from '#lib/definition/type/unit.ts';
@@ -9,13 +6,9 @@ import { SECTION_LABELS } from '#lib/definition/label.ts';
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 const { AppState } = await import('#lib/web/app.svelte.ts');
 const { appContext } = await import('#lib/web/context.ts');
-// 這個檔案自己的 AppState（不改全域的那一個），用 context 給元件
 const app = new AppState();
 const { default: ExplorePage } = await import('#lib/web/explore/components/ExplorePage.svelte');
 
-// 林志明問（s0），陳美玲答兩句（s1、s2），林志明質疑第一句（s3），陳美玲再答（s4：回應 s3，也回應 s0，有兩個上層）。
-// s5 是林志明的攻擊，s6 回應它。s7 是沒有人回答的問題（一開始不在討論點裡）。
-// 討論點 p1：捷運的經費（s0…s4）；p2：誰說錯了（s5、s6）；p3：要不要道歉（s7）
 const texts = [
   '請問捷運的錢從哪裡來？',
   '中央會補助。',
@@ -136,20 +129,17 @@ const clickUnit = (id: string) => {
 
 test('the tab opens the graph of the first point; the panel lists all points and the transcript is hidden', () => {
   expect(q('[data-mode="chains"]').textContent).toBe('討論點');
-  // 第一個討論點選了：畫布看得到的是圖，逐字稿藏著（也點不到）
   expect([section(), point(), current()]).toEqual(['graph', 'p1', ['p1']]);
   expect(q('#ex-transcript').classList.contains('off')).toBe(true);
   expect(q('#ex-transcript').inert).toBe(true);
   expect(q('#ex-graph').classList.contains('off')).toBe(false);
   expect(q('#ex-graph').inert).toBe(false);
-  // 圖：一個單位一個方塊（全文），一個回應一條線；每個方塊有「在逐字稿看」的圖示按鈕
   expect(boxes()).toEqual(['s0', 's1', 's2', 's3', 's4']);
   expect(q('[data-point-unit="s0"] .tg-text').textContent).toBe('請問捷運的錢從哪裡來？');
   expect(all('#ex-graph .tg-hit').length).toBeGreaterThan(0);
   expect(all('[data-locate]').map((b) => b.dataset.locate)).toEqual(boxes());
   expect(q('[data-locate="s0"]').getAttribute('aria-label')).toBe('在逐字稿看');
   expect(q('[data-locate="s0"]').textContent!.trim()).toBe('');
-  // 面板：全部討論點的清單（第幾個、標題、幾段），最上面一列是標題；沒有 ‹ ›、第幾個、樹、交鋒表
   expect(all('[data-chain-row]').map((r) => r.dataset.chainRow)).toEqual(['p1', 'p2', 'p3']);
   expect(q('[data-chain-row="p1"] .tx').textContent).toBe('捷運的經費');
   expect(q('[data-chain-row="p1"]').textContent).toContain('5 段');
@@ -159,17 +149,14 @@ test('the tab opens the graph of the first point; the panel lists all points and
       '#chain-prev, #chain-next, #chain-count, #chain-scope, [data-tree-row], [data-chain-unit], #exchange-counts, .ep-exchanges',
     ),
   ).toBeNull();
-  // 逐字稿上沒有討論點的連線
   expect(all('.ex-lines .hit')).toHaveLength(0);
-  // 沒有任何回答判斷
   expect(q('[data-verdict-key], .vd-sum, .vd-ico, .vd-chip, #verdict-legend')).toBeNull();
 
   click('[data-chain-row="p2"]');
   expect([section(), point(), current()]).toEqual(['graph', 'p2', ['p2']]);
   expect(boxes()).toEqual(['s5', 's6']);
   expect(q('#chain-name').textContent).toBe('誰說錯了');
-  expect(all('[data-chain-row]')).toHaveLength(3); // 清單一直在
-  // 只有一個單位的討論點（沒有人回答的問題）
+  expect(all('[data-chain-row]')).toHaveLength(3);
   click('[data-chain-row="p3"]');
   expect(boxes()).toEqual(['s7']);
 });
@@ -177,7 +164,6 @@ test('the tab opens the graph of the first point; the panel lists all points and
 test('the button of a box goes to the unit in the transcript; a click on a unit of a point goes back to its box', () => {
   vi.useFakeTimers();
   click('[data-locate="s3"]');
-  // 逐字稿：那個單位是焦點，模式還是討論點，這個討論點的單位還標著；圖藏起來
   expect(section()).toBe('article');
   expect(q('[data-mode="chains"]').getAttribute('aria-selected')).toBe('true');
   expect(unit('s3').classList.contains('focus')).toBe(true);
@@ -186,10 +172,8 @@ test('the button of a box goes to the unit in the transcript; a click on a unit 
   expect(q('#ex-graph').inert).toBe(true);
   expect(q('#ex-transcript').classList.contains('off')).toBe(false);
   expect(current()).toEqual(['p1']);
-  // 沒有另外的「回到圖」的控制項
   expect(q('#back-to-graph, [data-back-graph]')).toBeNull();
 
-  // 點這個討論點裡的另一個單位：等一下之後回到圖，那個方塊標出來
   unit('s4').click();
   flushSync();
   expect(section()).toBe('article');
@@ -198,7 +182,6 @@ test('the button of a box goes to the unit in the transcript; a click on a unit 
   expect([section(), point()]).toEqual(['graph', 'p1']);
   expect(all('.tg-node.arrived').map((b) => b.dataset.pointUnit)).toEqual(['s4']);
 
-  // 別的討論點的單位：選那個討論點
   click('[data-locate="s0"]');
   clickUnit('s6');
   expect([section(), point(), current()]).toEqual(['graph', 'p2', ['p2']]);
@@ -213,7 +196,6 @@ test('a unit in no point is only focused; a double click does not go to the grap
   clickUnit('s6');
   expect([section(), point()]).toEqual(['article', 'p1']);
   expect(unit('s6').classList.contains('focus')).toBe(true);
-  // 連點兩下（從這一句播影片）：不移到圖
   unit('s2').click();
   unit('s2').click();
   unit('s2').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
@@ -237,7 +219,6 @@ test('Escape keeps the point; leaving the tab removes the graph and coming back 
 });
 
 test('a reference to another point selects it and marks the unit', () => {
-  // s6（p2）也回應 s3（p1 裡的話）：p2 的方塊有「回頭提：捷運的經費」
   app.results.links.set('s6', re('s5', 's3'));
   flushSync();
   click('[data-chain-row="p2"]');
@@ -284,24 +265,20 @@ test('a tap on a box (touch) shows the replied-to units in the panel until a tap
     flushSync();
   };
   const repliedIds = () => all('#explore-panel [data-replied-unit]').map((r) => r.dataset.repliedUnit);
-  // s3（林志明）回應 s1：手指離開之後還在
   touchTap(q('[data-point-unit="s3"]'));
   expect(repliedIds()).toEqual(['s1']);
   expect(q('#chain-list').hidden).toBe(true);
   expect(q('[data-point-unit="s3"]').classList.contains('picked')).toBe(true);
-  // 點畫布空白的地方：取消，清單回來
   q('.ex-viewport').click();
   flushSync();
   expect(repliedIds()).toEqual([]);
   expect(q('#chain-list').hidden).toBe(false);
-  // 面板收起來時點：不會自己展開；展開之後看得到「回應的是」
   click('#panel-fold');
   touchTap(q('[data-point-unit="s3"]'));
   expect(q('#panel-fold').getAttribute('aria-expanded')).toBe('false');
   expect(q('#chain-body')).toBeNull();
   click('#panel-fold');
   expect(repliedIds()).toEqual(['s1']);
-  // 方塊的按鈕到逐字稿：選了的也取消
   click('[data-locate="s3"]');
   expect(repliedIds()).toEqual([]);
   expect(q('.tg-node.picked')).toBeNull();

@@ -1,4 +1,3 @@
-// 新分析頁（/new?url=）：沒有可用的網址就回首頁；有就自己找一次候選人（同一個網址不重複找），不建立紀錄
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
@@ -9,7 +8,6 @@ vi.mock('$app/state', () => ({ page: pageState }));
 
 const { AppState } = await import('#lib/web/app.svelte.ts');
 const { appContext } = await import('#lib/web/context.ts');
-// 這個檔案自己的 AppState（不改全域的那一個），用 context 給元件
 const app = new AppState();
 const { default: NewPage } = await import('../../../../src/routes/new/+page.svelte');
 
@@ -60,7 +58,7 @@ test('a valid url starts the candidate search once by itself and makes no run', 
   expect(fetchSpy).toHaveBeenCalledTimes(1);
   expect(fetchSpy.mock.calls[0][0]).toBe('/api/candidates');
   expect(app.runId).toBeNull();
-  // 同一個網址再打開一次（開發時 effect 會跑兩次、重新整理）：結果還在就不重複找
+  // 開發時 effect 會跑兩次、重新整理：結果還在就不重複找
   unmount(comp!);
   comp = null;
   open(`?url=${encodeURIComponent(url)}`);
@@ -76,7 +74,7 @@ test('the candidate editor is there from the start, and stays (empty, with the r
       }),
   );
   open(`?url=${encodeURIComponent('https://www.youtube.com/watch?v=Uu0abOLw5bs')}`);
-  expect(app.newRun.pre).toEqual({ url: 'https://www.youtube.com/watch?v=Uu0abOLw5bs', rows: [], moderator: '' }); // 還在找：空的名單已經可以編輯
+  expect(app.newRun.pre).toEqual({ url: 'https://www.youtube.com/watch?v=Uu0abOLw5bs', rows: [], moderator: '' });
   await vi.waitFor(() => expect(app.newRun.finding).toBe(false));
   expect(app.newRun.pre?.rows).toEqual([]);
   expect(app.newRun.loadStatus).toContain('模型沒有回應');

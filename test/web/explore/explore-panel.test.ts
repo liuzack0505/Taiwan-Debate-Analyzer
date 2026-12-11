@@ -1,5 +1,3 @@
-// 探索頁的元件：文章（段落、標題、類別底線）；面板（四個模式的分頁、收起）和每個模式：回應鏈（一次一條、交鋒表）、結論（選候選人和方向、主張的依據）、
-// 發言組成（段落篩選）、攻擊（矩陣的一格、一次一句、回到表格）
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
 import { paragraphs } from '#lib/web/explore/utils/explore-layout.ts';
@@ -119,13 +117,12 @@ test('the panel has four tabs in order, marks the current one, reports a tab cha
   q('[data-mode="attacks"]').click();
   expect(onMode).toHaveBeenCalledWith('attacks');
   q('[data-mode="composition"]').click();
-  expect(onMode).toHaveBeenCalledTimes(1); // 已經選了的分頁不算
+  expect(onMode).toHaveBeenCalledTimes(1);
   expect(q('#body-probe').textContent).toBe('open');
   q('#panel-fold').click();
   flushSync();
   expect(q('#panel-fold').getAttribute('aria-expanded')).toBe('false');
   expect(q('#explore-panel').classList.contains('folded')).toBe(true);
-  // 手機的把手（鍵盤和讀螢幕的人用收起按鈕）：點一下切換，往下滑收起、往上滑展開
   const handle = q('#sheet-handle');
   expect(handle.getAttribute('aria-hidden')).toBe('true');
   const swipe = (dy: number) => {
@@ -138,7 +135,7 @@ test('the panel has four tabs in order, marks the current one, reports a tab cha
   swipe(80);
   expect(q('#panel-fold').getAttribute('aria-expanded')).toBe('false');
   swipe(80);
-  expect(q('#panel-fold').getAttribute('aria-expanded')).toBe('false'); // 已經收起來，往下滑還是收起
+  expect(q('#panel-fold').getAttribute('aria-expanded')).toBe('false');
   swipe(-80);
   expect(q('#panel-fold').getAttribute('aria-expanded')).toBe('true');
 });
@@ -153,11 +150,9 @@ const chainProps = { rows, analyzed: true, who, byId };
 test('the chain mode: the list of all points with the selected one marked, the title row with no arrows and no position; folded keeps the title', () => {
   const onSelect = vi.fn();
   put(ChainMode, { ...chainProps, selectedId: 'p1', onSelect });
-  // 最上面一列：「討論點」和選了的那個的標題；沒有 ‹ ›，沒有第幾個
   expect(q('#chain-title').textContent).toBe('討論點捷運的經費');
   expect(q('#chain-name').textContent).toBe('捷運的經費');
   expect(q('#chain-prev, #chain-next, #chain-count, #chain-scope')).toBeNull();
-  // 清單：第幾個、標題、幾段；選了的那個標出來；沒有樹、沒有交鋒表、沒有回答判斷
   expect(all('[data-chain-row]').map((x) => x.dataset.chainRow)).toEqual(['p1', 'p2']);
   expect(q('[data-chain-row="p1"]').textContent!.replace(/\s+/g, ' ').trim()).toBe('1 捷運的經費 2 段');
   expect(q('[data-chain-row="p1"]').getAttribute('aria-current')).toBe('true');
@@ -169,7 +164,6 @@ test('the chain mode: the list of all points with the selected one marked, the t
   ).toBeNull();
   q('[data-chain-row="p2"]').click();
   expect(onSelect).toHaveBeenLastCalledWith('p2');
-  // 已經選了的也可以再點（回到圖的最上面）
   q('[data-chain-row="p1"]').click();
   expect(onSelect).toHaveBeenLastCalledWith('p1');
   unmount(c!);
@@ -187,7 +181,6 @@ test('the chain mode shows the replied-to units in place of the list while the p
   expect(all('[data-replied-unit]').map((x) => x.dataset.repliedUnit)).toEqual(['s3']);
   expect(q('[data-replied-unit="s3"] .name').textContent).toBe('陳美玲');
   expect(q('[data-replied-unit="s3"] mark').textContent).toBe('請問');
-  // 清單只是藏起來（捲到哪裡會留著）
   expect(q('#chain-list').hidden).toBe(true);
   expect(all('[data-chain-row]')).toHaveLength(2);
   unmount(c!);
@@ -228,7 +221,6 @@ const summary: SummaryFile = {
 test('the conclusion mode: switch the candidate and the direction, click an idea; a selected idea lists its units with steps and cancel', () => {
   const onIdea = vi.fn();
   const fns = { onStep: vi.fn(), onUnit: vi.fn(), onCancel: vi.fn() };
-  // 候選人和方向在控制器裡：面板讀它（getter 讓 props 跟著變），‹ › 回報給它
   const ctl = new ExploreController(() => viewOf({ units, summary, who }), {
     move() {},
     seek: () => false,
@@ -266,14 +258,14 @@ test('the conclusion mode: switch the candidate and the direction, click an idea
   expect(dirNow()).toBe('財政');
   expect(all('[data-idea]').map((b) => b.dataset.idea)).toEqual(['c1|1|0', 'c1|1|1']);
   expect(q('[data-idea="c1|1|0"]').textContent).toContain('1 句');
-  q('#idea-dir-next').click(); // 一個圈：最後一個方向的下一個是第一個
+  q('#idea-dir-next').click();
   flushSync();
   expect(dirNow()).toBe('交通');
-  q('#idea-cand-prev').click(); // 第一位的上一位是最後一位
+  q('#idea-cand-prev').click();
   flushSync();
   expect(candNow()).toBe('c2');
   expect(dirNow()).toBe('教育');
-  expect(q('#idea-dir-next')).toBeNull(); // 只有一個方向，沒有可以換的
+  expect(q('#idea-dir-next')).toBeNull();
   q('#idea-cand-next').click();
   flushSync();
   expect(candNow()).toBe('c1');
@@ -367,7 +359,7 @@ test('the attack mode: the matrix; a cell shows one attack at a time with its re
   expect(q('#attack-count').textContent).toBe('1 / 2');
   expect(q('#attack-current').dataset.attack).toBe('s2');
   expect(all('[data-attack-unit]').map((x) => x.dataset.attackUnit)).toEqual(['s2', 's3']);
-  q('#attack-prev').click(); // 一個圈：第一句的上一句是最後一句
+  q('#attack-prev').click();
   expect(fns.onIndex).toHaveBeenLastCalledWith(1);
   q('#attack-next').click();
   expect(fns.onIndex).toHaveBeenLastCalledWith(1);

@@ -7,7 +7,6 @@
   import { RUN_DRAG } from '#lib/rule/collections.ts';
   const app = getApp();
 
-  // 一次分析的卡片：點了打開；拖到左邊的分區名字上就移到那一區；右上角的刪除按鈕先在卡片裡問一次（不用瀏覽器的對話框），確定了才刪
   let { run }: { run: RunSummary } = $props();
 
   const when = (t?: string) =>
@@ -22,7 +21,7 @@
       : run.source?.title || run.source?.url || KIND_LABEL[run.source?.kind] || '分析',
   );
   let thumb = $derived(run.source?.videoId ? `https://i.ytimg.com/vi/${run.source.videoId}/hqdefault.jpg` : '');
-  let broken = $state(false); // 縮圖載不進來：改用中性的底圖
+  let broken = $state(false);
   let running = $derived(Object.values(run.stages ?? {}).some((s) => (s as { status?: string })?.status === 'running'));
 
   let asking = $state(false);

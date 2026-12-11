@@ -1,5 +1,3 @@
-// 回應的階段（模擬模式）：用 2026 台北市長辯論的交叉詰問和媒體提問跑一次完整的分析，
-// 看連線、討論線和回答的判斷都存了，取消後接續不重做，判斷都有依據，連線和討論線不能改
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -35,7 +33,6 @@ const candidates = [
   { id: 'c2', number: 2, name: '蔣萬安' },
 ];
 const sid = (s: string) => (s === '沈伯洋' ? 'c1' : s === '蔣萬安' ? 'c2' : 'mod');
-// 每一輪切成像雲端辨識的 cue（每個標點後面切）
 const cues: { start: number; end: number; text: string }[] = [];
 const speakerOf: string[] = [];
 const rowOf: number[] = [];
@@ -52,7 +49,6 @@ for (const t of fixture.turns) {
   }
   turnRanges.at(-1)!.to = cues.length - 1;
 }
-// 段落：使用者會一輪一輪分類；這裡用文字紀錄的段落當成使用者的選擇
 const sectionsOfFixture = sectionsFromTurns(
   turnRanges,
   fixture.turns.map((t) => t.section),
@@ -87,17 +83,13 @@ test('a media question and the cross-examination: links and points are saved, an
   const built = buildItems({ transcript, speakers, groups: a.groups });
   const units = built.sents;
   const links = new Map<string, import('#lib/definition/type/unit.ts').UnitLink>(a.links);
-  // 每個單位（每一位說話者，主持人也算）都有一筆連線
   assert.equal(links.size, units.filter((u) => u.speaker !== 'trimmed').length);
-  // 舊的結構都不存了：只有連線
   for (const gone of ['hostActs', 'replies', 'followUps', 'sections', 'roles']) assert.equal(gone in a, false, gone);
-  // 媒體提問是問題；分析不存回答的判斷和反應
   const view = exchangeView(units, links);
   const tvbs = units.find((u) => u.speaker === 'mod' && u.text.includes('會不會更方便'))!;
   assert.equal(view.isQuestion(tvbs.id), true);
   for (const gone of ['judgments', 'reactions']) assert.equal(gone in a, false, gone);
 
-  // 討論線：連線連在一起的單位，編號 p1、p2…；一個單位只在一條線裡。模擬模式的標題是第一個單位開頭的字
   const byId = new Map(units.map((u) => [u.id, u]));
   const points = a.points as { id: string; title: string; units: string[] }[];
   assert.ok(points.length > 0);
@@ -113,7 +105,6 @@ test('a media question and the cross-examination: links and points are saved, an
   assert.equal(new Set(points.flatMap((p) => p.units)).size, points.flatMap((p) => p.units).length);
   assert.ok(points.every((p) => p.title && byId.get(p.units[0])!.text.startsWith(p.title.replace(/…$/, ''))));
 
-  // 修正：只收單位的細項，不收回答的判斷；連線和討論線（上層、討論線、標題）不能改，存好的修正不動
   const { PUT } = await import('../../../src/routes/api/runs/[id]/overrides/+server.ts');
   const put = (edits: unknown) =>
     PUT({

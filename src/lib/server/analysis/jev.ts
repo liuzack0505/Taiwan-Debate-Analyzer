@@ -8,7 +8,6 @@ import { pool } from '../pool.ts';
 import { buildClassifyQuestions, type Question } from './questions.ts';
 
 const ENDPOINT = process.env.JEV_ENDPOINT || 'https://api.typesafe.ai/v1/systemone';
-/** 一次分析用的 Jev 設定：分析開始時讀一次（設定頁存的值），一直用到這次分析做完 */
 export interface JevOpts {
   signal?: AbortSignal;
   model?: string;
@@ -21,7 +20,6 @@ const opts = (o: JevOpts) => ({
   concurrency: o.concurrency ?? settingNum('JEV_CONCURRENCY'),
 });
 
-/** 逐句分類用關鍵字的假分類（不送 Jev）：模擬模式，或沒有 Jev 的金鑰。只管分類；用 OpenRouter 的步驟看 modelsOn() */
 export function isMock(): boolean {
   return mockMode() || !process.env.TYPESAFE_API_KEY;
 }
@@ -69,8 +67,6 @@ export async function callJev(
 
 const pick = (a: JevAnswer | undefined) => ({ value: a?.choice ?? null, confidence: a?.confidence ?? 0 });
 
-// items: [{ id, speakerId, text, context: ["1號 林志明：……"] }]
-// candidates: [{ id, label }]
 export interface ClassifyItem {
   id: string;
   speakerId: string;

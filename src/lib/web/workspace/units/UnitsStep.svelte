@@ -8,10 +8,6 @@
   const app = getApp();
   const job = app.jobs.units;
 
-  // 第 3 步「切分單位」：使用者按了才把每一輪發言送給語言模型切成單位（一個問題、一個主張或一個回答）。
-  // 只看不改：每一輪一個標題，下面一行一個單位（行前面的線就是單位的開頭）；還沒切的輪次照句子顯示、標「還沒切」。
-  // 一輪預設收起來，只顯示第一個單位的第一行（整頁才不會很長）；標題的按鈕展開這一輪，「全部展開」「全部收起」一次改全部
-  // 這一筆現在的單位（app.unitPlan）：和分析一樣用第 4 版的分組重建（太短的單位會併進旁邊的單位），還沒切的輪次先用句子
   let plan = $derived(app.unitPlan);
   let turns = $derived(plan.turns);
   let have = $derived(plan.have);
@@ -26,7 +22,7 @@
   );
   let unitCount = $derived(rows.filter((r) => r.split).reduce((n, r) => n + r.units.length, 0));
   let missing = $derived(rows.filter((r) => !r.split).length);
-  // 展開的輪次（用這一輪第一句的編號記）。只有一個短單位的輪次本來就只有一行，不用收起
+  // 只有一個短單位的輪次本來就只有一行，不用收起
   const opened = new SvelteSet<number>();
   const SHORT = 24;
   const foldable = (r: (typeof rows)[number]) => r.units.length > 1 || (r.units[0]?.text.length ?? 0) > SHORT;
@@ -40,7 +36,6 @@
     else for (const r of rows.filter(foldable)) opened.add(r.turn.cues[0]);
   }
   let fallbacks = $derived(plan.fallback);
-  // 粗估：還沒切的輪次，和全部重切
   const charsOf = (list: typeof rows) =>
     list.reduce((n, r) => n + r.turn.cues.reduce((m, c) => m + (app.assignment.cues[c]?.text.length ?? 0), 0), 0);
   let missingEst = $derived(

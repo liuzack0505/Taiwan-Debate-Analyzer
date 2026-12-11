@@ -1,12 +1,9 @@
-// 切分單位：每一輪發言（turns.ts 的 splitTurns）切好的單位。純函式，網頁和伺服器共用。
-// 一輪用「講者、第一個 cue、最後一個 cue」認；講者改了之後，對不上目前輪次的舊單位就不用
 import { buildSentences, MIN_UNIT_CHARS } from './segment.ts';
 import { splitTurns, type SplitTurn } from './turns.ts';
 import type { Cue } from '#lib/definition/type/cue.ts';
 import type { SpeakerId } from '#lib/definition/type/speaker.ts';
 import type { Sentence } from '#lib/definition/type/unit.ts';
 
-/** 一輪發言切好的單位：starts 是每個單位開頭的 cue 編號；fallback 表示用了「一句一個單位」 */
 export interface UnitTurn {
   speaker: SpeakerId;
   from: number;
@@ -14,50 +11,38 @@ export interface UnitTurn {
   starts: number[];
   fallback: boolean;
 }
-/** 切分單位這一步的結果（units.json） */
 export interface UnitsFile {
   model: string | null;
   turns: UnitTurn[];
-  /** 切的時候用的「短句併入鄰句的字數」：之後重建這一筆的單位都用這個值（沒有就是預設 10） */
   minUnitChars?: number;
-  /** 切分單位的語言模型請求花費合計（美元；只切改到的輪次時加上留下的） */
   modelCost?: number;
 }
 
 export const turnKey = (t: { speaker: SpeakerId; cues?: number[]; from?: number; to?: number }) =>
   t.cues ? `${t.speaker}:${t.cues[0]}:${t.cues.at(-1)}` : `${t.speaker}:${t.from}:${t.to}`;
 
-/** 每一輪對上的單位（沒有就是 undefined） */
 export function unitsOf(file: UnitsFile | null | undefined, turns: SplitTurn[]): (UnitTurn | undefined)[] {
   const byKey = new Map((file?.turns ?? []).map((u) => [turnKey(u), u]));
   return turns.map((t) => byKey.get(turnKey(t)));
 }
 
-/** 這一筆現在的單位用的「短句併入鄰句的字數」：已經切好的單位用切的時候存的值（單位才一致），還沒切就用現在的設定 */
+/** 已經切好的單位用切的時候存的值（單位才一致），還沒切就用現在的設定 */
 export function unitsMinChars(file: UnitsFile | null | undefined, setting: number): number {
   return file?.turns?.length ? (file.minUnitChars ?? MIN_UNIT_CHARS) : setting;
 }
 
-/** 這一筆現在的單位：切分單位這一步、分析開始時和網頁都從這裡讀，數量和分組才一樣 */
 export interface UnitPlan {
   minChars: number;
-  /** 目前講者分段下要切的輪次 */
   turns: SplitTurn[];
-  /** 每一輪對上的單位（沒有就是 undefined） */
   have: (UnitTurn | undefined)[];
-  /** 每一輪都有單位時，整份的分組（每個單位開頭的 cue）；有一輪沒有就是 null */
   groups: number[] | null;
-  /** 有輪次，而且每一輪都有單位 */
   complete: boolean;
-  /** 第 4 版的單位：還沒切的輪次先用句子。complete 時就是分析會分類的單位 */
   units: Sentence[];
-  /** 送去切的輪次（超過一個 cue 的） */
   asked: number;
-  /** 其中切不成功、改成一句一個單位的輪次 */
   fallback: number;
 }
 
-/** sc：略過的 cue 已經標成 'trimmed' 的講者（speakerCues）；file：units.json；setting：設定頁現在的字數 */
+/** sc：略過的 cue 已經標成 'trimmed' 的講者（speakerCues） */
 export function unitPlan(
   sc: { cues: Cue[]; who: SpeakerId[] },
   file: UnitsFile | null | undefined,

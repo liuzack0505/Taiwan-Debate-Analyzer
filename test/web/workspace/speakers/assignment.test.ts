@@ -1,5 +1,3 @@
-// 講者與段落的狀態：讀進一筆（有講者、沒有講者、沒有逐字稿、範例）、換人點換算成講者、
-// 有分析時改講者要先確認（只改段落種類不用）、有別的步驟在跑就不改、改了 0.6 秒後存
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { Assignment, type AssignmentHost } from '#lib/web/workspace/speakers/states/assignment.svelte.ts';
 import { savedRunOf, speakersFile } from '../../../helpers/saved-run.ts';
@@ -93,7 +91,7 @@ test('a mark change with an analysis asks first, then clears the results and sav
   expect(a.editConfirm).toBe(false);
   a.removeMark(4);
   a.cancelEdit();
-  expect(a.turnMarks.map((m) => m.cue)).toEqual([2, 4, 5]); // 取消了：4 的換人點還在
+  expect(a.turnMarks.map((m) => m.cue)).toEqual([2, 4, 5]);
 });
 
 test('no edit while another step runs: the status says which', () => {

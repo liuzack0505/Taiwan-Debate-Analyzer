@@ -1,4 +1,3 @@
-/* 版面依設計稿（蘋果式精簡、低對比）：灰白、灰黑、降低飽和度的顏色。顏色放在變數，亮／暗兩組；對比度由 test/style-contrast.test.ts 檢查 */
 :root {
   --paper: #f2f2f4;
   --surface: #f9f9fa;
@@ -21,17 +20,15 @@
   --accent-tint: #e3e9f1;
   --on-accent: #ffffff;
   --focus: #4f719c;
-  /* 段落的種類（申論、提問、交叉詰問）：只用灰色和花紋，不用色相，才不會和候選人的顏色或強調色混在一起。
-     申論＝淺灰，提問＝淺灰上的斜線（--sec-ink），交叉詰問＝深灰（--sec-ink），沒分類＝只有外框 */
+  /* 段落的種類（申論、提問、交叉詰問）：只用灰色和花紋，不用色相，才不會和候選人的顏色或強調色混在一起 */
   --sec-statement: #d2d4d9;
   --sec-ink: #6b6f78;
-  /* 外框按鈕（次要的動作）的字和框 */
   --accent-text: #4a6b95;
   --radius: 24px;
   --radius-s: 14px;
   --shadow: 0 1px 2px rgba(59, 62, 69, 0.06), 0 10px 30px rgba(59, 62, 69, 0.07);
   --shadow-s: 0 1px 2px rgba(59, 62, 69, 0.06), 0 8px 24px rgba(59, 62, 69, 0.06);
-  /* 字級：只用這十級（元件慢慢改用；見 openspec/changes/polish-layout/design.md） */
+  /* 字級：只用這十級 */
   --fs-2xs: 12px;
   --fs-xs: 13px;
   --fs-s: 14px;
@@ -79,7 +76,6 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: var(--fs-body)/1.6 var(--sans); letter-spacing: -0.005em; }
-/* 頁面的欄：1200px，左右留白 16px（內容 1168px）；頁首和每一頁（公開網站也是）都用它 */
 .wrap { max-width: 1200px; margin: 0 auto; padding: 0 16px; }
 button, input, textarea, select { font: inherit; color: inherit; }
 a { color: var(--accent); }
@@ -96,11 +92,9 @@ h3, h4 { margin: 0; }
 .link { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font-size: inherit; }
 .link:disabled { opacity: 0.5; cursor: progress; }
 
-/* 按鈕和欄位 */
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--line); color: var(--ink); font-size: var(--fs-m); font-weight: 500; cursor: pointer; text-decoration: none; }
 .btn:hover { filter: brightness(0.97); }
 .btn.primary { background: var(--accent); color: var(--on-accent); }
-/* 次要的動作（例如發佈）：外框，不和這一步的主要按鈕（實心）搶 */
 .btn.outline { background: transparent; color: var(--accent-text); box-shadow: inset 0 0 0 1.5px var(--accent-text); }
 .btn.outline:hover { background: var(--accent-tint); filter: none; }
 .btn:disabled { opacity: 0.5; cursor: default; }
@@ -113,7 +107,6 @@ input[type="url"], input[type="text"], input[type="number"], textarea, select {
 }
 textarea { width: 100%; padding: 14px 16px; font-size: 16px; line-height: 1.6; resize: vertical; }
 
-/* 頂部細條 */
 .site-head { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--surface) 82%, transparent); backdrop-filter: saturate(160%) blur(20px); border-bottom: 1px solid var(--rule); }
 .head-row { height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .brand { font-weight: 700; font-size: var(--fs-body); letter-spacing: 0.02em; text-decoration: none; color: var(--ink); }
@@ -121,7 +114,6 @@ textarea { width: 100%; padding: 14px 16px; font-size: 16px; line-height: 1.6; r
 .head-nav a { text-decoration: none; color: var(--muted); }
 .head-nav a[aria-current='page'] { color: var(--ink); font-weight: 700; }
 
-/* 首頁 */
 .hero { max-width: 880px; margin: 0 auto; padding: 112px 40px 0; text-align: center; }
 .hero h1 { font-size: var(--fs-hero); line-height: 1.12; }
 .hero .lede { max-width: 620px; margin: 24px auto 0; font-size: var(--fs-l); line-height: 1.6; color: var(--muted); }
@@ -132,7 +124,6 @@ textarea { width: 100%; padding: 14px 16px; font-size: 16px; line-height: 1.6; r
 .home-form .btn { flex: none; min-height: 56px; padding: 0 34px; font-size: 18px; }
 .home-links { margin: 18px 0 0; font-size: var(--fs-m); color: var(--muted); }
 .hero .status { margin: 12px 0 0; min-height: 1.4em; }
-/* 首頁的五個步驟：說明，不是按鈕。平的編號清單，上面一條細線，沒有卡片、陰影、手指游標或滑鼠停留的效果 */
 .how { margin: 112px auto 0; padding: 0; list-style: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 24px; }
 .how li { border-top: 1px solid var(--rule); padding: 16px 0 0; cursor: default; }
 .how .n { display: block; font-size: var(--fs-s); font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -164,7 +155,6 @@ textarea { width: 100%; padding: 14px 16px; font-size: 16px; line-height: 1.6; r
 .tile-status.failed i { background: var(--attack); }
 .home-note { margin: 72px 0 0; padding-bottom: 96px; font-size: var(--fs-s); color: var(--muted); text-align: center; }
 
-/* 步驟列 */
 .banner { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; margin: 24px 0 0; padding: 8px; background: var(--surface); border-radius: 22px; box-shadow: var(--shadow-s); }
 .bstep { display: flex; align-items: center; gap: 4px; border-radius: 16px; min-width: 0; }
 .bstep.open { background: var(--accent-tint); }
@@ -185,7 +175,6 @@ textarea { width: 100%; padding: 14px 16px; font-size: 16px; line-height: 1.6; r
 .notice .btn { background: var(--surface); }
 .notice .btn.primary { background: var(--accent); }
 
-/* 一步的畫面 */
 .step { padding: 48px 0 96px; }
 .step-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; }
 .step-head .crumb { margin: 0 0 6px; font-size: var(--fs-m); color: var(--muted); }
@@ -196,7 +185,6 @@ textarea { width: 100%; padding: 14px 16px; font-size: 16px; line-height: 1.6; r
 .step-card .step-info p:last-child { margin-bottom: 0; }
 .step-card .step-info .muted { font-size: var(--fs-xs); }
 .step-card .actions + * { margin-top: 14px; }
-/* 「下一步」靠左，其他按鈕（開始、取消、重做、下載…）靠右；按鈕都一樣大 */
 .step-card .actions { justify-content: flex-end; }
 .step-card .actions .next { margin-right: auto; }
 .step-card .status:empty { display: none; }
@@ -213,7 +201,6 @@ textarea { width: 100%; padding: 14px 16px; font-size: 16px; line-height: 1.6; r
 .confirm { margin: 24px 0 0; padding: 12px 18px; background: var(--defense-tint); border-radius: var(--radius-s); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: var(--fs-m); }
 .confirm.floating { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 40; width: max-content; max-width: calc(100vw - 32px); margin: 0; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12), 0 16px 40px rgba(0, 0, 0, 0.28); }
 
-/* 影片來源 */
 .src-layout { margin-top: 36px; display: flex; gap: 32px; align-items: flex-start; flex-wrap: wrap; }
 .video-card { flex: 0 1 420px; min-width: 300px; background: var(--surface); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); }
 .video-card-body { padding: 20px 22px 24px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
@@ -237,7 +224,6 @@ textarea { width: 100%; padding: 14px 16px; font-size: 16px; line-height: 1.6; r
 .pre-mod { margin: 20px 0 0; font-size: var(--fs-m); color: var(--muted); }
 .pre-mod input { min-height: 36px; width: 12em; padding: 0 8px; font-size: var(--fs-m); font-weight: 500; color: var(--ink); background: transparent; border: 0; border-bottom: 1px dashed var(--rule); border-radius: 0; }
 
-/* 講者與段落 */
 .speaker-card { margin-top: 32px; display: flex; flex-direction: column; gap: 18px; padding: 24px 28px 22px; }
 .chips { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .chip { min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 18px 0 6px; border-radius: 999px; border: 0; background: var(--pill); font-size: var(--fs-m); color: var(--ink); cursor: pointer; }
@@ -283,7 +269,6 @@ textarea { width: 100%; padding: 14px 16px; font-size: 16px; line-height: 1.6; r
 .turn-head.removable[draggable="true"] { cursor: grab; }
 .turn-head.dragging { opacity: 0.5; }
 .sug-tag { font-size: var(--fs-2xs); padding: 0 8px; border: 1px dashed var(--muted); border-radius: 6px; color: var(--muted); }
-/* 說話者辨識建議、但不知道是誰的換人點：要使用者選講者 */
 .unk-tag { font: inherit; font-size: var(--fs-2xs); padding: 0 8px; border: 1px solid var(--stamp); border-radius: 6px; color: var(--stamp); background: var(--surface); cursor: pointer; }
 span.unk-tag { cursor: default; }
 .turn.unknown .turn-head { border-top-color: var(--stamp); }
@@ -312,16 +297,13 @@ span.unk-tag { cursor: default; }
 .turn-menu button.on { background: var(--accent-tint); font-weight: 700; }
 .turn-menu .badge { width: 12px; height: 12px; border-radius: 50%; background: var(--c); flex: none; }
 
-/* 逐句分類 */
 .progress { display: flex; align-items: center; gap: 12px; font-size: var(--fs-s); color: var(--muted); flex: 1; min-width: 220px; }
 .progress .bar { flex: 1; height: 6px; background: var(--soft); border-radius: 3px; overflow: hidden; max-width: 360px; }
 .progress i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.2s; }
 
-/* 分析結果 */
 .results { padding: 0 0 96px; }
 .step.flush { padding-bottom: 0; }
 #step-summary.results { padding-top: 48px; }
-/* 第 4 步結果的分頁：統計、單位、討論點（一列膠囊，選了的是實心） */
 .rtabs { margin-top: 40px; display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--pill); max-width: 100%; }
 .rtab { min-height: 40px; padding: 0 22px; display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 999px; background: transparent; color: var(--ink); font-size: var(--fs-m); font-weight: 500; white-space: nowrap; cursor: pointer; }
 .rtab:hover { background: color-mix(in srgb, var(--surface) 60%, transparent); }
@@ -334,11 +316,9 @@ span.unk-tag { cursor: default; }
 }
 .sec { margin-top: 72px; }
 .sec:first-of-type { margin-top: 64px; }
-/* 候選人的卡片：兩位就兩欄填滿一列，三位三欄，再多就換行；窄的時候一欄 */
 .comp { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 24px; margin-top: 24px; }
 .comp-card { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 26px 28px 24px; display: flex; flex-direction: column; gap: 18px; }
 .comp-name { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 700; font-size: var(--fs-xl); letter-spacing: -0.01em; }
-/* 名字不在中間斷行（表格、矩陣、卡片都一樣） */
 .who { display: inline-flex; align-items: center; gap: 12px; white-space: nowrap; }
 .badge { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--c, var(--ink)); font-weight: 700; font-size: 16px; flex: none; }
 .badge.mod { border-color: #9a9ea8; font-size: var(--fs-s); }
@@ -385,7 +365,6 @@ span.unk-tag { cursor: default; }
 .ap-pager span { font-size: var(--fs-s); font-variant-numeric: tabular-nums; }
 .ap-pair { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 18px; display: flex; flex-direction: column; gap: 10px; }
 .ap-line { display: flex; gap: 12px; align-items: baseline; }
-/* 沒有影片可以跳的地方（公開網站的統計頁）：時間只是文字 */
 span.ts, .ap-line span.ts, .ideas span.ts { display: inline-block; cursor: auto; color: var(--muted); text-decoration: none; }
 .ap-line .ts { flex: 0 0 40px; width: auto; min-height: 24px; color: var(--accent); text-decoration: none; }
 .sent { display: inline-block; border-radius: 14px; padding: 6px 14px; font-size: 16px; line-height: 1.55; }
@@ -426,7 +405,6 @@ span.ts, .ap-line span.ts, .ideas span.ts { display: inline-block; cursor: auto;
 .sent-table th:nth-child(4) { width: 160px; }
 .sent-table th:last-child, .sent-table td:last-child { padding-right: 24px; width: 130px; }
 .detail-cell { white-space: nowrap; }
-/* 窄的畫面：發言清單的每一列是一張卡片。第一行時間、講者、類別；發言全寬；細項、交鋒、信心在下面，前面是欄名 */
 @media (max-width: 600px) {
   .sent-table { min-width: 0; }
   .sent-table thead { display: none; }
@@ -467,7 +445,6 @@ span.ts, .ap-line span.ts, .ideas span.ts { display: inline-block; cursor: auto;
 @media (max-width: 900px) {
   .ap-reply, .noreply { margin-left: 0; }
 }
-/* 窄的畫面：步驟列只有一列。每一步是它的狀態圓圈（還是按鈕，讀螢幕的人聽到完整的名稱），現在這一步才寫名稱 */
 @media (max-width: 760px) {
   .banner { display: flex; gap: 2px; padding: 4px; margin-top: 16px; border-radius: 18px; }
   .bstep { flex: none; border-radius: 14px; }
@@ -477,7 +454,6 @@ span.ts, .ap-line span.ts, .ideas span.ts { display: inline-block; cursor: auto;
   .blabel { font-size: var(--fs-m); }
 }
 @media (max-width: 640px) {
-  /* 表格在手機上：格子的留白小一點，才放得下（名字不斷行） */
   .matrix-box { padding: 8px; }
   .matrix th, .matrix th[scope="row"] { padding: 10px 6px; }
   .matrix td { padding: 6px 4px; }
@@ -500,7 +476,6 @@ span.ts, .ap-line span.ts, .ideas span.ts { display: inline-block; cursor: auto;
 .card-head .row { display: flex; align-items: center; gap: 12px; }
 .publish { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: var(--fs-s); }
 
-/* ---------- 公開網站 ---------- */
 a.tile { text-decoration: none; }
 .tile-pic .len { position: absolute; right: 12px; bottom: 12px; background: rgba(59, 62, 69, 0.78); color: #f9f9fa; font-size: var(--fs-2xs); padding: 1px 8px; border-radius: 6px; font-variant-numeric: tabular-nums; }
 .tile-meta.small { font-size: var(--fs-xs); }
@@ -515,7 +490,6 @@ a.tile { text-decoration: none; }
 .lg i { width: 10px; height: 10px; border-radius: 3px; }
 .public-analysis { padding-top: 48px; padding-bottom: 96px; }
 .pa-head .pa-actions { margin-top: 24px; display: flex; gap: 12px; flex-wrap: wrap; }
-/* 公開的探索頁：全螢幕，找不到這筆時置中說明 */
 .public-explore-none { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 24px; text-align: center; }
 .pa-head { margin-top: 20px; }
 .pa-head .crumb { margin: 0 0 8px; font-size: var(--fs-m); color: var(--muted); }
@@ -523,12 +497,10 @@ a.tile { text-decoration: none; }
 .pchip { display: inline-flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 18px 0 5px; border-radius: 999px; background: var(--pill); font-size: var(--fs-m); }
 .pchip .b { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--c); background: var(--surface); font-weight: 700; font-size: var(--fs-xs); display: flex; align-items: center; justify-content: center; }
 
-/* 段落帶（講者與段落）：每一輪發言由使用者分成申論、提問、交叉詰問 */
 .section-band { margin-top: 16px; display: grid; gap: 8px; }
 .section-band .sb-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-weight: 600; }
 .section-band .sb-head small { font-weight: 400; font-size: var(--fs-s); }
 .section-band .sb-bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; gap: 2px; }
-/* 段落的記號：灰色和花紋（不是色相），每一種在圖例裡有名字 */
 .sb-seg.k-statement { background: var(--sec-statement); }
 .sb-seg.k-question { background: repeating-linear-gradient(135deg, var(--sec-ink) 0 2px, var(--sec-statement) 2px 5px); }
 .sb-seg.k-cross { background: var(--sec-ink); }
@@ -549,7 +521,6 @@ a.tile { text-decoration: none; }
   .section-band .sb-list li { grid-template-columns: 4.6em minmax(0, 1fr) max-content; grid-template-areas: 'time who kind' 'text text text'; row-gap: 2px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 }
 
-/* 切分單位（第 3 步）：每一輪一個標題，一行一個單位，行前面的線是單位的開頭；還沒切的輪次淡一點 */
 .units-list { margin-top: 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .u-turn { background: var(--surface); border-radius: var(--radius-s); box-shadow: var(--shadow-s); padding: 10px 14px; }
 .u-turn.unsplit { opacity: 0.6; }
@@ -560,7 +531,6 @@ a.tile { text-decoration: none; }
 .u-unit + .u-unit { margin-top: 6px; }
 .units-tools { margin-top: 24px; display: flex; justify-content: flex-end; }
 .units-tools + .units-list { margin-top: 12px; }
-/* 收起來的一輪：只有第一個單位的第一行 */
 .u-turn.folded { padding-top: 8px; padding-bottom: 8px; }
 .u-turn.folded .u-head { margin-bottom: 2px; }
 .u-turn.folded .u-unit { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -568,7 +538,6 @@ a.tile { text-decoration: none; }
 .u-fold:hover { background: var(--accent-tint); }
 
 
-/* 發言順序的提醒（講者與段落那一步） */
 .turn-checks { display: grid; gap: 8px; padding: 14px 16px; border-radius: var(--radius-s); background: var(--defense-tint); }
 .turn-checks .tk-head { display: grid; gap: 2px; }
 .turn-checks .tk-head small { font-size: var(--fs-s); }

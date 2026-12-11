@@ -1,6 +1,3 @@
-// 複查低信心的整條流程：Jev 的答案信心都很低，複查模型（假的）改選答案。
-// 檢查：每一階段的順序（分類複查在找交鋒之前）、答案放進欄位、Jev 的答案記在 recheck、花費加進語言模型的花費、
-// 取消再接續只問還沒問過的、沒有複查模型（沒有 OpenRouter 金鑰）就一個複查請求都不送、信心高的答案不問。
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -12,7 +9,6 @@ import { fakeExchangeChat, fakePointsChat } from '../../helpers/exchange-chat.ts
 import { splitUnits } from '../../helpers/units.ts';
 import { full, speakersFile } from '../../helpers/saved-run.ts';
 
-// 假的 Jev：信心由 jevConf 決定；每題回第一個選項
 let jevConf = 0.2;
 const fake = createServer((req, res) => {
   let body = '';
@@ -43,7 +39,6 @@ after(() => fake.close());
 const runs = await import('#lib/server/runs.ts');
 const { fakeModel, routeModel, textOf } = await import('../../helpers/model.ts');
 type Routes = Parameters<typeof routeModel>[0];
-// 所有語言模型的請求都到這個假模型，依步驟交給 routes 裡的假模型（沒有給的步驟：像沒有金鑰一樣失敗）
 const routes: Routes = {};
 fakeModel(routeModel(routes));
 type FullRun = import('../../helpers/saved-run.ts').FullRun;
@@ -83,7 +78,6 @@ async function waitFor(id: string, pred: (g: FullRun) => unknown, what: string) 
 }
 const done = (g: FullRun) => g.run.stages.analysis.status === 'done';
 
-// 假的複查模型：每個項目的每一題選「最後一個選項」（和 Jev 的第一個選項不一樣）；記下請求的順序
 interface RecheckCall {
   kinds: string;
   ids: string[];
@@ -123,8 +117,6 @@ async function withModels<T>(order: string[], run: (rc: ReturnType<typeof fakeRe
   const realPoints = routes.points;
   const realSplit = routes.split;
   const realRecheck = routes.recheck;
-  // 假的找交鋒模型：每一輪的第一個單位是問題，第二個單位回應整場的第一個單位（別人說的才通過檢查），所以有連線。
-  // 第一輪的第二個單位沒有 asks（欄位的形狀不對），而且回應的是自己說的話
   const fl = fakeExchangeChat((_u, k, turn) =>
     k === 0 ? { asks: true } : k === 1 ? { replies: [0], asks: turn.units[0].from === 0 ? undefined : false } : {},
   );
@@ -160,7 +152,6 @@ test('low-confidence answers are chosen again; the label recheck runs before the
     assert.ok(first('links') < first('points'));
     assert.equal(g.analysis.settings.recheckModel, 'anthropic/claude-haiku-5.5');
     assert.equal(g.analysis.settings.lowConfidence, 0.5);
-    // 重問之後欄位的形狀還是不對的單位（這個假模型讓第一輪的第二個單位沒有 asks、回應自己）：不對的欄位不用，meta 記著是哪一輪
     const failed = g.analysis.meta.exchangeFailed as { turn: number; speaker: string; units: string[] }[];
     const linkOf = new Map<string, unknown>(g.analysis.links);
     assert.deepEqual(
@@ -168,31 +159,26 @@ test('low-confidence answers are chosen again; the label recheck runs before the
       [[1, 1]],
     );
     assert.deepEqual(linkOf.get(failed[0].units[0]), {});
-    // 每個分類的四個欄位都問過：欄位是複查的答案，recheck 記著 Jev 的（第一個選項）
     const labels = new Map(g.analysis.labels as unknown as [string, Record<string, unknown>][]);
     assert.ok(labels.size > 0);
     for (const l of labels.values()) {
       const r = l.recheck as Record<string, string>;
       assert.deepEqual(Object.keys(r).sort(), ['defenseType', 'function', 'target', 'topic']);
       assert.notEqual(l.function, r.function);
-      assert.equal(l.functionConfidence, 0.2); // 信心是 Jev 的
+      assert.equal(l.functionConfidence, 0.2);
     }
-    // 只複查分類：討論點之後沒有複查的請求，分析不存判斷和反應
     assert.ok(order.lastIndexOf('recheck-labels') < order.indexOf('links'));
     for (const c of rc.calls)
       for (const asked of Object.values(c.asked))
         for (const q of asked) assert.ok(['function', 'topic', 'target', 'defense_type'].includes(q), q);
     for (const gone of ['judgments', 'reactions']) assert.equal(gone in g.analysis, false, gone);
-    // 費用：每個複查請求 0.002，加進語言模型的花費
     const asked = rc.calls.length;
     assert.ok(asked > 0);
     assert.ok(Math.abs(g.analysis.meta.modelCost - (asked * 0.002 + fakeCost(order))) < 1e-9);
-    // 一個分類的一批：只問有信心問題的欄位，每批第一個請求單獨送（順序記錄裡 labels 在 links 之前）
     assert.ok(rc.calls[0].kinds === 'labels');
   });
 });
 
-// 找交鋒的請求的花費（假的模型每個請求 0.001）
 const fakeCost = (order: string[]) => order.filter((x) => x === 'links').length * 0.001;
 
 test('Jev answers above the threshold are not asked again', async () => {
@@ -219,7 +205,7 @@ test('without a recheck model (no OpenRouter key) no recheck is sent and no rech
 test("mode 'exchanges' with a recheck model the first analysis did not have: the rechecked labels change, so the summary is reset", async () => {
   jevConf = 0.2;
   const id = await readyRun();
-  await startAnalysis(id); // 沒有 OpenRouter 金鑰：沒有複查
+  await startAnalysis(id);
   await waitFor(id, done, 'done');
   await runs.completeStage(id, 'summary', { model: 'fake', at: 'x', candidates: [] });
   const order: string[] = [];
@@ -238,7 +224,6 @@ test('a continue after a failed recheck asks only what was not asked yet', async
   const id = await readyRun();
   const order: string[] = [];
   await withModels(order, async (rc) => {
-    // 第二批之後的請求都失敗：分析失敗，第一批的答案已經存了
     const real = routes.recheck;
     let n = 0;
     routes.recheck = (async (m: never, o: never) => {

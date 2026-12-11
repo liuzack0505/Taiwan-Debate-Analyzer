@@ -1,4 +1,3 @@
-// 影片與逐字稿同步（YouTube 播放器用替身）
 import { expect, test } from '@playwright/test';
 import { Fakes, sleep, startSite, stubYouTube } from './support.ts';
 
@@ -27,7 +26,6 @@ test.beforeAll(async () => {
     if (g.run.stages.transcript.status !== 'running') break;
     await sleep(100);
   }
-  // 舊的「貼上逐字稿」紀錄：沒有影片
   pasteRun = (await post('POST', '/api/runs', { source: { kind: 'paste', title: '貼上的逐字稿' } })).run.id;
   await post('PUT', `/api/runs/${pasteRun}/transcript`, {
     title: '貼上的逐字稿',
@@ -55,11 +53,9 @@ test('the current line follows the video time, and a click on a time seeks there
         .getAttribute('data-i')
         .then(() => lines.nth(i).locator('.ts').getAttribute('data-seek')),
     );
-  // 播放到第 5 句
   const t5 = await start(5);
   await page.evaluate((t) => ((window as unknown as { __yt: { time: number } }).__yt.time = t + 0.01), t5);
   await expect(page.locator('#transcript .line.current')).toHaveAttribute('data-i', '5');
-  // 點第 40 句的時間：跳到那裡，那一句成為目前這句並捲進畫面
   const t40 = await start(40);
   await lines.nth(40).locator('.ts').click();
   expect(await page.evaluate(() => (window as unknown as { __yt: { seeks: number[] } }).__yt.seeks)).toEqual([t40]);
@@ -75,7 +71,6 @@ test('scrolling the transcript by hand stops following; 跟隨播放 resumes it'
   await box.hover();
   await page.mouse.wheel(0, 300);
   await expect(page.locator('#follow')).toBeVisible();
-  // 不跟隨時，播放到很後面的句子也不會捲過去
   const lines = page.locator('#transcript .line');
   const last = (await lines.count()) - 1;
   const tLast = Number(await lines.nth(last).locator('.ts').getAttribute('data-seek'));
@@ -83,7 +78,6 @@ test('scrolling the transcript by hand stops following; 跟隨播放 resumes it'
   await expect(page.locator('#transcript .line.current')).toHaveAttribute('data-i', String(last));
   await sleep(500);
   await expect(lines.nth(last)).not.toBeInViewport();
-  // 跟隨播放：捲到目前這一句，按鈕消失
   await page.click('#follow');
   await expect(lines.nth(last)).toBeInViewport();
   await expect(page.locator('#follow')).toHaveCount(0);

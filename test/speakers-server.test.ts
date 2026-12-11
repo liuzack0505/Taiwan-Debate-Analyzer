@@ -10,10 +10,8 @@ const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.m
   cues: Cue[];
   candidates: { name: string; number?: number | null }[];
 };
-// 範例資料的候選人：假的模型在「找候選人」時回這份名單；truth 用 c1..c3，順序同這裡
 const cands = sample.candidates.map((c, i) => ({ id: `c${i + 1}`, ...c }));
 
-// 假的 OpenRouter：只剩「找候選人」的提示詞；mode 可切換成壞回應或 429
 let mode = 'good';
 let hits = 0;
 const discoveryReplies: string[] = [];
@@ -64,7 +62,6 @@ after(async () => {
   fake.close();
 });
 
-// 一般的 JSON 回應（不再有串流）
 const post = (url: string, body: unknown) =>
   fetch(`${url}/api/speakers`, {
     method: 'POST',
@@ -75,19 +72,18 @@ const result = async (res: Response) => {
   assert.equal(res.status, 200);
   return res.json();
 };
-// 逐字稿的最後一段裡「林志明」被聽錯成「林志民」：現在不會再被校正（名字校正已移除）
 const payload = {
   cues: sample.cues.map(({ text, start }, i) => ({
     text: i === sample.cues.length - 2 ? `${text}林志民` : text,
     start,
   })),
-  candidates: [{ id: 'cX', name: '不該被採用' }], // 舊用戶端還會送 candidates：一律忽略
+  candidates: [{ id: 'cX', name: '不該被採用' }],
 };
 
 test('candidates are found by the server and everything starts as the host: no marks, no model split', async () => {
   mode = 'good';
   discoveryReplies.length = 0;
-  const r = await result(await post(base, { ...payload, candidates: [{ id: 'zzz', name: '被忽略的人' }] })); // 請求裡的 candidates 一律忽略
+  const r = await result(await post(base, { ...payload, candidates: [{ id: 'zzz', name: '被忽略的人' }] }));
   assert.deepEqual(
     r.candidates.map((c: { name: string }) => c.name),
     cands.map((c) => c.name),
@@ -175,7 +171,6 @@ test('a full transcript of 6,000 cues is accepted (request bodies up to 8 MB)', 
   });
   assert.equal(r.status, 200);
   assert.equal((await r.json()).speakers.length, 6000);
-  // 超過 8 MB 的請求被拒絕
   const huge = JSON.stringify({ cues: long.map((c) => ({ ...c, text: c.text + c.text.slice(0, 200) })) });
   assert.ok(Buffer.byteLength(huge) > 8 * 1024 * 1024);
   const r2 = await fetch(`${noKeyBase}/api/speakers`, {

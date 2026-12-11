@@ -1,6 +1,3 @@
-// 轉錄是伺服器上的背景工作（和 Jev 分析一樣）：由一次請求啟動，馬上回傳這筆的編號，之後不依賴任何瀏覽器連線。
-// 進度只放在記憶體（GET /api/runs/:id/progress 讀得到），結果存進 data/<uuid>/transcript.json。
-// 關掉網頁不會停止它；只有使用者按取消（cancelTranscription）或伺服器被停掉才會停。
 import { laterStages } from '#lib/definition/stages.ts';
 import type { Run } from '#lib/definition/type/run.ts';
 import type { Candidate } from '#lib/definition/type/speaker.ts';
@@ -13,7 +10,6 @@ import { parseVideoId } from '#lib/rule/youtube.ts';
 
 const MAX_SAVED_CANDIDATES = 12;
 
-// 使用者確認過的候選人 → 存進紀錄的格式（id 依順序給 c1、c2…；名字去空白、不重複、最多 12 位；號次可不填）
 export function confirmedCandidates(list: unknown): Candidate[] {
   if (!Array.isArray(list) || list.length > MAX_SAVED_CANDIDATES) throw badBody('candidates 格式不對');
   const seen = new Set<string>();
@@ -38,9 +34,6 @@ export interface TranscriptRequest {
   runId?: unknown;
 }
 
-// 影片網址（必填）＋選填的對照逐字稿＋使用者確認過的候選人與主持人。
-// 沒帶 runId 就建立新的分析；帶 runId（從這一步繼續）時，網址、對照逐字稿、候選人沒帶的就用紀錄裡存的。
-// 檢查都通過、步驟標成進行中之後就回傳 { runId, run }，轉錄在背景繼續
 export async function startTranscription(b: TranscriptRequest): Promise<{ runId: string; run: Run }> {
   const got = b.runId !== undefined ? await runs.getRun(b.runId as string) : null;
   const url = b.url ?? got?.run.source.url;
@@ -63,7 +56,7 @@ export async function startTranscription(b: TranscriptRequest): Promise<{ runId:
       ).id;
   const run = await startJob(runId, 'transcript', {
     // 標成進行中之後才改對照逐字稿：別的步驟在跑（409）時什麼都不改。
-    // 重做：後面的步驟一開始就作廢（不等轉錄做完；做完時也會作廢），和網頁一致（重做前已經問過使用者）
+    // 重做：後面的步驟一開始就作廢（不等轉錄做完），和網頁一致
     prepare: async (job) => {
       if (got) for (const later of laterStages('transcript')) await job.reset(later);
       if (reference.trim()) await runs.setReference(runId, reference);
@@ -89,7 +82,7 @@ export async function startTranscription(b: TranscriptRequest): Promise<{ runId:
         ...(r.voices.length ? { voices: r.voices } : {}),
       };
       await job.finish(data, {
-        // 和原本一樣：沒有標題時存 null
+        // 沒有標題時存 null
         source: { videoId: r.videoId, title: r.title as string, confirmed: true, reference: r.reference ?? undefined },
         candidates,
         ...(moderator ? { moderator } : {}),

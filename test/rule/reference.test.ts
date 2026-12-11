@@ -65,9 +65,9 @@ test('a colon that is not after a known name stays', () => {
   assert.equal(stripSpeakerLabel('好的，請說：我們開始', isName), '好的，請說：我們開始');
   assert.equal(stripSpeakerLabel('2024：選舉年', isName), '2024：選舉年');
   assert.equal(stripSpeakerLabel('賴清德說：我們開始', isName), '賴清德說：我們開始');
-  assert.equal(stripSpeakerLabel('主持人：開始', isName), '主持人：開始'); // 不是候選人也不是主持人的名字
+  assert.equal(stripSpeakerLabel('主持人：開始', isName), '主持人：開始');
   assert.equal(stripSpeakerLabel('賴清德：', isName), '');
-  assert.equal(stripSpeakerLabel('賴清德：好'), '賴清德：好'); // 沒有名單就不去掉
+  assert.equal(stripSpeakerLabel('賴清德：好'), '賴清德：好');
 });
 
 test('empty input', () => {

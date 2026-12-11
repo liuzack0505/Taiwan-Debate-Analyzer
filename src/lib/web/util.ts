@@ -1,4 +1,3 @@
-// 網頁共用的小工具：呼叫 API、講者的標籤與顏色、進度文字。
 import { ROLE_NAME } from '#lib/rule/candidates.ts';
 import { MOD } from '#lib/rule/segment.ts';
 import { laterStages, STAGE_LABEL, STAGES } from '#lib/definition/stages.ts';
@@ -33,11 +32,9 @@ export interface Who {
   label: string;
   short: string;
   color: string;
-  /** 畫面上的名字：候選人的姓名（沒有就用標籤），其他講者用 ROLE_NAME（主持人、媒體提問人、略過內容）。元件直接印它 */
   displayName: string;
   name?: string;
   number?: number | null;
-  /** 不是候選人（主持人、媒體提問人、略過內容、未知）：灰色、不加號次 */
   role?: boolean;
 }
 
@@ -86,7 +83,7 @@ export const STATE_LABEL: Record<string, string> = {
   failed: '失敗',
 };
 export const KIND_LABEL: Record<string, string> = { youtube: 'YouTube', paste: '貼上的逐字稿', sample: '範例資料' };
-export { STAGE_LABEL, STAGES }; // 步驟的順序和名字在 definition/stages.ts
+export { STAGE_LABEL, STAGES };
 
 const mb = (n: number) => `${(n / 1048576).toFixed(0)} MB`;
 const pct = (p: Progress) => (p.total ? `${Math.round(((p.done ?? 0) / p.total) * 100)}%` : '');
@@ -100,15 +97,12 @@ export function progressText(p: Progress | null | undefined): string {
   return '處理中…';
 }
 
-// 逐字稿的來源
 export const VIA_LABEL: Record<string, string> = {
   cloud: '雲端語音辨識（機器辨識，可能有錯字）',
   'cloud+reference': '對照逐字稿，時間或標點用影片的語音補',
   reference: '對照逐字稿',
 };
 
-// ---------- 畫面上的五個步驟（和伺服器記的五個步驟一一對應）----------
-// 影片來源 = transcript；逐句分類 = analysis，分析結果在逐句分類這一頁的下面
 export const STEP_IDS = ['source', 'speakers', 'units', 'analysis', 'summary'] as const;
 export type StepId = (typeof STEP_IDS)[number];
 export const STEP_LABEL: Record<StepId, string> = {
@@ -130,8 +124,8 @@ type StageStatus = 'pending' | 'running' | 'done' | 'failed';
 export interface StepState {
   id: StepId;
   label: string;
-  done: boolean; // 這一步做完了
-  open: boolean; // 現在看的是這一步
+  done: boolean;
+  open: boolean;
   overlay: 'running' | 'failed' | null;
 }
 export interface RunLike {
@@ -141,7 +135,6 @@ export interface RunLike {
 const statusOf = (run: RunLike | undefined, stage: (typeof STAGES)[number]): StageStatus =>
   (run?.stages?.[stage]?.status as StageStatus) ?? 'pending';
 
-// 五個步驟的狀態（首頁的卡片和步驟列共用，兩邊不會不一致）。open 是現在看的步驟，沒有就是 null
 export function stepStates(run: RunLike | undefined, open: StepId | null = null): StepState[] {
   return STEP_IDS.map((id) => {
     const status = statusOf(run, STEP_STAGE[id]);
@@ -155,25 +148,21 @@ export function stepStates(run: RunLike | undefined, open: StepId | null = null)
   });
 }
 
-// 沒指定步驟時看哪一步：第一個還沒做完的；全部做完就看最後一步（政見摘要），分析結果在第 4 步
 export function defaultStep(run: RunLike | undefined): StepId {
   return stepStates(run).find((s) => !s.done)?.id ?? 'summary';
 }
 
-// 網址的 ?step=：認得的五個值；舊的 results（分析結果）就是現在的逐句分類
+// 舊的 results（分析結果）就是現在的逐句分類
 export function parseStep(v: unknown): StepId | null {
   if (v === 'results') return 'analysis';
   return (STEP_IDS as readonly string[]).includes(v as string) ? (v as StepId) : null;
 }
 
-/** 第 4 步結果的分頁：統計、單位、討論點 */
 export const RESULTS_TABS = ['stats', 'units', 'points'] as const;
 export type ResultsTab = (typeof RESULTS_TABS)[number];
-// 網址的 ?tab=：不認得就是統計
 export const parseTab = (v: unknown): ResultsTab =>
   (RESULTS_TABS as readonly string[]).includes(v as string) ? (v as ResultsTab) : 'stats';
 
-// 首頁卡片上的一句狀態：全部完成、哪一步失敗或進行中，不然就是做到第幾步
 export function tileStatus(steps: StepState[]): { text: string; tone: 'done' | 'running' | 'failed' | 'todo' } {
   const failed = steps.find((s) => s.overlay === 'failed');
   if (failed) return { text: `${failed.label}失敗，可以接續`, tone: 'failed' };
@@ -184,7 +173,6 @@ export function tileStatus(steps: StepState[]): { text: string; tone: 'done' | '
   return { text: `已完成 ${n} / ${steps.length} 步`, tone: n ? 'done' : 'todo' };
 }
 
-// 重做某一步之前要不要先問：後面有做完的步驟（會作廢）、影片來源（音訊會再送出）、講者與段落（會丟掉使用者標的候選人和換人點）。不用問就回 null
 export function redoWarning(id: StepId, run: RunLike | undefined): string | null {
   const parts: string[] = [];
   if (id === 'source') parts.push('影片的音訊會再送一次到語音辨識服務');

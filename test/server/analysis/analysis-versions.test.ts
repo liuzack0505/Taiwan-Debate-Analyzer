@@ -9,7 +9,6 @@ import { fakeExchangeChat, pointsAsk } from '../../helpers/exchange-chat.ts';
 import { splitUnits } from '../../helpers/units.ts';
 import { full, speakersFile } from '../../helpers/saved-run.ts';
 
-// 假的 Jev：數「句尾」問題有沒有被問（不該有）；分類問題每題回第一個選項
 let endCalls = 0;
 let classifyBodies: { context_after: string[]; context_before?: string[] }[] = [];
 const fake = createServer((req, res) => {
@@ -41,7 +40,6 @@ after(() => fake.close());
 const runs = await import('#lib/server/runs.ts');
 const { fakeModel, routeModel, textOf } = await import('../../helpers/model.ts');
 type Routes = Parameters<typeof routeModel>[0];
-// 所有語言模型的請求都到這個假模型，依步驟交給 routes 裡的假模型（沒有給的步驟：像沒有金鑰一樣失敗）
 const routes: Routes = {};
 fakeModel(routeModel(routes));
 type FullRun = import('../../helpers/saved-run.ts').FullRun;
@@ -90,14 +88,12 @@ test('a new analysis uses units 4, saves the grouping, and never asks Jev where 
   assert.equal(endCalls, 0);
   const raw = g.analysis as unknown as Record<string, unknown>;
   assert.deepEqual([raw.units, raw.ends, raw.marks], [undefined, undefined, undefined]);
-  // 沒有 OpenRouter 金鑰：每一輪都退回一句一個單位，記下來
   assert.ok(Array.isArray(g.analysis.groups) && g.analysis.groups.length > 0);
   assert.equal(g.analysis.split!.model, null);
   assert.equal(g.analysis.split!.fallback, g.analysis.split!.turns);
   const again = buildItems({ transcript, speakers, groups: g.analysis.groups });
   assert.equal(g.analysis.labels.length, again.items.length);
   assert.equal(g.analysis.fingerprint, again.fingerprint);
-  // 重建兩次（瀏覽器和伺服器各一次）得到一樣的單位，分類請求帶著前後的單位
   assert.deepEqual(
     buildItems({ transcript, speakers, groups: g.analysis.groups }).sents.map((s) => [s.id, s.text]),
     again.sents.map((s) => [s.id, s.text]),
@@ -105,13 +101,12 @@ test('a new analysis uses units 4, saves the grouping, and never asks Jev where 
   assert.deepEqual(
     again.sents.map((s) => s.text),
     buildItems({ transcript, speakers }).sents.map((s) => s.text),
-  ); // 退回時和句子一樣
-  const classifyOnly = classifyBodies.filter((b) => 'context_before' in b); // 後面幾個階段的請求沒有前後文
+  );
+  const classifyOnly = classifyBodies.filter((b) => 'context_before' in b);
   assert.ok(classifyOnly.length > 0);
   assert.ok(classifyOnly.every((b) => Array.isArray(b.context_after) && b.context_after.length <= 2));
   assert.ok(classifyOnly.some((b) => b.context_after.length === 2));
   assert.equal(g.run.stages.analysis.progress, undefined);
-  // 每個單位都在強標點結束（沒有標點的最後一個除外）或換講者
   assert.ok(
     again.sents.slice(0, -1).every((s, i) => /[。？！]$/.test(s.text) || again.sents[i + 1].speaker !== s.speaker),
   );
@@ -179,14 +174,14 @@ test('with a language model, turns are split once; a continued analysis reuses t
     assert.notDeepEqual(
       units.sents.map((s) => s.text),
       buildItems({ transcript, speakers }).sents.map((s) => s.text),
-    ); // 用的是模型的分組，不是句子
+    );
     await startAnalysis(id, { mode: 'continue' });
     const g = await waitFor(id, status('done'), 'done after continue');
-    assert.equal(calls, asked); // 接續不再切
+    assert.equal(calls, asked);
     assert.deepEqual(g.analysis.groups, mid.analysis.groups);
     assert.equal(g.analysis.labels.length, units.items.length);
-    assert.equal(fakeLinks.calls.length, links.exchangeIndex(units.sents, units.cues.length).turns.length); // 每一輪發言（每一位說話者）問一次
-    assert.deepEqual(g.analysis.points, []); // 沒有連線：沒有討論線，也不送請求
+    assert.equal(fakeLinks.calls.length, links.exchangeIndex(units.sents, units.cues.length).turns.length);
+    assert.deepEqual(g.analysis.points, []);
   } finally {
     routes.split = real;
     routes.links = realLinks;
@@ -239,7 +234,6 @@ test('the exchange pass: the first turn goes alone, then the others; the cost is
   const { exchangeView } = await import('#lib/rule/exchanges.ts');
   const { ModelCallError } = await import('#lib/server/model-call.ts');
   const realLinks = routes.links;
-  // 整理討論點：整場一個請求，送全部的線（只有一個單位的線也送）；第一次失敗（分析失敗），接續時只再送這一個請求
   const pointsMod = await import('#lib/server/analysis/discussion-points.ts');
   const realPoints = routes.points;
   const pointCalls: { input: string; tracks: string[][]; messages: number; last: string; extra: unknown }[] = [];
@@ -255,11 +249,9 @@ test('the exchange pass: the first turn goes alone, then the others; the cost is
     if (!pointAnswer) throw new ModelCallError('模型沒有回傳內容：finish_reason=length');
     return { content: pointAnswer(), usage: { cost: 0.01 } } as never;
   };
-  const id = await readyRun(); // 單位：沒有金鑰，一句一個單位
+  const id = await readyRun();
   process.env.OPENROUTER_API_KEY = 'test';
   process.env.EXCHANGE_CONCURRENCY = '3';
-  // 假的模型：每一輪有一個問題。兩個單位以上的輪次：第一個單位為第二個單位鋪陳，第二個單位是問題（兩個單位的討論線）；
-  // 只有一個單位的輪次：那個單位是問題（一個單位的討論線，也送給模型）
   const firstAsks = (_u: unknown, k: number, turn: { units: { from: number }[] }) =>
     turn.units.length === 1 ? { asks: true } : k === 0 ? { setup: turn.units[1].from } : k === 1 ? { asks: true } : {};
   try {
@@ -284,7 +276,7 @@ test('the exchange pass: the first turn goes alone, then the others; the cost is
     const failed = await waitFor(id, status('failed'), 'exchange failure');
     assert.match(failed.run.stages.analysis.error ?? '', /OpenRouter 回傳 500/);
     assert.ok(firstAlone, 'the first turn is sent before the others');
-    assert.equal(good.calls[0].opts.temperature, null); // 和量測一樣：不送 temperature
+    assert.equal(good.calls[0].opts.temperature, null);
     assert.deepEqual(good.calls[0].opts.extra, { max_tokens: 12000, usage: { include: true } });
     const saved = new Map<string, unknown>(failed.analysis.links);
     const built = buildItems({ transcript, speakers, groups: failed.analysis.groups });
@@ -302,7 +294,6 @@ test('the exchange pass: the first turn goes alone, then the others; the cost is
     const again = fakeExchangeChat(firstAsks, 0.002);
     routes.links = again.fn;
     await startAnalysis(id, { mode: 'continue' });
-    // 連線都做完了，整理討論點的請求失敗：分析失敗，連線留著，沒有討論線
     const noPoints = await waitFor(id, status('failed'), 'point failure');
     assert.match(noPoints.run.stages.analysis.error ?? '', /finish_reason=length/);
     assert.equal(pointCalls.length, 1);
@@ -311,23 +302,22 @@ test('the exchange pass: the first turn goes alone, then the others; the cost is
     assert.equal('points' in noPoints.analysis, false);
     const kept = built.sents.filter((u) => u.speaker !== 'trimmed');
     assert.equal(new Map(noPoints.analysis.links).size, kept.length);
-    assert.equal(again.calls.length, turns.length - doneTurns.length); // 只送沒有連線的輪次
+    assert.equal(again.calls.length, turns.length - doneTurns.length);
     assert.deepEqual(
       new Set(again.calls.map((c) => c.units[0].from)),
       new Set(turns.filter((t) => !doneTurns.includes(t)).map((t) => t.units[0].from)),
     );
-    // 再接續：找交鋒一輪都不再送，整理討論點的請求再送一次；模型只把第一條線放進討論點，其他的線各自是一個討論點，標題是第一個單位開頭的字
     const tracks = exchangeView(
       built.sents,
       new Map<string, import('#lib/definition/type/unit.ts').UnitLink>(noPoints.analysis.links),
     ).tracks();
-    assert.equal(tracks.length, turns.length); // 每一輪一條線
+    assert.equal(tracks.length, turns.length);
     const asked = tracks.filter((t) => t.length > 1);
     assert.ok(
       asked.length > 1 && asked.length < tracks.length,
       `${asked.length} of ${tracks.length} tracks have two or more units`,
     );
-    assert.deepEqual(pointCalls[0].tracks, tracks); // 全部的線都送，只有一個單位的線也送；每個單位帶它的編號
+    assert.deepEqual(pointCalls[0].tracks, tracks);
     pointAnswer = () => JSON.stringify({ points: [{ title: '第一件事', units: asked[0] }] });
     await startAnalysis(id, { mode: 'continue' });
     const g = await waitFor(id, status('done'), 'done after continue');
@@ -336,7 +326,7 @@ test('the exchange pass: the first turn goes alone, then the others; the cost is
       pointCalls.map((c) => c.messages),
       [2, 2, 4],
     );
-    const leftOut = tracks.flat().filter((u) => !asked[0].includes(u)); // 一個單位的線的單位也在裡面
+    const leftOut = tracks.flat().filter((u) => !asked[0].includes(u));
     assert.equal(
       pointCalls[2].last,
       `這個回答有問題，請修正後重新輸出完整的 JSON：\n這些單位不在任何討論點裡：${leftOut.join('、')}`,

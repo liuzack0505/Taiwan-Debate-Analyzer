@@ -26,9 +26,9 @@ test('withEdits applies the corrected fields and leaves the rest and the origina
   const out = withEdits(labels, { s1: { target: 'c3', topic: 'character' } });
   assert.deepEqual([out.get('s1')!.target, out.get('s1')!.topic], ['c3', 'character']);
   assert.equal(out.get('s1')!.functionConfidence, 0.9);
-  assert.equal(out.get('s2'), labels.get('s2')); // 沒改的句子是同一個物件
-  assert.equal(a.target, 'c2'); // 原本的不動
-  assert.equal(withEdits(labels, new Map([['s2', { topic: 'character' }]])).get('s2')!.topic, 'character'); // Map 也可以
+  assert.equal(out.get('s2'), labels.get('s2'));
+  assert.equal(a.target, 'c2');
+  assert.equal(withEdits(labels, new Map([['s2', { topic: 'character' }]])).get('s2')!.topic, 'character');
   assert.equal(withEdits(labels, null).get('s1'), a);
 });
 

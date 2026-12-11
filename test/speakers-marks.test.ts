@@ -220,14 +220,12 @@ test('after a speaker change only the changed turns lose their units; the unit s
     { cue: 20, speaker: 'c2' },
   ];
   await call('PUT', `/api/runs/${id}/speakers`, { candidates: cands, marks });
-  // 輪次：主持人 0–2、c1 3–9、主持人 10–19、c2 20–39，每一輪都切好了
   const unit = (speaker: string, from: number, to: number) => ({ speaker, from, to, starts: [from], fallback: false });
   await runs.completeStage(id, 'units', {
     model: 'm',
     turns: [unit('mod', 0, 2), unit('c1', 3, 9), unit('mod', 10, 19), unit('c2', 20, 39)],
   });
   await runs.completeStage(id, 'analysis', analysisFile());
-  // 把 c2 的換人點移到 25：主持人 10–24 和 c2 25–39 這兩輪變了
   await call('PUT', `/api/runs/${id}/speakers`, {
     candidates: cands,
     marks: [marks[0], marks[1], { cue: 25, speaker: 'c2' }],
@@ -243,13 +241,11 @@ test('after a speaker change only the changed turns lose their units; the unit s
     false,
     false,
   ]);
-  // 又存一次一樣的輪次：什麼都不變
   await call('PUT', `/api/runs/${id}/speakers`, {
     candidates: cands,
     marks: [marks[0], marks[1], { cue: 25, speaker: 'c2' }],
   });
   assert.equal((await get(id)).run.stages.units.status, 'pending');
-  // 只改候選人的名字：輪次都一樣，每一輪都還有單位，這一步又算做完（分析一樣要重做）
   await call('PUT', `/api/runs/${id}/speakers`, { candidates: cands, marks });
   await runs.completeStage(id, 'units', {
     model: 'm',

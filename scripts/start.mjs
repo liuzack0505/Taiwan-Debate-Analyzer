@@ -1,5 +1,3 @@
-// npm start：執行建置好的網站。沒有建置就說明要先執行 npm run build。
-// 執行的資料夾裡的 .env 在這裡讀進來（環境變數裡已經有的值優先），請求內容上限預設 8 MB。
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';

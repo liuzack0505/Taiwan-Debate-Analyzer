@@ -11,7 +11,6 @@ import type { Progress } from '#lib/definition/type/run.ts';
 
 export type OnProgress = (p: Progress) => void;
 
-// 只用來下載音訊（字幕走 youtubei.js）。二進位檔第一次需要時自動下載，使用者不用安裝
 const BIN_DIR = process.env.YT_DLP_DIR || path.join(homedir(), '.cache', 'debate-analyzer', 'bin');
 const RELEASE = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/';
 
@@ -87,7 +86,7 @@ function run(
   });
 }
 
-// 下載最佳音訊到 dir，回傳檔案路徑。失敗時自我更新一次再重試（YouTube 常改版）
+// 失敗時自我更新一次再重試（YouTube 常改版）
 export async function downloadAudio(
   videoId: string,
   dir: string,

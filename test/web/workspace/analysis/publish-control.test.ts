@@ -1,11 +1,9 @@
-// 發佈的控制項：分析沒做完不出現；三種狀態；第一次發佈前要確認，重新發佈不用再問
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 const { AppState } = await import('#lib/web/app.svelte.ts');
 const { appContext } = await import('#lib/web/context.ts');
-// 這個檔案自己的 AppState（不改全域的那一個），用 context 給元件
 const app = new AppState();
 const { default: PublishControl } = await import('#lib/web/workspace/analysis/components/PublishControl.svelte');
 
@@ -66,14 +64,13 @@ test('no control while the analysis is not done', async () => {
   flushSync();
   await Promise.resolve();
   expect(q('#publish-control')).toBeNull();
-  expect(calls).toEqual([]); // 還沒做完就不問伺服器
+  expect(calls).toEqual([]);
 });
 
 test('not published: a publish button; it asks first and only the confirmation publishes', async () => {
   await show();
   expect(q('#publish')!.textContent).toBe('發佈到公開網站');
   expect(q('#unpublish')).toBeNull();
-  // 發佈是次要的動作：外框按鈕，不是和「下一步」一樣的實心按鈕
   expect(q('#publish')!.classList.contains('outline')).toBe(true);
   expect(q('#publish')!.classList.contains('primary')).toBe(false);
   q('#publish')!.click();
@@ -82,9 +79,9 @@ test('not published: a publish button; it asks first and only the confirmation p
   expect(calls.some((c) => c.startsWith('POST'))).toBe(false);
   app.cancelPublish();
   expect(app.publishAsk).toBe(false);
-  expect(calls.some((c) => c.startsWith('POST'))).toBe(false); // 取消：什麼都沒複製
+  expect(calls.some((c) => c.startsWith('POST'))).toBe(false);
   q('#publish')!.click();
-  await app.publishNow(); // 確認
+  await app.publishNow();
   flushSync();
   expect(calls).toContain('POST /api/runs/r1/publish');
   expect(q('#publish-state')!.textContent).toContain('已發佈');

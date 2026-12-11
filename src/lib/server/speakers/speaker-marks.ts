@@ -1,6 +1,3 @@
-// 講者由換人點（marks）決定；這裡是 marks 的驗證與換算、把建議併進已存的標記，
-// 以及用語言模型找候選人（呼叫模型的部分在 model-call.ts）。
-
 import '../env.ts'; // 這個模組載入時就讀設定，要先讀 .env
 import { askChecked, ModelCallError, type ChatMessage } from '../model-call.ts';
 import { MOD, OTHER, SKIP } from '#lib/rule/segment.ts';
@@ -8,7 +5,6 @@ import type { Cue } from '#lib/definition/type/cue.ts';
 import type { Progress } from '#lib/definition/type/run.ts';
 import type { Candidate, Mark, SpeakerId } from '#lib/definition/type/speaker.ts';
 
-// 換算（speakersFromMarks 等）在 src/lib/rule/segment.ts，網頁和伺服器共用；這裡重新匯出
 export {
   MOD,
   OTHER,
@@ -23,12 +19,8 @@ export {
 } from '#lib/rule/segment.ts';
 const META_MAX_CHARS = 3000;
 
-// ---- 講者標記（marks）----
-
 export const MAX_MARKS = 5000;
 
-// marks: [{ cue, speaker, suggested?, unknown? }]（unknown：說話者辨識建議、但不知道是誰，只能和 suggested 一起），cue 由小到大、不重複；speaker 要是 speakerIds 之一（mod、other、skip 與候選人 id）。
-// 回傳整理過的 marks（只留 cue、speaker 和 suggested: true）；不合法就丟 Error（呼叫端轉成 400）
 export function validateMarks(marks: unknown, { n, speakerIds }: { n: number; speakerIds: string[] }): Mark[] {
   if (!Array.isArray(marks)) throw new Error('marks 必須是陣列');
   if (marks.length > MAX_MARKS) throw new Error(`marks 最多 ${MAX_MARKS} 筆`);
@@ -51,8 +43,6 @@ export function validateMarks(marks: unknown, { n, speakerIds }: { n: number; sp
   });
 }
 
-// 把新的建議換人點併進這筆已存的標記：使用者自己標的（沒有 suggested）一律保留，舊的建議換成新的；
-// 新建議落在使用者標過的 cue 上就不用；前一個標記已經是同一位講者的建議沒有意義，也不用
 export function mergeSuggestedMarks({ saved, suggestions }: { saved: { marks: Mark[] }; suggestions: Mark[] }): Mark[] {
   const mine = saved.marks.filter((m) => !m.suggested);
   const taken = new Set(mine.map((m) => m.cue));
@@ -66,9 +56,6 @@ export function mergeSuggestedMarks({ saved, suggestions }: { saved: { marks: Ma
     });
 }
 
-// 「重新找候選人」：把這次找到的候選人併進這筆已有的候選人，只增不減。
-// 名字（去空白）相同的視為同一位，保留原本的 id、名字和號次；新的接在後面，id 用第一個沒用過的 c<k>，
-// 號次只有在沒有別人用時才帶上；超過 max 位的算 skipped。回傳 { candidates, added, skipped }
 export function mergeCandidates(
   existing: Candidate[] = [],
   found: ({ name?: string; number?: number | null } | null | undefined)[] = [],
@@ -109,11 +96,7 @@ export const fmtClock = (sec: number): string => {
   return h ? `${h}:${p(m)}:${p(s)}` : `${m}:${p(s)}`;
 };
 
-// ---- 提示詞 ----
-
 const trimMeta = (s: unknown) => String(s || '').slice(0, META_MAX_CHARS);
-
-// ---- 候選人（自動找出來，不讓使用者輸入） ----
 
 const TITLES = [
   '主任委員',
@@ -139,7 +122,6 @@ const MAX_CANDIDATES = 12;
 const OPENING_SECONDS = 8 * 60;
 const OPENING_MAX_CUES = 400;
 
-// 去掉頭銜：「侯友宜先生」→「侯友宜」、「李進勇 主任委員」→「李進勇」。剩不到 2 個字就維持原樣
 export function stripHonorific(name: unknown): string {
   let n = String(name || '')
     .replace(/\s+/g, '')
@@ -155,9 +137,6 @@ export function stripHonorific(name: unknown): string {
   return n;
 }
 
-// result: { candidates: [{ name, number }], moderator }；text：模型讀的那段文字。
-// 規則：名字（去頭銜後）必須逐字出現在 text；去重；最多 12 位；號次只有在 text 真的寫了「N號」才保留。
-// 回傳 { candidates: [{ id, number, name }], moderator }（id 依出現順序 c1、c2…）
 export interface Found {
   candidates: Candidate[];
   moderator: string | null;
@@ -236,8 +215,6 @@ export function buildDiscoveryUserPrompt({
   return parts.join('\n\n');
 }
 
-// 第一層：只看標題和說明（幾秒鐘）。第二層（第一層找不到人，或沒有說明，例如貼上的逐字稿）：加上逐字稿開頭。
-// 回傳 { candidates, moderator, tier, cost }（cost：這次的請求花費，美元）；兩層都找不到就丟 502
 export async function identifyCandidates({
   meta,
   cues = [],

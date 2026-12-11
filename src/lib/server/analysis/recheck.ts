@@ -1,7 +1,3 @@
-// 複查低信心（只有分類）：Jev 信心低於門檻的答案，送給語言模型（OpenRouter，預設 Claude Haiku 5.5）
-// 讀整場逐字稿後重選。問題和選項用 questions.ts 裡給 Jev 的那一份（不另寫一份），只問信心低的欄位。
-// 回答要通過檢查（每個項目剛好一次、問的欄位都有答案、答案是那一題的選項）；不通過就把原因告訴模型重問一次，
-// 還是不通過的欄位留著 Jev 的答案。網路、金鑰、取消直接丟出去：分析失敗，接續時只問還沒問過的。
 import '../env.ts';
 import type { Label, RecheckField } from '#lib/definition/type/unit.ts';
 import { pool } from '../pool.ts';
@@ -11,12 +7,9 @@ import { askChecked, type ChatInput } from '../model-call.ts';
 import { DEFAULT_TEXT_MODEL, settingText } from '../settings.ts';
 
 export const DEFAULT_RECHECK_MODEL = DEFAULT_TEXT_MODEL;
-/** 複查的模型（設定頁的「複查低信心」）；分析開始時讀一次 */
 export const recheckModel = (): string => settingText('RECHECK_MODEL');
-/** 模擬模式或沒有 OpenRouter 金鑰：不複查 */
 export const canRecheck = canExchange;
 
-/** 不送 temperature；輸出最多 16000 token，其中推理最多 6000；要 OpenRouter 回報花費 */
 export const RECHECK_REQUEST = {
   temperature: null,
   extra: { max_tokens: 16000, reasoning: { max_tokens: 6000 }, usage: { include: true } },
@@ -34,13 +27,11 @@ export const RECHECK_SYSTEM = `你要重新判斷一場臺灣選舉辯論裡，�
 {"items":[{"id":"s115","answers":{"function":"attack","topic":"policy"}}]}
 每個項目都要出現一次，每一題都要有答案。`;
 
-/** 一個要複查的項目：單位的編號、分類模型看到的欄位、要問的題目 */
 export interface RecheckItem {
   id: string;
   state: Record<string, unknown>;
   questions: Record<string, Question>;
 }
-/** 通過檢查的答案：項目編號 → 題目 → 選項 */
 export type RecheckAnswers = Map<string, Record<string, string>>;
 
 export function buildRecheckMessages(transcript: string, items: RecheckItem[]): ChatInput[] {
@@ -56,7 +47,6 @@ export function buildRecheckMessages(transcript: string, items: RecheckItem[]): 
   ];
 }
 
-// 檢查模型的回答：回傳通過檢查的欄位和所有的問題（不是選項的答案丟掉）
 export function validateRecheck(raw: unknown, items: RecheckItem[]): { answers: RecheckAnswers; errors: string[] } {
   const list = (raw as { items?: unknown })?.items;
   if (!Array.isArray(list)) return { answers: new Map(), errors: ['沒有 items 陣列'] };
@@ -92,17 +82,15 @@ export interface RecheckBatch {
   answers: RecheckAnswers;
   errors: string[];
   requests: number;
-  /** OpenRouter 回報的花費（美元） */
   cost: number;
 }
 
-// 一批：最多兩個請求。第二個請求帶上模型的回答和問題；兩次通過檢查的欄位都留下，其他欄位沒有答案（留著 Jev 的）
 export async function recheckBatch(
   items: RecheckItem[],
   transcript: string,
   { signal, model = recheckModel(), retries = 1 }: { signal?: AbortSignal; model?: string; retries?: number } = {},
 ): Promise<RecheckBatch> {
-  const answers: RecheckAnswers = new Map(); // 每次通過檢查的欄位都留下
+  const answers: RecheckAnswers = new Map();
   const r = await askChecked({
     messages: buildRecheckMessages(transcript, items),
     check: (json) => {
@@ -118,7 +106,6 @@ export async function recheckBatch(
   return { answers, errors: r.errors, requests: r.requests, cost: r.cost };
 }
 
-/** 全部項目分批送：第一批先單獨送（讓逐字稿進快取），其他的同時送；每批做完呼叫 onBatch。一批失敗就停掉其他批 */
 export async function recheckAll(
   items: RecheckItem[],
   transcript: string,
@@ -151,9 +138,6 @@ export async function recheckAll(
   }
 }
 
-// ---- 分類的四個欄位 ----
-
-/** 欄位 → 信心欄位和 Jev 的題目編號 */
 export const LABEL_FIELDS: { field: RecheckField; conf: keyof Label; qid: string }[] = [
   { field: 'function', conf: 'functionConfidence', qid: 'function' },
   { field: 'topic', conf: 'topicConfidence', qid: 'topic' },
@@ -161,7 +145,6 @@ export const LABEL_FIELDS: { field: RecheckField; conf: keyof Label; qid: string
   { field: 'defenseType', conf: 'defenseConfidence', qid: 'defense_type' },
 ];
 
-/** 一個分類裡信心低於門檻、還沒複查過的欄位 */
 export function lowFields(l: Label, low: number): typeof LABEL_FIELDS {
   return LABEL_FIELDS.filter(({ field, conf }) => {
     const c = l[conf] as number | undefined;
@@ -169,7 +152,6 @@ export function lowFields(l: Label, low: number): typeof LABEL_FIELDS {
   });
 }
 
-/** 把複查的答案放進分類：欄位放新的答案，Jev 原本的答案記在 recheck；信心留著 Jev 的 */
 export function applyLabelRecheck(l: Label, answers: Record<string, string>): Label {
   const out: Label = { ...l, recheck: { ...l.recheck } };
   for (const { field, qid } of LABEL_FIELDS) {

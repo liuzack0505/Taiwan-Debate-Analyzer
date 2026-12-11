@@ -1,11 +1,9 @@
-// 說話者辨識 → 說話段和換人點：純函式，不呼叫模型。名字由講者模型給（這裡直接給答案）
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { marksFromTurns, voiceTurns, type TurnName } from '#lib/server/speakers/voices.ts';
 import type { Cue, VoiceSegment } from '#lib/definition/type/cue.ts';
 import { tvbs } from '../../helpers/debate.ts';
 
-// 每 2 秒一個 cue
 const cuesFor = (seconds: number): Cue[] =>
   Array.from({ length: Math.ceil(seconds / 2) }, (_, i) => ({ start: i * 2, end: i * 2 + 2, text: `第${i}句。` }));
 const v = (piece: number, voice: number, start: number, end: number, text: string): VoiceSegment => ({

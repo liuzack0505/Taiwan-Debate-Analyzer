@@ -1,6 +1,3 @@
-// 兩個延後的存檔（講者 0.6 秒、使用者的修正 0.5 秒）：作廢之後，排隊中的舊內容不能再送出去
-// d：重新找講者時，排隊中的講者存檔不能之後被 flushSave 送出（會蓋掉新的換人點）
-// f：伺服器說分析作廢時，排隊中的修正不能 0.5 秒後還送出
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));

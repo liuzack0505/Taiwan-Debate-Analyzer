@@ -1,4 +1,3 @@
-// 步驟狀態跟著伺服器：網頁不猜後面哪些步驟作廢，用伺服器回的這一筆；伺服器說分析回到還沒做時，畫面上的結果才清掉
 import { afterEach, expect, test, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
@@ -13,7 +12,6 @@ const stages = (over: Record<string, string>) =>
       ...over,
     }).map(([k, v]) => [k, { status: v }]),
   );
-// 伺服器：開始切分單位時這一步進行中、分析還在；取消之後切分單位失敗，分析還是做完的
 const replies: Record<string, unknown> = {
   'POST /api/runs/r1/units': { run: { id: 'r1', stages: stages({ units: 'running' }) } },
   'GET /api/runs/r1/progress': { running: false },

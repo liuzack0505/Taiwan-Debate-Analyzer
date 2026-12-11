@@ -13,10 +13,9 @@
   import TurnChecks from './TurnChecks.svelte';
   const app = getApp();
 
-  // ---- 影片與逐字稿同步 ----
   let player = $state<Player>();
   let transcript = $state<Transcript>();
-  let hasPlayer = $state(false); // 播放器可以同步（API 載好了）
+  let hasPlayer = $state(false);
   let current = $state(-1);
   let following = $state(true);
   let scrollNonce = $state(0);
@@ -41,7 +40,6 @@
     player.seek(app.assignment.cues[i].start);
     current = i;
   }
-  // 其他畫面（分析結果）按了時間會到這裡：跳到影片該處，並把那一句捲到中間
   async function showAt(t: number) {
     const i = findCueIndex(app.assignment.cues, t);
     if (i < 0) return;
@@ -65,7 +63,6 @@
     void showAt(t);
   });
 
-  // ---- 時間軸與各講者總時間 ----
   let ts = $derived(
     turns(
       app.assignment.cues,
@@ -88,7 +85,6 @@
     await tick();
     transcript?.scrollToTurn(from);
   }
-  // 段落列表點一行：影片跳到那裡，頁面捲到逐字稿那一句
   async function focusTurn(from: number) {
     player?.seek(app.assignment.cues[from].start);
     await tick();
@@ -96,9 +92,7 @@
   }
 
   let editable = $derived(app.assignment.canEdit);
-  // 講者模型在跑：第一次的建議（找候選人和建議講者）或「重新建議」
   let running = $derived(app.assignment.split.state === 'running' || app.assignment.suggesting);
-  // 段落：每一輪有內容、沒略過的發言（rule/turns.ts 的段落輪次，和伺服器一樣），讓使用者分類
   let sectionTurns = $derived(
     turnsForSections(
       app.assignment.cues,
@@ -113,7 +107,6 @@
   );
   let spoke = $derived(new Set(app.assignment.speakers));
 
-  // 發言順序的提醒：講者模型建議完、使用者改過換人點或段落種類之後都重算；沒問題的先收起來（只在這個畫面）
   let dismissed = $state(new Set<number>());
   let orderChecks = $derived(
     !editable || running || app.assignment.split.state !== 'ok'
@@ -122,7 +115,6 @@
   );
   let checkAt = $derived(new Set(orderChecks.map((c) => c.at)));
 
-  // ---- 換人選單 ----
   let menuAt = $state<{ i: number; anchor: HTMLElement } | null>(null);
 </script>
 

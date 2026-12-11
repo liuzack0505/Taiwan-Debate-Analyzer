@@ -1,8 +1,3 @@
-// 來源合併：文字、時間、標點各取最好的來源。
-//   文字：有對照逐字稿就用它，沒有就用雲端辨識的文字；
-//   時間：對照逐字稿有時間就用它（cue 裡面依字數內插），否則用雲端每個字的時間（兩份文字逐字對齊）；
-//   標點：對照逐字稿有句子標點就用它，否則用雲端辨識的標點。
-// 雲端那邊是 { chars: [{ ch, start, end, mark }], breaks }（簡體）；對照逐字稿是 parseReference 的結果（再加上 hasPunctuation）。
 import { mockMode } from '../model-call.ts';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -60,7 +55,6 @@ export function normalizeMarks(text: unknown): string {
     .replace(new RegExp(`(${CJK})\\s*\\.(?!\\d)`, 'g'), '$1。');
 }
 
-// 一段文字 → [{ ch, mark, cue }]：每個內容字元一筆，後面的標點記在 mark（空白不算內容）
 function streamOf(text: string, cue: number, out: StreamChar[]): void {
   for (const ch of normalizeMarks(text)) {
     if (MARKS.includes(ch)) {
@@ -72,7 +66,6 @@ function streamOf(text: string, cue: number, out: StreamChar[]): void {
 const hasStrong = (m: string) => [...m].some((c) => STRONG_MARKS.includes(c));
 const strongest = (a: string, b: string) => (!a ? b : !b ? a : hasStrong(b) && !hasStrong(a) ? b : a);
 
-// 內容字元 i 在它所屬的 cue 裡依字數分到的時間
 function timesFromCues(ref: ParsedReference, stream: StreamChar[]): Times[] {
   const times: Times[] = new Array(stream.length);
   const byCue = new Map<number, number[]>();
@@ -90,7 +83,6 @@ function timesFromCues(ref: ParsedReference, stream: StreamChar[]): Times[] {
   return times;
 }
 
-// 對得上的字用雲端的時間；對不上的在前後對得上的字之間平均分配；最前面／最後面的依雲端平均每字的時間往外推
 function timesFromCloud(map: Int32Array, cloudChars: AsrChar[]): Times[] {
   const n = map.length;
   const total = cloudChars.length ? cloudChars[cloudChars.length - 1].end - cloudChars[0].start : 0;
@@ -99,7 +91,6 @@ function timesFromCloud(map: Int32Array, cloudChars: AsrChar[]): Times[] {
     j >= 0 ? { start: cloudChars[j].start, end: cloudChars[j].end } : null,
   );
   if (!times.some(Boolean)) {
-    // 一個字都對不上：整段平均分在雲端的時間範圍
     const t0 = cloudChars[0]?.start ?? 0;
     return times.map((_, i) => ({ start: t0 + (total * i) / n, end: t0 + (total * (i + 1)) / n }));
   }
@@ -117,7 +108,6 @@ function timesFromCloud(map: Int32Array, cloudChars: AsrChar[]): Times[] {
       times[i + k] = { start: left + ((right - left) * k) / len, end: left + ((right - left) * (k + 1)) / len };
     i = j;
   }
-  // 時間只能往後走
   let last = 0;
   for (const t of times as Times[]) {
     t.start = Math.max(t.start, last);
@@ -127,7 +117,6 @@ function timesFromCloud(map: Int32Array, cloudChars: AsrChar[]): Times[] {
   return times as Times[];
 }
 
-// 雲端的標點放到對照文字上：標點在雲端哪個字後面，就放在對上的那個字後面（那個字沒對上就放在前面最近對上的字後面）
 function marksFromCloud(map: Int32Array, cloudChars: AsrChar[], n: number): string[] {
   const inv = new Map<number, number>();
   map.forEach((j, i) => j >= 0 && inv.set(j, i));
@@ -140,8 +129,6 @@ function marksFromCloud(map: Int32Array, cloudChars: AsrChar[], n: number): stri
   return marks;
 }
 
-// reference：null，或 { cues, text, hasTimestamps }（parseReference）。cloud：null，或 { chars, breaks }。
-// 回傳 { cues: [{ start, end, text }], via: 'cloud' | 'reference' | 'cloud+reference' }。
 // 雲端文字是簡體，只有「文字用雲端的」時才轉成繁體（對照逐字稿的文字照原樣保留）
 export function mergeSources(
   reference: ParsedReference | null,
@@ -179,9 +166,7 @@ export function mergeSources(
   };
 }
 
-// ---- 整個來源流程 ----
-
-// 預設的下載：yt-dlp 抓音訊，再轉成 16 kHz 單聲道 wav，回傳 wav 路徑。DEBATE_TEST_AUDIO 只給測試用（直接拿這個檔案轉，不連網）
+// DEBATE_TEST_AUDIO 只給測試用（直接拿這個檔案轉，不連網）
 export async function downloadWav(
   videoId: string,
   dir: string,
@@ -207,9 +192,6 @@ export async function downloadWav(
   return out;
 }
 
-// 影片網址 + 選填的對照逐字稿 + 使用者確認過的候選人 → { videoId, title, cues, via, cost, reference }。
-// 對照逐字稿同時有時間和句子標點才不下載音訊、不呼叫辨識；其餘情況都先把音訊辨識出來。
-// download / request / getMeta 是測試用的注入點
 export interface TranscriptOptions {
   url: unknown;
   reference?: string | null;
@@ -227,7 +209,6 @@ export interface TranscriptResult {
   title: string | null;
   cues: Cue[];
   via: Via;
-  /** 雲端轉錄的說話者辨識（繁體）；沒有轉錄音訊就是空的 */
   voices: VoiceSegment[];
   cost: number;
   reference: { timestamps: boolean; punctuation: boolean } | null;
@@ -259,7 +240,6 @@ export async function buildTranscript({
   let voices: VoiceSegment[] = [];
   let cost = 0;
   if (!(ref && ref.hasTimestamps && punctuated)) {
-    // 模擬模式（MOCK=1）不送要付費的請求：要語音辨識就不能做（對照逐字稿有時間和標點時用不到聲音，照樣可以）
     if (mockMode())
       throw new CloudAsrError('模擬模式（MOCK=1）不送語音辨識：請貼上有時間和標點的對照逐字稿，或關掉模擬模式');
     const dir = await mkdtemp(path.join(tmpdir(), 'debate-audio-'));
@@ -281,7 +261,7 @@ export async function buildTranscript({
         ...(request ? { request } : {}),
       });
       cloud = { chars: r.chars, breaks: r.breaks };
-      voices = r.voices.map((v) => ({ ...v, text: toTraditional(v.text) })); // 說話者辨識的文字也轉成繁體（對照逐字稿時也留著）
+      voices = r.voices.map((v) => ({ ...v, text: toTraditional(v.text) }));
       cost = r.cost;
     } finally {
       rm(dir, { recursive: true, force: true }).catch(() => {});

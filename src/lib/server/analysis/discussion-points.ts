@@ -1,13 +1,9 @@
-// 討論點：讀全部的討論線（rule/exchanges.ts 的 tracks），請模型說出這場辯論爭了哪些事，每件事一個討論點（issuePoints）。
-// 沒有模型（模擬模式或沒有金鑰）時，每條線一個討論點，標題是它第一個單位開頭的字（plainPoints）。
 import { preview } from '#lib/rule/text.ts';
 import type { Point, Sentence } from '#lib/definition/type/unit.ts';
 import { exchangeModel } from './exchange-pass.ts';
 import { askChecked, ModelCallError, type ChatInput } from '../model-call.ts';
 
-/** 標題最多幾個字（模型給的超過就截掉） */
 export const POINT_TITLE_MAX = 20;
-/** 一條線給模型看的字數上限：太長的單位只給開頭和結尾 */
 const UNIT_CHARS = 400;
 
 type TextUnit = Pick<Sentence, 'id' | 'speaker' | 'text'>;
@@ -18,7 +14,6 @@ const cut = (t: string) => {
     : c.join('');
 };
 
-// 做成要存的討論線：依第一個單位的時間，編號 p1、p2…；沒有標題的用第一個單位開頭的字
 export function finishPoints(
   tracks: string[][],
   titleOf: (track: string[]) => string | null | undefined,
@@ -32,21 +27,14 @@ export function finishPoints(
   }));
 }
 
-/** 沒有模型（模擬模式或沒有金鑰）：標題都是第一個單位開頭的字 */
 export const plainPoints = (tracks: string[][], units: TextUnit[]): Point[] => finishPoints(tracks, () => null, units);
 
 export interface PointsResult {
   points: Point[];
-  /** 重問之後還是不通過的原因（空的是通過） */
   errors: string[];
   requests: number;
-  /** OpenRouter 回報的花費（美元） */
   cost: number;
 }
-
-// ---- 依議題分討論點（分析用的就是這個） ----
-// 連線接成的線常常一次談好幾件事（一段話回了三個問題）。這裡請模型讀全部的線，說出談了哪些事，每件事是一個討論點，
-// 把每個單位放進它在談的討論點（談兩件事的單位放進兩個）。同一件事在兩條線裡談：是同一個討論點。圖還是用連線畫。
 
 export const ISSUE_SYSTEM = `你是辯論分析師。你的工作是讓沒有看這場辯論的人看得出來：這場辯論爭了哪些事，每件事雙方是怎麼一來一往談的。
 
@@ -73,7 +61,6 @@ export const ISSUE_REQUEST = {
   extra: { max_tokens: 24000, reasoning: { max_tokens: 8000 }, usage: { include: true } },
 } as const;
 
-/** 給模型的線：每個單位帶它的編號和它回應的單位 */
 export function issueInput(
   tracks: string[][],
   units: TextUnit[],
@@ -95,7 +82,7 @@ export function issueInput(
     .join('\n\n');
 }
 
-// 標題太長就切掉；切在括號裡面時，連那個沒關的括號一起拿掉（不然標題停在「（超思購蛋、疫苗、」）
+// 切在括號裡面時，連那個沒關的括號一起拿掉（不然標題停在「（超思購蛋、疫苗、」）
 export function cutTitle(raw: string): string {
   const all = [...raw.replace(/\s+/g, ' ').trim()];
   const cut = all.slice(0, POINT_TITLE_MAX).join('');
@@ -103,7 +90,6 @@ export function cutTitle(raw: string): string {
   return all.length > POINT_TITLE_MAX && open > 0 && !cut.slice(open).includes('）') ? cut.slice(0, open).trim() : cut;
 }
 
-// 檢查：每個討論點有標題和認得的單位；每個給的單位至少在一個討論點
 export function validateIssues(
   raw: unknown,
   sent: ReadonlySet<string>,
@@ -131,9 +117,6 @@ export function validateIssues(
   return { points, missing, errors };
 }
 
-// 一個請求（不通過重問一次）。還是沒有放進討論點的單位：放進它回應的單位（或回應它的單位）所在的討論點；都沒有的，同一條線剩下的單位自己是一個討論點。
-// 只有一個單位的線（沒有人回答的問題）也一起問：它談的事別的討論點也在談，就放進那個討論點。
-// 單位全部都在另一個討論點裡的討論點不留（它沒有多說什麼）
 export async function issuePoints(
   tracks: string[][],
   units: TextUnit[],
@@ -154,7 +137,7 @@ export async function issuePoints(
       { role: 'system', content: ISSUE_SYSTEM },
       { role: 'user', content: `這場辯論的線：\n\n${issueInput(asked, units, nameOf, parentsOf)}` },
     ];
-    let best: ReturnType<typeof validateIssues> | null = null; // 漏掉的單位最少的一份
+    let best: ReturnType<typeof validateIssues> | null = null;
     const r = await askChecked({
       messages,
       check: (json) => {
@@ -174,7 +157,6 @@ export async function issuePoints(
     if (!best || !best.points.length) throw new ModelCallError(`整理討論點時，模型的輸出無法使用：${errors[0] ?? ''}`);
     got = best.points.map((p) => ({ title: p.title, units: [...p.units] }));
     errors = best.errors;
-    // 沒放進去的單位
     const where = (id: string) => got.filter((p) => p.units.includes(id));
     const left: string[] = [];
     for (const id of best.missing.sort((a, b) => order.get(a)! - order.get(b)!)) {
@@ -211,7 +193,6 @@ export async function issuePoints(
   };
 }
 
-// 一個討論點裡的單位回應的話都不在這個討論點裡（往上一路也都不在）：把它直接回應的那些單位也放進來。
 // 讀者才看得到這段話是在回什麼；不然它在圖上是一個沒有來由的方塊
 export function withContext(units: string[], parentsOf: (id: string) => string[]): string[] {
   const inside = new Set(units);

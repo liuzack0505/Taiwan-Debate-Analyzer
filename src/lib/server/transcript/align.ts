@@ -1,8 +1,4 @@
-// 兩段文字逐字對齊：對 a 的每個字，回傳它在 b 裡對上的位置，對不上是 -1（保證位置由小到大）。
-// 做法：先在整段裡找「兩邊都只出現一次」的 8 字片段當錨點（取最長的遞增鏈），錨點之間的空隙再遞迴（片段越來越短），
-// 空隙夠小就直接用最長共同子序列（動態規劃）。整場辯論（約 2.4 萬字對 2.2 萬字）只要一兩秒，不需要額外套件。
-
-const DP_CELLS = 4_000_000; // 空隙大小（a 長 × b 長）不超過這個數就直接用動態規劃
+const DP_CELLS = 4_000_000;
 const MAX_ANCHOR = 8;
 const MIN_ANCHOR = 3;
 
@@ -24,7 +20,6 @@ function align(
   k: number,
   map: Int32Array,
 ): void {
-  // 頭尾相同的字先對上
   while (aLo < aHi && bLo < bHi && A[aLo] === B[bLo]) map[aLo++] = bLo++;
   while (aLo < aHi && bLo < bHi && A[aHi - 1] === B[bHi - 1]) map[--aHi] = --bHi;
   if (aLo >= aHi || bLo >= bHi) return;
@@ -56,7 +51,6 @@ function align(
   // 沒有任何錨點、空隙又太大：不硬配（全部當對不上）
 }
 
-// 兩邊都只出現一次的 k 字片段，取 b 位置遞增的最長鏈 → [[aIndex, bIndex], ...]
 function anchorChain(
   A: string[],
   B: string[],
@@ -103,7 +97,6 @@ function anchorChain(
   return chain.reverse();
 }
 
-// 小空隙：最長共同子序列，回溯時優先配對（對得上就對）
 function lcs(A: string[], B: string[], aLo: number, aHi: number, bLo: number, bHi: number, map: Int32Array): void {
   const n = aHi - aLo;
   const m = bHi - bLo;

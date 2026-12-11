@@ -1,6 +1,3 @@
-// 探索頁的控制器：換模式（進圖、離開圖）、取消、討論點模式點單位（等一下才移、連點兩下不移、現在的討論點優先）、
-// 主張和攻擊的上一句下一句（一個圈）、改了類別之後空的格子、到逐字稿、播影片（不重複播）、跟隨、結論面板的候選人和方向。
-// 不用 DOM：畫布和影片換成記下呼叫的假 ExploreIO
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { SvelteMap } from 'svelte/reactivity';
 import {
@@ -54,7 +51,6 @@ const summary: SummaryFile = {
     { id: 'c2', inputIds: [], directions: [{ title: '教育', ideas: [] }] },
   ],
 };
-// s1、s3 是甲攻擊乙（s2、s4 回應），s5 也是；overrides 可以改類別
 const overrides = new SvelteMap<string, string>();
 const base: Record<string, string> = {
   s1: 'attack',
@@ -128,7 +124,7 @@ test('leaving the graph goes to the first unit of the point in the transcript; f
   ctl.setMode('composition');
   expect(moves()).toEqual([]);
   ctl.setMode('chains');
-  expect(ctl.pointId).toBe('p2'); // 回來還是同一個討論點
+  expect(ctl.pointId).toBe('p2');
 });
 
 test('cancel clears the selection and the focus but keeps the point', () => {
@@ -143,16 +139,16 @@ test('cancel clears the selection and the focus but keeps the point', () => {
 test('a click in the chains mode waits, then opens the current point when it holds the unit, else the first that does', () => {
   ctl.setMode('chains');
   ctl.showPoint('p2');
-  ctl.clickUnit('s2'); // p1 和 p2 都有它：留在 p2
+  ctl.clickUnit('s2');
   expect(ctl.focusId).toBe('s2');
   vi.advanceTimersByTime(CLICK_WAIT - 1);
   expect(ctl.graphFocus).toBeNull();
   vi.advanceTimersByTime(1);
   expect([ctl.pointId, ctl.graphFocus, ctl.focusId]).toEqual(['p2', 's2', null]);
-  ctl.clickUnit('s1'); // 只有 p1 有它
+  ctl.clickUnit('s1');
   vi.advanceTimersByTime(CLICK_WAIT);
   expect([ctl.pointId, ctl.graphFocus]).toEqual(['p1', 's1']);
-  ctl.clickUnit('s6'); // 不在任何討論點：只標成焦點
+  ctl.clickUnit('s6');
   vi.advanceTimersByTime(CLICK_WAIT);
   expect([ctl.pointId, ctl.focusId]).toEqual(['p1', 's6']);
 });

@@ -5,8 +5,6 @@
   import type { Cue } from '#lib/definition/type/cue.ts';
   import type { Who } from '../../../util.ts';
 
-  // 發言順序的提醒：主持人或媒體和候選人通常輪流發言，兩位候選人直接接著講的地方請使用者看一下。
-  // 只是提醒：不擋下一步，「沒問題」只在這個畫面裡收起來（重新整理會再出現）
   let {
     checks,
     cues,

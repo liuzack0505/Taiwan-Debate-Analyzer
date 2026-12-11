@@ -1,7 +1,3 @@
-// 講者這一步（stage speakers）在伺服器上的每一個動作：找候選人、第一次建議講者、重新建議、重新找、存使用者的標記、存範例的講者。
-// 路由只讀請求、呼叫這裡；檢查、取消（stage-jobs 的 trackRequest / runInRequest）、花費的加總都在這裡，每個動作一樣。
-// 找候選人和講者模型的請求要付費：別的步驟在跑時先擋（存的時候還會再檢查一次）；「取消」（POST /api/runs/:id/speakers/cancel）
-// 和刪除分析（cancelAll）都停得了；停了什麼都不存
 import { assignment, cleanCandidates, save } from './assignment-save.ts';
 import { badBody } from '../http.ts';
 import { mockMode, ModelCallError, modelsOn } from '../model-call.ts';
@@ -24,13 +20,11 @@ const noModels = (why: string) =>
   mockMode() ? `模擬模式（MOCK=1）不送語言模型的請求，所以${why}` : `沒有設定 OPENROUTER_API_KEY，所以${why}`;
 const NO_AUTO_FIND = '沒有自動找候選人；請自己加入候選人';
 
-/** 要存的影片說明（太長的截掉） */
 const savedMeta = (meta: Pick<VideoMeta, 'title' | 'description'>) => ({
   title: meta.title,
   description: String(meta.description || '').slice(0, 10000),
 });
 
-/** 找候選人：沒有模型、找不到、模型出錯都不擋住，回傳空的清單和原因 */
 async function findCandidates(
   meta: Pick<VideoMeta, 'title' | 'description'> | null,
   cues: Pick<Cue, 'start' | 'text'>[],
@@ -43,11 +37,10 @@ async function findCandidates(
     return { found: r, cost: r.cost, warning: null };
   } catch (e) {
     if (!(e instanceof ModelCallError)) throw e;
-    return { ...none, warning: e.message }; // 找不到人、模型輸出不能用、連不上 OpenRouter
+    return { ...none, warning: e.message };
   }
 }
 
-/** 已經有講者結果的一筆：要有逐字稿和講者，不是範例，沒有別的步驟在跑 */
 function savedSpeakers(got: SavedRun, verb: string): { cues: Cue[]; saved: SpeakersFile } {
   const cues = got.transcript?.cues;
   const saved = got.speakers;
@@ -57,7 +50,6 @@ function savedSpeakers(got: SavedRun, verb: string): { cues: Cue[]; saved: Speak
   return { cues, saved };
 }
 
-/** 跟著請求跑的付費工作：按「取消」或刪除分析就停，停了丟「已取消」 */
 async function cancellable<T>(runId: string, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const { signal, end } = trackRequest(runId);
   try {
@@ -72,7 +64,6 @@ async function cancellable<T>(runId: string, work: (signal: AbortSignal) => Prom
   }
 }
 
-/** 來源表單：讀影片的標題和說明，找出候選人和主持人給使用者確認（不建立紀錄）。花費沒有地方存，只記在紀錄檔 */
 export async function candidatesForUrl(url: unknown): Promise<{
   videoId: string;
   title: string | null;
@@ -102,10 +93,6 @@ export async function candidatesForUrl(url: unknown): Promise<{
   };
 }
 
-/**
- * 第一次的講者與段落：找候選人（這筆確認過的就直接用），再用講者模型替每個說話段建議是誰、哪一種段落。
- * 有 runId：這一步標成進行中，結果存進那筆（網頁關掉也照樣存）；沒有：只回傳建議。warning 說明沒找到候選人的原因
- */
 export async function discoverSpeakers(body: {
   cues?: unknown;
   videoId?: unknown;
@@ -118,14 +105,14 @@ export async function discoverSpeakers(body: {
     throw badBody('cues 格式不對');
   const videoId = typeof rawId === 'string' && /^[\w-]{11}$/.test(rawId) ? rawId : null;
 
-  // reuse：來源表單確認過的候選人與主持人。有就直接用，不再問模型；確認過但清單是空的（標題和說明已經找過了），只從逐字稿開頭找
+  // 確認過但清單是空的（標題和說明已經找過了）：只從逐字稿開頭找
   const suggest = async (
     cues: Cue[],
     voices: VoiceSegment[] | undefined,
     reuse: { candidates: Candidate[]; moderator?: string | null; confirmed: boolean } | null,
     signal?: AbortSignal,
   ) => {
-    const meta = videoId ? await getVideoMeta(videoId) : null; // 說明也給講者模型參考
+    const meta = videoId ? await getVideoMeta(videoId) : null;
     const { found, cost, warning } = reuse?.candidates.length
       ? {
           found: { candidates: reuse.candidates, moderator: reuse.moderator ?? null, tier: null },
@@ -147,7 +134,7 @@ export async function discoverSpeakers(body: {
       marks: turns.marks,
       kinds: turns.kinds,
       cues,
-      // 重做這一步：花費從這一次算起（和全部重切單位一樣）
+      // 重做這一步：花費從這一次算起
       saved: {
         tier: found.tier,
         moderator: found.moderator,
@@ -163,7 +150,7 @@ export async function discoverSpeakers(body: {
     const { data, warning } = await suggest(given as Cue[], undefined, null);
     return { ...data, warning };
   }
-  const got = await runs.getRun(runId as string); // 沒有這筆分析就 404／400
+  const got = await runs.getRun(runId as string);
   const id = got.run.id;
   const cues = got.transcript?.cues ?? (given as Cue[]); // 說話者辨識的時間對應存著的逐字稿
   const reuse = {
@@ -186,7 +173,6 @@ export async function discoverSpeakers(body: {
   return { ...data, runId: id, warning };
 }
 
-/** 重新建議：再問一次講者模型。使用者自己標的換人點保留，舊的建議換成新的；已經有種類的輪次不改 */
 export async function suggestAgain(runId: string): Promise<{ run: Run; speakers: SpeakersFile; suggested: number }> {
   const got = await runs.getRun(runId);
   const { cues, saved } = savedSpeakers(got, '重新建議');
@@ -215,10 +201,6 @@ export async function suggestAgain(runId: string): Promise<{ run: Run; speakers:
   };
 }
 
-/**
- * 重新找候選人和建議的換人點（例如建立這筆之後才設定了 OpenRouter 金鑰）：重讀影片說明、重新找候選人、再問一次講者模型，
- * 併進這筆已存的結果，只增不減（使用者加的、改的候選人和自己標的換人點都保留）。任何失敗都不動這筆
- */
 export async function rediscover(runId: string): Promise<{
   run: Run;
   speakers: SpeakersFile;
@@ -234,7 +216,7 @@ export async function rediscover(runId: string): Promise<{
       409,
     );
   const videoId = got.run.source.videoId;
-  const fresh = videoId ? await getVideoMeta(videoId) : null; // 抓不到就用原本存的
+  const fresh = videoId ? await getVideoMeta(videoId) : null;
   const meta = fresh ?? (saved.meta ? { title: saved.meta.title, description: saved.meta.description } : null);
   const { found, merged, moderator, out } = await cancellable(runId, async (signal) => {
     let found;
@@ -281,10 +263,6 @@ export async function rediscover(runId: string): Promise<{
   };
 }
 
-/**
- * 存使用者的講者標記（候選人和換人點，body.marks）：由伺服器算出每個 cue 的講者與段落；講者變了就是重做這一步，之後的結果作廢。
- * 範例資料自帶候選人和每個 cue 的講者（body 是 { speakers, candidates }），只有來源是 sample 的分析可以這樣存
- */
 export async function saveSpeakers(
   runId: string,
   body: { marks?: unknown; candidates?: unknown; sections?: unknown; speakers?: unknown },

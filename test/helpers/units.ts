@@ -1,4 +1,3 @@
-// 測試用：跑完「切分單位」這一步（分析要先有單位）。模擬模式或沒有金鑰時是一句一個單位，馬上做完
 export async function splitUnits(id: string): Promise<void> {
   const { startUnits } = await import('#lib/server/units-job.ts');
   const { runningJob } = await import('#lib/server/stage-jobs.ts');
@@ -9,7 +8,6 @@ export async function splitUnits(id: string): Promise<void> {
   if (st.status !== 'done') throw new Error(`切分單位沒有做完：${st.status} ${st.error ?? ''}`);
 }
 
-// 同一件事，透過 HTTP（測試另外起的伺服器）
 export async function splitUnitsOver(base: string, id: string): Promise<void> {
   const res = await fetch(`${base}/api/runs/${id}/units`, {
     method: 'POST',

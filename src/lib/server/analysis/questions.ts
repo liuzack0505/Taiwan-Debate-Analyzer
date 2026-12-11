@@ -1,11 +1,5 @@
-// 所有給 Jev 的問題與門檻都集中在這個檔案，方便審閱與調整。
-// 分類依據：Benoit 政治競選論述功能理論（自我宣揚／攻擊／防禦 × 政策／人格）
-// 防禦方式參考 Benoit 形象修復理論。
-
-export const CONTEXT_BEFORE = 4; // 每句附上前面幾句作為上下文
-export const CONTEXT_AFTER = 2; // 也附上後面幾句：一句可能只是一段話的一部分
-// 每個單位回應誰、有沒有要對方回答不問 Jev：由 OpenRouter 上的模型讀整場逐字稿決定（src/lib/server/analysis/exchange-pass.ts）。
-// Jev 不判斷「是不是問題」
+export const CONTEXT_BEFORE = 4;
+export const CONTEXT_AFTER = 2; // 一句可能只是一段話的一部分
 
 export { DEFENSE_LABELS, FUNCTION_LABELS, SECTION_LABELS, TOPIC_LABELS } from '#lib/definition/label.ts';
 

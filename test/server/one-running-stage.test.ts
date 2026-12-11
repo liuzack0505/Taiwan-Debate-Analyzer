@@ -1,5 +1,3 @@
-// 一筆分析同時只有一個步驟在跑：跑的時候，存講者、接續分析、只重做交鋒都被擋下（409，說出在跑的是哪一步），
-// 在跑的步驟照常做完，結果不被刪掉或蓋掉
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -11,7 +9,6 @@ import type { Mark } from '#lib/definition/type/speaker.ts';
 import { splitUnits } from '../helpers/units.ts';
 import { analysisFile, full, loose } from '../helpers/saved-run.ts';
 
-// 假的 Jev：馬上回第一個選項；分析靠 ANALYSIS_BATCH_DELAY_MS 慢下來
 const jev = createServer((req, res) => {
   let body = '';
   req.on('data', (d) => (body += d));
@@ -85,7 +82,7 @@ async function until(pred: () => boolean | Promise<boolean>, what: string) {
 }
 const refused = (stepName: RegExp) => (e: Error & { status?: number }) => e.status === 409 && stepName.test(e.message);
 
-// 切分單位慢下來（每一輪等到被取消）：要有 OpenRouter 金鑰才會送切分的請求
+// 要有 OpenRouter 金鑰才會送切分的請求
 function slowSplit() {
   process.env.OPENROUTER_API_KEY = 'test';
   restoreModel = fakeModel(
@@ -144,8 +141,6 @@ test('the reply passes cannot be done again while the units are split', async ()
   await until(() => !isSplittingUnits(id), 'the unit step is cancelled');
 });
 
-// ---- 規則本身（run store） ----
-
 test('while one step runs, no other step of the run can start, finish or be discarded; the error names the running step', async () => {
   for (const busy of runs.STAGES) {
     const { id } = await runs.createRun({ source: { kind: 'paste' } });
@@ -179,12 +174,12 @@ test('the running step itself may write, the user may edit a result file, and ot
   await runs.setStage(id, 'analysis', { status: 'running' });
   const owner = { owner: 'analysis' as const };
   assert.ok(await runs.updateStageFile(id, 'analysis', () => analysisFile(), owner));
-  assert.ok(await runs.setStage(id, 'summary', { status: 'pending' }, owner)); // 重新分析時作廢政見摘要
+  assert.ok(await runs.setStage(id, 'summary', { status: 'pending' }, owner));
   await runs.discardStageFile(id, 'summary', owner);
   assert.deepEqual(
     await runs.updateStageFile(id, 'analysis', (cur) => (cur ? { ...cur, overrides: [['s0', 'other']] } : undefined)),
     analysisFile({ overrides: [['s0', 'other']] }),
-  ); // 使用者改類別
+  );
   const { id: other } = await runs.createRun({ source: { kind: 'paste' } });
   await runs.setStage(other, 'transcript', { status: 'running' });
   await runs.completeStage(other, 'transcript', { cues }, { owner: 'transcript' });

@@ -1,6 +1,3 @@
-// 只重做交鋒（mode 'exchanges'）和只改段落種類：分類留著、一個請求都不再送 Jev；
-// 只改種類的講者存檔不讓後面的步驟作廢，改換人點照舊作廢。
-// 用假的 Jev（數分類的請求有幾個），回應連結沒有 OpenRouter 金鑰，用結構的假連結
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -11,7 +8,6 @@ import { afterAll, test } from 'vitest';
 import { splitUnits } from '../../helpers/units.ts';
 import { full } from '../../helpers/saved-run.ts';
 
-// 假的 Jev：分類的請求有 `function` 這一題；主持人和媒體的作用是 `speech_act` 加上 procedural 這個選項
 const count = { classify: 0, other: 0 };
 const fake = createServer((req, res) => {
   let body = '';
@@ -27,7 +23,6 @@ const fake = createServer((req, res) => {
     const answers = Object.fromEntries(
       Object.entries(b.questions).map(([k, q]) => {
         const keys = Object.keys(q.criteria ?? {});
-        // 有問號的是提問；其他的選第一個（主持人的作用選第二個：程序）
         const choice = keys.includes('question')
           ? asks
             ? 'question'
@@ -87,7 +82,6 @@ const sections = sectionsFromTurns(
   turnRanges,
   fixture.turns.map((t) => t.section),
 );
-// 交叉詰問都改成申論：輪次和連結的種類會變
 const noCross = sectionsFromTurns(
   turnRanges,
   fixture.turns.map((t) => (t.section === 'cross' ? 'statement' : t.section)),
@@ -116,7 +110,6 @@ async function waitFor(id: string, pred: (g: FullRun) => unknown, what: string) 
 const status = (s: string) => (g: FullRun) => g.run.stages.analysis.status === s && !isAnalyzing(g.run.id);
 const summaryFile = { model: 'fake', at: 'x', candidates: [] };
 
-// 一筆分析做完、有政見摘要、使用者改過一句的類別和細節
 async function analysedRun() {
   const { id } = await runs.createRun({ source: { kind: 'paste' } });
   await runs.completeStage(id, 'transcript', { cues });
@@ -154,11 +147,10 @@ test("mode 'exchanges' keeps the labels and the corrections, sends no classifica
   assert.deepEqual(a.groups, before.analysis.groups);
   assert.deepEqual(a.links, before.analysis.links); // 連線重做了（模擬的連線只看輪次，所以一樣）
   assert.ok((a.links as unknown[]).length > 0);
-  assert.equal('sections' in a, false); // 分析不存段落
-  assert.equal(a.meta.model, 'jev-fake'); // 分類的模型照舊
+  assert.equal('sections' in a, false);
+  assert.equal(a.meta.model, 'jev-fake');
   assert.equal(a.meta.tokens, before.analysis.meta.tokens);
   for (const gone of ['judgments', 'reactions']) assert.equal(gone in a, false, gone);
-  // 政見摘要只看類別：留著
   assert.equal(g.run.stages.summary.status, 'done');
   assert.deepEqual(g.summary, summaryFile);
   assert.equal(g.run.stages.units.status, 'done');
@@ -196,7 +188,6 @@ test('a kind-only speaker save keeps the units, the labels, the reply results an
   timeout: 60000,
 }, async () => {
   const { id, before } = await analysedRun();
-  // 只改段落種類：步驟都不動，回應的結果也不動（交鋒不看段落）
   await putSpeakers(id, { candidates, marks, sections: noCross });
   let g = full(await runs.getRun(id));
   assert.deepEqual(g.speakers.sections, noCross);
@@ -206,7 +197,6 @@ test('a kind-only speaker save keeps the units, the labels, the reply results an
   assert.deepEqual(g.analysis.links, before.analysis.links);
   assert.deepEqual(g.summary, summaryFile);
 
-  // 段落種類改了之後只重做回應：不送 Jev，連線和討論點和原來一樣（交鋒不看段落）
   const c0 = { ...count };
   await startAnalysis(id, { mode: 'exchanges' });
   g = await waitFor(id, status('done'), 'replies done');
@@ -214,7 +204,6 @@ test('a kind-only speaker save keeps the units, the labels, the reply results an
   assert.deepEqual(g.analysis.links, before.analysis.links);
   assert.deepEqual(g.analysis.points, before.analysis.points);
 
-  // 改換人點：分析作廢（和以前一樣）
   await putSpeakers(id, {
     candidates,
     marks: [...marks.slice(0, 2), { cue: marks[2].cue + 1, speaker: marks[2].speaker }, ...marks.slice(3)],

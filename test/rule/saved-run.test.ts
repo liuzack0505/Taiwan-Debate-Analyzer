@@ -1,5 +1,3 @@
-// 存檔的形狀和從存檔算的東西（rule/saved-run.ts）：略過的 cue、分析的單位（和分析分類時一模一樣）、有效類別、
-// 「分析做完了」的判斷、範例資料的講者檔，和伺服器的模組沒有互相載入（環）
 import assert from 'node:assert/strict';
 import fs, { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

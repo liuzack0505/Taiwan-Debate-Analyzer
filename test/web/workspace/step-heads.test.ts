@@ -1,4 +1,3 @@
-// 每一步最上面都一樣：影片標題、步驟名稱、一張卡片放說明和這一步所有的按鈕（開始／取消／下一步／重新…）
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
@@ -10,7 +9,6 @@ vi.stubGlobal(
 
 const { AppState } = await import('#lib/web/app.svelte.ts');
 const { appContext } = await import('#lib/web/context.ts');
-// 這個檔案自己的 AppState（不改全域的那一個），用 context 給元件
 const app = new AppState();
 const { default: SourceStep } = await import('#lib/web/workspace/source/components/SourceStep.svelte');
 const { default: SpeakersStep } = await import('#lib/web/workspace/speakers/components/SpeakersStep.svelte');
@@ -87,7 +85,6 @@ function show(Comp: any) {
   c = mount(Comp, { target, context: appContext(app) });
   flushSync();
 }
-// 卡片裡的按鈕（依畫面順序）；卡片外面不能有這一步的動作按鈕
 const buttons = () =>
   [...target.querySelectorAll('.step-card .actions button:not([hidden])')].map((b) => b.textContent!.trim());
 function head(name: string) {
@@ -96,7 +93,6 @@ function head(name: string) {
   const card = target.querySelector('.step-card')!;
   expect(crumb.textContent).toContain(TITLE);
   expect(h1.textContent).toBe(name);
-  // 順序：標題 → 步驟名稱 → 卡片
   expect(crumb.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(h1.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 }
@@ -216,11 +212,9 @@ test('step 4: 只重做交鋒分析 with its estimate when every unit has a labe
     /^只重做交鋒分析粗估約 [\d.]+ 萬 token，約 US\$[\d.]+( 以下)?。$/,
   );
   app.config = { ...app.config, exchanges: { model: null } };
-  // 段落改了：交鋒不看段落，沒有過時的說明
   app.assignment.sections = [{ from: 4, to: 7, kind: 'cross' }];
   flushSync();
   expect(target.querySelector('#replies-stale')).toBeNull();
-  // 找交鋒有一輪沒通過檢查：說是哪一輪、誰、幾個單位，和可以再試一次
   expect(target.querySelector('#exchange-failed')).toBeNull();
   app.results.meta = {
     mode: 'mock',
@@ -241,7 +235,6 @@ test('step 4: 只重做交鋒分析 with its estimate when every unit has a labe
   expect(target.querySelector('#exchange-failed')).toBeNull();
   app.jobs.analysis.running = false;
   app.results.meta = null;
-  // 回應的階段被取消（分類都做完了）：說回應分析中斷
   openRun(all('{"analysis":"failed","summary":"done"}'));
   app.results.partial = true;
   flushSync();

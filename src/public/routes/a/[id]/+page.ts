@@ -1,7 +1,6 @@
 import type { Load } from '@sveltejs/kit';
 import { exampleIds, homeOf, loadBundle, loadCollections, loadIndex } from '../../../lib/data.ts';
 
-// 預先產生每一筆發佈的分析（建置時讀 examples/index.json）
 async function ids() {
   return (await exampleIds()).map((id) => ({ id }));
 }

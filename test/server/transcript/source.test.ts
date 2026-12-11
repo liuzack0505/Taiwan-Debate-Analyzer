@@ -6,7 +6,6 @@ import { parseReference } from '#lib/rule/segment.ts';
 import type { Cue } from '#lib/definition/type/cue.ts';
 
 const MARKS = '，。？！、；：';
-// 把「文字（含標點）」做成雲端辨識的樣子：每個字 dt 秒，從 t0 開始
 function cloudOf(text: string, t0 = 0, dt = 0.1) {
   const chars: { ch: string; start: number; end: number; mark: string }[] = [];
   let t = t0;
@@ -27,7 +26,6 @@ test('no reference: the cues come from the cloud text, converted to Traditional,
   assert.equal(via, 'cloud');
   assert.deepEqual(texts(cues), ['各位觀眾大家好，', '今天談預算。']);
   assert.ok(near(cues[0].start, 0) && near(cues[0].end, 0.7) && near(cues[1].start, 0.7) && near(cues[1].end, 1.2));
-  // 空的對照逐字稿等於沒有
   assert.equal(mergeSources({ cues: null, text: '', hasTimestamps: false }, cloudOf('好。')).via, 'cloud');
 });
 
@@ -64,7 +62,6 @@ test('a complete reference needs no cloud: times from its cues, marks from its t
   assert.equal(via, 'reference');
   assert.deepEqual(texts(cues), ['各位好，', '今天。', '談預算']);
   assert.ok(near(cues[0].start, 0) && near(cues[1].end, 4) && near(cues[2].start, 4));
-  // 缺時間或標點又沒有雲端結果是呼叫錯誤
   assert.throws(() => mergeSources(parseReference('只有文字。'), null), /需要語音辨識/);
   assert.throws(() => mergeSources(null, null), /沒有逐字稿/);
 });
@@ -110,16 +107,13 @@ test('a real excerpt of the debate: the reference text and marks are kept, the t
   assert.equal(via, 'cloud+reference');
   const refText = ref.text;
   assert.equal(texts(cues).join(''), refText.replace(/\s/g, ''));
-  // 句尾的標點和人工逐字稿一樣多
   const count = (s: string) => (s.match(/[。？！]/g) || []).length;
   assert.equal(count(texts(cues).join('')), count(refText));
   assert.ok(cues.every((c) => c.end >= c.start) && cues.every((c, i) => i === 0 || c.start >= cues[i - 1].start));
-  // 「現在綠色執政…」這句開始的時間和雲端「现在绿色执政」的時間一致（誤差 0.6 秒內）
   const cue = cues.find((c) => c.text.startsWith('現在綠色執政'));
   const j = fx.cloud.findIndex((c, i) => c.ch === '现' && fx.cloud[i + 1]?.ch === '在' && fx.cloud[i + 2]?.ch === '绿');
   assert.ok(j >= 0 && cue, 'sentence found');
   assert.ok(Math.abs(cue.start - fx.cloud[j].start) < 0.6, `${cue.start} vs ${fx.cloud[j].start}`);
-  // 整段的時間範圍落在雲端這一塊裡
   assert.ok(cues[0].start >= fx.cloud[0].start - 1 && cues.at(-1)!.end <= fx.cloud.at(-1)!.end + 2);
 });
 

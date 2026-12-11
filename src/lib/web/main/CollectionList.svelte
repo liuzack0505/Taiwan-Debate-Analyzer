@@ -5,19 +5,17 @@
   import { RUN_DRAG, COLLECTION_NAME_MAX, UNSORTED, type Group } from '#lib/rule/collections.ts';
   const app = getApp();
 
-  // 首頁左邊的分區清單：點一下看那一區；把分析卡片拖到分區名字上就移過去；拖分區名字改順序；
-  // 雙擊名字改名、✕ 刪除（先在這一列問一次，分析回到未歸類）、「＋ 新增分區」。未歸類一定在最後，不能改名、不能刪、不能拖
   let { groups, selected }: { groups: Group<RunSummary>[]; selected: string } = $props();
 
   const COLLECTION_DRAG = 'application/x-debate-collection';
 
   let error = $state('');
   let busy = $state(false);
-  let editing = $state<string | null>(null); // 正在改名的分區
+  let editing = $state<string | null>(null);
   let adding = $state(false);
   let draft = $state('');
-  let asking = $state<string | null>(null); // 正在問要不要刪的分區
-  let dragging = $state<string | null>(null); // 正在拖的分區
+  let asking = $state<string | null>(null);
+  let dragging = $state<string | null>(null);
   let over = $state<{ id: string; where: 'run' | 'before' | 'after' } | null>(null);
   let input = $state<HTMLInputElement>();
 
@@ -83,7 +81,6 @@
     if (await run(() => app.catalog.deleteCollection(id))) asking = null;
   }
 
-  // ---------- 拖放 ----------
   const has = (e: DragEvent, type: string) => Boolean(e.dataTransfer?.types.includes(type));
   function collectionStart(e: DragEvent, id: string) {
     if (!e.dataTransfer) return;

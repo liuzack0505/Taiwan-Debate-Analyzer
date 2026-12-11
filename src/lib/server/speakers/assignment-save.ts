@@ -1,5 +1,3 @@
-// 講者標記存檔前的整理：檢查候選人和換人點，算出每個 cue 的講者與段落，以及「講者有沒有變」的判斷。
-// 講者這一步的動作（server/speakers/speakers-stage.ts）共用。
 import { fillKinds, validateSections, type Section, type SectionKind } from '#lib/rule/exchanges.ts';
 import { sectionTurns } from '#lib/rule/turns.ts';
 import type { SavedRun, SpeakersFile } from '#lib/rule/saved-run.ts';
@@ -40,8 +38,6 @@ export function cleanCandidates(list: unknown): Candidate[] {
   });
 }
 
-// 算出要存的講者結果。saved：這筆原本存的（保留 meta 等）。sections：使用者這次送來的段落（沒送就保留原本存的）。
-// kinds：講者模型建議的種類（輪次開頭的 cue → 種類），只補還沒有種類的輪次
 export function assignment({
   candidates,
   marks,
@@ -92,13 +88,11 @@ export function assignment({
   };
 }
 
-// 段落的輪次（rule/turns.ts）：網頁的段落清單用同樣的輪次
 const kindTurns = (cues: Cue[], speakers: string[], segments: ReturnType<typeof segmentsFromMarks>) =>
   sectionTurns(cues, speakers, trimmedFlags(segments, cues.length));
 
 // 講者都沒變（例如只是確認了建議的標記，或只改了段落種類）就只更新檔案，不讓已完成的步驟作廢：
-// 分析的結果（單位、類別、交鋒）都不看段落；段落只用在標題和依段落的統計。這不是步驟的變動，別的步驟在跑時也可以存。
-// 講者變了就是重做這一步（completeStage）：有步驟在跑時 runs.ts 回 409
+// 分析的結果（單位、類別、交鋒）都不看段落；段落只用在標題和依段落的統計。
 const sameSpeakers = (a: Partial<SpeakersFile> | null | undefined, b: SpeakersFile) =>
   JSON.stringify([a?.speakers, a?.segments, (a?.candidates || []).map((c) => [c.id, c.name, c.number])]) ===
   JSON.stringify([b.speakers, b.segments, b.candidates.map((c) => [c.id, c.name, c.number])]);
@@ -109,6 +103,6 @@ export async function save(id: string, got: SavedRun, data: SpeakersFile, candid
     return (await runs.getRun(id)).run;
   }
   await runs.completeStage(id, 'speakers', data, { candidates });
-  await refreshUnitsStage(id); // 沒有改到的輪次留著單位；每一輪都還有單位時，切分單位算做完
+  await refreshUnitsStage(id);
   return (await runs.getRun(id)).run;
 }

@@ -32,7 +32,7 @@ test("buildMessages: only this candidate's sentences, with times and hints, and 
   assert.match(user.content, /候選人：1號 侯友宜/);
   assert.match(user.content, /s1\|1:05\|第1句政見\n/);
   assert.match(user.content, /s2\|2:10\|第2句政見\n/);
-  assert.doesNotMatch(user.content, /承諾|有數據或來源/); // 不再加提示標記
+  assert.doesNotMatch(user.content, /承諾|有數據或來源/);
   assert.match(user.content, /s3\|3:15\|第3句政見$/);
   assert.equal(user.content.split('\n').filter((l) => /^s\d+\|/.test(l)).length, 3);
 });

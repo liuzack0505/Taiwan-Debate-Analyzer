@@ -1,22 +1,15 @@
-// 探索頁（全螢幕的畫布）用的純函式：逐字稿排成段落、正在播的單位、回應的連線、浮動卡片的位置。
-// 畫布的移動和縮放在 web/shared/utils/camera.ts。不碰畫面和瀏覽器，方便測試
 import { kindAt, type Section, type SectionKind } from '#lib/rule/exchanges.ts';
 import type { Sentence } from '#lib/definition/type/unit.ts';
 import { clamp, type Rect, type Size } from '../../shared/utils/camera.ts';
 
-// ---- 段落 ----
-
 export interface Paragraph {
-  /** 段落的編號：第一個單位的編號 */
   id: string;
   speaker: string;
   start: number;
   units: Sentence[];
-  /** 這一段是某個段落（申論、提問、交叉詰問）的開頭時，標題用的段落種類 */
   heading?: SectionKind;
 }
 
-/** 依時間把單位排成段落：同一位講者連續說的單位是一段；換段落種類的地方另起一段並加標題（沒有段落資料就不加標題） */
 export function paragraphs(units: Sentence[], sections: Section[] | null | undefined): Paragraph[] {
   const out: Paragraph[] = [];
   let lastKind: SectionKind | null = null;
@@ -32,7 +25,7 @@ export function paragraphs(units: Sentence[], sections: Section[] | null | undef
   return out;
 }
 
-/** 影片時間 t 時正在播的單位：開始時間 ≤ t 的最後一個（兩個單位中間算前一個）；在第一個之前是 null。units 依時間排好 */
+/** units 依時間排好 */
 export function unitAt<T extends { start: number }>(units: readonly T[], t: number): T | null {
   let lo = 0;
   let hi = units.length - 1;
@@ -47,7 +40,6 @@ export function unitAt<T extends { start: number }>(units: readonly T[], t: numb
   return found < 0 ? null : units[found];
 }
 
-/** 回應的連線：從 y1 到 y2，在文章欄左邊（x0）往左彎出去，越長彎越多但不超過 maxBend。mid 是放說明的點 */
 export function edgePath(
   x0: number,
   y1: number,
@@ -61,10 +53,6 @@ export function edgePath(
   };
 }
 
-/**
- * 浮動卡片放在哪裡（畫面座標）：先試指標的右下，再試右上、左下、左上。挑不會蓋到 avoid（例如選了的單位）、
- * 不用移就在視窗裡的位置；都不行就挑蓋到最少、移動最少的，再推回視窗裡（四邊留 margin）
- */
 export function placeCard(
   at: { x: number; y: number },
   size: Size,

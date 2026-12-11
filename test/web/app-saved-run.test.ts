@@ -1,5 +1,3 @@
-// 網頁讀到一份分析：單位從讀到的檔案重建（和伺服器分類時同一支 unitsAsAnalysed），不從畫面上現在的講者狀態算；
-// 有效類別和改過細節的標記和 effectiveLabels 一樣
 import { afterEach, expect, test, vi } from 'vitest';
 import { analysisFile, savedRunOf, settings, speakersFile } from '../helpers/saved-run.ts';
 
@@ -95,7 +93,7 @@ test('a loaded analysis shows the units rebuilt from its files, every label is o
   expect(app.results.sentences.map((s) => [s.id, s.speaker, s.text])).toEqual(
     unitsAsAnalysed(g as never).map((s) => [s.id, s.speaker, s.text]),
   );
-  expect(app.results.sentences).not.toEqual(app.unitPlan.units); // 畫面上的講者狀態是前一筆的：不從那裡算
+  expect(app.results.sentences).not.toEqual(app.unitPlan.units);
   const ids = new Set(app.results.sentences.map((s) => s.id));
   expect(analysis.labels.every(([id]) => ids.has(id))).toBe(true);
 

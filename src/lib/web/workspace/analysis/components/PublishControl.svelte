@@ -2,10 +2,8 @@
   import { getApp } from '../../../context.ts';
   const app = getApp();
 
-  // 發佈到公開網站：只在分析做完時出現。三種狀態：沒發佈（發佈）、已發佈（日期、取消發佈）、發佈後有改動（重新發佈、取消發佈）
   let analysis = $derived(app.currentRun?.stages?.analysis?.status);
   let summary = $derived(app.currentRun?.stages?.summary?.status);
-  // 這一筆打開、分析狀態、摘要狀態、手動改類別存好，狀態都要重新問伺服器
   $effect(() => {
     void [app.runId, analysis, summary, app.results.overridesSaved, app.results.partial];
     void app.refreshPublish();

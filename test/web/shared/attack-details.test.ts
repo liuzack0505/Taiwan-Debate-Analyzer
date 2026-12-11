@@ -1,4 +1,3 @@
-// 攻擊矩陣的詳細面板：選格子、一次看一句攻擊和回應、上一句／下一句、時間按鈕、手動改類別後更新，也不呼叫 API
 import { flushSync, mount, unmount } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -37,7 +36,6 @@ const lab = (id: string, fn: string, target = 'none'): [string, Label] => [
   },
 ];
 
-// 乙攻擊甲兩次（a1 有兩句回應，a2 沒有）、攻擊非候選人一次；丙只有自我宣揚
 const sentences = [
   sent('a1', 0, 'c2', 10, '乙的第一次攻擊'),
   sent('d1', 1, 'c1', 12, '甲的第一句回應'),
@@ -113,7 +111,7 @@ test('only cells with attacks are controls; zero cells and the diagonal are not'
   ]);
   expect(target.querySelectorAll('.cell.zero').length).toBe(7);
   click('.cell.zero');
-  expect(q('[data-cell="c2:c1"]').getAttribute('aria-pressed')).toBe('true'); // 沒有變
+  expect(q('[data-cell="c2:c1"]').getAttribute('aria-pressed')).toBe('true');
   expect(q('#attack-details .ap-count').textContent).toBe('2 次攻擊');
 });
 
@@ -141,7 +139,7 @@ test('next and previous page through the attacks, the buttons are disabled at th
   expect(q('#atk-index').textContent).toBe('2 / 2');
   q('#attack-details').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
   flushSync();
-  expect(q('#atk-index').textContent).toBe('2 / 2'); // 最後一句不再前進
+  expect(q('#atk-index').textContent).toBe('2 / 2');
   q('#attack-details').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
   flushSync();
   expect(q('#atk-index').textContent).toBe('1 / 2');
@@ -178,7 +176,7 @@ test('a manual correction updates the matrix and the panel at once', () => {
   overrides.set('a2', 'other');
   flushSync();
   expect(q('[data-cell="c2:c1"]')).toBeNull();
-  expect(q('[data-cell="c2:other_actor"]').getAttribute('aria-pressed')).toBe('true'); // 改選另一個有攻擊的格子
+  expect(q('[data-cell="c2:other_actor"]').getAttribute('aria-pressed')).toBe('true');
   overrides.set('x1', 'other');
   flushSync();
   expect(target.querySelectorAll('[data-cell]').length).toBe(0);

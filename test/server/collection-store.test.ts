@@ -1,4 +1,3 @@
-// 分區（collection-store.ts）：新增、改名、刪除、排順序、移動分析、名字的規則、刪除分析時拿掉，以及公開網站的 examples/collections.json
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -58,7 +57,7 @@ test('names: not empty, at most 20 characters, unique, not 未歸類', async () 
   await assert.rejects(c.createCollection(' 甲'), { status: 400, message: /已經有/ });
   await assert.rejects(c.createCollection('未歸類'), { status: 400, message: /保留/ });
   await assert.rejects(c.createCollection(undefined), { status: 400 });
-  await c.renameCollection(s.id, '甲'); // 和自己同名可以
+  await c.renameCollection(s.id, '甲');
   await assert.rejects(c.renameCollection('s00000000', '乙'), { status: 404 });
   await assert.rejects(c.deleteCollection('s00000000'), { status: 404 });
 });
@@ -84,7 +83,7 @@ test('a run is in one collection at most; moving it takes it out of the other on
     list.map((s) => s.runs),
     [[], [run.id]],
   );
-  list = await c.moveRun(run.id, b.id); // 已經在那裡：不變
+  list = await c.moveRun(run.id, b.id);
   assert.deepEqual(
     list.map((s) => s.runs),
     [[], [run.id]],
@@ -141,7 +140,7 @@ test('the public file follows every change: same order and names, only published
   const [a] = await c.readCollections();
   const [, b] = await c.createCollection('乙');
   await c.moveRun(r1.id, b.id);
-  await c.moveRun(r2.id, a.id); // 沒有發佈
+  await c.moveRun(r2.id, a.id);
   const pub = () => JSON.parse(readFileSync(publicFile, 'utf8'));
   assert.deepEqual(pub(), [{ id: b.id, name: '乙', runs: [r1.id] }]);
   await c.moveRun(r3.id, a.id);

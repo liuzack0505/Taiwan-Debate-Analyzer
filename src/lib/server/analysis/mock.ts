@@ -1,5 +1,3 @@
-// 模擬模式：沒有 TYPESAFE_API_KEY 時使用的關鍵字分類器。
-// 只用來測試介面流程，結果不具分析價值。
 import type { Candidate } from '#lib/definition/type/speaker.ts';
 import type { Label, Sentence, UnitLink } from '#lib/definition/type/unit.ts';
 
@@ -54,13 +52,8 @@ export function mockClassify(
   };
 }
 
-// ---- 交鋒 ----
-
-// 模擬的連線（沒有 OpenRouter 金鑰或模擬模式）：只看輪次的順序和模擬的分類，讓介面試得起來。
-// 有問號的單位開啟一個交鋒（要對方回答）；下一位開口的候選人（不是提問的人）那一輪裡其他的單位，回應前面最近一輪的問題。
 // 主持人串場的話（沒有問號）不會結束等待回答的問題，所以媒體問一題、兩位候選人輪流回答都連得到。
-// 另外（範例資料只有申論，這樣才看得到交鋒）：分類是攻擊、對象是一位候選人的單位開啟一個交鋒（攻擊）；
-// 那位候選人之後分類是防禦的單位，回應前面最近一句攻擊他的話
+// 範例資料只有申論，所以攻擊和之後的防禦也連起來，這樣才看得到交鋒
 export function mockLinks(
   units: Pick<Sentence, 'id' | 'speaker' | 'text'>[],
   labelOf: (id: string) => Pick<Label, 'function' | 'target'> | undefined = () => undefined,
@@ -68,7 +61,7 @@ export function mockLinks(
   const out: [string, UnitLink][] = [];
   const isQ = (t: string) => /[？?]/.test(t);
   const isCand = (id: string) => /^c\d+$/.test(id);
-  const attackOn = new Map<string, string>(); // 候選人 → 最近一句攻擊他的單位
+  const attackOn = new Map<string, string>();
   let pending: { speaker: string; ids: string[] } | null = null;
   let turn: typeof units = [];
   const flush = () => {

@@ -1,4 +1,3 @@
-// 首頁：網址表單（空的、不是 YouTube 的、正確的）和分析紀錄的卡片
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
@@ -7,7 +6,6 @@ vi.mock('$app/navigation', () => ({ goto }));
 
 const { AppState } = await import('#lib/web/app.svelte.ts');
 const { appContext } = await import('#lib/web/context.ts');
-// 這個檔案自己的 AppState（不改全域的那一個），用 context 給元件
 const app = new AppState();
 const { default: HomeForm } = await import('#lib/web/main/HomeForm.svelte');
 const { default: RunTile } = await import('#lib/web/main/RunTile.svelte');
@@ -196,7 +194,6 @@ test('the delete button asks in the tile and does not open the run; cancel keeps
   flushSync();
   expect(target.querySelector('#delete-ask-r1')).toBeNull();
   expect(app.catalog.runs.map((r) => r.id)).toEqual(['r1']);
-  // Esc 也是取消
   (target.querySelector('[data-delete-run]') as HTMLElement).click();
   flushSync();
   target.querySelector('#delete-ask-r1')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -262,7 +259,6 @@ test('the confirmation says that a published run is unpublished and a running st
   expect(target.querySelector('[role="alertdialog"]')!.textContent).toContain('讀不了的紀錄 abcdef12');
 });
 
-// ---------- 分區 ----------
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
 const three = () => {
@@ -301,7 +297,7 @@ test('the collection list: the user order, 未歸類 last with a count, and only
   expect(goto).toHaveBeenCalledWith('/?collection=s2', { replace: true, shallow: true });
   expect(target.querySelector('#runs-title')!.textContent).toBe('2026公投');
   expect(tiles()).toEqual(['b']);
-  expect(target.querySelector('[data-collection="unsorted"] [data-delete-collection]')).toBeNull(); // 未歸類不能刪
+  expect(target.querySelector('[data-collection="unsorted"] [data-delete-collection]')).toBeNull();
   expect(target.querySelector('[data-collection="unsorted"]')!.getAttribute('draggable')).toBeNull();
 });
 
@@ -408,7 +404,7 @@ test('delete asks in the row and says how many runs go to 未歸類', async () =
   (target.querySelector('[data-delete-collection-ok]') as HTMLElement).click();
   await vi.waitFor(() => expect(rows().map((r) => r[0])).toEqual(['s2', 'unsorted']));
   expect(fetch).toHaveBeenCalledWith('/api/collections/s1', expect.objectContaining({ method: 'DELETE' }));
-  expect(rows()[1][2]).toBe('2'); // 那一筆回到未歸類
+  expect(rows()[1][2]).toBe('2');
 });
 
 // jsdom 沒有拖放的資料：自己做一個
@@ -452,7 +448,7 @@ test('a tile dragged onto a collection name moves the run there; onto 未歸類 
   flushSync();
   expect(row.classList.contains('drop')).toBe(true);
   row.dispatchEvent(dragEvent('drop', data));
-  await vi.waitFor(() => expect(tiles()).toEqual([])); // 未歸類空了
+  await vi.waitFor(() => expect(tiles()).toEqual([]));
   expect(fetch).toHaveBeenCalledWith(
     '/api/runs/c/collection',
     expect.objectContaining({ method: 'PUT', body: JSON.stringify({ collection: 's2' }) }),

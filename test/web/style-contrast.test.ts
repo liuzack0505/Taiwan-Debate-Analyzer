@@ -1,4 +1,3 @@
-// 版面的顏色：文字和背景的對比度要夠（內文 4.5:1，大字和控制項 3:1）。直接讀 app.css 的顏色變數
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from 'vitest';
@@ -39,11 +38,11 @@ const PAIRS: [string, string, number][] = [
   ['ink', 'other-tint', 4.5],
   ['focus', 'paper', 3],
   ['focus', 'surface', 3],
-  ['focus', 'accent-tint', 3], // 焦點框在滑鼠停留的底色旁邊也看得到
-  ['accent-text', 'surface', 4.5], // 外框按鈕（發佈）的字
+  ['focus', 'accent-tint', 3],
+  ['accent-text', 'surface', 4.5],
   ['accent-text', 'paper', 4.5],
-  ['sec-ink', 'surface', 3], // 段落帶：交叉詰問（深灰）在卡片上看得到
-  ['sec-ink', 'sec-statement', 3], // 提問的斜線在申論的淺灰上看得到，交叉詰問和申論分得開
+  ['sec-ink', 'surface', 3],
+  ['sec-ink', 'sec-statement', 3],
 ];
 
 for (const [name, vars] of [
@@ -64,8 +63,6 @@ test('the four categories can be told apart by more than their color', () => {
   expect(new Set(['acclaim', 'attack', 'defense', 'other'].map((k) => light[k])).size).toBe(4);
 });
 
-// 鍵盤的焦點框不能被拿掉：有 :focus 或 :focus-visible 又寫 outline: none 的規則，只能是 :not(:focus-visible)（滑鼠點的時候）。
-// 檢查 app.css 和讀文章的元件（逐字稿、探索頁）
 test('keyboard focus keeps a visible ring in the reading surfaces', () => {
   const files = [
     'src/lib/web/app.css',
@@ -82,14 +79,12 @@ test('keyboard focus keeps a visible ring in the reading surfaces', () => {
       expect(bad, `${f}: ${sel}`).toEqual([]);
     }
   }
-  // 探索頁的單位和逐字稿的一行：鍵盤的焦點是 2 px 的焦點色
   expect(
     readFileSync(path.join(process.cwd(), 'src/lib/web/explore/components/ExploreArticle.svelte'), 'utf8'),
   ).toMatch(/\.u:focus-visible \{ outline: 2px solid var\(--focus\)/);
   expect(css).toMatch(/\.line:focus-visible[^{]*\{ outline: 2px solid var\(--focus\)/);
 });
 
-// 段落的記號只用灰色（不用色相），才不會看成候選人的顏色或強調色；每一種都和每位候選人的顏色差很多
 test('the section marks are grey and unlike every candidate colour', async () => {
   const { PALETTE } = await import('#lib/web/util.ts');
   const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -103,11 +98,9 @@ test('the section marks are grey and unlike every candidate colour', async () =>
     const c = rgb(hex);
     expect(Math.max(...c) - Math.min(...c), `candidate colour ${hex} has a hue`).toBeGreaterThan(16);
   }
-  // 舊的有顏色的段落變數不見了
   expect(css).not.toMatch(/--sec-(question|cross):/);
 });
 
-// 首頁的五個步驟不是按鈕：沒有陰影、手指游標或滑鼠停留的效果（openspec polish-layout）
 test('the home step list has no button look', () => {
   const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter((m) => /\.how\b/.test(m[1]));
   expect(rules.length).toBeGreaterThan(0);

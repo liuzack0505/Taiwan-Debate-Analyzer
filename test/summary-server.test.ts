@@ -17,7 +17,6 @@ const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.m
 const dataDir = path.join(mkdtempSync(path.join(tmpdir(), 'debate-summary-server-')), 'data');
 const cs = sample.candidates.map((c, i) => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
 
-// 假的 OpenRouter：政見摘要的請求引用第一個句子編號；delay 讓請求慢下來，才有辦法在進行中測試
 let delay = 0;
 let requests = 0;
 const fake = createServer((req, res) => {
@@ -25,7 +24,7 @@ const fake = createServer((req, res) => {
   req.on('data', (d) => (body += d));
   req.on('end', async () => {
     const messages = JSON.parse(body).messages;
-    const basic = basicAnswer(messages); // 分析的步驟：最小的答案，不算在政見摘要的請求裡
+    const basic = basicAnswer(messages);
     if (basic) return res.end(JSON.stringify({ choices: [{ message: { content: basic } }] }));
     requests++;
     if (delay) await new Promise((r) => setTimeout(r, delay));
@@ -84,7 +83,6 @@ const waitStage = async (id: string, stage: string, status: string) => {
   throw new Error(`${stage} 沒有變成 ${status}`);
 };
 
-// 範例資料：自帶候選人和講者，用模擬的 Jev 分析到完成
 async function analysedRun() {
   const id = (await api('POST', '/api/runs', { source: { kind: 'sample' } })).body.run.id;
   await api('PUT', `/api/runs/${id}/transcript`, { cues: sample.cues });
@@ -99,10 +97,10 @@ test('status codes: bad id 400, unknown run 404, analysis not done 409, bad mode
   assert.equal((await api('POST', '/api/runs/not-a-uuid/summary')).status, 400);
   assert.equal((await api('POST', '/api/runs/00000000-0000-4000-8000-000000000000/summary')).status, 404);
   const id = (await api('POST', '/api/runs', { source: { kind: 'sample' } })).body.run.id;
-  assert.equal((await api('POST', `/api/runs/${id}/summary`)).status, 409); // 還沒有分析
+  assert.equal((await api('POST', `/api/runs/${id}/summary`)).status, 409);
   const done = await analysedRun();
   assert.equal((await api('POST', `/api/runs/${done}/summary`, { mode: 'nope' })).status, 400);
-  assert.equal((await api('POST', `/api/runs/${done}/summary/cancel`)).status, 404); // 沒有在跑
+  assert.equal((await api('POST', `/api/runs/${done}/summary/cancel`)).status, 404);
   assert.equal((await api('POST', '/api/runs/not-a-uuid/summary/cancel')).status, 404);
 });
 
@@ -122,7 +120,7 @@ test('the summary is made on request, reported as the fourth step, and returned 
   assert.ok(g.summary.candidates.length === 3);
   assert.ok(g.summary.candidates.some((c: { directions: unknown[] }) => c.directions.length));
   assert.ok(requests >= 1 && requests <= 3);
-  assert.deepEqual(g.analysis.labels, before.analysis.labels); // 分析沒有被動到
+  assert.deepEqual(g.analysis.labels, before.analysis.labels);
   assert.deepEqual((await api('GET', `/api/runs/${id}/progress`)).body, { running: false });
 });
 
@@ -135,12 +133,12 @@ test('while a summary runs: progress is reported, other changes are refused, and
   assert.equal(p.stage, 'summary');
   assert.equal(p.progress.phase, 'summary');
   assert.equal(p.progress.total, 3);
-  assert.equal((await api('POST', `/api/runs/${id}/summary`, {})).status, 409); // 已經在跑
-  assert.equal((await api('POST', `/api/runs/${id}/analysis`, {})).status, 409); // 分析不能重跑
+  assert.equal((await api('POST', `/api/runs/${id}/summary`, {})).status, 409);
+  assert.equal((await api('POST', `/api/runs/${id}/analysis`, {})).status, 409);
   const put = await api('PUT', `/api/runs/${id}/speakers`, { candidates: cs, marks: [] });
   assert.equal(put.status, 409);
   assert.match(put.body.error, /「政見摘要」進行中/);
-  assert.equal((await api('POST', `/api/runs/${id}/speakers/rediscover`)).status, 403); // 範例資料不能重新找（先擋掉）
+  assert.equal((await api('POST', `/api/runs/${id}/speakers/rediscover`)).status, 403);
   assert.equal((await api('POST', `/api/runs/${id}/summary/cancel`)).status, 202);
   const st = await waitStage(id, 'summary', 'failed');
   assert.equal(st.error, '已取消');

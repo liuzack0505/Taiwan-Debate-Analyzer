@@ -1,17 +1,11 @@
-// 第 4 版單位：每一輪發言送一次請求給語言模型（OpenRouter），把句子分組成「一件事一個單位」：
-// 一個問題（含它的幾個面向）、一個主張或一個回答。單位只能在 cue 的邊界開始，文字一個字都不改。
-// 結果要剛好依序蓋住這一輪的每個 cue，不對就把原因告訴模型重問一次，還是不對（或沒有金鑰、模型失敗）就退回「一句一個單位」。
 import './env.ts';
 import type { Cue } from '#lib/definition/type/cue.ts';
 import type { SplitTurn } from '#lib/rule/turns.ts';
 import { askChecked, ModelCallError, modelsOn, type ChatMessage } from './model-call.ts';
 import { DEFAULT_TEXT_MODEL, settingNum, settingText } from './settings.ts';
 
-// 切單位的模型：SPLIT_MODEL，沒設就用 Claude Haiku 5.5（整場辯論量測 F1 約 0.73，每場約 US$0.03、每輪約 8 秒；見 add-questioning-and-cross-exam-analysis 的 design.md）。
-// 和政見摘要、找候選人的模型分開設定
 export const DEFAULT_SPLIT_MODEL = DEFAULT_TEXT_MODEL;
 export const splitModel = (): string => settingText('SPLIT_MODEL');
-/** 同時切幾輪（設定頁的「同時切分的輪數」）；每一步開始時讀一次 */
 export const splitConcurrency = (): number => settingNum('UNIT_SPLIT_CONCURRENCY');
 export { splitTurns, type SplitTurn } from '#lib/rule/turns.ts';
 
@@ -33,7 +27,6 @@ export function buildSplitMessages(turn: SplitTurn, cues: Cue[], speakerLabel: s
   ];
 }
 
-// 檢查模型的分組：要依序、不重複、不跳過地蓋住這一輪的每一段。回傳每個單位開頭的 cue 編號；不對就丟出原因
 export function validateSplit(raw: unknown, turn: SplitTurn): number[] {
   const units = (raw as { units?: unknown })?.units;
   if (!Array.isArray(units) || !units.length) throw new Error('沒有 units 陣列');
@@ -55,21 +48,19 @@ export function validateSplit(raw: unknown, turn: SplitTurn): number[] {
   return starts;
 }
 
-/** 一輪發言的單位開頭；fallback 表示用了「一句一個單位」；cost 是這一輪的請求花費（美元） */
 export interface TurnSplit {
   starts: number[];
   fallback: boolean;
   cost: number;
 }
 
-// 答案不對就把它和原因送回去重問（retries 次），還是不對、或請求失敗（網路、金鑰）就退回「一句一個單位」
 export async function splitTurn(
   turn: SplitTurn,
   cues: Cue[],
   speakerLabel: string,
   { signal, retries = 1, model = splitModel() }: { signal?: AbortSignal; retries?: number; model?: string } = {},
 ): Promise<TurnSplit> {
-  if (turn.cues.length < 2) return { starts: [...turn.cues.slice(0, 1)], fallback: false, cost: 0 }; // 只有一段：不用問
+  if (turn.cues.length < 2) return { starts: [...turn.cues.slice(0, 1)], fallback: false, cost: 0 };
   const fallback = (cost: number): TurnSplit => ({ starts: turn.sentenceStarts, fallback: true, cost });
   try {
     const r = await askChecked({
@@ -87,7 +78,6 @@ export async function splitTurn(
   }
 }
 
-/** 整份逐字稿的分組（存進分析的 groups） */
 export interface SplitResult {
   groups: number[];
   turns: number;
@@ -95,5 +85,4 @@ export interface SplitResult {
   model: string | null;
 }
 
-// 模擬模式或沒有 OpenRouter 金鑰：每一輪都用「一句一個單位」
 export const canSplit = modelsOn;

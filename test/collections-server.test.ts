@@ -1,4 +1,3 @@
-// 分區的 API：清單、新增、改名、排順序、移動分析、刪除，錯誤的內容回 400 / 404
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

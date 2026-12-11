@@ -1,4 +1,3 @@
-// 首頁的卡片；每一筆分析有自己的網址 /runs/<id>，步驟在 ?step=
 import { expect, test } from '@playwright/test';
 import { consoleErrors, Fakes, startSite, stubYouTube } from './support.ts';
 
@@ -9,7 +8,6 @@ const ids: string[] = [];
 test.beforeAll(async () => {
   fakes = await new Fakes().start();
   site = await startSite(fakes);
-  // 兩筆範例資料
   const sample = await (await fetch(site.url + '/sample.json')).json();
   const candidates = sample.candidates.map((c: { name: string; number?: number }, i: number) => ({
     id: `c${i + 1}`,
@@ -42,8 +40,8 @@ test('home lists a tile for each run, newest first; a tile opens the run at its 
   expect(await page.locator('.tile').evaluateAll((els) => els.map((e) => e.getAttribute('data-run')))).toEqual([
     ids[1],
     ids[0],
-  ]); // 新的在前
-  await expect(page.locator('#step-banner')).toHaveCount(0); // 首頁不顯示任何一筆
+  ]);
+  await expect(page.locator('#step-banner')).toHaveCount(0);
   await page.click(`[data-run="${ids[0]}"]`);
   await expect(page).toHaveURL(`${site.url}/runs/${ids[0]}`);
   await expect(page.locator('#step-banner')).toBeVisible();
@@ -79,7 +77,7 @@ test('without ?step= the first step that is not done is shown (the unit step for
   await page.goto(`${site.url}/runs/${ids[0]}`);
   await expect(page.locator('#step-units')).toBeVisible();
   await expect(page.locator('#step-banner [aria-current="step"]')).toHaveAttribute('data-step', 'units');
-  await page.goto(`${site.url}/runs/${ids[0]}?step=nope`); // 不認得的步驟：同樣看第一個沒做完的
+  await page.goto(`${site.url}/runs/${ids[0]}?step=nope`);
   await expect(page.locator('#step-units')).toBeVisible();
 });
 
@@ -112,16 +110,13 @@ test('a run is deleted from its tile after a confirmation in the tile; cancel ke
   const [gone, kept] = made;
   await expect(page.locator(`[data-run="${gone}"]`)).toBeVisible();
   const n = await tiles.count();
-  // 刪除按鈕在卡片上（滑鼠移過去才出現），按了不會打開
   await page.hover(`[data-run="${gone}"]`);
   await page.click(`[data-delete-run="${gone}"]`);
   await expect(page).toHaveURL(`${site.url}/`);
   await expect(page.locator(`#delete-ask-${gone}`)).toContainText('刪除「刪除測試一」？刪除後不能復原。');
-  // 取消：卡片還在
   await page.click(`#delete-ask-${gone} [data-delete-no]`);
   await expect(page.locator(`#delete-ask-${gone}`)).toHaveCount(0);
   await expect(tiles).toHaveCount(n);
-  // 刪除：卡片不見，其他的還在，網址不變
   await page.hover(`[data-run="${gone}"]`);
   await page.click(`[data-delete-run="${gone}"]`);
   await page.click(`#delete-ask-${gone} [data-delete-ok]`);
@@ -150,16 +145,15 @@ test('collections: add one, drag a tile onto it, reorder by dragging, and the ru
     await page.click('#collection-add');
     await page.fill('#collection-new', name);
     await page.press('#collection-new', 'Enter');
-    await expect(page.locator('#runs-title')).toHaveText(name); // 新的分區打開了
+    await expect(page.locator('#runs-title')).toHaveText(name);
   }
   await expect(page.locator('#collections .coll-name')).toHaveText(['2026地方選舉', '2026公投', '未歸類']);
   await page.click('[data-collection="unsorted"] .coll-pick');
   await expect(page).toHaveURL(`${site.url}/?collection=unsorted`);
   const run = await page.locator('.tile-wrap').first().getAttribute('data-tile');
-  await page.locator(`[data-tile="${run}"]`).dragTo(page.locator('#collections .coll').nth(1)); // 「2026公投」
+  await page.locator(`[data-tile="${run}"]`).dragTo(page.locator('#collections .coll').nth(1));
   await expect(page.locator('.tile')).toHaveCount(n - 1);
   await expect(page.locator('#collections .coll-n')).toHaveText(['0', '1', String(n - 1)]);
-  // 「2026公投」拖到「2026地方選舉」的上半部：排到前面
   await page
     .locator('#collections .coll')
     .nth(1)
@@ -173,7 +167,6 @@ test('collections: add one, drag a tile onto it, reorder by dragging, and the ru
   await expect(page.locator('#collection-back')).toHaveText('2026公投');
   await page.click('#collection-back');
   await expect(page.locator('#runs-title')).toHaveText('2026公投');
-  // 雙擊改名；刪除分區時分析回到未歸類
   await page.dblclick('#collections .coll >> nth=0 >> .coll-pick');
   await page.fill('#collections input.coll-input', '2026全國性公投');
   await page.press('#collections input.coll-input', 'Enter');

@@ -1,4 +1,3 @@
-// 公開的統計頁：各部分和順序、候選人、「探索」按鈕、沒有影片／信心／下載／修改的控制項、時間只是文字、沒有摘要、找不到
 import { flushSync, mount, unmount, type ComponentProps } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { fixtureBundle } from '../helpers/examples.ts';
@@ -73,7 +72,7 @@ test('the parts come in this order: explore button, summary, composition, attack
       nodes[i - 1].compareDocumentPosition(nodes[i]) & Node.DOCUMENT_POSITION_FOLLOWING,
       `${ids[i - 1]} before ${ids[i]}`,
     ).toBeTruthy();
-  expect(q('#published')).toBeNull(); // 沒有發佈日期就不顯示
+  expect(q('#published')).toBeNull();
   expect(q('#h-overview ~ .intro')!.textContent).toContain('每位候選人的發言，分成');
   expect(target.querySelectorAll('iframe, #sentence-stage, #sentence-list, .prompter, #player').length).toBe(0);
 });
@@ -85,7 +84,7 @@ test('summary cards: the same component as the app, one card for each candidate,
   const c1 = q('[data-cand="c1"]')!;
   expect([...c1.querySelectorAll('h4')].map((h) => h.textContent)).toEqual(['交通', '托育']);
   expect([...c1.querySelectorAll('.idea')].map((i) => i.querySelectorAll('.ts').length)).toEqual([1, 1]);
-  expect(c1.querySelector('.ts')!.textContent).toBe('0:25'); // s1 的開頭
+  expect(c1.querySelector('.ts')!.textContent).toBe('0:25');
   expect(c1.querySelector('.ts')!.tagName).toBe('SPAN');
 });
 
@@ -114,7 +113,6 @@ test('an analysis that is not found says so and links home', async () => {
 
 test('times in the attack panel are text; paging and choosing a cell still work', async () => {
   await show({ bundle });
-  // 攻擊面板：第一格有攻擊（陳美玲 → 林志明 兩次）
   expect(q('#atk-index')!.textContent).toBe('1 / 2');
   q('#atk-next')!.click();
   flushSync();

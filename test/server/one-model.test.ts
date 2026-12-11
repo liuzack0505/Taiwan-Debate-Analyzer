@@ -1,4 +1,3 @@
-// 找候選人、講者模型和政見摘要用同一個模型：OPENROUTER_MODEL 改一次，三步都換；沒設就是 Claude Haiku 5.5
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'vitest';
 import { summarizeCandidate } from '#lib/server/policy-summary.ts';
@@ -20,7 +19,6 @@ afterEach(() => {
     else process.env[k] = saved[k];
 });
 
-// 真的 OpenRouter 請求（chatFull），只換掉網路：記下每個請求送出的模型，依步驟回一個能用的答案
 async function modelsSent(): Promise<Record<string, string>> {
   const sent: Record<string, string> = {};
   const via = async <T>(step: string, answer: string, run: () => Promise<T>) => {

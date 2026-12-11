@@ -1,4 +1,3 @@
-// 回應的連線（src/lib/server/analysis/exchange-pass.ts）：輪次和 cue 的範圍、逐字稿、請求、檢查（cue 換成單位和句子的位置）、重問一次、模擬的連線、給複查的逐字稿
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import {
@@ -19,7 +18,6 @@ import { mockLinks } from '#lib/server/analysis/mock.ts';
 import { exchangeView } from '#lib/rule/exchanges.ts';
 import { ModelCallError } from '#lib/server/model-call.ts';
 
-// cue：0-1 主持人 s0；2-3 甲 s1、4 甲 s2；5 略過 s3；6 甲 s4；7-8 乙 s5、9 乙 s6
 const units: ExchangeUnit[] = [
   { id: 's0', speaker: 'mod', text: '歡迎。請甲提問。', cue: 0 },
   { id: 's1', speaker: 'c1', text: '先講背景。', cue: 2 },
@@ -70,7 +68,7 @@ test('turns: units of one speaker in a row with their cue ranges; skipped conten
     },
   ]);
   assert.equal(index.unitAt.get(3), 's1');
-  assert.equal(index.unitAt.has(5), false); // 略過的內容不能被指到
+  assert.equal(index.unitAt.has(5), false);
 });
 
 test('the transcript marks every cue; the request caches it and names the turn by its cues and unit starts', () => {
@@ -79,7 +77,6 @@ test('the transcript marks every cue; the request caches it and names the turn b
   assert.ok(!text.includes('⟨5⟩'));
   const m = buildExchangeMessages(text, t1, '甲');
   assert.equal(m[0].content, EXCHANGE_SYSTEM);
-  // 主持程序的話（交出發言權、報時間、道謝）不是回應，也不是問
   assert.match(
     EXCHANGE_SYSTEM,
     /只是主持程序的話（[^）]*）不是在回應誰，也不是在問誰：replies 是空陣列，asks 是 false。/,
@@ -112,8 +109,7 @@ test('a valid answer: cues become unit ids; asks is kept only when true; setup p
   assert.deepEqual(b.links, [
     ['s5', to('s2')],
     ['s6', { asks: true, ...to('s4', 's1') }],
-  ]); // 同一個單位的兩段只算一次
-  // 沒有 setup 欄位和 null 一樣
+  ]);
   assert.deepEqual(validateTurn({ units: [{ from: 2, to: 3, replies: [], asks: false }, row(4, 4)] }, t1, index), {
     links: [
       ['s1', {}],
@@ -125,7 +121,6 @@ test('a valid answer: cues become unit ids; asks is kept only when true; setup p
 });
 
 test('spans: a cue is the sentence around it in the unit text (back and forward to strong punctuation); the spans of one target are in text order, each once', () => {
-  // cue：0-3 甲 a（兩句，各兩個 cue）；4 乙 b；5 乙 c
   const us: ExchangeUnit[] = [
     { id: 'a', speaker: 'c1', text: '第一點，你超支。第二點，你延宕？', cue: 0 },
     { id: 'b', speaker: 'c2', text: '沒有延宕。', cue: 4 },
@@ -143,8 +138,8 @@ test('spans: a cue is the sentence around it in the unit text (back and forward 
       [0, 5],
     ],
   );
-  assert.equal(ix.spanAt.has(5), false); // 在單位的文字裡找不到位置
-  assert.equal(index.spanAt.size, 0); // 沒有給 cue 的文字：沒有位置
+  assert.equal(ix.spanAt.has(5), false);
+  assert.equal(index.spanAt.size, 0);
   const r = validateTurn({ units: [row(4, 4, [3]), row(5, 5, [3, 2, 1, 4])] }, ix.turns[1], ix);
   assert.deepEqual(r.links, [
     ['b', { replies: [{ unit: 'a', spans: [[8, 16]] }] }],
@@ -163,7 +158,7 @@ test('spans: a cue is the sentence around it in the unit text (back and forward 
       },
     ],
   ]);
-  assert.match(r.errors[0], /5–5 的 replies[\s\S]*不對的編號：4/); // 自己這一輪的話
+  assert.match(r.errors[0], /5–5 的 replies[\s\S]*不對的編號：4/);
 });
 
 test('the structure must be the given units, once and in order; else the whole answer is refused', () => {
@@ -185,7 +180,6 @@ test('the structure must be the given units, once and in order; else the whole a
 });
 
 test('a field that breaks a rule is not used and gives a reason; the other fields and units keep their links', () => {
-  // replies：自己說的、之後的、略過的、不存在的都不行；有對的就留對的
   const r = validateTurn({ units: [row(7, 8, [7, 9, 5, 99], true), row(9, 9, [4, 8])] }, t3, index);
   assert.deepEqual(r.links, [
     ['s5', { asks: true }],
@@ -193,8 +187,7 @@ test('a field that breaks a rule is not used and gives a reason; the other field
   ]);
   assert.match(r.errors[0], /7–8 的 replies 只能是這個單位之前、別人說的話的編號；不對的編號：7、9、5、99/);
   assert.match(r.errors[1], /9–9 的 replies[\s\S]*不對的編號：8/);
-  assert.deepEqual([...r.bad], []); // 形狀對，只是有不對的編號
-  // setup：自己、前面的單位、別的輪次都不行
+  assert.deepEqual([...r.bad], []);
   const o = validateTurn({ units: [row(2, 3, [], false, 2), row(4, 4, [], true, 3)] }, t1, index);
   assert.deepEqual(o.links, [
     ['s1', {}],
@@ -202,7 +195,6 @@ test('a field that breaks a rule is not used and gives a reason; the other field
   ]);
   assert.match(o.errors.join('\n'), /2–3 的 setup（2）要指自己這一輪裡後面的單位[\s\S]*4–4 的 setup（3）/);
   assert.match(validateTurn({ units: [row(2, 3, [], false, 7), row(4, 4)] }, t1, index).errors[0], /2–3 的 setup（7）/);
-  // 形狀不對的欄位：沒有 asks、replies 不是陣列
   const s = validateTurn(
     {
       units: [
@@ -256,7 +248,6 @@ test('a failed check is asked once more with the reasons; a field that still fai
     exchangeTurn(t3, 'T', index, '乙', { model: 'm' }),
   );
   assert.deepEqual([fixed.errors, fixed.links[0][1]], [[], to('s2')]);
-  // 欄位的形狀兩次都不對：那個單位記在 bad
   const shape = { units: [{ from: 7, to: 8, replies: [4] }, row(9, 9)] };
   const s = await usingModel(answer(shape, shape).chatFn, () => exchangeTurn(t3, 'T', index, '乙', { model: 'm' }));
   assert.deepEqual([s.bad, s.links[0]], [['s5'], ['s5', to('s2')]]);
@@ -323,7 +314,6 @@ test('mock links from the turn order and the categories: a question mark asks an
     ['s0', {}],
     ['s1', {}],
   ]);
-  // 只有申論（沒有問號）：那位候選人之後的防禦回應最近一句攻擊他的話；被回應的那一句才是「攻擊」
   const st = [
     u('c1', '我的政見。', 0),
     u('c2', '他的工程延宕。', 1),

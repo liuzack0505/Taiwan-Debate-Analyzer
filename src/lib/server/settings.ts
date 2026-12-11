@@ -1,6 +1,3 @@
-// 設定頁的設定：每一項的環境變數名稱、分組、說明、預設值和範圍都在這裡。
-// 目前的值從 process.env 讀（啟動時 .env 讀進來；設定頁儲存時寫進 .env 並改 process.env），所以存了馬上生效、不用重開。
-// 每一步在開始時讀一次（settingText / settingNum），跑到一半不會換。金鑰只回報有沒有設定和最後 4 個字，不會送回頁面。
 import './env.ts';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -20,7 +17,6 @@ export interface SettingDef {
   unit?: string;
   min?: number;
   max?: number;
-  /** 金鑰：到哪裡申請 */
   link?: { label: string; href: string };
 }
 
@@ -223,11 +219,8 @@ const def = (env: string): SettingDef => {
   if (!d) throw new Error(`沒有這個設定：${env}`);
   return d;
 };
-/** 金鑰：沒設是 null */
 export const settingKey = (env: string): string | null => (def(env), process.env[env]?.trim() || null);
-/** 模型：沒設就是預設值 */
 export const settingText = (env: string): string => process.env[env]?.trim() || (def(env).default as string);
-/** 數字：沒設或不合法就是預設值，超出範圍就夾到範圍內 */
 export function settingNum(env: string): number {
   const d = def(env);
   const raw = process.env[env]?.trim();
@@ -236,7 +229,6 @@ export function settingNum(env: string): number {
   return Math.min(d.max!, Math.max(d.min!, Math.round(n)));
 }
 
-/** 給頁面看的設定：金鑰只有 set 和 last4，其他是目前的值和預設值 */
 export interface PublicValue {
   value?: string | number;
   set?: boolean;
@@ -262,7 +254,6 @@ export class SettingsError extends Error {
   }
 }
 
-/** 檢查要存的值：全部合法才回傳正規化後的值，有一個不合法就整個拒絕 */
 export function validateChanges(changes: unknown): Record<string, string> {
   if (!changes || typeof changes !== 'object' || Array.isArray(changes))
     throw new SettingsError('格式不對：要是 { 名稱: 值 }');
@@ -286,10 +277,8 @@ export function validateChanges(changes: unknown): Record<string, string> {
   return out;
 }
 
-/** .env 的位置：測試用 SETTINGS_ENV_FILE，平常是執行網站的資料夾裡的 .env（和啟動時讀的同一個） */
 export const envFile = (): string => process.env.SETTINGS_ENV_FILE || path.join(process.cwd(), '.env');
 
-/** 把設定寫進 .env 的文字：有 NAME= 的那一行就換掉；沒有的話加在註解掉的「# NAME=」那一行後面，再沒有就加在最後。其他行一律不動 */
 export function updateEnvText(text: string, changes: Record<string, string>): string {
   const lines = text.split('\n');
   for (const [env, value] of Object.entries(changes)) {
@@ -312,9 +301,8 @@ export function updateEnvText(text: string, changes: Record<string, string>): st
 // 一次只存一份：兩個分頁同時按儲存，後到的等前一個寫完
 let queue: Promise<unknown> = Promise.resolve();
 
-/** 檢查、寫進 .env（先寫暫存檔再換名），寫成功才改 process.env；寫不了就什麼都不改 */
 export async function saveSettings(changes: unknown): Promise<ReturnType<typeof publicSettings>> {
-  const valid = validateChanges(changes); // 不合法：這個 promise 被拒絕，什麼都不寫
+  const valid = validateChanges(changes);
   const run = queue.then(async () => {
     if (!Object.keys(valid).length) return publicSettings();
     const file = envFile();

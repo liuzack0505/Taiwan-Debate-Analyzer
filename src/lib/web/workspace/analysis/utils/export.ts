@@ -1,6 +1,3 @@
-// 下載分析結果（CSV 或 JSON）：每個單位一列，類別和細項是手動修正後的，另外保留模型原本的類別。
-// 討論點：這個單位在的每個討論點的標題，用「；」隔開；JSON 另外有整份討論點。
-// 交鋒：是不是要對方回答、它對著說的單位（用空白隔開）
 import type { AppState } from '../../../app.svelte.ts';
 
 export function exportRows(app: AppState) {
@@ -26,7 +23,6 @@ export function exportRows(app: AppState) {
   });
 }
 
-// JSON 下載的內容：做過政見摘要就一起放進去（CSV 是每句一列，不放摘要）
 export function exportPayload(app: AppState) {
   return {
     source: app.source,

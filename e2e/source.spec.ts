@@ -1,11 +1,10 @@
-// 首頁的網址表單 → 新分析頁自己找候選人 → 修改 → 開始轉錄 → 逐字稿；重新整理看得到進度；取消；範例資料；空的網址
 import { expect, test } from '@playwright/test';
 import { consoleErrors, Fakes, sleep, startSite, stubYouTube } from './support.ts';
 
 const URL_OK = 'https://www.youtube.com/watch?v=abcdefghijk';
 let fakes: Fakes;
 let site: Awaited<ReturnType<typeof startSite>>;
-let longSite: Awaited<ReturnType<typeof startSite>>; // 7 段的音訊，取消和重新整理用
+let longSite: Awaited<ReturnType<typeof startSite>>;
 
 test.beforeAll(async () => {
   fakes = await new Fakes().start();
@@ -35,15 +34,14 @@ test('home form opens the new analysis page, which finds the candidates by itsel
   const errors = consoleErrors(page);
   await start(page, site.url);
   await expect(page.locator('#step-banner [data-step="source"][aria-current="step"]')).toBeVisible();
-  await expect(page.locator('#pre-cands')).toBeVisible(); // 沒有按任何按鈕，候選人自己找出來
+  await expect(page.locator('#pre-cands')).toBeVisible();
   await expect(page.locator('#load-status')).toContainText('找到 3 位候選人和主持人');
   expect(
     await page.locator('#pre-rows .pre-name').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value)),
   ).toEqual(['林志明', '陳美玲', '張建國']);
-  expect(fakes.audio.length).toBe(0); // 只讀了標題和說明
+  expect(fakes.audio.length).toBe(0);
   expect(fakes.chat.length).toBe(1);
 
-  // 改：刪掉陳美玲、改張建國的號次、加一位
   await page.click('#pre-rows [data-del="1"]');
   await page.locator('#pre-rows .pre-num').nth(1).fill('9');
   await page.click('#pre-add');
@@ -86,7 +84,7 @@ test('new analysis page: numbers are filled in by themselves, a new row gets the
   expect(await nums()).toEqual(['1', '2', '3', '4']);
   await page.locator('#pre-rows [data-del="1"]').click();
   await page.click('#pre-add');
-  expect((await nums()).at(-1)).toBe('2'); // 補上被刪掉的那個號次
+  expect((await nums()).at(-1)).toBe('2');
 
   await page.locator('#pre-rows .pre-row').nth(1).locator('.cbadge').dragTo(page.locator('#pre-rows .pre-row').first());
   expect((await names()).slice(0, 3)).toEqual(['張建國', '林志明', '']);
@@ -110,14 +108,12 @@ test('redoing the transcription finds the candidates and the suggested turn poin
   fakes.audioDelay = 1500; // 重做的轉錄慢一點，才看得到進行中的畫面
   await page.click('#redo-source');
   await page.click('#redo-ok');
-  // 轉錄進行中：後面的步驟已經作廢，畫面不能還留著舊的結果
   await expect(page.locator('#step-banner [data-step="source"] .bc[data-state="running"]')).toHaveCount(1);
   await expect(page.locator('#step-banner .bc[data-state="done"]')).toHaveCount(0);
-  await expect(page.locator('#redo-source')).toHaveCount(0); // 進行中只有「取消」
+  await expect(page.locator('#redo-source')).toHaveCount(0);
   await page.click('[data-step="speakers"]');
   await expect(page.locator('#transcript .line')).toHaveCount(0);
   await expect(page.locator('#transcript .turn.suggested')).toHaveCount(0);
-  // 候選人卡片和對照逐字稿欄位還在，但轉錄進行中不能改
   await page.click('[data-step="source"]');
   await expect(page.locator('#saved-candidates')).toBeVisible();
   await expect(page.locator('#cand-rows .pre-row[data-cand]')).toHaveCount(3);
@@ -134,7 +130,6 @@ test('redoing the transcription finds the candidates and the suggested turn poin
   });
   await page.click('[data-step="source"]'); // 轉錄做完會接著去「講者與段落」
   await expect(page.locator('#reference')).toBeEnabled();
-  // 轉錄做完：候選人卡片又能改了
   await expect(page.locator('#cand-rows .pre-name').first()).toBeEnabled();
   await expect(page.locator('#add-candidate')).toBeVisible();
   await page.click('[data-step="speakers"]');
@@ -223,7 +218,6 @@ test('reload during a transcription shows the progress again, then the transcrip
   await page.click('#load');
   await expect(page).toHaveURL(/\/runs\//);
   await expect(page.locator('#source-status')).toContainText(/語音轉文字中 \d+ \/ 7 段/);
-  // 轉錄進行中：縮圖和標題都還在（標題是影片的標題，不是網址）
   await expect(page.locator('.video-card .thumb img')).toBeVisible();
   await expect(page.locator('.vc-title')).toHaveText('新港市長候選人政見發表會');
   await page.reload();
@@ -246,7 +240,7 @@ test('the cancel button stops a transcription', async ({ page }) => {
   await sleep(2000);
   expect(fakes.audio.length).toBe(sent);
   await expect(page.locator('#step-banner [data-step="source"] .bc[data-state="failed"]')).toHaveCount(1);
-  await expect(page.locator('#resume')).toBeVisible(); // 可以從這一步繼續
+  await expect(page.locator('#resume')).toBeVisible();
 });
 
 test('the sample loads from the home page with its own candidates and speakers', async ({ page }) => {
@@ -256,7 +250,7 @@ test('the sample loads from the home page with its own candidates and speakers',
   await expect(page).toHaveURL(/\/runs\//);
   await page.click('[data-step="speakers"]');
   await expect(page.locator('#transcript .line')).toHaveCount(122);
-  await expect(page.locator('[data-point], [data-first], #suggest')).toHaveCount(0); // 範例的講者不能改
+  await expect(page.locator('[data-point], [data-first], #suggest')).toHaveCount(0);
   await expect(page.locator('#transcript .turn')).not.toHaveCount(1);
   expect(errors).toEqual([]);
 });

@@ -1,12 +1,8 @@
-// 文字的小工具：前幾個字、標出來的範圍。伺服器和兩個網站都用
-
-/** 文字的前幾個字（太長加「…」） */
 export const preview = (text: string, n = 20): string => {
   const t = text.replace(/\s+/g, ' ').trim();
   return [...t].length > n ? `${[...t].slice(0, n).join('')}…` : t;
 };
 
-/** 文字依標出來的範圍切成幾段（範圍可以重疊、不用排好）：on 是標出來的 */
 export function markSpans(
   text: string,
   spans: readonly (readonly [number, number])[],

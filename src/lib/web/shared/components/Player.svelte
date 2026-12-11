@@ -2,7 +2,6 @@
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   type YTGlobal = any;
   let ytApi: Promise<YTGlobal> | null = null;
-  // YouTube IFrame Player API（整個網頁只載一次）
   function loadYtApi(): Promise<YTGlobal> {
     ytApi ||= new Promise<YTGlobal>((resolve, reject) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -25,8 +24,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
 
-  // 影片播放器：每 250 毫秒回報目前時間（onTime），seek() 跳到某個時間並播放。
-  // 播放器 API 載入失敗時退回一般嵌入（影片還能看，但不同步），並用 onUnavailable 說明原因
   let { videoId, onTime, onReady = () => {}, onUnavailable = () => {} }: { videoId: string; onTime: (t: number) => void; onReady?: () => void; onUnavailable?: (why: string) => void } = $props();
 
   let host: HTMLDivElement;

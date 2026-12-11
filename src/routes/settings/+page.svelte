@@ -4,7 +4,6 @@
   import SettingsPage from '#lib/web/setting/SettingsPage.svelte';
   const app = getApp();
 
-  // 設定頁：不打開任何一筆分析
   $effect(() =>
     untrack(() => {
       app.closeRun();

@@ -1,4 +1,3 @@
-// 結果元件的唯讀模式（之後的公開網站用）：只用存好的資料畫，沒有任何修改的控制項，也不呼叫 API
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { flushSync, mount, unmount } from 'svelte';
@@ -13,7 +12,6 @@ import type { Cue } from '#lib/definition/type/cue.ts';
 import type { Candidate } from '#lib/definition/type/speaker.ts';
 import type { Label } from '#lib/definition/type/unit.ts';
 
-// 一筆「存好的」分析：範例資料的逐字稿和講者，每句都有標記結果
 const sample = JSON.parse(readFileSync(path.join(process.cwd(), 'static/sample.json'), 'utf8')) as {
   cues: Cue[];
   candidates: { name: string; number?: number }[];
@@ -66,7 +64,6 @@ afterEach(() => {
   target.remove();
   vi.unstubAllGlobals();
 });
-// 點過所有按鈕和文字，也不會有任何網路請求
 function clickEverything() {
   for (const el of target.querySelectorAll<HTMLElement>('button, .txt, .turn-head, td, p')) el.click();
   flushSync();
@@ -107,7 +104,7 @@ test('Stats read-only: composition and who attacks whom (with its detail panel) 
   expect(target.querySelectorAll('.comp-name').length).toBe(3);
   expect(target.querySelectorAll('table.matrix tbody tr').length).toBe(3);
   expect(target.querySelector('#attack-details')).not.toBeNull();
-  expect(target.querySelector('.profile')).toBeNull(); // 設計稿沒有候選人檔案
+  expect(target.querySelector('.profile')).toBeNull();
   expect(target.querySelectorAll('select, input, textarea').length).toBe(0);
   clickEverything();
   expect(fetchSpy).not.toHaveBeenCalled();
@@ -124,7 +121,6 @@ test('SentenceList read-only: categories are shown as text, not as selects; filt
   expect(rows.length).toBe(labels.size);
   expect(target.querySelectorAll('select.fn-select').length).toBe(0);
   expect(target.querySelectorAll('.fn-pill').length).toBe(labels.size);
-  // 篩選（只是畫面上的，不算修改）
   target.querySelector<HTMLElement>('[data-filter-fn="attack"]')!.click();
   flushSync();
   const shown = [...target.querySelectorAll('.fn-pill')].map((e) => e.textContent!.trim());

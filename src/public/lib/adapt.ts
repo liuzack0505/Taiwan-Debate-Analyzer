@@ -1,5 +1,3 @@
-// 資料包（公開網站讀到的檔案）→ 共用元件要的分析（AnalysisView，唯讀，算一次）。
-// 只有這個檔知道資料包的格式。資料包都當成現在的格式讀（第 6 版）
 import { attacksIn, type AnalysisView, type ViewLabel } from '#lib/web/shared/utils/analysis-view.ts';
 import { labeled, whoOf } from '#lib/web/util.ts';
 import { DEFENSE_LABELS, FUNCTION_LABELS, SECTION_LABELS, TOPIC_LABELS } from '#lib/definition/label.ts';
@@ -40,7 +38,6 @@ export function bundleView(b: Bundle): AnalysisView {
         candidates: b.summary.candidates.map((c) => ({ id: c.id, inputIds: [], directions: c.directions })),
       }
     : null;
-  // 卡片的一欄：資料包的 sure 給信心和有沒有複查過（使用者改過的欄位都沒有）
   const field = (value: string, sure?: BundleSure) => ({
     value,
     model: value,

@@ -1,4 +1,3 @@
-// 五個步驟的狀態：和伺服器記的五個步驟一一對應，首頁卡片和步驟列共用
 import { expect, test } from 'vitest';
 import { defaultStep, parseStep, redoWarning, STAGE_LABEL, STEP_LABEL, stepStates } from '#lib/web/util.ts';
 
@@ -24,7 +23,7 @@ test('five steps in order with the new names', () => {
   expect(STEP_LABEL.units).toBe('切分單位');
   expect(STAGE_LABEL.units).toBe('切分單位');
   expect(JSON.stringify([STEP_LABEL, STAGE_LABEL])).not.toContain('誰在說話');
-  expect(JSON.stringify(STEP_LABEL)).not.toContain('分析結果'); // 分析結果不是一個步驟
+  expect(JSON.stringify(STEP_LABEL)).not.toContain('分析結果');
 });
 
 test('each step takes the state of the recorded step of the same name', () => {

@@ -97,7 +97,7 @@ test('saves succeed while the same file is read repeatedly, in this process and 
       await new Promise((r) => setTimeout(r, 8));
     }
   });
-  for (let i = 0; i < 40; i++) await updateStageFile(run.id, 'analysis', () => payload(i)); // 有任何一次丟錯，測試就失敗
+  for (let i = 0; i < 40; i++) await updateStageFile(run.id, 'analysis', () => payload(i));
   stop = true;
   await Promise.all(own);
   const childStats = await new Promise<{ bad: number; reads: number }>((resolve) => {

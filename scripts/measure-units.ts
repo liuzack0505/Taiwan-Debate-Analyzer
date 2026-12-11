@@ -1,7 +1,4 @@
-// 量測「切單位」：用 2026 台北市長辯論（ETtoday 文字紀錄）裡切好的單位當答案，
-// 比較語言模型的切法和「一句一個單位」，算切點的 precision / recall / F1。會用 .env 的 OPENROUTER_API_KEY 呼叫模型。
 // 用法：node --env-file=.env --experimental-strip-types scripts/measure-units.ts [--gold hand|claude]
-//   hand（預設）：人工切的 5 輪；claude：Claude 切的整場辯論（每一輪發言，包括主持人）。SPLIT_MODEL 可以換模型（預設 anthropic/claude-haiku-5.5）
 import { claudeUnits, debate as fixture, handUnits } from '../test/helpers/debate.ts';
 import { splitModel, splitTurn, type SplitTurn } from '#lib/server/unit-split.ts';
 import { buildSentences, unitStarts } from '#lib/rule/segment.ts';

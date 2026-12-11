@@ -1,4 +1,3 @@
-// 設定的路由：金鑰不會出現在任何回應、不合法的值被拒絕、存了寫進 .env 也馬上生效；「測試連線」問假的 OpenRouter
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -12,7 +11,6 @@ const dir = mkdtempSync(path.join(tmpdir(), 'debate-settings-server-'));
 const envFile = path.join(dir, '.env');
 writeFileSync(envFile, '# 測試用\nOPENROUTER_API_KEY=sk-or-good-3f9a\n');
 
-// 假的 OpenRouter 金鑰資訊：只認 sk-or-good-3f9a
 const fake = createServer((req, res) => {
   res.statusCode = req.headers.authorization === 'Bearer sk-or-good-3f9a' ? 200 : 401;
   res.end('{}');

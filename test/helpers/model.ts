@@ -1,5 +1,3 @@
-// 測試用的假模型：裝在 model-call.ts 的 adapter 上（所有呼叫語言模型的步驟都經過那裡），記下每個請求。
-// handler 回字串（沒有花費）或 { content, usage }；用完要 restore
 import { setModelAdapter, type CallOptions, type ChatInput, type ChatResult } from '#lib/server/model-call.ts';
 
 export interface FakeCall {
@@ -22,11 +20,9 @@ export function fakeModel(handler: FakeHandler): { calls: FakeCall[]; restore: (
   return { calls, restore };
 }
 
-/** 訊息的文字（內容分段時接起來） */
 export const textOf = (m: ChatInput): string =>
   typeof m.content === 'string' ? m.content : m.content.map((p) => p.text).join('');
 
-/** run 跑的時候裝著假模型，跑完（成功或失敗）換回原本的 */
 export async function usingModel<T>(handler: FakeHandler, run: () => Promise<T>): Promise<T> {
   const f = fakeModel(handler);
   try {
@@ -36,7 +32,6 @@ export async function usingModel<T>(handler: FakeHandler, run: () => Promise<T>)
   }
 }
 
-/** 請求是哪一步的：看系統提示的開頭（每一步的提示不一樣） */
 export type ModelStep = 'split' | 'turns' | 'candidates' | 'summary' | 'links' | 'recheck' | 'points';
 const STEP_MARKS: [ModelStep, string][] = [
   ['split', '你要把一位講者的一輪發言，切成「單位」'],
@@ -52,10 +47,7 @@ export const stepOf = (messages: ChatInput[]): ModelStep | null => {
   return STEP_MARKS.find(([, mark]) => system.includes(mark))?.[0] ?? null;
 };
 
-/**
- * 一個假模型，依請求是哪一步交給 routes 裡那一步的假模型；routes 可以隨時換。
- * 沒有給的步驟：像沒有金鑰一樣失敗（ModelCallError），所以測試不會不小心送出請求
- */
+// 沒有給的步驟：像沒有金鑰一樣失敗（ModelCallError），所以測試不會不小心送出請求
 export function routeModel(routes: Partial<Record<ModelStep, FakeHandler>>): FakeHandler {
   return async (messages, opts, k) => {
     const step = stepOf(messages);

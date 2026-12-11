@@ -1,4 +1,3 @@
-// 第 4 步的結果分成三個分頁：統計、單位、討論點。一次只顯示一個；方向鍵換分頁；分頁記在網址；「只看這 N 句」到單位分頁
 import { flushSync, mount, unmount } from 'svelte';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import type { Label, Sentence } from '#lib/definition/type/unit.ts';
@@ -8,7 +7,6 @@ const goto = vi.fn(async (_url: string, _opts?: unknown) => {});
 vi.mock('$app/navigation', () => ({ goto: (url: string, opts?: unknown) => goto(url, opts) }));
 const { AppState } = await import('#lib/web/app.svelte.ts');
 const { appContext } = await import('#lib/web/context.ts');
-// 這個檔案自己的 AppState（不改全域的那一個），用 context 給元件
 const app = new AppState();
 const { default: Results } = await import('#lib/web/workspace/analysis/components/Results.svelte');
 const { parseTab } = await import('#lib/web/util.ts');
@@ -103,7 +101,7 @@ test('three tabs in order; the statistics show first and only the selected tab s
   expect(selected()).toEqual(['stats']);
   expect(q('[role="tabpanel"]').getAttribute('aria-labelledby')).toBe('rtab-stats');
   expect(q('#comp')).not.toBeNull();
-  expect(q('#exchanges, #exchange-counts')).toBeNull(); // 沒有交鋒表
+  expect(q('#exchanges, #exchange-counts')).toBeNull();
   expect(q('#sentence-section')).toBeNull();
   expect(q('#points-section')).toBeNull();
   expect(q('#low-notice')).toBeNull();

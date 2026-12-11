@@ -5,8 +5,6 @@
   import type { Mark } from '#lib/definition/type/speaker.ts';
   import type { Who } from '../../../util.ts';
 
-  // 逐字稿：依講者分段，標出目前播放的那一句，可以跟著播放捲動。
-  // editable = false（唯讀，例如之後的公開網站）時：沒有換人選單、標題不能點也不能拖，點文字只會跳到影片該處；這個元件本身從不呼叫 API
   let {
     cues,
     speakers,
@@ -26,14 +24,14 @@
     cues: Cue[];
     speakers: string[];
     turnMarks?: Mark[];
-    checkAt?: Set<number>; // 發言順序的提醒：這幾輪的標題旁加「請檢查」
+    checkAt?: Set<number>;
     who: (id: string) => Who;
     editable?: boolean;
     current?: number;
     following?: boolean;
-    scrollNonce?: number; // 改變它就強制捲到目前這一句（按「跟隨播放」）
+    scrollNonce?: number;
     onSeek?: (i: number) => void;
-    onPick?: (i: number, anchor: HTMLElement) => void; // 點一句的文字（或第一段的標題）：開換人選單
+    onPick?: (i: number, anchor: HTMLElement) => void;
     onRemove?: (i: number) => void;
     onMove?: (from: number, to: number) => void;
     onUserScroll?: () => void;
@@ -52,10 +50,10 @@
     ),
   );
   let suggestedAt = $derived(new Set(turnMarks.filter((m) => m.suggested).map((m) => m.cue)));
-  let unknownAt = $derived(new Set(turnMarks.filter((m) => m.unknown).map((m) => m.cue))); // 說話者辨識建議、但不知道是誰：要使用者選
+  let unknownAt = $derived(new Set(turnMarks.filter((m) => m.unknown).map((m) => m.cue)));
   let pointAt = $derived(new Set(turnMarks.map((m) => m.cue)));
 
-  // 目前這一句換了（或按了跟隨播放）：跟隨中就把它捲到中間（講者標題列 sticky，會蓋住頂端）
+  // 講者標題列 sticky，會蓋住頂端
   $effect(() => {
     void scrollNonce;
     const i = current;
@@ -71,7 +69,6 @@
     }
   });
 
-  // 使用者自己捲動逐字稿時，暫停自動跟隨
   const userScroll = () => {
     if (Date.now() - autoScrollAt < 800) return;
     onUserScroll();
@@ -82,7 +79,6 @@
     if (el) box.scrollTo({ top: el.offsetTop - box.offsetTop, behavior: 'smooth' });
   }
 
-  // 頁面捲到逐字稿，逐字稿捲到這一句，並把焦點放在這一句（短暫標示）
   let focusAt = $state(-1);
   let focusTimer: ReturnType<typeof setTimeout> | undefined;
   export function focusLine(i: number) {
@@ -105,7 +101,6 @@
     if (t.closest('.txt, [data-seek]')) onSeek(i);
   }
 
-  // 拖曳標題移動換人點：丟在哪一句，換人點就移到那一句（只能在前後兩個換人點之間）
   let drag = $state<{ from: number; lo: number; hi: number } | null>(null);
   let dropAt = $state(-1);
   const lineOf = (e: DragEvent) => {

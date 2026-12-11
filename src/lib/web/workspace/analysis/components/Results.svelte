@@ -6,15 +6,12 @@
   import Stats from '../../../shared/components/Stats.svelte';
   const app = getApp();
 
-  // 第 4 步的結果：提醒在上面，下面分三個分頁：統計（看）、單位（改每個單位的分類）、討論點（改哪些單位在談同一件事）。
-  // 一次只顯示一個分頁；分頁記在網址的 ?tab=
   const TAB_LABELS: Record<ResultsTab, string> = { stats: '統計', units: '單位', points: '討論點' };
   let tab = $derived(app.resultsTab);
   let pointCount = $derived(app.results.points?.length ?? 0);
   let low = $derived(app.config?.lowConfidence ?? 0.5);
   let lowCount = $derived([...app.results.labels.values()].filter((l) => l.functionConfidence < low).length);
   let tabEls = $state<Record<string, HTMLButtonElement>>({});
-  // 左右鍵換分頁（焦點跟著走），Home、End 到第一個、最後一個
   function onKey(e: KeyboardEvent) {
     const i = RESULTS_TABS.indexOf(tab);
     const n = RESULTS_TABS.length;
@@ -33,7 +30,6 @@
     void app.setResultsTab(RESULTS_TABS[to]);
     tabEls[RESULTS_TABS[to]]?.focus();
   }
-  // 「只看這 N 句」：到單位分頁，篩出低信心的句子，捲到清單
   async function onlyLow() {
     app.filter.low = true;
     await app.setResultsTab('units');

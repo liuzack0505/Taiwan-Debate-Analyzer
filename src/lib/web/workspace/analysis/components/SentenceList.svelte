@@ -19,9 +19,6 @@
     defenseType: '防禦方式',
   };
 
-  // 發言清單：一列是一個單位（窄的畫面一列是一張卡片：時間、講者、類別一行，發言全寬在下面，其他欄位前面寫欄名，見 app.css 的 .sent-table）。可以依候選人、類別、低信心篩選，一次顯示一部分（顯示更多）。
-  // 每列有類別、依類別而定的細項（自我宣揚＝主題、攻擊＝攻擊對象、防禦＝防禦方式、其他＝空）。
-  // editable 時類別和細項是下拉選單，可以手動修改（類別 onOverride、細項 onEdit）；唯讀時只顯示。不呼叫 API
   let {
     sentences,
     labels,
@@ -53,8 +50,7 @@
   } = $props();
 
   type Opt = { value: string; label: string };
-  // 這一句的細項控制項：依有效類別決定是哪一種；模型給了、但選項裡沒有的值（例如對象是主持人）也列出來並保留；
-  // 值不屬於這個類別（例如防禦句的防禦方式是「非防禦」）就顯示「未選」
+  // 模型給了、但選項裡沒有的值（例如對象是主持人）也列出來並保留；值不屬於這個類別（例如防禦句的防禦方式是「非防禦」）就顯示「未選」
   function detail(
     id: string,
     fn: string,
@@ -94,7 +90,7 @@
     return null;
   }
 
-  let extra = $state(0); // 按了幾次「顯示更多」之後多顯示的句數
+  let extra = $state(0);
   let shown = $derived(pageSize + extra);
   let rows = $derived(
     sentences
@@ -104,7 +100,6 @@
       )
       .filter((s) => !filter.low || labels.get(s.id)!.functionConfidence < low),
   );
-  // 換了篩選就從頭顯示
   $effect(() => {
     void [filter.cand, filter.fn, filter.low];
     extra = 0;

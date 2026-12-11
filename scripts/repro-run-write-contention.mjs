@@ -1,7 +1,4 @@
-// 重現 Windows 上存檔時的 EPERM：一個寫入者（src/lib/server/runs.ts 的真正存檔路徑）連續存大檔，同時有讀取者讀同一個檔案。
 // 用法：node scripts/repro-run-write-contention.mjs [--writes 200] [--readers 4] [--external] [--pause ms]
-//   --pause：讀取者每次讀完休息幾毫秒（預設 0 = 一刻不停地讀，比真實情況嚴苛很多）
-//   --external：讀取者改成另一個行程（分辨「程式自己在讀」和「別的程式在讀」）
 import { fork } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -10,7 +7,6 @@ import { fileURLToPath } from 'node:url';
 
 const arg = (n, d) => (process.argv.includes(`--${n}`) ? Number(process.argv[process.argv.indexOf(`--${n}`) + 1]) : d);
 
-// 子行程：不斷讀檔並檢查 JSON 是否完整
 if (process.argv[2] === '--child') {
   const [file, pauseArg] = process.argv.slice(3);
   const pause = Number(pauseArg) || 0;

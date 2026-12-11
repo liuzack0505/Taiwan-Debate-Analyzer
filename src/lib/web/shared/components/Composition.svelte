@@ -4,8 +4,6 @@
   import { FN, FN_VAR, type Who } from '../../util.ts';
   import Badge from './Badge.svelte';
 
-  // 發言組成：每位候選人各類別的句數、比例和談政策的比例；有段落時可以只看某一種段落（only 可以綁定，讓外面也用同一個篩選）。
-  // 只依傳進來的資料畫，不呼叫 API
   let {
     analysis,
     only = $bindable('all'),
@@ -13,7 +11,6 @@
   }: {
     analysis: AnalysisView;
     only?: SectionKind | 'all';
-    /** 顯示段落篩選的按鈕（探索頁自己用 ‹ › 切換，傳 false） */
     filter?: boolean;
   } = $props();
   let sentences = $derived(analysis.units);

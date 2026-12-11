@@ -5,8 +5,6 @@
   import type { Who } from '../../util.ts';
   import Badge from './Badge.svelte';
 
-  // 「攻擊誰」矩陣：每一格是攻擊者攻擊對象的句數；有攻擊的格子可以點（onCell），selected 標出選到的格子。
-  // 只依傳進來的資料畫，不呼叫 API
   let {
     analysis,
     units,
@@ -14,7 +12,6 @@
     onCell,
   }: {
     analysis: AnalysisView;
-    /** 只算這些單位（例如某一種段落）；沒給就是全部 */
     units?: Sentence[];
     selected?: { a: string; t: string } | null;
     onCell: (a: string, t: string) => void;

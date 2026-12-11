@@ -1,4 +1,3 @@
-// 測試用：在一個資料夾裡寫出 examples（索引 + 資料包），給公開網站的建置和端對端測試用。內容是虛構的三位候選人
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -7,7 +6,6 @@ import type { Candidate } from '#lib/definition/type/speaker.ts';
 import type { SummaryFile } from '#lib/definition/type/summary.ts';
 import type { Label, Sentence, UnitLink } from '#lib/definition/type/unit.ts';
 
-// 第一筆和第二筆：沒有分析交鋒；第三筆：有交鋒
 export const FIXTURE_IDS = [
   '11111111-1111-4111-8111-111111111111',
   '22222222-2222-4222-8222-222222222222',
@@ -20,7 +18,6 @@ const candidates: Candidate[] = [
 ];
 
 const lines: [string, string, string, string, Partial<Label>?][] = [
-  // [speaker, text, function, topic, label extras]
   ['mod', '各位鄉親大家好，歡迎收看政見發表會。', 'other', 'none'],
   ['c1', '過去四年我們把捷運綠線推到動工。', 'acclaim', 'policy', {}],
   ['c1', '我任內新增了十二所公共托育中心。', 'acclaim', 'policy', {}],
@@ -92,11 +89,9 @@ export function fixtureBundle(id: string, title: string): Bundle {
   return buildBundle({ id, title, videoId: 'Uu0abOLw5bs', candidates, sentences, labels, summary });
 }
 
-// 有交鋒的資料包：申論裡的攻擊（s2，後來 s6 回應它的前半句，跨段落）、主持人的提問（s3，兩位候選人回答；s6 也回答它，所以 s6 有兩個上層）、
-// 交叉詰問裡的問題（s7）、回答（s8）和反應（s9）
 const exLines: [string, string, string, Partial<Label>?][] = [
   ['mod', '各位鄉親大家好，歡迎收看政見發表會。', 'other'],
-  ['c1', '過去四年我們把捷運綠線推到動工。', 'acclaim', { recheck: { function: 'acclaim', topic: 'character' } }], // 複查過：類別沒換、主題換了
+  ['c1', '過去四年我們把捷運綠線推到動工。', 'acclaim', { recheck: { function: 'acclaim', topic: 'character' } }],
   ['c2', '市府只會辦煙火活動，卻讓工程一再延宕。', 'attack', { target: 'c1' }],
   ['mod', '請問兩位候選人，怎麼改善大家的通勤？', 'other'],
   ['c1', '我會把捷運綠線延伸到港區。', 'acclaim', {}],
@@ -142,7 +137,7 @@ export function fixtureBundleExchanges(id: string, title: string): Bundle {
   const links: [string, UnitLink][] = [
     ['s0', {}],
     ['s1', {}],
-    ['s2', {}], // 攻擊：沒有要回答，s6 回應它
+    ['s2', {}],
     ['s3', { asks: true }],
     ['s4', { replies: to('s3') }],
     ['s5', { replies: to('s3') }],
@@ -164,7 +159,6 @@ export function fixtureBundleExchanges(id: string, title: string): Bundle {
       { from: 3, to: 5, kind: 'question' },
       { from: 6, to: 9, kind: 'cross' },
     ],
-    // 兩條討論線（連線連在一起的單位）：s6 回應 s2 的攻擊、也回答 s3，所以 s2 到 s6 是一條；s7 到 s9 是另一條
     points: [
       { id: 'p1', title: '改善通勤的做法', units: ['s2', 's3', 's4', 's5', 's6'] },
       { id: 'p2', title: '捷運的經費', units: ['s7', 's8', 's9'] },
@@ -172,7 +166,6 @@ export function fixtureBundleExchanges(id: string, title: string): Bundle {
   });
 }
 
-// 三筆：發佈日期依序往前（第一筆最新）
 export function writeExamples(
   dir = path.join(mkdtempSync(path.join(tmpdir(), 'debate-examples-fixture-')), 'examples'),
 ): string {

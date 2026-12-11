@@ -1,4 +1,3 @@
-// 滑鼠停在單位上的卡片（本機網站）：模型的分類和信心、使用者改過的值、複查模型改過的欄位
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { unitCard } from '#lib/web/shared/utils/analysis-view.ts';
@@ -18,7 +17,7 @@ test('unitCard: the classification of the model with its confidences, and the va
   };
   const labels = new Map([['u1', l]]);
   const none = new Map();
-  assert.equal(unitCard('mod', { labels, overrides: none, edits: none }), null); // 沒有分類（主持人）
+  assert.equal(unitCard('mod', { labels, overrides: none, edits: none }), null);
   assert.deepEqual(unitCard('u1', { labels, overrides: none, edits: none }), {
     fn: { value: 'attack', model: 'attack', conf: 0.92, changed: false },
     topic: { value: 'policy', model: 'policy', conf: 0.81, changed: false },
@@ -30,7 +29,6 @@ test('unitCard: the classification of the model with its confidences, and the va
   })!;
   assert.deepEqual(c.fn, { value: 'defense', model: 'attack', conf: 0.92, changed: true });
   assert.deepEqual(c.topic, { value: 'character', model: 'policy', conf: 0.81, changed: true });
-  // 改回和模型一樣：不算改過
   assert.equal(unitCard('u1', { labels, overrides: new Map([['u1', 'attack']]), edits: none })!.fn.changed, false);
 });
 

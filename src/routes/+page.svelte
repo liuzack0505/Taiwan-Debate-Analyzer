@@ -7,7 +7,6 @@
   import RunTiles from '#lib/web/main/RunTiles.svelte';
   const app = getApp();
 
-  // 首頁：網址表單、五個步驟、分析紀錄的卡片（一次看一個分區），不打開任何一筆
   $effect(() =>
     untrack(() => {
       app.closeRun();

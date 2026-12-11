@@ -1,6 +1,3 @@
-// 每一次分析（run）存在 data/runs/<uuid>/ 裡（分區的清單在 data/collections.json，見 sections.ts）：run.json（來源、候選人、三個步驟的狀態）加上每個步驟完成時寫下的結果檔。
-// 只用檔案系統，沒有資料庫。所有寫入都是先寫暫存檔再 rename（中途當掉不會留下寫一半的檔案），
-// 同一個 run 的寫入排隊執行（狀態更新和結果不會互相覆蓋）。
 import { laterStages, STAGE_LABEL, STAGES } from '#lib/definition/stages.ts';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -18,12 +15,11 @@ import type {
 import type { Candidate } from '#lib/definition/type/speaker.ts';
 import { state } from './state.ts';
 
-// 預設放在啟動網站的資料夾（npm start / npm run dev 都在專案資料夾執行）裡的 data/；建置後的程式碼在 build/ 裡，不能用程式檔的位置算
+// 建置後的程式碼在 build/ 裡，不能用程式檔的位置算
 export const dataDir = () => path.resolve(process.env.DATA_DIR || path.join(process.cwd(), 'data'));
-// 每一筆分析的資料夾都在 data/runs/ 裡；資料夾不會因為分區改了而搬動
 export const runsDir = () => path.join(dataDir(), 'runs');
 
-export { STAGES, STAGE_LABEL }; // 步驟的順序和名字在 definition/stages.ts
+export { STAGES, STAGE_LABEL };
 export const STATUSES: StageStatus[] = ['pending', 'running', 'done', 'failed'];
 export const SOURCE_KINDS: SourceKind[] = ['youtube', 'paste', 'sample'];
 const FILES: Record<StageName, string> = {
@@ -36,7 +32,6 @@ const FILES: Record<StageName, string> = {
 const VERSION = 1;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const INTERRUPTED = '伺服器重新啟動，這一步被中斷';
-// 錯誤訊息裡的步驟名稱，和網頁上的步驟名稱一樣
 
 export class RunError extends Error {
   status: number;
@@ -46,21 +41,18 @@ export class RunError extends Error {
   }
 }
 
-// 已經刪除的分析：被停下的工作之後還想寫入時會收到它（工作結束時用 logJobError 記錯誤，它不會印出來）
 export class RunDeleted extends RunError {
   constructor() {
     super('這次分析已經刪除', 404);
   }
 }
 
-// 工作結束時記下預期之外的錯誤；分析被刪除而停下的工作不用記
 export function logJobError(e: unknown): void {
   if (!(e instanceof RunDeleted)) console.error(e);
 }
 
 export const isRunId = (id: unknown): id is string => typeof id === 'string' && UUID.test(id);
 
-// 只接受格式正確的 uuid，並確認算出來的路徑還在 data/runs 目錄裡面
 function runPath(id: unknown, ...rest: string[]): string {
   if (!isRunId(id)) throw new RunError('不合法的分析編號', 400);
   const base = runsDir();
@@ -71,7 +63,6 @@ function runPath(id: unknown, ...rest: string[]): string {
 }
 
 const locks = state.locks;
-// 同一個 run 的操作排隊；不同 run 互不等待
 function withLock<T>(id: string, fn: () => Promise<T>): Promise<T> {
   const prev = locks.get(id) || Promise.resolve();
   const next = prev
@@ -87,7 +78,6 @@ function withLock<T>(id: string, fn: () => Promise<T>): Promise<T> {
 
 // Windows 不允許 rename 蓋掉正被別人開著讀的檔案（EPERM/EBUSY/EACCES）：瀏覽器輪詢 GET /api/runs/:id 時，
 // 分析存檔就會撞上。讀取通常只持續幾毫秒，所以短暫退讓後重試；超過就丟出最後的錯誤，並刪掉暫存檔。
-// macOS/Linux 第一次就成功，沒有額外成本。rename / wait 是測試用的注入點
 export const RENAME_RETRIES = 65; // 等待 5, 10, … 50 ms 之後固定 50 ms，合計約 3 秒
 export const RENAME_RETRY_CODES = ['EPERM', 'EBUSY', 'EACCES'];
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -172,17 +162,15 @@ export async function createRun({ source, candidates = [], moderator = null }: N
   };
   await mkdir(runPath(id), { recursive: true });
   await writeJson(runPath(id, 'run.json'), run);
-  return run; // 新的分析不在任何分區裡（未歸類）
+  return run;
 }
 
-// 使用者貼的對照逐字稿原文（放在這筆分析的資料夾，「從這一步繼續」重試時不用再貼一次）
 export function setReference(id: string, text: unknown): Promise<void> {
   return withLock(id, async () => {
     await readRun(id);
     await writeAtomic(runPath(id, 'reference.txt'), String(text));
   });
 }
-// 清空對照逐字稿（使用者把欄位清掉再重做）
 export function clearReference(id: string): Promise<void> {
   return withLock(id, async () => {
     await readRun(id);
@@ -200,10 +188,8 @@ export async function getReference(id: string): Promise<string | null> {
 
 // 進行中步驟的進度只放在記憶體（id → { stage, progress }），不寫進 run.json：
 // 網頁每秒輪詢進度，如果每次都要讀檔、每個批次都要改寫 run.json，Windows 上讀檔會擋住存檔的 rename。
-// 步驟開始時由 applyStage 建立、結束（done/failed）時刪除；伺服器重啟就沒了，那時 running 的步驟本來就會被標成中斷
 const live = state.live;
 
-// 只問記憶體，不碰任何檔案
 export function liveProgress(
   id: string,
 ): { running: true; stage: StageName; progress: Progress | null | undefined } | { running: false } {
@@ -211,18 +197,14 @@ export function liveProgress(
   return e ? { running: true, stage: e.stage, progress: e.progress } : { running: false };
 }
 
-// 把記憶體裡的進度補進正在跑的步驟（不改傳進來的物件）
 function withLive(id: string, run: Run): Run {
   const e = live.get(id);
   if (!e || run.stages?.[e.stage]?.status !== 'running') return run;
   return { ...run, stages: { ...run.stages, [e.stage]: { ...run.stages[e.stage], progress: e.progress } } };
 }
 
-// 完整資料：run.json 加上已經存在的各步驟結果檔（形狀在 rule/saved-run.ts）。
-// units.json 在講者改過後可能有對不上目前輪次的舊項目
 export type { SavedRun, StageFiles };
 
-// 這個編號的分析存在（資料夾在）：移到分區之前檢查
 export async function runExists(id: unknown): Promise<boolean> {
   try {
     await stat(runPath(id));
@@ -252,7 +234,6 @@ export interface RunSummary {
   source?: RunSource;
   candidates?: string[];
   stages?: Run['stages'];
-  /** 發佈到 examples 了（刪除時會一起取消發佈） */
   published?: boolean;
   unreadable?: boolean;
   error?: string;
@@ -267,7 +248,6 @@ const summary = (run: Run): RunSummary => ({
   stages: run.stages,
 });
 
-// 新的在前面。讀不了的資料夾不會讓整個清單失敗，標成 unreadable 放在最後
 export async function listRuns(): Promise<RunSummary[]> {
   let names: string[] = [];
   try {
@@ -283,7 +263,7 @@ export async function listRuns(): Promise<RunSummary[]> {
       out.push({ id, unreadable: true, error: (e as Error).message });
     }
   }
-  const { readIndex } = await import('./publish-store.ts'); // 索引整份清單只讀一次
+  const { readIndex } = await import('./publish-store.ts');
   const published = new Set((await readIndex().catch(() => [])).map((e) => e.id));
   for (const r of out) r.published = published.has(r.id);
   return out.sort(
@@ -296,8 +276,6 @@ function checkStage(stage: string): asserts stage is StageName {
     throw new RunError(`未知的步驟「${stage}」，只能是 ${STAGES.join('、')}`);
 }
 
-// 狀態機（已在鎖裡）：running 記開始時間；done / failed 記結束時間；
-// 某一步重新做完（done），後面所有步驟的結果作廢：狀態回到 pending、結果檔刪掉
 export interface StagePatch {
   status: StageStatus;
   error?: string;
@@ -338,9 +316,7 @@ async function applyStage(
   return run;
 }
 
-// 一筆分析同時只有一個步驟在跑。跑的時候，別的地方不能開始、做完、重設或刪掉任何一個步驟（否則兩份工作會互相覆蓋）：
-// 一律回 409，說出在跑的是哪一步。只有在跑的那一步自己的工作（stage-jobs.ts，帶 owner）可以寫。
-// 使用者改類別、只改段落種類這種不是步驟的變動走 updateStageFile（不帶 owner），不受影響
+// 一筆分析同時只有一個步驟在跑。跑的時候，別的地方不能開始、做完、重設或刪掉任何一個步驟（否則兩份工作會互相覆蓋）
 export const runningStage = (run: Run): StageName | undefined =>
   STAGES.find((s) => run.stages[s]?.status === 'running');
 export function refuseWhileRunning(run: Run): void {
@@ -348,11 +324,9 @@ export function refuseWhileRunning(run: Run): void {
   if (busy) throw new RunError(`「${STAGE_LABEL[busy]}」進行中，請先取消`, 409);
 }
 
-/** 帶 owner：呼叫的是 owner 這一步的工作，只在 owner 還在跑的時候寫，不然什麼都不做（前面的步驟重做、把它重設了） */
 export interface Owner {
   owner?: StageName;
 }
-// 回傳 false：這是 owner 的工作，但 owner 已經不在跑了，呼叫的函式什麼都不寫
 function allowed(run: Run, owner: StageName | undefined): boolean {
   if (owner) return run.stages[owner]?.status === 'running';
   refuseWhileRunning(run);
@@ -377,15 +351,12 @@ async function readStageFile<S extends StageName>(id: string, stage: S): Promise
   }
 }
 
-// 進行中的步驟回報進度：只更新記憶體，不排隊、不讀寫檔案。步驟不在跑（已結束或被取消）時什麼都不做
 export async function setProgress(id: string, stage: StageName, progress: Progress | null | undefined): Promise<void> {
   const e = live.get(id);
   if (e && e.stage === stage) e.progress = progress;
 }
 
-// 在鎖裡讀出某步驟的結果檔（沒有就是 null），交給 fn 算出新內容再寫回；不改步驟狀態。
-// 分析中途存部分結果、使用者改類別都走這裡，所以兩邊不會互相蓋掉。
-// 不帶 owner（使用者的修正）不受「有步驟在跑」限制；帶 owner 只在 owner 還在跑時寫，不然回傳 null
+// 分析中途存部分結果、使用者改類別都走這裡，所以兩邊不會互相蓋掉
 export function updateStageFile<S extends StageName>(
   id: string,
   stage: S,
@@ -412,19 +383,14 @@ export function discardStageFile(id: string, stage: StageName, { owner }: Owner 
   });
 }
 
-// 存下某個步驟的結果並標成 done（同一個鎖裡做完，不會有「有結果卻不是 done」的瞬間）。
-// extra 可以順便更新 run.json 的來源標題、候選人
 export interface StageExtra {
   candidates?: Candidate[];
   moderator?: string;
   source?: Partial<RunSource>;
-  /** 後面的步驟不作廢（分析只重做回應、沒有重新分類時：政見摘要只用類別，還是對的） */
   keepLater?: boolean;
   owner?: StageName;
 }
 
-// 沒帶 owner 時，有步驟在跑就回 409；帶 owner 而 owner 已經不在跑時什麼都不寫，回傳 null
-/** 一步的結果：檔案的內容，或在鎖裡才決定內容的函式（例如保留使用者剛改的類別） */
 export type StageData<S extends StageName> =
   | StageFiles[S]
   | ((cur: StageFiles[S] | null) => StageFiles[S] | Promise<StageFiles[S]>);
@@ -460,7 +426,7 @@ export function completeStage<S extends StageName>(
 }
 
 // 刪除一次分析，依序：檢查編號和資料夾 → 記成已刪除（之後的寫入都拒絕）→ 停掉它所有進行中的工作 →
-// 取消發佈 → 從分區拿掉 → 在它的寫入佇列裡刪掉整個資料夾（已經開始的寫入先寫完）。讀不了的分析也可以刪
+// 取消發佈 → 從分區拿掉 → 在它的寫入佇列裡刪掉整個資料夾（已經開始的寫入先寫完）
 export async function deleteRun(id: string): Promise<void> {
   const dir = runPath(id);
   try {
@@ -481,7 +447,6 @@ export async function deleteRun(id: string): Promise<void> {
   await rm(dir, { recursive: true, force: true });
 }
 
-// 伺服器啟動時：上次被中斷（還停在 running）的步驟改成 failed，才能重新做
 export async function recoverInterrupted(): Promise<number> {
   let n = 0;
   for (const item of await listRuns()) {

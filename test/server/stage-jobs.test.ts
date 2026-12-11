@@ -1,5 +1,3 @@
-// 步驟的工作（stage-jobs.ts）：開始、準備、背景工作、做完、失敗、取消、被重設後不再寫、登記一定清掉。
-// 每一步（轉錄、切分單位、分析、政見摘要）都用同一套，所以這些只在這裡測一次
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -217,13 +215,13 @@ test('a new request job aborts the old one; cancelAll stops the step job and the
   const first = trackRequest(id);
   const second = trackRequest(id);
   assert.ok(first.signal.aborted);
-  first.end(); // 舊的結束時不會拿掉新的
+  first.end();
   assert.equal(state.requestJobs.has(id), true);
   await startJob(id, 'analysis', { work: (job) => gate().wait(job.signal) });
   cancelAll(id);
   assert.ok(second.signal.aborted);
   assert.equal(state.requestJobs.has(id), false);
-  assert.equal(state.stageJobs.has(id), false); // 刪除分析時馬上拿掉
+  assert.equal(state.stageJobs.has(id), false);
   for (let i = 0; i < 100 && full(await runs.getRun(id)).run.stages.analysis.status === 'running'; i++)
     await new Promise((r) => setTimeout(r, 5));
   assert.equal(full(await runs.getRun(id)).run.stages.analysis.error, '已取消');

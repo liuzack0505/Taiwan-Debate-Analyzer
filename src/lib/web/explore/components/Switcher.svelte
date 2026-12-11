@@ -1,8 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
 
-  // 面板裡可以切換的一列：‹ 標題 ›。上一個、下一個在兩邊，標題在中間；切換是一個圈，所以按鈕不會停用。
-  // 沒有可以切換的東西時（onPrev 沒給）只有標題
   let {
     id,
     prevLabel,
@@ -11,7 +9,6 @@
     onNext,
     children,
   }: {
-    /** 按鈕是 #{id}-prev、#{id}-next，標題是 #{id}-title */
     id: string;
     prevLabel: string;
     nextLabel: string;

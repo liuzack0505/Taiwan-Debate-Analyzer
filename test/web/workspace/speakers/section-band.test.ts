@@ -1,4 +1,3 @@
-// 段落帶：每一輪發言一行，種類是存著的（講者模型建議的或使用者選的）；使用者改種類，交出整份段落（相鄰同一種併成一段，沒分類的不存）；不能分開一輪
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import SectionBand from '#lib/web/workspace/speakers/components/SectionBand.svelte';
@@ -49,12 +48,12 @@ test('every turn is a row with its speaker and opening words, and nothing is cla
   expect(target.querySelectorAll('.sb-list li')).toHaveLength(5);
   expect(kinds()).toEqual(['', '', '', '', '']);
   expect(q('#sections-count')!.textContent).toContain('已分類 0 / 5');
-  expect(q('[data-turn-merge], [data-turn-split]')).toBeNull(); // 不能分開、也沒有併回
+  expect(q('[data-turn-merge], [data-turn-split]')).toBeNull();
   expect(q('[data-turn="2"]')!.textContent).toContain('甲');
   expect(q('[data-turn="2"]')!.textContent).toContain('第2段第3段');
-  q('[data-turn="4"] .sb-text')!.click(); // 整行都可以點
+  q('[data-turn="4"] .sb-text')!.click();
   q('[data-turn="2"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-  pick(q<HTMLSelectElement>('[data-turn-kind="0"]')!, 'statement'); // 選單不算點這一行
+  pick(q<HTMLSelectElement>('[data-turn-kind="0"]')!, 'statement');
   expect(jumps).toEqual([4, 2]);
   unmount(c);
 });
@@ -67,7 +66,7 @@ test('choosing a kind gives the whole list: neighbouring turns of one kind join,
   expect(changes[0]).toEqual([{ from: 2, to: 5, kind: 'cross' }]);
   pick(q<HTMLSelectElement>('[data-turn-kind="2"]')!, '');
   expect(changes[1]).toEqual([]);
-  expect(saved).toEqual([{ from: 2, to: 3, kind: 'cross' }]); // 傳進來的不會被改到
+  expect(saved).toEqual([{ from: 2, to: 3, kind: 'cross' }]);
   unmount(c);
 });
 
@@ -84,7 +83,6 @@ test('the band has a legend that names each mark: the three kinds and unclassifi
   const items = [...target.querySelectorAll<HTMLElement>('#sections-legend li')];
   expect(items.map((li) => li.dataset.legend)).toEqual(['statement', 'question', 'cross', 'none']);
   expect(items.map((li) => li.textContent!.trim())).toEqual(['申論', '提問', '交叉詰問', '未分類']);
-  // 圖例的記號和段落帶的記號是同一個 class
   expect(items.map((li) => li.querySelector('.sb-seg')!.className)).toEqual([
     'sb-seg k-statement',
     'sb-seg k-question',

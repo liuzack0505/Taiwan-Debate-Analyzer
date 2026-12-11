@@ -1,10 +1,9 @@
-// 這一筆現在的單位（unitPlan）：字數的規則、每一輪對上的單位、分組、還沒切的輪次用句子、切的計數
 import { expect, test } from 'vitest';
 import { buildSentences, MIN_UNIT_CHARS } from '#lib/rule/segment.ts';
 import { splitTurns } from '#lib/rule/turns.ts';
 import { unitPlan, unitsMinChars, type UnitsFile } from '#lib/rule/units.ts';
 
-// 主持人 0–1、甲 2–5、略過 6、甲 7–8；每句都夠長，不會被併掉
+// 每句都夠長，不會被併掉
 const cues = Array.from({ length: 9 }, (_, i) => ({ start: i, end: i + 1, text: `這是第${i}句比較長的發言內容。` }));
 const who = ['mod', 'mod', 'c1', 'c1', 'c1', 'c1', 'trimmed', 'c1', 'c1'];
 const sc = { cues, who };
@@ -58,7 +57,7 @@ test('every turn split: groups in order, and the units are the ones the analysis
 test('a turn changed by the speakers step loses its units', () => {
   const file = unitsFor({ 0: [0], 2: [2, 4], 7: [7] });
   const moved = [...who];
-  moved[2] = 'mod'; // 主持人多說了一句：主持人和甲的第一輪都變了
+  moved[2] = 'mod';
   const p = unitPlan({ cues, who: moved }, file, 10);
   expect(p.have.map(Boolean)).toEqual([false, false, true]);
   expect(p.groups).toBeNull();

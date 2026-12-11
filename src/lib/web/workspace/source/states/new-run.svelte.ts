@@ -1,5 +1,3 @@
-// 新分析頁（/new?url=）和第 1 步的開始轉錄：影片網址、自動找的候選人（使用者可以改）、狀態文字、
-// 開始轉錄（伺服器馬上回傳這筆的編號，轉錄在背景做）和範例資料。還沒按開始轉錄就沒有紀錄
 import { goto } from '$app/navigation';
 import { fillNumbers } from '#lib/rule/candidates.ts';
 import type { Candidate } from '#lib/definition/type/speaker.ts';
@@ -7,14 +5,12 @@ import type { Api } from '../../../step-job.svelte.ts';
 
 export interface NewRunHost {
   api: Api;
-  /** 開始做別的事：換一個載入編號（舊的回應不再改畫面），回傳新的 */
   nextGeneration: () => number;
   generation: () => number;
   reference: () => string;
   loadRuns: () => Promise<void>;
-  /** 伺服器接受了轉錄：換頁之前就顯示「轉錄中」 */
   started: () => void;
-  /** 讀好分析清單之後：重做這一筆時清掉舊的結果（伺服器的清單裡後面的步驟還是做完的，要在讀完之後才標）、看著它做完 */
+  /** 讀好分析清單之後才呼叫（伺服器的清單裡後面的步驟還是做完的，要在讀完之後才標） */
   transcribing: (runId: string) => void;
 }
 
@@ -22,9 +18,7 @@ export type PreCandidates = { url: string; rows: { name: string; number: number 
 
 export class NewRun {
   url = $state('');
-  /** 新分析頁讀到的影片標題（開始轉錄後到分析頁載入前也要留著） */
   newTitle = $state<string | null>(null);
-  /** 找到（或使用者改過）的候選人；換了網址就不算數 */
   pre = $state<PreCandidates | null>(null);
   loadStatus = $state('');
   loadError = $state(false);
@@ -43,7 +37,7 @@ export class NewRun {
     this.loadError = error;
   }
 
-  /** 打開新分析頁：自己開始找候選人。同一個網址已經在找或找好了就不重找（開發時 effect 會跑兩次）；回傳有沒有重新開始 */
+  /** 同一個網址已經在找或找好了就不重找（開發時 effect 會跑兩次） */
   start(url: string): boolean {
     if (this.#lastUrl === url && (this.finding || this.pre)) return false;
     this.#lastUrl = url;
@@ -56,7 +50,6 @@ export class NewRun {
 
   setUrl(url: string): void {
     this.url = url;
-    // 換了網址：之前找到的候選人不算數，要重新找
     if (this.pre && this.pre.url !== url.trim()) {
       this.pre = null;
       this.newTitle = null;
@@ -72,7 +65,7 @@ export class NewRun {
     this.setStatus('正在讀影片的標題和說明，找出候選人…');
     try {
       const r = await this.#host.api('POST', '/api/candidates', { url });
-      if (token !== this.#host.generation()) return; // 已經改做別的事：這次的結果不顯示（伺服器照樣做完）
+      if (token !== this.#host.generation()) return;
       this.newTitle = r.title ?? null;
       this.pre = {
         url,
@@ -92,7 +85,6 @@ export class NewRun {
     }
   }
 
-  /** 確認的候選人清單 → 送出的格式（名字去空白、空的丟掉、號次沒填就是 null） */
   preCandidates(): { name: string; number: number | null }[] {
     return (this.pre?.rows ?? [])
       .map((r) => ({
@@ -102,7 +94,6 @@ export class NewRun {
       .filter((r) => r.name);
   }
 
-  /** 「開始轉錄」 */
   async load(): Promise<void> {
     const url = this.url.trim();
     if (!url) return this.setStatus('請先貼上 YouTube 影片網址', true);
@@ -115,7 +106,6 @@ export class NewRun {
     });
   }
 
-  /** 開始轉錄（新的一筆，或重做這一筆的第 1 步）：網頁換到這筆的網址，輪詢進度 */
   async transcribe(body: Record<string, unknown>): Promise<void> {
     this.loading = true;
     this.setStatus('準備中…');
@@ -134,7 +124,7 @@ export class NewRun {
     }
   }
 
-  /** 範例資料：自帶候選人和講者（c1、c2… 對應候選人清單的第 1、2… 位），不需要金鑰 */
+  /** 自帶的講者 c1、c2… 對應候選人清單的第 1、2… 位 */
   async loadSample(): Promise<void> {
     this.loading = true;
     try {

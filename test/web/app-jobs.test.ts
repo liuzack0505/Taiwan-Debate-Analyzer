@@ -1,4 +1,3 @@
-// AppState 和步驟的工作（app.jobs）：打開一筆時接著看正在跑的步驟、有步驟在跑時不讓改講者（app.busy）
 import { flushSync } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
 
@@ -67,7 +66,7 @@ test('opening a run whose step runs shows that step as running and polls its pro
     false,
     '',
     null,
-  ]); // 沒有分析結果：不顯示中斷
+  ]);
 });
 
 test('while another step runs, a speaker change is refused with the name of that step and nothing is sent', async () => {

@@ -1,4 +1,3 @@
-// 發言清單的細項欄位：依類別顯示主題／攻擊對象／防禦方式（可以改，onEdit）
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { labeled, whoOf } from '#lib/web/util.ts';
@@ -31,8 +30,8 @@ const labels = new Map<string, Label>([
   ['b', label('b', { function: 'attack', target: 'c2' })],
   ['c', label('c', { function: 'defense', defenseType: 'minimize' })],
   ['d', label('d', { function: 'other' })],
-  ['e', label('e', { function: 'attack', target: 'other_actor' })], // 選項裡沒有的值：要列出來
-  ['f', label('f', { function: 'defense', defenseType: 'not_defense' })], // 不屬於防禦的值：未選
+  ['e', label('e', { function: 'attack', target: 'other_actor' })],
+  ['f', label('f', { function: 'defense', defenseType: 'not_defense' })],
 ]);
 const eff = (id: string) => labels.get(id)?.function;
 const NAMES: Record<string, Record<string, string>> = {
@@ -50,7 +49,6 @@ const NAMES: Record<string, Record<string, string>> = {
 };
 const L = (k: string, key: string) => NAMES[k]?.[key] ?? key;
 const who = (id: string) => whoOf(candidates, id);
-// 交鋒的角色：a 沒有角色，b 是提問，c 是回應
 const cands = labeled(candidates);
 
 let target: HTMLElement;
@@ -169,7 +167,7 @@ test('a field that the recheck model chose again is marked, with the answer of J
   const mark = row('b').querySelector('[data-rechecked="b"]')!;
   expect(mark.textContent).toContain('Haiku 重選：類別、對象');
   expect(mark.textContent).toContain('Jev：防禦 42%');
-  expect(mark.textContent).not.toContain('主題'); // 主題答案一樣，不算改過
+  expect(mark.textContent).not.toContain('主題');
   expect(row('a').querySelector('[data-rechecked]')).toBeNull();
   unmount(c);
 });

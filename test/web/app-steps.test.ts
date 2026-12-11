@@ -1,4 +1,3 @@
-// 現在看哪一步：網址的 ?step= 或使用者點的優先，沒有就看第一個還沒做完的；步驟寫進網址
 import { expect, test, vi } from 'vitest';
 
 const goto = vi.fn(async () => {});
@@ -48,11 +47,9 @@ test('setStep writes ?step= to the address and keeps the run open', async () => 
   expect(app.runId).toBe('r1');
 });
 
-// ---- 重做前的確認 ----
 function redoApp(st: Record<string, string>) {
   const app = open(st);
   const calls: string[] = [];
-  // 只替換真正會呼叫伺服器的動作
   app.newRun.transcribe = async () => void calls.push('transcribe');
   app.assignment.runSplit = async () => void calls.push('split');
   app.jobs.analysis.start = async (b) => void calls.push(`analysis:${b?.mode}`);
@@ -111,7 +108,7 @@ test('redo of speaker segmentation only asks the turn model again: no question w
   app.askRedo('speakers');
   expect(app.redoAsk).toBeNull();
   await vi.waitFor(() => expect(posted).toContain('POST /api/runs/r1/speakers/suggest'));
-  expect(calls).toEqual([]); // 沒有 runSplit：不重新找候選人、不丟掉換人點
+  expect(calls).toEqual([]);
   expect(posted.some((p) => p.includes('/api/speakers'))).toBe(false);
   await vi.waitFor(() => expect(app.assignment.suggesting).toBe(false));
   expect(app.assignment.turnMarks).toEqual([{ cue: 3, speaker: 'c1' }]);

@@ -8,9 +8,6 @@
   import Switcher from './Switcher.svelte';
   import { tapTwice } from '../utils/double-tap.ts';
 
-  // 面板的「結論」模式：用 ‹ › 換候選人、換政見方向（都是一個圈），列出那個方向的主張；點一項主張，畫布標出它依據的單位，
-  // 面板換成這項主張和依據的單位（上一句、下一句、取消）。取消回到主張清單（畫布移回去由外面做）
-  // 選了哪一位候選人、哪一個方向、哪一項主張都在探索頁的控制器（web/explore/states/explore-controller.svelte.ts）：這裡只畫、只回報
   let {
     summary,
     who,
@@ -32,27 +29,19 @@
   }: {
     summary: SummaryFile | null;
     who: (id: string) => Who;
-    /** 看哪一位候選人（沒有摘要是 null） */
     cand: SummaryFile['candidates'][number] | null;
-    /** 看第幾個政見方向 */
     dir: number;
-    /** 選了的主張的鍵（候選人|方向|主張） */
     selected: string | null;
-    /** 選了的主張的文字 */
     idea: { text: string } | null;
-    /** 看到依據的第幾句 */
     at: number;
-    /** 選了的主張依據的單位（還在逐字稿裡的） */
     units: Sentence[];
     focusId: string | null;
     open?: boolean;
-    /** 換候選人、換方向（都是一個圈） */
     onCand: (by: number) => void;
     onDir: (by: number) => void;
     onIdea: (key: string) => void;
     onStep: (by: number) => void;
     onUnit: (id: string) => void;
-    /** 連點兩下清單裡的一句：影片從那裡播 */
     onPlay?: (id: string) => void;
     onCancel: () => void;
   } = $props();
@@ -64,7 +53,6 @@
 </script>
 
 {#if idea}
-  <!-- 「回到政見」在「依據」那一列的上面；面板收起來只留「依據」那一列 -->
   {#if open}<div class="back-row"><button type="button" class="ep-back" id="idea-cancel" onclick={onCancel}>← 回到政見</button></div>{/if}
   <Switcher id="idea" prevLabel="上一句" nextLabel="下一句" onPrev={units.length > 1 ? () => onStep(-1) : undefined} onNext={units.length > 1 ? () => onStep(1) : undefined}>
     依據 <span class="count" id="idea-count">{units.length ? `第 ${at + 1} / ${units.length} 句` : ''}</span>

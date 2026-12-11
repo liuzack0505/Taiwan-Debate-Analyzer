@@ -1,4 +1,3 @@
-// 刪除一次分析（runs.deleteRun）：資料夾、讀不了的分析、發佈的分析、進行中的工作、不合法和不存在的編號
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -72,7 +71,6 @@ test('a running job is stopped; its late writes are refused quietly and do not b
   const ac = new AbortController();
   state.stageJobs.set(id, { stage: 'analysis', abort: ac });
   const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-  // 像分析工作的結尾：被停下就寫「已取消」，寫不了的錯誤交給 logJobError
   const job = new Promise<void>((resolve) => ac.signal.addEventListener('abort', () => resolve()))
     .then(() => runs.setStage(id, 'analysis', { status: 'failed', error: '已取消' }))
     .then(() => loose(runs).updateStageFile(id, 'analysis', () => ({ labels: [] })))
@@ -86,7 +84,7 @@ test('a running job is stopped; its late writes are refused quietly and do not b
   await assert.rejects(runs.setStage(id, 'analysis', { status: 'done' }), runs.RunDeleted);
   assert.equal(existsSync(folder(id)), false);
   assert.equal(errors.mock.calls.length, 0);
-  runs.logJobError(new Error('其他的錯誤')); // 其他錯誤照樣印出來
+  runs.logJobError(new Error('其他的錯誤'));
   assert.equal(errors.mock.calls.length, 1);
 });
 

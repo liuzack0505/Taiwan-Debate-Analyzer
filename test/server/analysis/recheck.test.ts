@@ -1,4 +1,3 @@
-// 複查低信心（src/lib/server/analysis/recheck.ts）：問哪些欄位、請求、檢查、重問一次、留下通過的部分、答案放進欄位
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import type { Label } from '#lib/definition/type/unit.ts';
@@ -43,7 +42,7 @@ test('only the fields below the threshold are asked, and only once', () => {
     lowFields(label({ targetConfidence: 0.1, functionConfidence: 0.3 }), 0.5).map((f) => f.qid),
     ['function', 'topic', 'target'],
   );
-  assert.deepEqual(lowFields(label({ recheck: { topic: 'policy' } }), 0.5), []); // 問過了（答案一樣也算）
+  assert.deepEqual(lowFields(label({ recheck: { topic: 'policy' } }), 0.5), []);
   assert.deepEqual(lowFields(label(), 0), []);
 });
 
@@ -130,7 +129,7 @@ test('a bad answer is asked once more with the problems; passing fields of both 
   assert.equal(r.cost, 0.02);
   assert.equal(sent.length, 2);
   assert.match((sent[1].at(-1) as { content: string }).content, /不是選項/);
-  assert.deepEqual(r.answers.get('s1'), { topic: 'policy' }); // function 沒有答案：留著 Jev 的
+  assert.deepEqual(r.answers.get('s1'), { topic: 'policy' });
   assert.ok(r.errors.length > 0);
 });
 
@@ -161,5 +160,5 @@ test('the new answer replaces the field; the answer of Jev is kept; the confiden
   assert.equal(l.topic, 'character');
   assert.deepEqual(l.recheck, { function: 'attack', topic: 'character' });
   assert.equal(l.functionConfidence, 0.1);
-  assert.deepEqual(lowFields(l, 0.5), []); // 都問過了
+  assert.deepEqual(lowFields(l, 0.5), []);
 });
