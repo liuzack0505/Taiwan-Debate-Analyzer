@@ -34,6 +34,8 @@ npm run dev        # Vite dev server
 npm run build      # build the app into build/
 npm start          # run the built app: http://localhost:3000 (PORT overrides); refuses without a build
 npm run check      # svelte-check (TypeScript)
+npm run format     # Biome: format the code in place (biome.json; Markdown, openspec/ and data JSON are left out)
+npm run format:check # Biome: report files that are not formatted, change nothing
 npm test           # Vitest: server/API tests (Node) and component tests (jsdom); builds once first, SKIP_BUILD=1 skips
 npm run test:e2e   # Playwright page tests (e2e/, uses the installed Chrome); builds once first
 npm run build:public # build the static public site into build-public/ from examples/ (EXAMPLES_DIR, PUBLIC_OUT, PUBLIC_BASE override)
