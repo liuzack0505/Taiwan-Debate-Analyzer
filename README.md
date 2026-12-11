@@ -2,6 +2,8 @@
 
 **繁體中文** | [English](README.en.md)
 
+[![website](https://img.shields.io/badge/website-taiwan--debate--analyzer.pages.dev-2563eb)](https://taiwan-debate-analyzer.pages.dev/) [![post](https://img.shields.io/badge/post-Threads-000000?logo=threads&logoColor=white)](https://www.threads.com/@zaxxattention/post/DgPDru6AlSR)
+
 這個專案透過大型語言模型（LLM）和 Jev 分類模型分析，對每一場政見發表會或辯論會提供一份精簡的報告。
 
 ## 安裝
