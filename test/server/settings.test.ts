@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, test } from 'vitest';
@@ -103,11 +103,8 @@ test('saving writes .env and applies at once; a failed write changes nothing', a
   assert.equal(settingNum('ANALYSIS_BATCH'), 30);
   assert.deepEqual(p.values.TYPESAFE_API_KEY, { set: true, last4: '1234', default: null });
   await assert.rejects(saveSettings({ ANALYSIS_BATCH: 0 }), /5–100/);
-  chmodSync(dir, 0o500); // 資料夾不能寫：暫存檔建不起來
-  try {
-    await assert.rejects(saveSettings({ ANALYSIS_BATCH: 40 }), /寫不進/);
-  } finally {
-    chmodSync(dir, 0o700);
-  }
+  // 資料夾不存在：暫存檔建不起來（chmod 在 Windows 擋不住寫入）
+  process.env.SETTINGS_ENV_FILE = path.join(dir, 'missing', '.env');
+  await assert.rejects(saveSettings({ ANALYSIS_BATCH: 40 }), /寫不進/);
   assert.equal(settingNum('ANALYSIS_BATCH'), 30, 'nothing applied');
 });
