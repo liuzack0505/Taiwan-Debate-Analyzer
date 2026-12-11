@@ -18,7 +18,6 @@ SvelteKit 3 (Svelte 5 runes, TypeScript strict, `adapter-node`), Node 22.17+, ES
 | `src/public` | The public read-only site, a separate static build that reads only `examples/*.json`. |
 | `test`, `e2e` | Vitest (folders mirror `src/lib`) and Playwright page tests. |
 | `scripts` | Start, public build, sample and measurement scripts. |
-| `openspec` | Specs and change proposals (the `opsx` commands). |
 
 Read the reference that matches your task before you change that part:
 

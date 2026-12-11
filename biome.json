@@ -10,7 +10,6 @@
       "**",
       "!**/*.md",
       "!.claude",
-      "!openspec",
       "!package-lock.json",
       "!static/sample.json",
       "!scripts/*.json",

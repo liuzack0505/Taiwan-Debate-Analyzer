@@ -7,7 +7,6 @@
   real run may surface field-name or caption-format issues. Check the server console.
 - Transcription errors degrade classification and nothing is corrected afterwards. Model comparisons and measurements are in `experiment.md`.
 - The macOS paths (yt-dlp/ffmpeg download and run) have not been run by the maintainer.
-- The page phase was compared with the old page on the same data (`openspec/changes/archive/*rewrite-in-sveltekit/compare-old-app.md`).
 
 ## Roadmap the owner has discussed
 
