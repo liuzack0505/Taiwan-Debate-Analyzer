@@ -1,53 +1,14 @@
-# AGENT.md
+# File map
 
-Guide for coding agents working on this repo. Read this before changing anything.
+One row per file or file group: what it owns and the names other code relies on. Where a new file goes is in `AGENTS.md` (hard rules).
 
-## Principles
-
-- **No compatibility code for old runs.** When you change a feature or add one, do not write extra code so that runs saved before the change still open or work (no filling of missing fields, no reading of old file shapes, no kept controls for data the new feature no longer makes). An old run may break or show less; the owner makes a new run. Specs and designs do not add "older runs work as before" requirements for the change.
-
-## Commit messages
-
-- One title (fewer than thirty words), a blank line, then **at most three bullets**. The bullets name only the three most important changes in the commit; leave out tests, documents, specs and small fixes.
-- Write the title and bullets in ASD-STE100 Simplified Technical English: short, clean, and abstract (say what the change does for the user, not how the code does it).
-- No Claude session link. Keep the `Co-Authored-By` line.
-
-## What this project is
-
-A local web app that analyzes Taiwanese election platform presentations (政見發表會).
-The user pastes a YouTube URL (and optionally a reference transcript); the app finds the candidates (the user confirms them), transcribes the video's audio with a cloud model into punctuated cues, lets the user mark who speaks when, cuts sentences at strong punctuation, classifies each sentence with **Jev** (TypeSafe AI's decision model), and shows
-per-candidate statistics: how much each candidate self-promotes / attacks / defends, who
-attacks whom, and which criticisms each candidate answered and how.
-
-The classification scheme is Benoit's Functional Theory of Political Campaign Discourse
-(acclaim / attack / defense × policy / character), with defense strategies from Benoit's
-image repair theory.
-
-The owner is a Traditional Chinese speaker in Taiwan. **All UI copy is Traditional Chinese
-(zh-Hant-TW).** Code comments may be Chinese or English.
-
-## Commands
-
-```bash
-npm install
-npm run dev        # Vite dev server
-npm run build      # build the app into build/
-npm start          # run the built app: http://localhost:3000 (PORT overrides); refuses without a build
-npm run check      # svelte-check (TypeScript)
-npm run format     # Biome: format the code in place (biome.json; Markdown, openspec/ and data JSON are left out)
-npm run format:check # Biome: report files that are not formatted, change nothing
-npm test           # Vitest: server/API tests (Node) and component tests (jsdom); builds once first, SKIP_BUILD=1 skips
-npm run test:e2e   # Playwright page tests (e2e/, uses the installed Chrome); builds once first
-npm run build:public # build the static public site into build-public/ from examples/ (EXAMPLES_DIR, PUBLIC_OUT, PUBLIC_BASE override)
-npm run preview:public # build:public, then serve build-public/ at http://localhost:4173 (PORT overrides; scripts/preview-public.mjs, a small static server with the 404 page)
-npm run sample     # regenerate static/sample.json and scripts/sample-truth.json
-```
+## Runtime
 
 SvelteKit 3 (Svelte 5 runes, TypeScript strict, `adapter-node`): one Node process serves the pages and the API. Pages render in the browser only (`ssr = false` in `src/routes/+layout.ts`). Node 22.17+ (SvelteKit 3 needs it). ES modules everywhere (`"type": "module"`). `npm start` runs `scripts/start.mjs`: refuses without a build, loads `.env` from the folder it runs in (environment values win), sets `BODY_SIZE_LIMIT=8M`. In dev, `src/lib/server/env.ts` loads `.env` (not under Vitest). **Test runner: Vitest** (chosen because Svelte component tests and `#lib` imports need Vite). Server and shared modules import each other with relative `.ts` paths so `scripts/` can run them with Node's type stripping; routes and components import them as `#lib/...` (package.json `imports`, SvelteKit 3 replaced `$lib`).
 
 Without `TYPESAFE_API_KEY` the classification uses the **keyword classifier** in `src/lib/server/analysis/mock.ts` (`isMock()` in `jev.ts`); the OpenRouter steps still run when `OPENROUTER_API_KEY` is set (`modelsOn()` in `model-call.ts`). With `MOCK=1` the server is in **mock mode**: no paid request at all (Jev, OpenRouter, speech recognition): the keyword classifier, one unit per sentence, mock links (`mockLinks`), one point per track, no candidates found, the summary refused with 409, transcription only from a reference with its own times and punctuation. Use mock mode to test UI changes. Its output is deliberately crude and says nothing about real accuracy.
 
-## File map
+## Areas of `src/lib`
 
 `src/lib` has four areas. Imports between areas use `#lib/<area>/...` (the `package.json` subpath import, which Node scripts understand too; `$lib` does not work there); imports inside one area are relative.
 
@@ -56,7 +17,7 @@ Without `TYPESAFE_API_KEY` the classification uses the **keyword classifier** in
 - `rule/`: the rules both sides must compute the same way (turns, units, segments, exchanges, the saved-run and publish formats…). Only code that the backend and the frontend both use; a rule that only the frontend uses lives in `web/`.
 - `web/`: the frontend, by page → feature → layer. Pages: `main/` (home), `workspace/` (one run: `frame/` for the shell every step uses, then `source/`, `speakers/`, `units/`, `analysis/`, `summary/`; `/new` is step 1 before the run exists), `explore/`, `setting/`; `shared/` holds what two or more pages use; the `web/` root holds what every page uses (`AppState`, catalog, step jobs, context, util, site header, `app.css`). A page has feature folders only when it has several features; a feature has layer folders only when it holds several layers: `components/` (`.svelte`), `states/` (`.svelte.ts` classes with `$state`: a page's data and its actions, or the state of one interaction such as a row drag), `utils/` (plain functions).
 
-A new file goes into the folder of the feature it belongs to. In `web/`, a file that two or more pages use (also through a `web/shared/` file) goes to `web/shared/`, and a file every page uses (through `AppState` or the layout) to the `web/` root. Area folders are singular, layer folders plural. A new file name must not repeat one used anywhere else in the repository (no `index.ts` or `job.ts`); source file names are unique today, apart from the SvelteKit route files (`+page.svelte`, `+server.ts`…). `src/public` (the public site, a separate build) and `src/routes` keep their own layout.
+## Files
 
 | File | Role |
 |---|---|
@@ -95,7 +56,7 @@ A new file goes into the folder of the feature it belongs to. In `web/`, a file 
 | `src/lib/server/youtube/ytdlp.ts` | Self-managed yt-dlp binary (downloaded to `~/.cache/debate-analyzer/bin/` on first use; `YT_DLP_PATH` / `YT_DLP_DIR` override). Audio only. |
 | `src/lib/server/youtube/innertube.ts` | Shared lazy `youtubei.js` client (video title/description only). |
 | `test/` | Vitest. The folders mirror `src/lib` down to the feature: `test/server/<step>/`, `test/rule/`, `test/web/<page>/<feature>/` (and `test/definition/` once `definition/` has a test), and `test/public/` for `src/public`. A test goes by the module named in its header, not by what it imports for setup. HTTP tests that start the built app (`test/helpers/app.ts`) and tests across areas stay at `test/`; a frontend test across features stays at the `test/web/` level it spans. `test/web` and `test/public` run in jsdom, the rest in Node (`vite.config.ts`). Fixtures in `test/fixtures/` (`taipei-debate-2026.json`: the cross-examination and media questions of the ETtoday text record of the 2026 Taipei mayoral debate, with five hand-split turns and the role labels as expected turn links; test data only, never app input). Must stay green. |
-| `e2e/` | Playwright page tests: `support.ts` (fake OpenRouter for chat and audio, test WAV, YouTube player stub, `startSite`). There are no fixtures of old run formats (see Principles). Must stay green. |
+| `e2e/` | Playwright page tests: `support.ts` (fake OpenRouter for chat and audio, test WAV, YouTube player stub, `startSite`). There are no fixtures of old run formats (see the hard rules in `AGENTS.md`). Must stay green. |
 | `src/lib/rule/saved-run.ts` | **The saved files of a run, one type each, for server and browser** (pure, no file I/O; `runs.ts` reads and writes): `TranscriptFile`, `SpeakersFile` (one shape for manual runs and the sample), `AnalysisFile` (`labels`, `overrides`, `edits`, `meta`, `complete`, `fingerprint`, `settings`, `groups`, `split?`, `links`, `points?`), `UnitsFile`, `SummaryFile`, `StageFiles`, `SavedRun` (`getRun()` returns it; the page's `openRun` / `applyAnalysis` and `StepJob` take it). `speakerCues` (skip marks; skipped cues get the speaker `'trimmed'`), `analysedUnits` / `unitsAsAnalysed(saved)` (**the one place unit ids come from**: the analysis job, `summary-job.ts`, `publish-store.ts`, `units-job.ts` and the page all use it), `effectiveLabels` (edits applied; category = override ?? model), `analysedRun` (finished, complete analysis with transcript and speakers, or null). `candidateLabels` and `speakerName` live in `rule/candidates.ts`. Types only: files are not checked when read. A test checks that `src/lib` has no import cycle. |
 | `src/lib/rule/turns.ts` | Every kind of turn (CONTEXT.md "Turn"), pure and shared: `turns` (speaker turns on cues), `sectionTurns` (not skipped, with text; the page's section list and the server's `fillKinds` use the same ones), `splitTurns` (the unit step's turns), `exchangeTurns` (units; a skipped unit ends a turn; the server's `exchangeIndex` sends one request each and the page's exchange estimate counts them) and `speakingOrder` (units with skipped ones dropped; `exchangeView`'s direct replies and `TrackGraph`'s stacks). Do not write a new turn loop elsewhere. |
 | `src/lib/rule/segment.ts` | Pure functions shared by browser and Node: speaker detection, `findCueIndex` (time → cue), sentence splitting, pasted transcript parsing, time formatting. `buildSentences(cues, speakers, { version, groups, minChars })` has two versions: version 3 (`buildUnitsV3`, the starting sentences: the unit step's `splitTurns`, before the unit step's units exist) = end at a strong mark (`。？！` + optional closing quote) or a speaker change, no length cap, no cut at commas, then units under `MIN_UNIT_CHARS` (10, or `minChars`) merge into the next unit of the same speaker, else the previous one, never across speakers; version 4 (`CURRENT_UNITS = 4`, the default, `buildUnitsV4`) = units that start at the saved `groups` (unit start cues) or a speaker change, then the same merge; without `groups` it gives the version 3 sentences (mock mode and runs without an OpenRouter key split one unit per sentence). The builders of versions 1 and 2 were removed. Also `parseReference(raw, isName?)`, `hasSentencePunctuation` (at least one of `。？！` per 100 chars), `stripSpeakerLabel(line, isName)` (removes only a known candidate or moderator name before a colon; `buildTranscript` supplies the matcher). A saved analysis stores `groups`; `unitsAsAnalysed` (browser and server) rebuilds the same units from them, so the fingerprint and ids match. New or restarted analyses are refused (409) for transcripts without sentence punctuation. |
@@ -117,164 +78,3 @@ A new file goes into the folder of the feature it belongs to. In `web/`, a file 
 | `src/lib/server/youtube/videometa.ts` | Video title + description via the shared `youtubei.js` client, 10-minute in-memory cache. |
 | `static/sample.json` | Fictional 3-candidate debate (short cues, a full stop at each sentence end) with its own speakers. |
 | `scripts/make-sample.js` | Generates the sample (with its `speakers`, so it needs no API key) and `scripts/sample-truth.json` (true speaker per cue). |
-
-## Data flow and shapes
-
-```
-YouTube URL (+ optional reference transcript)
-  → POST /api/candidates {url} → candidates[], moderator (title/description only; the user edits them)
-  → POST /api/transcript {url, reference?, candidates, moderator, runId?} → 202 {runId, run}; a server job (src/lib/server/transcript/transcription.ts) does audio → cloud ASR → merge with the reference,
-       saves transcript.json, reference.txt and source.confirmed; the page goes to /runs/<id> and polls GET /api/runs/:id/progress (stage 'transcript': ytdlp | audio | chunks | align);
-       POST /api/runs/:id/transcript/cancel stops it (no further chunk request, step failed "已取消"). Closing the page does not stop it
-  → POST /api/speakers (cues, videoId) → candidates[], marks[] (suggested by the turn model from the voices of the transcript), sections (its kinds), speakers[], segments[]
-       (LLM calls: find the candidates from title/description, else the transcript opening; no key or nobody found →
-        the step still completes with no candidates and a `warning`; then the turn model names every voice turn)
-  → the user edits the marks (the candidates are edited and found again on the card in step 1) → PUT /api/runs/:id/speakers { candidates, marks, sections? }
-       (sections: the turn model suggests the kinds and the user changes them in `SectionBand`, one row per turn, no splitting; saved in speakers.json, validated with `validateSections`; changing only kinds does not complete the step again: units, labels and summary stay, and the page marks the reply results out of date)
-       (server validates, derives speakers/segments, completes the step = resets the analysis unless the turns are unchanged);
-       POST /api/runs/:id/speakers/suggest asks the turn model again (the user's own marks and kinds are kept); POST /api/runs/:id/speakers/cancel stops a running suggestion (`cancelRequest` in src/lib/server/stage-jobs.ts) and nothing is saved; a closed page does not stop it,
-       POST /api/runs/:id/speakers/rediscover (the 再找一次 button on the candidate card of step 1, e.g. after setting the OpenRouter key later) refetches the description, runs discovery again and MERGES: candidates already in the run and the user's own marks are kept, found names are added, suggested marks are recomputed; 409 without a key (read at startup, so restart after editing .env) / while an analysis runs, 403 for the sample, 502 when nothing is found; any failure leaves the run untouched; like suggest, it is stopped by `/speakers/cancel` and by deleting the run;
-  → markTrimmed(rawCues, segments) → cues   (browser; nothing is deleted)
-  → POST /api/runs/:id/units {mode: 'changed' (default, only the turns without units) | 'all' (discard and cut every turn)} → 202 (the unit step; refused while a mark is unknown) → units.json
-  → POST /api/runs/:id/analysis → 202 (refused unless every turn has units; groups come from units.json), then a server-side background job (src/lib/server/analysis/analysis-job.ts):
-       the units come from units.json (the unit step: the punctuation in the cues gives the starting sentences (v3), one OpenRouter request per turn
-       groups them into units (one move each); no key/mock → one unit per sentence), saved in analysis.json as `groups` + `split` before classifying (continue and replies use the saved `groups`),
-       rebuild units from the run's saved files (trimmed cues become speaker 'trimmed' and are not classified),
-       classify in batches of 20 (analysis.json saved after every batch, complete:false),
-       then the label recheck (`recheck.ts`: low-confidence label fields chosen again by the recheck model),
-       the link pass `links` (OpenRouter, one request per turn of every speaker with the whole transcript cached → for each unit: the earlier words of another speaker it replies to, whether it asks for an answer, the unit it prepares), the point request `points` (the units of all tracks divided into discussion points by matter),
-       no answer judgment and no reaction kind (removed 2026-11-23);
-       the tracks are not saved: rule/exchanges.ts computes them from the links when the run is read;
-       each pass saved after every batch and resumed on continue; save complete:true and mark the step done
-  → (only when the user presses 「產生政見摘要」, analysis done) POST /api/runs/:id/summary {mode?} → 202, a server job (src/lib/server/summary-job.ts, step 'summary'):
-       per candidate: own policy sentences (rule/policy.ts) → one OpenRouter request → ≤3 directions, each with ideas that cite sentence ids → saved in summary.json after each candidate;
-       progress {phase:'summary', done, total} on GET /api/runs/:id/progress; POST /api/runs/:id/summary/cancel stops it; the analysis is never touched
-  → while it runs the browser polls GET /api/runs/:id/progress every 1 s (memory only, no file reads); when that says `running: false` it loads GET /api/runs/:id once and renders stats   (it never writes labels)
-```
-
-```js
-cue       = { start, end, text }                 // seconds
-speakers  = ['mod', 'c1', 'c1', 'c2', 'other', ...]  // same length and index as cues; 'mod' = host, 'other' = non-debate content
-candidate = { id: 'c3', number: 2 /* or null */, name: '陳美玲', label: '2號 陳美玲', short: '2', color }  // found by the server, never typed
-segment   = { state, speaker: 'host'|'candidate_K'|'other', from, to, time:{start,end}, trimmed, reason, note }  // from /api/speakers
-cue.trimmed / cue.trimReason                    // set by markTrimmed()
-sentence  = { id: 's12', idx: 12, speaker: 'c1', start, end, text, cue }  // a "unit": one or more cues of one speaker; cue = index of its first cue. A unit (version 4) is one move (a question with its facets, a claim, an answer) and may span several sentences or be part of one
-label     = { id, function, functionConfidence, functionProbs, topic, topicConfidence,
-              target, targetConfidence, defenseType, defenseConfidence,
-              recheck? /* { field: Jev's answer } for the fields the recheck model chose again; the fields hold the final value */ }
-analysis.json also: groups: number[] (unit start cues), split: { turns, fallback, model }, meta.exchangeModel, meta.modelCost (exchange requests + the point request + the rechecks), points: [{ id: 'p1', title, units: [unit ids] }] (the discussion points: the units that speak about one matter, in time order; a unit can be in several; missing = the point pass is not done),
-          links: [unitId, { asks?: true, replies?: [{ unit, spans: [from, to][] /* positions of the replied-to sentences in that unit's text */ }], setup? /* unit id */ }][] (every unit of every speaker; the ONLY saved reply structure)
-speakers.json also: sections?: [{ from, to, kind: 'statement'|'question'|'cross' }]   // gaps = unclassified turns; none = all unclassified; the analysis reads unclassified as statement
-speakers.json marks: { cue, speaker, suggested?, unknown? }   // unknown: suggested from a voice change but the turn model did not name it; speaker 'other' until the user chooses; holds back the unit step
-transcript.json also: voices?: [{ piece, voice, start, end, text }]   // speaker diarization of the cloud transcription; voice is valid only inside its piece
-units.json: { model, turns: [{ speaker, from, to, starts, fallback }] }   // the unit step; entries of changed turns are left in the file and not used
-```
-
-Candidate ids (`c1`, `c2`, …) come from the server in the order the candidates are found (title/description order, else order of introduction); `candidate_K` in a segment is the K-th of them. A candidate's number is optional: without it the badge shows the speaking order.
-
-- Candidate numbers (號次): `src/lib/rule/candidates.ts` (`nextNumber`, `fillNumbers`, `moveCandidate`) fills empty numbers with the smallest free one (on discovery and on add) and, when a row is dragged, hands the same set of numbers out again in the new order. `CandidateEditor` (new page) and `SavedCandidates` (step 1 of a saved run: editable when no transcription runs, saved through `editAssignment` so it asks first when an analysis exists; locked during the transcription and for the sample) share the `RowDrag` helper (`src/lib/web/workspace/source/states/row-drag.svelte.ts`: native drag by the number circle, Up/Down keys on the circle).
-
-### Publishing and the public site
-
-- The sentence classification page has a publish control (`PublishControl.svelte`, shown only when the analysis is done). `GET|POST|DELETE /api/runs/:id/publish` → state `none|current|changed` (compares a content hash), publish, unpublish (400 bad id, 404 no run, 409 analysis not done). `src/lib/server/publish-store.ts` writes `examples/<id>.json`, `examples/index.json` (newest first) and `examples/collections.json` (the local collections with only published runs, no empty one; written again on every publish, unpublish and collection change, so a collection change needs no republish; not written while nothing is published and the file is missing) (`EXAMPLES_DIR` moves the folder; commit it, it is not git-ignored). The public home page shows one collection at a time (desktop list, phone row of buttons; `?collection=` read after the page opens; published runs in no collection are 「其他」, last), and `/a/<id>` links back to its collection.
-- The bundle (`buildBundle` in `src/lib/rule/publish.ts`, version 6; `runBundle(id, got)` builds it from a finished saved run, for publishing and for `publishState`) holds title, video id, duration, candidates, units, effective categories (manual fixes applied), topic, target and defense type per unit, `sure` per unit (`sureOf`: for the category and the topic, `conf` = Jev's confidence only when the published value is Jev's answer, `rechecked` when the recheck model asked; nothing for a field the user changed; the public card shows 「信心 N%」, 「信心 N%・Haiku已複查」 or 「Haiku已複查」 through `CardField.rechecked`), the policy summary, and, when the analysis has links, `sections` (positions in the bundle's units, not cue numbers: the bundle has no cues), `links` (only the units with `asks`, a reply or a setup; the same `UnitLink` as in the analysis) and `points` (no `judgments` and no `reactions` since version 5). It never holds the reference transcript, source URL, description, other confidences, model names, or the old evidence/promise flags. The public site reads every bundle as version 6 (`src/public/lib/adapt.ts`, no version checks) and computes the exchanges with the same `exchangeView`.
-- The public site is a separate static SvelteKit build: `vite.public.config.ts` + `scripts/build-public.mjs`, routes in `src/public/routes` (`/`, `/a/<id>` and `/a/<id>/explore`; the layout shows no site header on the explore route), components in `src/public/components`, output `build-public/` (git-ignored). It reads only `/examples/*.json` and YouTube and does not import `AppState` or call `/api/`. It has no parts of its own: `/a/<id>` is the statistics page (`PublicAnalysis`: header with the 「探索」 link, then the app's `PolicySummary` (`editable={false}`), and `Stats`; no video, so no `onSeek` is passed and every time is a `<span class="ts">`), and `/a/<id>/explore` is the app's `ExplorePage` (`PublicExplore`); both pass `bundleView(bundle)` as `analysis`. No public page has a control that starts work or changes data.
-- **The explore page's selection lives in `ExploreController`** (`src/lib/web/explore/states/explore-controller.svelte.ts`, a class with `$state` fields like `StepJob`). It reads the `AnalysisView` and owns the mode, the selection (idea or attack cell), the point (`pointId`), the section in view and the pending graph move (`pending` / `takePending`), the focus, the section filter, the conclusion panel's candidate and direction (`ConclusionMode` only draws and reports `onCand` / `onDir`), the click wait (`CLICK_WAIT` 220 ms), the play de-duplication (`PLAY_AGAIN` 600 ms), the follow switch and the player time. It never touches the DOM: it moves the canvas, seeks, pauses, unpicks the graph and closes the cards through `ExploreIO` (`move({ unit } | { follow, always })`, `seek`, `pause`, `unpick`, `hideTip`, `hideEdge`). The camera lives in `ExploreCamera` (`src/lib/web/explore/states/explore-camera.svelte.ts`): the `view`, the measured positions (`vp`, `world`, `units`, `article`, `graph`), `panelOpen`, and the rules for where and when to move: `freeSpace()` (the canvas not under the open panel (`PANEL_COVER` 432 on a window wider than 1000), the mini-map or the phone sheet), `start` (first view), `moveToUnit`, `follow(id, always)` (no move while the graph shows or when the unit is in view), `focusUnit` (keyboard focus: up or down to the middle at the same zoom), `fitAll`, `zoomBy`, `jump` (mini-map), `bound` (a drag stays in the section in view), `showPendingGraph` (moves to the graph once the current point's graph is measured, called from an effect) and the graph section's place (`graphAt`, `boxOf`, `GRAPH_GAP` 320). It reads `chain`, `inGraph`, `pending` and `userMoved` of the controller, and moves the canvas and reads the overlay sizes through `CameraIO` (`animate`, `stop`, `overlays`). `ExplorePage` keeps the DOM measuring, the cards and their timer, the edge layer, the mini-map drawing and its effects (follow the playing unit, pause when the panel folds, the pending graph move, `dropEmptyCell`). The transitions are tested without a DOM in `test/web/explore/explore-controller.test.ts`, the camera rules in `test/web/explore/explore-camera.test.ts`. Stats and explore differ on purpose, as named options: an emptied cell falls back to the first cell in Stats (`cellOrFirst`) and goes back to the table in explore; the attack steps stop at the ends in Stats (`stepIndex(.., 'stop')`) and wrap in explore.
-- **One analysis view for both sites.** The components that show an analysis take one prop, `analysis: AnalysisView` (`src/lib/web/shared/utils/analysis-view.ts`): `units` (by time, no skipped content), `byId`, `sections`, `cands`, `who`, `L`, `eff` (the category: the user's fix, else the model's), `labels` (only `topic`, `target`, `defenseType`, edits applied; the category is read only through `eff`), `exchanges` (the `ExchangeView`), `points` (the discussion points as `PointChain`s, or null), `summary`, `videoId`, `card(id)` (each site's own hover card) and `attacks(attacker, target, units?)` (`attackPairs` over the view; `units` is a section subset). They are `Stats`, `Composition`, `AttackMatrix` (optional `units`), `AttackDetails`, `explore/AttackMode`, `PolicySummary`, `PointsTab` and `explore/ExplorePage`; none of them imports `app`. Two adapters build it: the app passes `app.analysis` = `liveView(app)` (getters over AppState, so it is **live**: every read follows the state; `analysis-view.ts` reads a structural `LiveSource` and never imports `app.svelte.ts`), and the public site passes `bundleView(bundle)` from `src/public/lib/adapt.ts` (built once, **fixed**; the only code that knows the bundle format; it fakes no confidence; the card's confidence and recheck come from the bundle's `sure`). `test/web/shared/analysis-view.test.ts` opens one fixture run through both and checks that they give the same units, categories, labels, section kinds, tracks, points, attacks, summary and candidates. The explore page is read-only on both sites and also takes `title`, `backHref`, `backLabel`. `PointsTab` reports its two app actions through `onSeek` and `onRedo?` (the 「只重做交鋒分析」 button shows only with `onRedo`, disabled with `busy`). `Stats`, `AttackDetails` and `PolicySummary` draw a time as text when no `onSeek` is given.
-
-### Endpoints
-
-- Summary: `POST /api/runs/:id/summary {mode:'restart'|'continue'}` → 202 (400 bad id/mode, 404 no run, 409 analysis not done / a step is running); `POST /api/runs/:id/summary/cancel` → 202 (404 if none running). While a summary runs the analysis start and every speaker save (`PUT /speakers`, `/suggest`, `/rediscover`) answer 409. The result is `summary` in `GET /api/runs/:id`. `summary.json` = `{ model, at, candidates: [{ id, inputIds, truncated?, directions: [{ title, ideas: [{ text, sentenceIds }] }], error? }] }` (`SummaryFile` in `definition/type/summary.ts`); `inputIds` are the sentences the candidate's summary was made from, and the page compares them with `policyInputs` to mark a summary out of date after manual category fixes.
-
-- `GET /api/config` → mode, model, thresholds, label maps.
-- `POST /api/candidates {url}` → `{candidates, moderator, warning?}` (title/description only; needs the OpenRouter key).
-- `POST /api/transcript {url, reference?, candidates, moderator, runId?}` → `202 {runId, run}` once the URL is valid and the step is marked running (400 for a bad URL, 409 if this run's transcription is running). The work continues on the server; progress via `GET /api/runs/:id/progress`; `POST /api/runs/:id/transcript/cancel` → 202 (404 if nothing runs). No route streams; no server work depends on the connection (`/api/candidates` and `/api/speakers` also finish when the client goes away).
-- Runs: `POST /api/runs {source:{kind,url?,videoId?,title?}}`, `GET /api/runs`, `GET /api/runs/:id`, `PUT /api/runs/:id/transcript {title,cues}` (sample; old paste runs), `PUT /api/runs/:id/speakers` (only for `sample` runs; their ready-made speakers), `POST /api/runs/:id/analysis {mode:'restart'|'continue'|'exchanges'}` (202; starts the job; 409 if already running, or if `continue` has nothing to continue / the sentences changed, or if `exchanges` has no complete analysis with a grouping and the same units), `POST /api/runs/:id/analysis/cancel` (202; 404 if no job), `GET /api/runs/:id/progress` (`{ running, stage, progress }` from memory only; 400 for a malformed id, `running: false` for an unknown one), `PUT /api/runs/:id/overrides {overrides:[[sentenceId,category]]}` (changes only overrides).
-  `/api/transcript` creates a run when no `runId` is sent; `/api/transcript` and `/api/speakers` record their own step (running/done/failed, cancel = failed "已取消"). The Jev analysis is a background job independent of any HTTP request or browser: closing the tab never stops it; the explicit cancel route does, and the labels saved so far are kept (step `failed`, `analysis.json` has `complete:false`). Starting a step that is already running, or one whose later step is running, is a 409. Statuses: pending | running | done | failed. Run ids must be UUIDs (400 otherwise, 404 unknown).
-
-## Working with Jev
-
-Jev is not an LLM. It never writes text. It returns typed answers with calibrated probabilities.
-
-- Endpoint: `POST https://api.typesafe.ai/v1/systemone`, `Authorization: Bearer <key>`,
-  body `{model, state, questions}`. Response `{model, answers, usage}`.
-- Question types: `noul` (yes/no → `noul` probability), `choice` (→ `choice`, `probabilities`,
-  `confidence`), `score` (ordered levels → `score`, `confidence`). `choice` and `score` need `criteria`.
-- The question **ID is not sent to the model**. Write the full question in `instructions`.
-  Refer to state fields with backticks, e.g. `` `sentence` ``.
-- All questions in one request are answered in parallel against the same state. Ask everything
-  you might need in one call ("speculative fan-out") rather than chaining calls.
-- Jev reads instructions literally. Every `choice` needs an exit option (`other`, `none`,
-  `not_defense`). Describe situations in criteria, not degrees.
-- Limits: about 32k tokens for state + one question, 64k for the whole request; up to 255 choice
-  options. That is why each sentence is sent with only `CONTEXT_BEFORE` preceding and `CONTEXT_AFTER` following sentences. The exchanges (who asks, who responds, who reacts) need the whole debate, so they go to an LLM (`exchange-pass.ts`), not to Jev.
-- Jev cannot count, do arithmetic or compare dates. Do that in code.
-- Text inside the state can still steer answers. Candidates saying "我不是在攻擊誰" is a known risk.
-- Pin the model (`JEV_MODEL`, default `jev-1.14.0`) so runs stay comparable. `JEV_ENDPOINT` can
-  point at any API that accepts the same request format.
-- Price is $0.042 per million input tokens, output free. A two-hour debate costs well under US$0.10.
-
-To add a new per-sentence attribute: add a question in `buildClassifyQuestions()`, map its answer
-in `classify()` in `src/lib/server/analysis/jev.ts`, add a mock value in `src/lib/server/analysis/mock.ts`, then use it in the result components (`Stats`, `SentenceList`) and the export.
-
-## Speakers (`src/lib/server/speakers/speaker-marks.ts`, `src/lib/rule/segment.ts`)
-
-One LLM call, through `askChecked` (`model-call.ts`): `identifyCandidates({ meta, cues })`. Tier 1 gets
-only the title and description; tier 2 (tier 1 found nobody, or there is no description, e.g. pasted text)
-also gets the first ~8 minutes of the transcript. `validateCandidates` keeps a name only if (after
-`stripHonorific`) it occurs literally in the text that was read, de-duplicates, caps at 12, and keeps a
-ballot number only if the text says "N號". It throws a 502 when nobody is found; `POST /api/speakers`
-catches that (and any other `ModelCallError`) and completes with no candidates plus a `warning`.
-
-The speakers themselves are the user's **marks**: `[{ cue, speaker, suggested? }]`, sorted, one per cue
-at most; `speaker` is `mod`, `other`, `skip` or a candidate id; before the first mark everything is the
-host. `speakersFromMarks` gives each cue's speaker (`skip` → `other`), `segmentsFromMarks` the turns
-(`state`, `host`/`candidate_K`/`other`, `from`, `to`, `time` from the cues, `trimmed` + reason
-"使用者標記略過" for skip). `marksFromSpeakers(speakers, trimmedFlags(segments, n))` makes marks from per-cue
-speakers: the sample route uses it, so a sample's speakers.json has marks like every other run; tests use it too. The page reads `marks` as saved and converts nothing.
-`mergeCandidates(existing, found)` (match by name, keep existing, new ids = first unused `c<k>`, cap 12) and `mergeSuggestedMarks({ saved, suggestions })` (reads `saved.marks`) are shared by `/speakers/suggest` and `/speakers/rediscover`; both, like the first suggestions, use `suggestTurns` (the turn model on the voices) and pass its kinds to `assignment`, which fills only turns with no kind. `speakers.json` for a manual run: `{ manual: true, tier, candidates, moderator,
-marks, segments, speakers, trimmedSeconds, usedMeta, meta: { title, description ≤10,000 chars } }`.
-
-Skipping is a flag, not a deletion: skipped cues stay in `app.assignment.cues` (flag `trimmed`), are shown dimmed, and
-are excluded from analysis via `analysisSpeakers()`. The candidate names the user confirmed before transcription are reused by `POST /api/speakers` (no second discovery; confirmed but empty means tier 2 only).
-
-## Front-end conventions
-
-- State lives in `app` (`src/lib/web/app.svelte.ts`) and its modules (`app.catalog`, `app.results`, `app.assignment`, `app.newRun`); components get it with `getApp()` (`src/lib/web/context.ts`), read it and call its methods. Svelte escapes all text; never use `{@html}` with user or model text.
-- **The page only sends commands and reads state.** Long work (transcription, analysis) is a server job: start it, poll `GET /api/runs/:id/progress` (memory only), load the run when it stops running, cancel through the cancel route. Never tie server work to a connection.
-- Every run has an address: opening a run is `goto('/runs/<id>')`; a new run (sample or transcription) moves to its address as soon as the server gives its id. `openRun(id, data)` rebuilds the state from the loaded files with no model/network call; the open step is `app.step` (`?step=`, else the first step that is not `done`, else the last step, the policy summary; the old `?step=results` reads as `analysis`); `app.steps` (`stepStates` in `util.ts`) feeds both the banner and the home tiles; times in the results (no video there) call `app.seek` → `app.openAt`, which opens the speakers and sections step and seeks the video there (`pendingSeek`); the banner's redo goes through `app.askRedo` (confirmation for later done steps, the video source and speakers and sections).
-- Speakers are edited by the user: `app.assignment.turnMarks` is the source of truth; `applyTurnMarks()` derives `speakers`, `segments` and `cues` after each edit (opening a run uses the saved speakers). Changing the assignment of a run with an analysis asks first (`#edit-confirm`) and discards the analysis; a kind change in `SectionBand` (`setSections`, `flagsOnly`) does neither. Saves are debounced through `DebouncedSave` (speakers 600 ms, overrides 500 ms); `flushSave()` / `flushOverrides()` before actions that need the saved state, and a reset (`runSplit`, `results.clear()`) cancels a waiting save.
-- Manual category overrides live in `app.results.overrides` and feed all stats through `eff(id)`. Overrides do **not** re-run the exchange pass and do not change a role; the attack matrix and its replies (`repliesTo` of the exchange view) follow the effective categories at once.
-- Manual detail edits live in `app.results.edits` (`analysis.json` `edits`: `{ [unitId]: { topic?, target?, defenseType? } }`, only the fields that differ from the model; an unknown field is refused, also a judgment key such as `s3:c2` and the removed `answered`, `nonReply`, `speechAct`, `repliesTo`, `followUp`, `points` and point `title`: the reply structure (links, points) is read-only by the owner's decision). `src/lib/rule/label-edits.ts` has `withEdits` (the effective labels: the page's `app.results.viewLabels`, the summary job and the bundle all use it), `trimEdit` and `parseEdits` (the validator of `PUT /api/runs/:id/overrides {overrides?, edits?}`). `SentenceList` (the unit list) shows a detail column that depends on the effective category (acclaim → topic, attack → target, defense → defense method, other → none), editable (no 交鋒 column: the role of a unit is not shown); `PointsTab` (the 討論點 tab of step 4) shows each point as a read-only graph; `Stats` has a section filter; the model's labels are never changed.
-- Video sync: `Player` reports the time every 250 ms; `findCueIndex` gives the current line; `Transcript` scrolls it into view while following, and a user wheel/touch/scrollbar drag stops following until "跟隨播放".
-- Colors are CSS variables in `src/lib/web/app.css` with dark-mode values. Category colors: acclaim teal,
-  attack red, defense amber, other grey.
-- **Political neutrality**: candidate colors are deliberately not Taiwanese party colors
-  (no DPP green, KMT blue, TPP white/teal). Keep it that way. Copy must not favor any candidate.
-- Copy style: plain Traditional Chinese, sentence-length labels, buttons say what they do
-  (「開始轉錄」「開始分析」), errors say what went wrong and what to do.
-
-## Known gaps and untested parts
-
-- The real Jev call path and the YouTube fetch path were written against documentation but were
-  **never run** in the original build environment (no network access to those hosts). The first
-  real run may surface field-name or caption-format issues. Check the server console.
-- Transcription errors degrade classification and nothing is corrected afterwards. Model comparisons and measurements are in `experiment.md`.
-- The macOS paths (yt-dlp/ffmpeg download and run) have not been run by the maintainer.
-- The page phase was compared with the old page on the same data (`openspec/changes/archive/*rewrite-in-sveltekit/compare-old-app.md`).
-
-## Roadmap the owner has discussed
-
-1. (policy part done) The policy summary of each candidate is the fifth step (`summary`). Still open: a summary of the criticisms each candidate received and their responses (grouped by candidate × category). Jev cannot write this.
-2. (done) Cloud transcription with punctuation-based sentence units.
-3. Comparing the same candidate across multiple debates (from exported JSON).
-4. Possibly making it public. If so: publish the classification criteria and a human-checked
-   accuracy sample, because political tools get accused of bias.
-
-## Before you finish a change
-
-- `npm run check`, `npm test` and `npm run test:e2e` pass.
-- `npm run build && npm start`, load 範例資料, run 開始分析 in mock mode, and confirm results render with no
-  console errors.
-- If you changed questions or thresholds, note it in AGENT.md and keep `src/lib/server/analysis/questions.ts` the
-  single source of truth.
