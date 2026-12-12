@@ -5,7 +5,7 @@
 - The real Jev call path and the YouTube fetch path were written against documentation but were
   **never run** in the original build environment (no network access to those hosts). The first
   real run may surface field-name or caption-format issues. Check the server console.
-- Transcription errors degrade classification and nothing is corrected afterwards. Model comparisons and measurements are in `experiment.md`.
+- Transcription errors degrade classification and nothing is corrected afterwards.
 - The macOS paths (yt-dlp/ffmpeg download and run) have not been run by the maintainer.
 
 ## Roadmap the owner has discussed
