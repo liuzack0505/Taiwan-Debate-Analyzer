@@ -33,27 +33,27 @@ Read the reference that matches your task before you change that part:
 ## Workflow
 
 ```bash
-npm run dev            # Vite dev server
-npm run build          # build the app into build/
-npm start              # run the built app at http://localhost:3000; refuses without a build
-npm run check          # svelte-check (TypeScript)
-npm run format         # Biome: format the code in place
-npm run format:check   # Biome: report unformatted files, change nothing
-npm test               # Vitest; builds once first, SKIP_BUILD=1 skips the build
-npm run test:e2e       # Playwright (uses the installed Chrome); builds once first
-npm run build:public   # build the static public site into build-public/ from examples/
-npm run preview:public # build:public, then serve it at http://localhost:4173
-npm run sample         # regenerate static/sample.json and scripts/sample-truth.json
+pnpm run dev            # Vite dev server
+pnpm run build          # build the app into build/
+pnpm start              # run the built app at http://localhost:3000; refuses without a build
+pnpm run check          # svelte-check (TypeScript)
+pnpm run format         # Biome: format the code in place
+pnpm run format:check   # Biome: report unformatted files, change nothing
+pnpm test               # Vitest; builds once first, SKIP_BUILD=1 skips the build
+pnpm run test:e2e       # Playwright (uses the installed Chrome); builds once first
+pnpm run build:public   # build the static public site into build-public/ from examples/
+pnpm run preview:public # build:public, then serve it at http://localhost:4173
+pnpm run sample         # regenerate static/sample.json and scripts/sample-truth.json
 ```
 
 - **Imports.** Between areas of `src/lib` use `#lib/<area>/...` (the `package.json` subpath import; `$lib` does not work in Node scripts). Inside one area use relative paths. Server and shared modules import each other with relative `.ts` paths so `scripts/` can run them with Node's type stripping.
-- **Settings.** `npm start` and the dev server load `.env` from the working folder; environment values win. Every step reads its settings once when it starts and passes them down.
+- **Settings.** `pnpm start` and the dev server load `.env` from the working folder; environment values win. Every step reads its settings once when it starts and passes them down.
 - **Mock mode** (`MOCK=1`): no paid request at all (Jev, OpenRouter, speech recognition); every step uses its fallback. Use it to test UI changes. Its output is deliberately crude and says nothing about real accuracy. Without `TYPESAFE_API_KEY` only the classification falls back, to the keyword classifier.
 
 ## Hard rules
 
-- **Format before commit.** Run `npm run format`; `npm run format:check` must pass. Biome is the formatter only (no lint). `src/lib/web/app.css` is left out on purpose because a test reads its one-line rules; keep its layout by hand.
-- **Green before you finish.** `npm run check`, `npm test` and `npm run test:e2e` pass. Then `npm run build && npm start`, load 範例資料, run 開始分析 in mock mode, and confirm the results render with no console errors.
+- **Format before commit.** Run `pnpm run format`; `pnpm run format:check` must pass. Biome is the formatter only (no lint). `src/lib/web/app.css` is left out on purpose because a test reads its one-line rules; keep its layout by hand.
+- **Green before you finish.** `pnpm run check`, `pnpm test` and `pnpm run test:e2e` pass. Then `pnpm run build && pnpm start`, load 範例資料, run 開始分析 in mock mode, and confirm the results render with no console errors.
 - **Commit messages:** write one main title of fewer than thirty words followed by a bullet list of subtitles, keep the title and every subtitle easy to read, describe what the commit did at an abstract level with no code or implementation detail, and put no session link in the message.
 - **No compatibility code for old runs.** When you change or add a feature, write nothing extra so that runs saved before the change still open or work (no filling of missing fields, no reading of old file shapes, no kept controls for data the new feature no longer makes). An old run may break or show less; the owner makes a new run. Specs and designs add no "older runs work as before" requirement.
 - **All UI copy is Traditional Chinese (zh-Hant-TW).** Code comments may be Chinese or English.

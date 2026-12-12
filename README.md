@@ -14,9 +14,9 @@
 需要 Node.js 22.17 或更新的版本。安裝步驟：
 
 ```bash
-npm install
+pnpm install
 cp .env.example .env
-npm run dev
+pnpm run dev
 ```
 
 啟動後可以於 <http://localhost:5173/> 查看網站
@@ -35,7 +35,7 @@ npm run dev
 接著可以用 `examples/` 的資料建出一個純靜態網站，輸出到 `build-public/`：
 
 ```bash
-npm run build:public
+pnpm run build:public
 ```
 
 把整個資料夾放到任何靜態主機上就能用，不需要伺服器，也不需要金鑰。
@@ -43,13 +43,13 @@ npm run build:public
 如果網站不是放在網域的根目錄，建置時加上子路徑：
 
 ```bash
-PUBLIC_BASE=/子路徑 npm run build:public
+PUBLIC_BASE=/子路徑 pnpm run build:public
 ```
 
 透過以下指令可以在 <http://localhost:4173>（`PORT` 可以換連接埠）預覽公開網站：
 
 ```bash
-npm run preview:public
+pnpm run preview:public
 ```
 
 ## 流程

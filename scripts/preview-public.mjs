@@ -42,7 +42,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const dir = path.resolve(process.env.PUBLIC_OUT || path.join(root, 'build-public'));
   if (!existsSync(path.join(dir, 'index.html'))) {
-    console.error(`找不到建好的公開網站：${dir}。請先執行 npm run build:public`);
+    console.error(`找不到建好的公開網站：${dir}。請先執行 pnpm run build:public`);
     process.exit(1);
   }
   const base = (process.env.PUBLIC_BASE || '').replace(/\/+$/, '');

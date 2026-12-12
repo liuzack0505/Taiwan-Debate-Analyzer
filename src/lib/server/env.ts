@@ -1,4 +1,4 @@
-// 開發模式（npm run dev）時 Vite 不會把 .env 放進 process.env，所以在載入時讀設定的模組都要先 import 這個檔案。
+// 開發模式（pnpm run dev）時 Vite 不會把 .env 放進 process.env，所以在載入時讀設定的模組都要先 import 這個檔案。
 // 跑測試（Vitest）時不讀：測試不會用到真的金鑰。
 import { existsSync } from 'node:fs';
 import path from 'node:path';

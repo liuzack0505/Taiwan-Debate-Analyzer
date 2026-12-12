@@ -14,9 +14,9 @@ This project uses large language models (LLMs) and the Jev classification model 
 You need Node.js 22.17 or later. To install:
 
 ```bash
-npm install
+pnpm install
 cp .env.example .env
-npm run dev
+pnpm run dev
 ```
 
 When it starts, open the site at <http://localhost:5173/>.
@@ -35,7 +35,7 @@ When an analysis is done, the publish button copies it to the `examples/` folder
 Then you can build a plain static site from `examples/` into `build-public/`:
 
 ```bash
-npm run build:public
+pnpm run build:public
 ```
 
 Put the folder on any static host. It needs no server and no key.
@@ -43,13 +43,13 @@ Put the folder on any static host. It needs no server and no key.
 If the site is not at the root of its domain, add the subpath when you build:
 
 ```bash
-PUBLIC_BASE=/subpath npm run build:public
+PUBLIC_BASE=/subpath pnpm run build:public
 ```
 
 Run the command below to preview the public site at <http://localhost:4173> (`PORT` changes the port):
 
 ```bash
-npm run preview:public
+pnpm run preview:public
 ```
 
 ## Pipeline

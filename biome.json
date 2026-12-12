@@ -10,7 +10,7 @@
       "**",
       "!**/*.md",
       "!.claude",
-      "!package-lock.json",
+      "!pnpm-lock.yaml",
       "!static/sample.json",
       "!scripts/*.json",
       "!test/fixtures",
