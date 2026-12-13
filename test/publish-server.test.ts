@@ -134,17 +134,14 @@ test('a detail correction makes the copy "changed" and reaches the bundle', asyn
   assert.equal(
     (
       await api('PUT', `/api/runs/${id}/overrides`, {
-        edits: { [sid]: { defenseType: 'apology', topic: 'character' } },
+        edits: { [sid]: { topic: 'character' } },
       })
     ).status,
     200,
   );
   assert.equal((await api('GET', `/api/runs/${id}/publish`)).body.state, 'changed');
   await api('POST', `/api/runs/${id}/publish`);
-  assert.deepEqual(
-    [bundleFile(id).labels[sid].defenseType, bundleFile(id).labels[sid].topic],
-    ['apology', 'character'],
-  );
+  assert.equal(bundleFile(id).labels[sid].topic, 'character');
   assert.equal((await api('GET', `/api/runs/${id}/publish`)).body.state, 'current');
 });
 

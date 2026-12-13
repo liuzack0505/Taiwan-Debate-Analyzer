@@ -22,8 +22,6 @@ const lab = (id: string, fn: string, target = 'none'): [string, Label] => [
     topicConfidence: 0.9,
     target,
     targetConfidence: 0.9,
-    defenseType: fn === 'defense' ? 'denial' : 'not_defense',
-    defenseConfidence: 0.9,
   },
 ];
 

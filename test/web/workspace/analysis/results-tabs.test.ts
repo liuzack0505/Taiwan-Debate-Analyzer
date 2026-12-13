@@ -31,8 +31,6 @@ const lab = (id: string, conf: number): Label => ({
   topicConfidence: 0.9,
   target: 'none',
   targetConfidence: 0.9,
-  defenseType: 'not_defense',
-  defenseConfidence: 0.9,
 });
 
 let target: HTMLElement;

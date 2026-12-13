@@ -40,12 +40,7 @@
   };
   const how = (id: string) => {
     const fn = eff(id);
-    const t = analysis.labels.get(id)?.defenseType;
-    return fn === 'defense' && t && t !== 'not_defense'
-      ? `${L('function', fn)}・${L('defense', t)}`
-      : fn
-        ? L('function', fn)
-        : '';
+    return fn ? L('function', fn) : '';
   };
 </script>
 

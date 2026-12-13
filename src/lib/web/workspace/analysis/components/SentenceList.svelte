@@ -2,21 +2,13 @@
   import { fmtTime } from '#lib/rule/segment.ts';
   import type { Label, RecheckField, Sentence } from '#lib/definition/type/unit.ts';
   import { FN, FN_VAR, type Who } from '../../../util.ts';
-  import {
-    DEFENSE_OPTIONS,
-    HOST,
-    NO_TARGET,
-    OTHER_ACTOR,
-    TOPIC_OPTIONS,
-    type LabelEdit,
-  } from '#lib/rule/label-edits.ts';
+  import { HOST, NO_TARGET, OTHER_ACTOR, TOPIC_OPTIONS, type LabelEdit } from '#lib/rule/label-edits.ts';
   import Badge from '../../../shared/components/Badge.svelte';
 
   const RECHECK_NAMES: Record<RecheckField, string> = {
     function: '類別',
     topic: '主題',
     target: '對象',
-    defenseType: '防禦方式',
   };
 
   let {
@@ -50,18 +42,16 @@
   } = $props();
 
   type Opt = { value: string; label: string };
-  // 模型給了、但選項裡沒有的值（例如對象是主持人）也列出來並保留；值不屬於這個類別（例如防禦句的防禦方式是「非防禦」）就顯示「未選」
+  // 模型給了、但選項裡沒有的值（例如對象是主持人）也列出來並保留
   function detail(
     id: string,
     fn: string,
-  ): { kind: 'topic' | 'target' | 'defenseType'; value: string; options: Opt[]; name: string } | null {
+  ): { kind: 'topic' | 'target'; value: string; options: Opt[]; name: string } | null {
     const l = labels.get(id);
     if (!l) return null;
     const pick = (value: string, options: Opt[]) => ({ value: options.some((o) => o.value === value) ? value : '' });
     const withExtra = (value: string, options: Opt[], label: string): Opt[] =>
-      value && value !== 'not_defense' && !options.some((o) => o.value === value)
-        ? [...options, { value, label }]
-        : options;
+      value && !options.some((o) => o.value === value) ? [...options, { value, label }] : options;
     if (fn === 'acclaim') {
       const options = withExtra(
         l.topic,
@@ -78,14 +68,6 @@
       const extra = l.target === OTHER_ACTOR ? '非候選人' : l.target === HOST ? '主持人' : l.target;
       const options = withExtra(l.target, base, extra);
       return { kind: 'target', value: pick(l.target, options).value, options, name: '攻擊對象' };
-    }
-    if (fn === 'defense') {
-      const options = withExtra(
-        l.defenseType,
-        DEFENSE_OPTIONS.map((v) => ({ value: v, label: L('defense', v) })),
-        L('defense', l.defenseType),
-      );
-      return { kind: 'defenseType', value: pick(l.defenseType, options).value, options, name: '防禦方式' };
     }
     return null;
   }

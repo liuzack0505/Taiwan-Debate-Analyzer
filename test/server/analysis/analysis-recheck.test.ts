@@ -163,14 +163,14 @@ test('low-confidence answers are chosen again; the label recheck runs before the
     assert.ok(labels.size > 0);
     for (const l of labels.values()) {
       const r = l.recheck as Record<string, string>;
-      assert.deepEqual(Object.keys(r).sort(), ['defenseType', 'function', 'target', 'topic']);
+      assert.deepEqual(Object.keys(r).sort(), ['function', 'target', 'topic']);
       assert.notEqual(l.function, r.function);
       assert.equal(l.functionConfidence, 0.2);
     }
     assert.ok(order.lastIndexOf('recheck-labels') < order.indexOf('links'));
     for (const c of rc.calls)
       for (const asked of Object.values(c.asked))
-        for (const q of asked) assert.ok(['function', 'topic', 'target', 'defense_type'].includes(q), q);
+        for (const q of asked) assert.ok(['function', 'topic', 'target'].includes(q), q);
     for (const gone of ['judgments', 'reactions']) assert.equal(gone in g.analysis, false, gone);
     const asked = rc.calls.length;
     assert.ok(asked > 0);

@@ -17,7 +17,6 @@ export interface BundleLabel {
   function: string;
   topic: string;
   target: string;
-  defenseType: string;
   sure?: { function?: BundleSure; topic?: BundleSure };
 }
 export interface BundleSentence {
@@ -117,7 +116,6 @@ export function buildBundle(input: BundleInput): Bundle {
       function: eff.fn(id)!,
       topic: l.topic,
       target: l.target,
-      defenseType: l.defenseType,
       ...(fn || topic ? { sure: { ...(fn ? { function: fn } : {}), ...(topic ? { topic } : {}) } } : {}),
     };
   }

@@ -180,8 +180,6 @@ test('starting the summary first saves a category fix that is still waiting to b
     topicConfidence: 1,
     target: 'none',
     targetConfidence: 1,
-    defenseType: 'not_defense',
-    defenseConfidence: 1,
   });
   app.results.setOverride('s0', 'attack');
   await app.jobs.summary.start({ mode: 'restart' });

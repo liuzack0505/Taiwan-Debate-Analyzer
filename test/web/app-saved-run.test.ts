@@ -33,8 +33,6 @@ const label = (id: string, fn: string): Label => ({
   topicConfidence: 0.8,
   target: 'none',
   targetConfidence: 0.8,
-  defenseType: 'not_defense',
-  defenseConfidence: 0.8,
 });
 
 let app: InstanceType<typeof AppState>;

@@ -142,7 +142,6 @@ export const LABEL_FIELDS: { field: RecheckField; conf: keyof Label; qid: string
   { field: 'function', conf: 'functionConfidence', qid: 'function' },
   { field: 'topic', conf: 'topicConfidence', qid: 'topic' },
   { field: 'target', conf: 'targetConfidence', qid: 'target' },
-  { field: 'defenseType', conf: 'defenseConfidence', qid: 'defense_type' },
 ];
 
 export function lowFields(l: Label, low: number): typeof LABEL_FIELDS {

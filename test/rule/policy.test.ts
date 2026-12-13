@@ -22,8 +22,6 @@ const label = (fn: string, topic: string, extra: Partial<Label> = {}): Label => 
   topicConfidence: 0.9,
   target: 'none',
   targetConfidence: 0.9,
-  defenseType: 'not_defense',
-  defenseConfidence: 0.9,
   ...extra,
 });
 const cands = [{ id: 'c1' }, { id: 'c2' }];

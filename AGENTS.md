@@ -2,7 +2,7 @@
 
 You are working on a local web app that analyzes Taiwanese election platform presentations (政見發表會). The user pastes a YouTube URL; the app finds the candidates, transcribes the audio with a cloud model, lets the user mark who speaks when, splits each turn into units, classifies each unit with **Jev** (TypeSafe AI's decision model, not an LLM), and shows per-candidate statistics: how much each candidate acclaims, attacks and defends, who attacks whom, and which criticisms each candidate answered.
 
-The classification scheme is Benoit's Functional Theory of Political Campaign Discourse (acclaim / attack / defense × policy / character), with defense strategies from Benoit's image repair theory. The domain words (run, stage, unit, turn, mock mode…) are defined in `CONTEXT.md`; use them as defined there.
+The classification scheme is Benoit's Functional Theory of Political Campaign Discourse (acclaim / attack / defense × policy / character). The domain words (run, stage, unit, turn, mock mode…) are defined in `CONTEXT.md`; use them as defined there.
 
 ## Layout
 

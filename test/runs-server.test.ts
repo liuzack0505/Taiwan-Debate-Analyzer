@@ -149,7 +149,6 @@ test('speakers step: success saves speakers.json and candidates; analysis is sav
   assert.deepEqual(after.labels, analysis.labels);
   for (const bad of [
     { s0: { topic: 'weather' } },
-    { s0: { defenseType: 'lie' } },
     { s0: { target: 'zz' } },
     { s0: { function: 'attack' } },
     { s0: { topic: 'character', hasEvidence: true } },

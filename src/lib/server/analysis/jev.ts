@@ -114,8 +114,6 @@ export async function classify(
       topicConfidence: pick(a.topic).confidence,
       target: pick(a.target).value as string,
       targetConfidence: pick(a.target).confidence,
-      defenseType: pick(a.defense_type).value as string,
-      defenseConfidence: pick(a.defense_type).confidence,
     };
   });
   return { mode: 'jev', model, inputTokens: usage, results };

@@ -12,8 +12,6 @@ const label = (id: string, o: Partial<Label> = {}): Label => ({
   topicConfidence: 0.9,
   target: 'c2',
   targetConfidence: 0.9,
-  defenseType: 'not_defense',
-  defenseConfidence: 0.9,
   ...o,
 });
 
@@ -42,13 +40,13 @@ test('trimEdit keeps only the fields that differ from the model', () => {
 test('parseEdits accepts known values and refuses everything else', () => {
   assert.deepEqual(
     parseEdits({
-      s1: { topic: 'policy', target: 'c2', defenseType: 'denial' },
+      s1: { topic: 'policy', target: 'c2' },
       s2: { target: 'none' },
       s3: { target: 'other_actor' },
       s4: {},
     }),
     {
-      s1: { topic: 'policy', target: 'c2', defenseType: 'denial' },
+      s1: { topic: 'policy', target: 'c2' },
       s2: { target: 'none' },
       s3: { target: 'other_actor' },
     },
@@ -58,7 +56,6 @@ test('parseEdits accepts known values and refuses everything else', () => {
     [],
     'x',
     { s1: { topic: 'weather' } },
-    { s1: { defenseType: 'lie' } },
     { s1: { target: 'zz' } },
     { s1: { function: 'attack' } },
     { s1: 3 },

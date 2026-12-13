@@ -47,8 +47,6 @@ export function mockClassify(
     topicConfidence: 0.7,
     target,
     targetConfidence: 0.7,
-    defenseType: fn === 'defense' ? (/造謠|不實|根本沒有|不是事實/.test(t) ? 'denial' : 'minimize') : 'not_defense',
-    defenseConfidence: 0.6,
   };
 }
 

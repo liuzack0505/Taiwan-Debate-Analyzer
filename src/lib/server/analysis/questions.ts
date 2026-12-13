@@ -1,7 +1,7 @@
 export const CONTEXT_BEFORE = 4;
 export const CONTEXT_AFTER = 2; // 一句可能只是一段話的一部分
 
-export { DEFENSE_LABELS, FUNCTION_LABELS, SECTION_LABELS, TOPIC_LABELS } from '#lib/definition/label.ts';
+export { FUNCTION_LABELS, SECTION_LABELS, TOPIC_LABELS } from '#lib/definition/label.ts';
 
 // 每句話一次問完所有問題（Jev 會平行回答，多問幾題幾乎不增加時間）
 export interface Question {
@@ -54,19 +54,6 @@ export function buildClassifyQuestions(
       instructions:
         'Whom does `sentence` criticize, or whose criticism does `sentence` answer? `speaker` is never the answer.',
       criteria: targetCriteria,
-    },
-    defense_type: {
-      type: 'choice',
-      instructions: 'If `sentence` answers criticism of `speaker`, which strategy does it use?',
-      criteria: {
-        denial: 'Denies the accusation or says it is false (否認)',
-        shift_blame: 'Says someone else or circumstances are responsible (推卸責任)',
-        minimize: 'Admits it but says it is small, justified, or outweighed by good results (淡化)',
-        corrective: 'Promises to fix the problem or describes what was done to fix it (承諾改正)',
-        apology: 'Apologizes or admits fault (道歉)',
-        counter_attack: 'Turns around and attacks the accuser (反擊)',
-        not_defense: '`sentence` does not answer criticism',
-      },
     },
   };
 }

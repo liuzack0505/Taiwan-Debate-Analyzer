@@ -34,16 +34,10 @@ const lab = (id: string, fn: string, extra: Partial<Label> = {}): [string, Label
     topicConfidence: 0.88,
     target: 'none',
     targetConfidence: 0.7,
-    defenseType: 'not_defense',
-    defenseConfidence: 0.6,
     ...extra,
   },
 ];
-const labels = [
-  lab('s1', 'acclaim'),
-  lab('s2', 'attack', { target: 'c1' }),
-  lab('s3', 'defense', { defenseType: 'denial' }),
-];
+const labels = [lab('s1', 'acclaim'), lab('s2', 'attack', { target: 'c1' }), lab('s3', 'defense')];
 const summary: SummaryFile = {
   model: 'secret/model',
   at: '2026-10-31T00:00:00Z',
@@ -75,11 +69,10 @@ test('labels keep the plain fields; without the links of an analysis the bundle 
     function: 'acclaim',
     topic: 'policy',
     target: 'none',
-    defenseType: 'not_defense',
     sure: { function: { conf: 0.93 }, topic: { conf: 0.88 } },
   });
   expect(b.labels.s2).toMatchObject({ function: 'attack', target: 'c1' });
-  expect(b.labels.s3).toMatchObject({ function: 'defense', defenseType: 'denial' });
+  expect(b.labels.s3).toMatchObject({ function: 'defense' });
   expect('links' in b).toBe(false);
   expect(b.labels.s0).toBeUndefined();
 });
@@ -90,13 +83,12 @@ test('a manual correction becomes the category of the bundle', () => {
   expect(b.labels.s1.function).toBe('acclaim');
 });
 
-test('corrected details become the topic, target and defense method of the bundle', () => {
+test('corrected details become the topic and target of the bundle', () => {
   const b = buildBundle({
     ...base,
-    edits: { s2: { target: 'c2', topic: 'character' }, s3: { defenseType: 'apology' } },
+    edits: { s2: { target: 'c2', topic: 'character' } },
   });
   expect(b.labels.s2).toMatchObject({ function: 'attack', target: 'c2', topic: 'character' });
-  expect(b.labels.s3).toMatchObject({ defenseType: 'apology' });
   expect(b.labels.s1.target).toBe('none');
 });
 
@@ -122,7 +114,7 @@ test('nothing private or model-related is in the bundle: the exact list of keys'
     'version',
     'videoId',
   ]);
-  expect(Object.keys(b.labels.s1).sort()).toEqual(['defenseType', 'function', 'sure', 'target', 'topic']);
+  expect(Object.keys(b.labels.s1).sort()).toEqual(['function', 'sure', 'target', 'topic']);
   expect(Object.keys(b.labels.s1.sure!).sort()).toEqual(['function', 'topic']);
   expect(Object.keys(b.sentences[1]).sort()).toEqual(['end', 'id', 'speaker', 'start', 'text']);
   const text = JSON.stringify(b);
@@ -161,7 +153,6 @@ test('version 5 with links: the links of the units and the sections; no reaction
     function: 'acclaim',
     topic: 'policy',
     target: 'none',
-    defenseType: 'not_defense',
     sure: { function: { conf: 0.93 }, topic: { conf: 0.88 } },
   });
   expect(b.links).toEqual({

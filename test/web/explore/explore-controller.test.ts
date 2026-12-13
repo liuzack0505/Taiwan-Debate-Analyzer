@@ -63,7 +63,7 @@ const base: Record<string, string> = {
 const labels = new Map(
   Object.keys(base).map((id) => [
     id,
-    { topic: 'policy', target: id === 's1' || id === 's3' || id === 's5' ? 'c2' : 'none', defenseType: 'not_defense' },
+    { topic: 'policy', target: id === 's1' || id === 's3' || id === 's5' ? 'c2' : 'none' },
   ]),
 );
 const analysis = viewOf({

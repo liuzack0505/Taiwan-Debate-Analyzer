@@ -12,8 +12,6 @@ test('unitCard: the classification of the model with its confidences, and the va
     topicConfidence: 0.81,
     target: 'c2',
     targetConfidence: 0.7,
-    defenseType: 'none',
-    defenseConfidence: 0.9,
   };
   const labels = new Map([['u1', l]]);
   const none = new Map();
@@ -42,8 +40,6 @@ test('unitCard: a field that the recheck model changed shows the answer of Jev; 
     topicConfidence: 0.81,
     target: 'c2',
     targetConfidence: 0.7,
-    defenseType: 'none',
-    defenseConfidence: 0.9,
     recheck: { function: 'defense', topic: 'policy' },
   };
   const c = unitCard('u1', { labels: new Map([['u1', l]]), overrides: new Map(), edits: new Map() })!;

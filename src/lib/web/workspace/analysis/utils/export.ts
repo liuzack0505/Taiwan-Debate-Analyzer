@@ -15,7 +15,6 @@ export function exportRows(app: AppState) {
       confidence: l?.functionConfidence != null ? +l.functionConfidence.toFixed(3) : '',
       topic: l?.topic ?? '',
       target: l?.target ? (l.target.startsWith('c') ? app.who(l.target).label : l.target) : '',
-      defense_type: l?.defenseType ?? '',
       asks: app.results.exchanges.isQuestion(s.id) ? 'true' : '',
       points_at: app.results.exchanges.pointsAt(s.id).join(' '),
       points: (app.results.unitPoints.get(s.id) ?? []).map((p) => titleOf.get(p) ?? '').join('；'),

@@ -1,6 +1,6 @@
 import { attacksIn, type AnalysisView, type ViewLabel } from '#lib/web/shared/utils/analysis-view.ts';
 import { labeled, whoOf } from '#lib/web/util.ts';
-import { DEFENSE_LABELS, FUNCTION_LABELS, SECTION_LABELS, TOPIC_LABELS } from '#lib/definition/label.ts';
+import { FUNCTION_LABELS, SECTION_LABELS, TOPIC_LABELS } from '#lib/definition/label.ts';
 import { exchangeView, pointChains } from '#lib/rule/exchanges.ts';
 import type { Bundle, BundleSure } from '#lib/rule/publish.ts';
 import type { Candidate } from '#lib/definition/type/speaker.ts';
@@ -10,7 +10,6 @@ import type { Sentence, UnitLink } from '#lib/definition/type/unit.ts';
 const NAMES: Record<string, Record<string, string>> = {
   function: FUNCTION_LABELS,
   topic: TOPIC_LABELS,
-  defense: DEFENSE_LABELS,
   section: SECTION_LABELS,
 };
 
@@ -28,7 +27,7 @@ export function bundleView(b: Bundle): AnalysisView {
   }));
   // 資料包的類別已經是有效類別（使用者改過的優先），細節也是改過之後的
   const labels = new Map<string, ViewLabel>(
-    Object.entries(b.labels).map(([id, l]) => [id, { topic: l.topic, target: l.target, defenseType: l.defenseType }]),
+    Object.entries(b.labels).map(([id, l]) => [id, { topic: l.topic, target: l.target }]),
   );
   const exchanges = exchangeView(units, new Map<string, UnitLink>(Object.entries(b.links ?? {})));
   const summary: SummaryFile | null = b.summary

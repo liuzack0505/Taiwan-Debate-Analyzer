@@ -24,8 +24,6 @@ const label = (over: Partial<Label> = {}): Label => ({
   topicConfidence: 0.49,
   target: 'c1',
   targetConfidence: 0.85,
-  defenseType: 'counter_attack',
-  defenseConfidence: 0.93,
   ...over,
 });
 const cands = [
@@ -60,7 +58,6 @@ const items = (): RecheckItem[] => [
     state: { sentence: 'y' },
     questions: {
       target: buildClassifyQuestions('c1', cands).target,
-      defense_type: buildClassifyQuestions('c1', cands).defense_type,
     },
   },
 ];
@@ -81,7 +78,7 @@ test('the check: values must be choices of their question; every item once; pass
     {
       items: [
         { id: 's1', answers: { function: 'defense', topic: 'policy' } },
-        { id: 's2', answers: { target: 'c2', defense_type: 'denial' } },
+        { id: 's2', answers: { target: 'c2' } },
       ],
     },
     items(),
@@ -113,13 +110,13 @@ test('a bad answer is asked once more with the problems; passing fields of both 
         ? {
             items: [
               { id: 's1', answers: { function: 'maybe', topic: 'policy' } },
-              { id: 's2', answers: { target: 'c2', defense_type: 'denial' } },
+              { id: 's2', answers: { target: 'c2' } },
             ],
           }
         : {
             items: [
               { id: 's1', answers: { function: 'maybe', topic: 'policy' } },
-              { id: 's2', answers: { target: 'c2', defense_type: 'denial' } },
+              { id: 's2', answers: { target: 'c2' } },
             ],
           };
     return { content: JSON.stringify(content), usage: { cost: 0.01 } };

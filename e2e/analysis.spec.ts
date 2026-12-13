@@ -134,7 +134,7 @@ test('the sentence list shows and edits the details; the attack matrix follows a
   await page.click('[data-filter-fn="all"]'); // 篩選是「攻擊」：改了類別這一列就不在裡面了，先看全部
   const same = page.locator(`#sentence-list tbody tr[data-sentence="${id}"]`);
   await same.locator('select.fn-select').selectOption('defense');
-  await expect(same.locator('select[data-detail]')).toHaveAttribute('data-detail', 'defenseType');
+  await expect(same.locator('select[data-detail]')).toHaveCount(0);
 });
 
 test('CSV and JSON exports download', async ({ page }) => {

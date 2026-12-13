@@ -45,8 +45,6 @@ const label = (id: string, fn: string, topic: string): Label => ({
   topicConfidence: 0.9,
   target: 'none',
   targetConfidence: 0.9,
-  defenseType: 'not_defense',
-  defenseConfidence: 0.9,
 });
 const labelsFor = (): [string, Label][] =>
   built.items.map((it) => [it.id, label(it.id, it.speakerId === 'c2' ? 'attack' : 'acclaim', 'policy')]);

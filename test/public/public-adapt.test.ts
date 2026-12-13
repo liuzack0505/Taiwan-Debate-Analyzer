@@ -91,7 +91,7 @@ test('the summary has the shape of the shared component; a bundle without a summ
 
 test('the labels have only the topic, the target and the defense type; the category comes from eff and nothing is faked', () => {
   for (const [id, l] of view.labels) {
-    expect(Object.keys(l).sort()).toEqual(['defenseType', 'target', 'topic']);
+    expect(Object.keys(l).sort()).toEqual(['target', 'topic']);
     expect(view.eff(id)).toBe(b.labels[id].function);
   }
   expect(view.eff('s0')).toBeUndefined();

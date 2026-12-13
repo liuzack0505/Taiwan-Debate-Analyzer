@@ -10,8 +10,7 @@ Jev is not an LLM. It never writes text. It returns typed answers with calibrate
   Refer to state fields with backticks, e.g. `` `sentence` ``.
 - All questions in one request are answered in parallel against the same state. Ask everything
   you might need in one call ("speculative fan-out") rather than chaining calls.
-- Jev reads instructions literally. Every `choice` needs an exit option (`other`, `none`,
-  `not_defense`). Describe situations in criteria, not degrees.
+- Jev reads instructions literally. Every `choice` needs an exit option (`other`, `none`). Describe situations in criteria, not degrees.
 - Limits: about 32k tokens for state + one question, 64k for the whole request; up to 255 choice
   options. That is why each sentence is sent with only `CONTEXT_BEFORE` preceding and `CONTEXT_AFTER` following sentences. The exchanges (who asks, who responds, who reacts) need the whole debate, so they go to an LLM (`exchange-pass.ts`), not to Jev.
 - Jev cannot count, do arithmetic or compare dates. Do that in code.

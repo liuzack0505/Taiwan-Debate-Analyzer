@@ -38,8 +38,6 @@ const labels = new Map<string, Label>(
         topicConfidence: 0.9,
         target: k % 4 === 1 ? 'c2' : 'none',
         targetConfidence: 0.9,
-        defenseType: k % 4 === 2 ? 'denial' : 'not_defense',
-        defenseConfidence: 0.9,
       },
     ]),
 );

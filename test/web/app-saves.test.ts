@@ -51,8 +51,6 @@ test('f: corrections waiting when the server resets the analysis are not sent', 
     topicConfidence: 1,
     target: 'none',
     targetConfidence: 1,
-    defenseType: 'not_defense',
-    defenseConfidence: 1,
   } as Label);
   app.results.setOverride('s1', 'attack');
   app.applyRun({ id: 'r1', stages: { analysis: { status: 'pending' } } });

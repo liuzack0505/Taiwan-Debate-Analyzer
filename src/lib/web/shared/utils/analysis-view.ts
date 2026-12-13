@@ -6,7 +6,7 @@ import type { Label, Sentence } from '#lib/definition/type/unit.ts';
 import type { Who } from '../../util.ts';
 
 /** 類別只從 eff 讀 */
-export type ViewLabel = Pick<Label, 'topic' | 'target' | 'defenseType'>;
+export type ViewLabel = Pick<Label, 'topic' | 'target'>;
 
 export interface CardField {
   value: string;

@@ -52,8 +52,6 @@ const label = (id: string, fn: string, target = 'none'): Label => ({
   topicConfidence: 0.7,
   target,
   targetConfidence: 0.8,
-  defenseType: fn === 'defense' ? 'denial' : 'not_defense',
-  defenseConfidence: 0.8,
 });
 const skipped: Segment = {
   state: 0,
@@ -105,7 +103,7 @@ const saved = savedRunOf({
       sp.startsWith('c') ? [[`s${i}`, label(`s${i}`, fn, t)] as [string, Label]] : [],
     ),
     overrides: [['s8', 'acclaim']],
-    edits: { s9: { topic: 'character' }, s10: { defenseType: 'shift_blame' } },
+    edits: { s9: { topic: 'character' } },
     links,
     points: [
       { id: 'p1', title: '開場的問題', units: ['s1', 's2'] },
@@ -140,8 +138,7 @@ test('the app and the public site give the same units, categories and labels', a
   const { live, pub } = await views();
   const unit = (v: AnalysisView) => v.units.map((s) => [s.id, s.speaker, s.text, s.start, s.end]);
   expect(unit(pub)).toEqual(unit(live));
-  const pick = (l?: { topic: string; target: string; defenseType: string }) =>
-    l ? { topic: l.topic, target: l.target, defenseType: l.defenseType } : undefined;
+  const pick = (l?: { topic: string; target: string }) => (l ? { topic: l.topic, target: l.target } : undefined);
   for (const s of live.units) {
     expect(pub.eff(s.id), s.id).toBe(live.eff(s.id));
     expect(pick(pub.labels.get(s.id)), s.id).toEqual(pick(live.labels.get(s.id)));
