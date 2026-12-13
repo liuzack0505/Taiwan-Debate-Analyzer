@@ -20,7 +20,7 @@ import type { Run } from '#lib/definition/type/run.ts';
 import type { Candidate } from '#lib/definition/type/speaker.ts';
 import type { Label, Point, Sentence, UnitLink } from '#lib/definition/type/unit.ts';
 import { exchangeView, type Section } from '#lib/rule/exchanges.ts';
-import { classify, jevModel, type ClassifyItem } from './jev.ts';
+import { canClassify, classify, jevModel, mockLabels, type ClassifyItem } from './jev.ts';
 import { pool } from '../pool.ts';
 import { settingNum } from '../settings.ts';
 import { mockLinks } from './mock.ts';
@@ -106,6 +106,7 @@ interface JobInput {
   source: BuildInput;
   done?: { links?: [string, UnitLink][]; points?: Point[]; modelCost?: number; exchangeFailed?: FailedTurn[] };
   savedMeta?: { mode?: string; model?: string };
+  mock?: boolean;
 }
 
 async function runJob({
@@ -119,6 +120,7 @@ async function runJob({
   source,
   done,
   savedMeta,
+  mock,
 }: JobInput): Promise<void> {
   const { signal } = job;
   const { cands, sents, items, fingerprint, cues } = buildItems({
@@ -129,7 +131,7 @@ async function runJob({
     contextAfter: cfg.contextAfter,
   });
   const BATCH = cfg.batch;
-  const jev = { signal, model: cfg.jevModel, concurrency: cfg.concurrency };
+  const jev = { signal, model: cfg.jevModel, concurrency: cfg.concurrency, mock };
   const candPayload = cands.map(({ id, number, name: n, label }) => ({ id, number, name: n, label }));
   const meta: AnalysisMeta = {
     mode: savedMeta?.mode ?? mode,
@@ -385,6 +387,13 @@ export async function startAnalysis(runId: string, { mode = 'restart' }: { mode?
     if (e instanceof UnitsNotDone && e.markPending) await runs.setStage(runId, 'units', { status: 'pending' });
     throw e;
   }
+  const sample = got.run.source.kind === 'sample';
+  if (plan.labels.size < plan.expected && !canClassify(sample))
+    throw new runs.RunError('沒有設定 TYPESAFE_API_KEY：請在設定頁或 .env 設定後再按一次', 409);
+  plan.mock = mockLabels(sample);
+  const before = plan.savedMeta?.mode;
+  if (mode === 'continue' && plan.labels.size && plan.labels.size < plan.expected && (before === 'mock') !== plan.mock)
+    throw new runs.RunError('已經分好的類別和現在會用的分類方式不一樣（模擬的和 Jev 不能混在一起），請重新分析', 409);
   return startJob(runId, 'analysis', {
     prepare: async (job) => {
       if (mode === 'restart') {

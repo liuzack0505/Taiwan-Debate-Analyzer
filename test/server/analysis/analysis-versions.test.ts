@@ -62,8 +62,8 @@ const candidates = sample.candidates.map(
 const transcript = { cues: sample.cues };
 const speakers = speakersFile({ candidates, speakers: truth });
 
-async function readyRun(tr = transcript) {
-  const { id } = await runs.createRun({ source: { kind: 'sample' } });
+async function readyRun(tr = transcript, kind: 'sample' | 'paste' = 'sample') {
+  const { id } = await runs.createRun({ source: { kind } });
   await runs.completeStage(id, 'transcript', tr);
   await runs.completeStage(id, 'speakers', speakers, { candidates });
   await splitUnits(id); // 分析要先切好單位
@@ -358,4 +358,46 @@ test('the exchange pass: the first turn goes alone, then the others; the cost is
     delete process.env.OPENROUTER_API_KEY;
     delete process.env.EXCHANGE_CONCURRENCY;
   }
+});
+
+test('without the Jev key: a video analysis does not start, redoing only the exchange needs no key, and the sample gets mock labels', async () => {
+  const id = await readyRun(transcript, 'paste');
+  const labelled = await readyRun(transcript, 'paste');
+  await startAnalysis(labelled);
+  assert.equal((await waitFor(labelled, status('done'), 'done')).analysis.meta.mode, 'jev');
+  const sampleId = await readyRun();
+  delete process.env.TYPESAFE_API_KEY;
+  try {
+    await assert.rejects(startAnalysis(id), /TYPESAFE_API_KEY/);
+    assert.equal(full(await runs.getRun(id)).run.stages.analysis.status, 'pending');
+    await startAnalysis(labelled, { mode: 'exchanges' });
+    await waitFor(labelled, status('done'), 'done again');
+    await startAnalysis(sampleId);
+    const g = await waitFor(sampleId, status('done'), 'sample done');
+    assert.equal(g.analysis.meta.mode, 'mock');
+    assert.ok(g.analysis.labels.length > 0);
+  } finally {
+    process.env.TYPESAFE_API_KEY = 'test';
+  }
+});
+
+test('continue is refused when the saved labels and the rest would come from different classifiers', async () => {
+  const id = await readyRun();
+  await startAnalysis(id);
+  await waitFor(
+    id,
+    (g) => g.run.stages.analysis.progress?.phase === 'classify' && g.run.stages.analysis.progress!.done! > 0,
+    'first batch',
+  );
+  cancelAnalysis(id);
+  const mid = await waitFor(id, status('failed'), 'cancelled');
+  assert.equal(mid.analysis.meta.mode, 'jev');
+  delete process.env.TYPESAFE_API_KEY;
+  try {
+    await assert.rejects(startAnalysis(id, { mode: 'continue' }), /請重新分析/);
+  } finally {
+    process.env.TYPESAFE_API_KEY = 'test';
+  }
+  await startAnalysis(id, { mode: 'continue' });
+  assert.equal((await waitFor(id, status('done'), 'done')).analysis.meta.mode, 'jev');
 });

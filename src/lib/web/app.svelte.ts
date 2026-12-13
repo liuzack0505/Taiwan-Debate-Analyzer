@@ -30,6 +30,7 @@ const EMPTY_PLAN: UnitPlan = {
 import { policyInputs, staleCandidates } from '#lib/rule/policy.ts';
 import {
   analyzeInfo,
+  classifierOf,
   redoExchangesInfo,
   speakersInfo,
   splitStatus,
@@ -478,6 +479,7 @@ export class AppState {
     return units.filter((s) => ids.has(s.speaker)).length;
   }
 
+  classifier = $derived(classifierOf(this.config, this.currentRun?.source?.kind === 'sample'));
   analyzeInfo = $derived(
     analyzeInfo({
       split: this.assignment.split.state,
@@ -486,6 +488,7 @@ export class AppState {
       contextBefore: this.config?.contextBefore ?? 4,
       exchangeModel: this.config?.exchanges?.model,
       who: this.who,
+      classifier: this.classifier,
     }),
   );
   redoExchangesInfo = $derived(redoExchangesInfo(this.results.sentences, this.config?.exchanges?.model));

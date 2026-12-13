@@ -9,7 +9,7 @@ import {
   modelsOn,
   setModelAdapter,
 } from '#lib/server/model-call.ts';
-import { isMock } from '#lib/server/analysis/jev.ts';
+import { canClassify, isMock } from '#lib/server/analysis/jev.ts';
 import { fakeModel, textOf } from '../helpers/model.ts';
 
 const env = { ...process.env };
@@ -101,21 +101,33 @@ test('the OpenRouter adapter always asks for the cost', async () => {
   restore = setModelAdapter(async () => ({ content: '{"ok":true}', usage: {} }));
 });
 
-test('which settings turn the requests on: MOCK=1 turns everything off, the Jev key only the classification', () => {
-  const cases: [mock: boolean, openrouter: boolean, jev: boolean, modelsOn: boolean, isMock: boolean][] = [
-    [false, true, true, true, false],
-    [false, true, false, true, true],
-    [false, false, true, false, false],
-    [false, false, false, false, true],
-    [true, true, true, false, true],
+test('which settings turn the requests on: MOCK=1 turns everything off; without the Jev key the classification cannot start', () => {
+  const cases: [
+    mock: boolean,
+    openrouter: boolean,
+    jev: boolean,
+    modelsOn: boolean,
+    isMock: boolean,
+    canClassify: boolean,
+  ][] = [
+    [false, true, true, true, false, true],
+    [false, true, false, true, false, false],
+    [false, false, true, false, false, true],
+    [false, false, false, false, false, false],
+    [true, true, true, false, true, true],
+    [true, false, false, false, true, true],
   ];
-  for (const [mock, or, jev, on, km] of cases) {
+  for (const [mock, or, jev, on, km, can] of cases) {
     if (mock) process.env.MOCK = '1';
     else delete process.env.MOCK;
     if (or) process.env.OPENROUTER_API_KEY = 'k';
     else delete process.env.OPENROUTER_API_KEY;
     if (jev) process.env.TYPESAFE_API_KEY = 'k';
     else delete process.env.TYPESAFE_API_KEY;
-    assert.deepEqual([mockMode(), modelsOn(), isMock()], [mock, on, km], JSON.stringify({ mock, or, jev }));
+    assert.deepEqual(
+      [mockMode(), modelsOn(), isMock(), canClassify(false)],
+      [mock, on, km, can],
+      JSON.stringify({ mock, or, jev }),
+    );
   }
 });

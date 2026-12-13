@@ -32,6 +32,13 @@ export function exchangeEstimateText(sents: readonly Sentence[], model: string |
   return formatEstimate(exchangeEstimate(chars, turns.length, model));
 }
 
+/** 這筆分析的逐句分類會用什麼：Jev、模擬的，或沒有金鑰所以不能做 */
+export type Classifier = 'jev' | 'mock' | 'none';
+export const classifierOf = (
+  config: { mode?: string; jevKey?: boolean } | null | undefined,
+  sample: boolean,
+): Classifier => (config?.mode === 'mock' ? 'mock' : config?.jevKey !== false ? 'jev' : sample ? 'mock' : 'none');
+
 export function analyzeInfo(p: {
   split: SplitState['state'];
   sents: readonly Sentence[];
@@ -39,6 +46,7 @@ export function analyzeInfo(p: {
   contextBefore: number;
   exchangeModel: string | null | undefined;
   who: (id: string) => Who;
+  classifier?: Classifier;
 }): { text: string; counts: string; estimate: string; items: number } {
   if (p.split !== 'ok') {
     const text = p.split === 'running' ? '講者切分完成後才能分析。' : '需要先成功切分講者才能分析。';
@@ -52,7 +60,13 @@ export function analyzeInfo(p: {
   const skipped = p.sents.filter((s) => s.speaker === 'trimmed').length;
   const counts = `候選人發言共 ${items.length} 句，主持人等其他 ${p.sents.length - items.length - skipped} 句不分析${skipped ? `，略過的內容 ${skipped} 句也不分析` : ''}。`;
   const est = exchangeEstimateText(p.sents, p.exchangeModel);
-  const estimate = formatEstimate(classifyEstimate(chars, items.length)) + (est ? `找交鋒${est}` : '');
+  const classify =
+    p.classifier === 'mock'
+      ? '的分類是模擬的（沒有用 Jev），不花費用。'
+      : p.classifier === 'none'
+        ? ''
+        : formatEstimate(classifyEstimate(chars, items.length));
+  const estimate = classify + (classify && est ? `找交鋒${est}` : '');
   return { text: counts + estimate, counts, estimate, items: items.length };
 }
 

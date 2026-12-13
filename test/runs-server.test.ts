@@ -40,7 +40,7 @@ let base: string;
 const start = (env: Record<string, string>) => startApp({ DATA_DIR: dataDir, ...env });
 let fakeUrl: string;
 const goodEnv = () => ({
-  TYPESAFE_API_KEY: '' /* 逐句分類用關鍵字（不送 Jev）；語言模型送到假的 OpenRouter */,
+  DEBATE_TEST_MOCK_CLASSIFY: '1' /* 逐句分類用模擬的（不送 Jev）；語言模型送到假的 OpenRouter */,
   OPENROUTER_API_KEY: 'test',
   OPENROUTER_ENDPOINT: fakeUrl,
   OPENROUTER_MODEL: 'fake/model',

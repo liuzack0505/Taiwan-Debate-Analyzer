@@ -69,7 +69,7 @@ beforeAll(async () => {
   const env: Record<string, string | undefined> = {
     ...process.env,
     DATA_DIR: dataDir,
-    TYPESAFE_API_KEY: '', // 逐句分類用關鍵字（不送 Jev）
+    DEBATE_TEST_MOCK_CLASSIFY: '1', // 逐句分類用模擬的（不送 Jev）
     OPENROUTER_ENDPOINT: audio.replace(/\/audio$/, '/chat'),
     ANALYSIS_BATCH: '5',
     ANALYSIS_BATCH_DELAY_MS: '700',

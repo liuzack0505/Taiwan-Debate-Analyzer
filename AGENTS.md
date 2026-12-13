@@ -48,7 +48,7 @@ pnpm run sample         # regenerate static/sample.json and scripts/sample-truth
 
 - **Imports.** Between areas of `src/lib` use `#lib/<area>/...` (the `package.json` subpath import; `$lib` does not work in Node scripts). Inside one area use relative paths. Server and shared modules import each other with relative `.ts` paths so `scripts/` can run them with Node's type stripping.
 - **Settings.** `pnpm start` and the dev server load `.env` from the working folder; environment values win. Every step reads its settings once when it starts and passes them down.
-- **Mock mode** (`MOCK=1`): no paid request at all (Jev, OpenRouter, speech recognition); every step uses its fallback. Use it to test UI changes. Its output is deliberately crude and says nothing about real accuracy. Without `TYPESAFE_API_KEY` only the classification falls back, to the keyword classifier.
+- **Mock mode** (`MOCK=1`): no paid request at all (Jev, OpenRouter, speech recognition); every step uses its fallback. Use it to test UI changes. Its output is deliberately crude and says nothing about real accuracy. Outside mock mode, the classification refuses to start without `TYPESAFE_API_KEY`, except for the sample, which then gets the mock classification.
 
 ## Hard rules
 

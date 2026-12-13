@@ -10,10 +10,11 @@ import { canExchange, exchangeModel } from '#lib/server/analysis/exchange-pass.t
 export const GET: RequestHandler = () =>
   json({
     mode: isMock() ? 'mock' : 'jev',
+    jevKey: Boolean(process.env.TYPESAFE_API_KEY),
     speakers: { available: modelsOn(), model: modelsOn() ? modelName() : null },
     units: { model: canSplit() ? splitModel() : null },
     exchanges: { model: canExchange() ? exchangeModel() : null },
-    model: isMock() ? null : jevModel(),
+    model: isMock() || !process.env.TYPESAFE_API_KEY ? null : jevModel(),
     lowConfidence: settingNum('LOW_CONFIDENCE') / 100,
     contextBefore: settingNum('CONTEXT_BEFORE'),
     minUnitChars: settingNum('MIN_UNIT_CHARS'),

@@ -28,6 +28,8 @@ To run an analysis, you must also put the API keys in `.env`:
 
 You can also fill them in on the settings page of the site.
 
+Without keys you can still load the sample (範例資料) on the home page: its classification is a stand-in, only good for seeing the pages.
+
 ## Public website
 
 When an analysis is done, the publish button copies it to the `examples/` folder (set `EXAMPLES_DIR` to use a different place). Only the analysis results are public: the reference transcript, the video description and the confidence numbers are not included.

@@ -15,6 +15,8 @@
   let interrupted = $derived(st?.status === 'failed' && app.results.partial && app.results.labels.size > 0);
   let done = $derived(st?.status === 'done' && app.results.labels.size > 0 && !app.results.partial);
   let canStart = $derived(Boolean(app.analyzeInfo.items) && app.assignment.split.state === 'ok' && app.unitsDone);
+  let noKey = $derived(app.classifier === 'none');
+  let canClassify = $derived(canStart && !(noKey && !(interrupted && app.results.labelsComplete)));
 </script>
 
 <section class="step flush" id="step-analyze">
@@ -22,6 +24,7 @@
     {#snippet info()}
       <p id="analyze-info">{app.analyzeInfo.counts}{#if app.analyzeInfo.estimate}{done ? '重新分析' : '開始分析'}{app.analyzeInfo.estimate}{/if}</p>
       {#if app.canRedoExchanges && app.redoExchangesInfo}<p id="redo-exchanges-info">{app.redoExchangesInfo}</p>{/if}
+      {#if app.results.meta?.mode === 'mock' && app.results.labels.size}<p class="muted" id="mock-labels">這份結果的類別是模擬的（沒有用 Jev 分類），只用來看畫面，不代表真正的分類。</p>{/if}
       {#if failedTurns.length && !job.running}
         <p class="muted" id="exchange-failed">有 {failedTurns.length} 輪的交鋒沒有找完整（{failedTurns.map((f) => `第 ${f.turn} 輪，${nameOf(f.speaker)}，${f.units.length} 個單位`).join('；')}）：模型的回答沒有通過檢查，這些單位不在任何交鋒裡。可以按「只重做交鋒分析」再試一次。</p>
       {/if}
@@ -40,10 +43,10 @@
         {#if done}
           <button class="btn primary next" id="to-summary" type="button" onclick={() => app.setStep('summary')}>下一步</button>
         {:else}
-          <button class="btn primary" id="analyze" type="button" disabled={!canStart} onclick={() => job.start({ mode: interrupted ? 'continue' : 'restart' })}>開始分析</button>
+          <button class="btn primary" id="analyze" type="button" disabled={!canClassify} onclick={() => job.start({ mode: interrupted ? 'continue' : 'restart' })}>開始分析</button>
         {/if}
         {#if done || interrupted}
-          <button class="btn" id="redo-analysis" type="button" disabled={!canStart} onclick={() => app.askRedo('analysis')}>重新分析</button>
+          <button class="btn" id="redo-analysis" type="button" disabled={!canStart || noKey} onclick={() => app.askRedo('analysis')}>重新分析</button>
         {/if}
         {#if app.canRedoExchanges}
           <button class="btn" id="redo-exchanges" type="button" disabled={!canStart} onclick={() => job.start({ mode: 'exchanges' })}>只重做交鋒分析</button>
@@ -56,6 +59,7 @@
       {/if}
     {/snippet}
     {#snippet notes()}
+      {#if noKey && !job.running}<p class="muted" id="analyze-needs-key">還沒有設定 Jev 金鑰（TYPESAFE_API_KEY），不能做逐句分類。請到「設定」頁填入金鑰。</p>{/if}
       {#if !app.unitsDone && !job.running}<p class="muted" id="analyze-needs-units">要先完成「切分單位」。<button class="btn small" type="button" id="go-units" onclick={() => app.setStep('units')}>前往切分單位</button></p>{/if}
       {#if app.publishAsk}
         <div class="confirm" id="publish-ask" role="alertdialog" aria-label="發佈到公開網站">

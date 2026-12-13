@@ -118,7 +118,7 @@
         ? `上次測試：${time(test.at)}，正常。`
         : `上次測試：${time(test.at)}，${test.state === 'invalid' ? '金鑰無效' : `連不上（${test.message ?? ''}）`}。`;
     if (saved[d.env]?.set) return `已存的金鑰最後 4 個字：…${saved[d.env].last4}。要換才需要填。`;
-    if (d.env === 'TYPESAFE_API_KEY') return '沒有金鑰時，逐句分類用模擬模式（假的結果）。';
+    if (d.env === 'TYPESAFE_API_KEY') return '沒有金鑰時，只有範例資料能做逐句分類（模擬的結果）。';
     return '填入金鑰後按「測試連線」，確認可以用再儲存。';
   }
   const toc = [

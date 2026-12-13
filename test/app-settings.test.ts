@@ -40,11 +40,9 @@ test('keys in .env after a build: not mock mode, and the speaker search is avail
   expect('maxLinkCandidates' in c).toBe(false);
 });
 
-test('no Jev key: mock mode, as before', async () => {
+test('no Jev key: not mock mode', async () => {
   const app = await appIn('OPENROUTER_API_KEY=test-or\n');
-  const c = await config(app);
-  expect(c.mode).toBe('mock');
-  expect(c.model).toBe(null);
+  expect((await config(app)).mode).toBe('jev');
 });
 
 test('a value in the environment wins over the same value in .env', async () => {
@@ -52,10 +50,10 @@ test('a value in the environment wins over the same value in .env', async () => 
   expect((await config(app)).model).toBe('jev-from-env');
 });
 
-test('no .env at all: mock mode and no speaker search', async () => {
+test('no .env at all: not mock mode, and no speaker search', async () => {
   const app = await appIn(null);
   const c = await config(app);
-  expect(c.mode).toBe('mock');
+  expect(c.mode).toBe('jev');
   expect(c.speakers.available).toBe(false);
   expect(c.exchanges).toEqual({ model: null });
 });

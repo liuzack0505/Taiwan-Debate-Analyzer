@@ -53,7 +53,7 @@ before(async () => {
   const url = `http://127.0.0.1:${(fake.address() as AddressInfo).port}/v1/chat/completions`;
   app = await startApp({
     DATA_DIR: dataDir,
-    TYPESAFE_API_KEY: '' /* 逐句分類用關鍵字（不送 Jev）；語言模型送到假的 OpenRouter */,
+    DEBATE_TEST_MOCK_CLASSIFY: '1' /* 逐句分類用模擬的（不送 Jev）；語言模型送到假的 OpenRouter */,
     ANALYSIS_BATCH: '50',
     OPENROUTER_API_KEY: 'test',
     OPENROUTER_ENDPOINT: url,

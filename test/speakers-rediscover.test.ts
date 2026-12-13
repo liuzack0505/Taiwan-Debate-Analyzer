@@ -44,7 +44,7 @@ let noKey: string;
 const start = async (env: Record<string, string>) => {
   const a = await startApp({
     DATA_DIR: dataDir,
-    TYPESAFE_API_KEY: '' /* 逐句分類用關鍵字（不送 Jev）；語言模型送到假的 OpenRouter */,
+    DEBATE_TEST_MOCK_CLASSIFY: '1' /* 逐句分類用模擬的（不送 Jev）；語言模型送到假的 OpenRouter */,
     ...env,
   });
   apps.push(a);

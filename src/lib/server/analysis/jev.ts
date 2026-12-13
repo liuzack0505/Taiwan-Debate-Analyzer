@@ -12,6 +12,7 @@ export interface JevOpts {
   signal?: AbortSignal;
   model?: string;
   concurrency?: number;
+  mock?: boolean;
 }
 export const jevModel = (): string => settingText('JEV_MODEL');
 const opts = (o: JevOpts) => ({
@@ -20,9 +21,13 @@ const opts = (o: JevOpts) => ({
   concurrency: o.concurrency ?? settingNum('JEV_CONCURRENCY'),
 });
 
+// DEBATE_TEST_MOCK_CLASSIFY=1 只給測試用：分類用模擬的，其他步驟照樣問假的模型
 export function isMock(): boolean {
-  return mockMode() || !process.env.TYPESAFE_API_KEY;
+  return mockMode() || process.env.DEBATE_TEST_MOCK_CLASSIFY === '1';
 }
+// 範例資料沒有 Jev 金鑰也能試：分類用模擬的
+export const mockLabels = (sample: boolean): boolean => isMock() || (sample && !process.env.TYPESAFE_API_KEY);
+export const canClassify = (sample: boolean): boolean => mockLabels(sample) || !!process.env.TYPESAFE_API_KEY;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -87,7 +92,8 @@ export async function classify(
   o: JevOpts = {},
 ): Promise<ClassifyResult> {
   const { signal, model: jm, concurrency } = opts(o);
-  if (isMock()) return { mode: 'mock', model: 'mock', results: items.map((it) => mockClassify(it, candidates)) };
+  if (o.mock || isMock())
+    return { mode: 'mock', model: 'mock', results: items.map((it) => mockClassify(it, candidates)) };
 
   let usage = 0;
   let model = jm;

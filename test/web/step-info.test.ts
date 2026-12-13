@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import {
   analyzeInfo,
+  classifierOf,
   exchangeEstimateText,
   redoExchangesInfo,
   speakersInfo,
@@ -94,4 +95,19 @@ test('speakersInfo and summaryInfo give the counts the cards show', () => {
     model: null,
   });
   expect(info.counts).toBe('1 位候選人共 1 句政見句子。');
+});
+
+test('the classifier of an analysis: mock mode or a sample without the Jev key is mock, no key is none', () => {
+  expect(classifierOf(null, false)).toBe('jev');
+  expect(classifierOf({ mode: 'mock', jevKey: true }, false)).toBe('mock');
+  expect(classifierOf({ mode: 'jev', jevKey: false }, true)).toBe('mock');
+  expect(classifierOf({ mode: 'jev', jevKey: true }, true)).toBe('jev');
+  expect(classifierOf({ mode: 'jev', jevKey: false }, false)).toBe('none');
+});
+
+test('analyzeInfo gives no Jev estimate for a mock classification, and no estimate without a classifier', () => {
+  const p = { split: 'ok' as const, sents, candIds: new Set(['c1']), contextBefore: 4, exchangeModel: null, who };
+  expect(analyzeInfo(p).estimate).toContain('粗估');
+  expect(analyzeInfo({ ...p, classifier: 'mock' }).estimate).toBe('的分類是模擬的（沒有用 Jev），不花費用。');
+  expect(analyzeInfo({ ...p, classifier: 'none' }).estimate).toBe('');
 });
