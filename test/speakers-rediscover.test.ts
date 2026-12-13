@@ -1,28 +1,40 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { basicAnswer } from './helpers/model-answers.ts';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { afterAll as after, beforeAll as before, test } from 'vitest';
 import { startApp, type RunningApp } from './helpers/app.ts';
-import { marksFromSpeakers } from '../src/lib/server/speakers.ts';
+import { marksFromSpeakers } from '#lib/server/speakers/speaker-marks.ts';
 import { splitUnitsOver } from './helpers/units.ts';
 
-const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.meta.url), 'utf8')) as { cues: { text: string; start: number }[]; candidates: { name: string; number?: number | null }[] };
+const sample = JSON.parse(readFileSync(new URL('../static/sample.json', import.meta.url), 'utf8')) as {
+  cues: { text: string; start: number }[];
+  candidates: { name: string; number?: number | null }[];
+};
 const truth: string[] = JSON.parse(readFileSync(new URL('../scripts/sample-truth.json', import.meta.url), 'utf8'));
 const dataDir = path.join(mkdtempSync(path.join(tmpdir(), 'debate-rediscover-')), 'data');
 const cues = sample.cues.map(({ text, start }) => ({ text, start }));
-const cs = sample.candidates.map((c, i) => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name })); // c1..c3，順序同 truth
+const cs = sample.candidates.map((c, i) => ({ id: `c${i + 1}`, number: c.number ?? null, name: c.name }));
 
-// 假的 OpenRouter：找候選人時回範例的三位；mode 'garbage' 時回不能用的內容
 let mode = 'good';
 const fake = createServer((req, res) => {
-  req.on('data', () => {});
+  let body = '';
+  req.on('data', (d) => (body += d));
   req.on('end', () => {
     res.setHeader('content-type', 'application/json');
-    const content = mode === 'garbage' ? 'sorry, no json' : JSON.stringify({ candidates: sample.candidates.map((c) => ({ name: c.name, number: c.number })), moderator: null });
-    res.end(JSON.stringify({ choices: [{ message: { content } }] }));
+    const basic = basicAnswer(JSON.parse(body || '{}').messages ?? []);
+    if (basic) return res.end(JSON.stringify({ choices: [{ message: { content: basic } }] }));
+    const content =
+      mode === 'garbage'
+        ? 'sorry, no json'
+        : JSON.stringify({
+            candidates: sample.candidates.map((c) => ({ name: c.name, number: c.number })),
+            moderator: null,
+          });
+    res.end(JSON.stringify({ choices: [{ message: { content } }], usage: { cost: 0.001 } }));
   });
 });
 
@@ -30,7 +42,11 @@ const apps: RunningApp[] = [];
 let withKey: string;
 let noKey: string;
 const start = async (env: Record<string, string>) => {
-  const a = await startApp({ DATA_DIR: dataDir, MOCK: '1', ...env });
+  const a = await startApp({
+    DATA_DIR: dataDir,
+    DEBATE_TEST_MOCK_CLASSIFY: '1' /* 逐句分類用模擬的（不送 Jev）；語言模型送到假的 OpenRouter */,
+    ...env,
+  });
   apps.push(a);
   return a.url;
 };
@@ -46,8 +62,17 @@ after(async () => {
 });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const api = async (base: string, method: string, url: string, body?: unknown): Promise<{ status: number; body: any }> => {
-  const res = await fetch(`${base}${url}`, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+const api = async (
+  base: string,
+  method: string,
+  url: string,
+  body?: unknown,
+): Promise<{ status: number; body: any }> => {
+  const res = await fetch(`${base}${url}`, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
   return { status: res.status, body: await res.json() };
 };
 const file = (id: string, name: string) => path.join(dataDir, 'runs', id, name);
@@ -61,11 +86,14 @@ const waitStage = async (id: string, stage: string, status: string) => {
   throw new Error(`${stage} 沒有變成 ${status}`);
 };
 
-// 在沒有金鑰的伺服器上建一筆：逐字稿存好、講者步驟完成但沒有任何候選人（金鑰是後來才設定的情況）
 async function runWithoutKey() {
   const id = (await api(noKey, 'POST', '/api/runs', { source: { kind: 'paste' } })).body.run.id;
   assert.equal((await api(noKey, 'PUT', `/api/runs/${id}/transcript`, { cues })).status, 200);
-  const r = await fetch(`${noKey}/api/speakers`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ runId: id, cues }) });
+  const r = await fetch(`${noKey}/api/speakers`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ runId: id, cues }),
+  });
   assert.equal(r.status, 200);
   assert.deepEqual(readJson(id, 'speakers.json').candidates, []);
   return id;
@@ -77,21 +105,51 @@ test('a run loaded without a key gets its candidates after a rerun with the key'
   const id = await runWithoutKey();
   const r = await rediscover(withKey, id);
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.speakers.candidates.map((c: { name: string }) => c.name), cs.map((c) => c.name));
+  assert.deepEqual(
+    r.body.speakers.candidates.map((c: { name: string }) => c.name),
+    cs.map((c) => c.name),
+  );
   assert.equal(r.body.addedCandidates, 3);
-  assert.deepEqual(readJson(id, 'speakers.json').candidates.map((c: { id: string }) => c.id), ['c1', 'c2', 'c3']);
+  assert.deepEqual(
+    readJson(id, 'speakers.json').candidates.map((c: { id: string }) => c.id),
+    ['c1', 'c2', 'c3'],
+  );
+  const before = readJson(id, 'speakers.json').modelCost;
+  assert.ok(Math.abs(before - 0.001) < 1e-9, String(before));
+  await rediscover(withKey, id);
+  assert.ok(Math.abs(readJson(id, 'speakers.json').modelCost - 0.002) < 1e-9, 'a second rerun adds to the saved cost');
 });
 
 test('the rerun keeps the user candidates and marks and adds only new names', async () => {
   mode = 'good';
   const id = await runWithoutKey();
-  const mine = [{ id: 'c1', name: cs[0].name, number: null }, { id: 'c9', name: '手動加的', number: null }];
-  assert.equal((await api(withKey, 'PUT', `/api/runs/${id}/speakers`, { candidates: mine, marks: [{ cue: 3, speaker: 'c9' }] })).status, 200);
+  const mine = [
+    { id: 'c1', name: cs[0].name, number: null },
+    { id: 'c9', name: '手動加的', number: null },
+  ];
+  assert.equal(
+    (await api(withKey, 'PUT', `/api/runs/${id}/speakers`, { candidates: mine, marks: [{ cue: 3, speaker: 'c9' }] }))
+      .status,
+    200,
+  );
   const r = await rediscover(withKey, id);
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.speakers.candidates.map((c: { id: string; name: string }) => [c.id, c.name]), [['c1', cs[0].name], ['c9', '手動加的'], ['c2', cs[1].name], ['c3', cs[2].name]]);
+  assert.deepEqual(
+    r.body.speakers.candidates.map((c: { id: string; name: string }) => [c.id, c.name]),
+    [
+      ['c1', cs[0].name],
+      ['c9', '手動加的'],
+      ['c2', cs[1].name],
+      ['c3', cs[2].name],
+    ],
+  );
   assert.equal(r.body.addedCandidates, 2);
-  assert.ok(r.body.speakers.marks.some((m: { cue: number; speaker: string; suggested?: boolean }) => m.cue === 3 && m.speaker === 'c9' && !m.suggested), 'the user mark is still there');
+  assert.ok(
+    r.body.speakers.marks.some(
+      (m: { cue: number; speaker: string; suggested?: boolean }) => m.cue === 3 && m.speaker === 'c9' && !m.suggested,
+    ),
+    'the user mark is still there',
+  );
 });
 
 test('no key: 409 with how to fix it, and the run is not touched', async () => {
@@ -123,16 +181,18 @@ test('refused while an analysis is running, for the built-in sample, and for an 
   writeFileSync(file(id, 'run.json'), JSON.stringify(run));
   const r = await rediscover(withKey, id);
   assert.equal(r.status, 409);
-  assert.match(r.body.error, /分析進行中/);
+  assert.match(r.body.error, /「逐句分類」進行中/);
 
   const sid = (await api(withKey, 'POST', '/api/runs', { source: { kind: 'sample' } })).body.run.id;
   await api(withKey, 'PUT', `/api/runs/${sid}/transcript`, { cues });
-  assert.equal((await api(withKey, 'PUT', `/api/runs/${sid}/speakers`, { candidates: cs, speakers: truth })).status, 200);
+  assert.equal(
+    (await api(withKey, 'PUT', `/api/runs/${sid}/speakers`, { candidates: cs, speakers: truth })).status,
+    200,
+  );
   assert.equal((await rediscover(withKey, sid)).status, 403);
   assert.equal((await rediscover(withKey, '00000000-0000-4000-8000-000000000000')).status, 404);
 });
 
-// 有已完成的分析的一筆：marks 是範例的標準答案；only 指定只有哪幾位候選人（其餘的發言歸主持人）
 async function runWithAnalysis(only = cs) {
   const id = (await api(withKey, 'POST', '/api/runs', { source: { kind: 'paste' } })).body.run.id;
   await api(withKey, 'PUT', `/api/runs/${id}/transcript`, { cues });

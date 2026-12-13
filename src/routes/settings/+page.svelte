@@ -1,14 +1,14 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { app } from '#lib/client/app.svelte.ts';
-  import SettingsPage from '#lib/components/SettingsPage.svelte';
+  import { getApp } from '#lib/web/context.ts';
+  import SettingsPage from '#lib/web/setting/SettingsPage.svelte';
+  const app = getApp();
 
-  // 設定頁：不打開任何一筆分析
   $effect(() =>
     untrack(() => {
       app.closeRun();
       app.view = 'settings';
-    })
+    }),
   );
 </script>
 

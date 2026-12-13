@@ -8,18 +8,18 @@ import { ROOT, startApp } from './helpers/app.ts';
 
 const run = promisify(execFile);
 
-test('npm start without a build stops and says to run npm run build', async () => {
+test('pnpm start without a build stops and says to run pnpm run build', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'start-nobuild-'));
   mkdirSync(path.join(dir, 'scripts'));
   copyFileSync(path.join(ROOT, 'scripts', 'start.mjs'), path.join(dir, 'scripts', 'start.mjs'));
   try {
     const err = await run(process.execPath, [path.join(dir, 'scripts', 'start.mjs')], { cwd: dir }).then(
       () => null,
-      (e) => e
+      (e) => e,
     );
     expect(err).not.toBeNull();
     expect(err.code).toBe(1);
-    expect(err.stderr).toContain('npm run build');
+    expect(err.stderr).toContain('pnpm run build');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -30,7 +30,7 @@ afterAll(async () => {
   for (const a of apps) await a.stop();
 });
 
-test('after a build, npm start serves the page and static files on PORT', async () => {
+test('after a build, pnpm start serves the page and static files on PORT', async () => {
   const app = await startApp();
   apps.push(app);
   const page = await fetch(app.url + '/');

@@ -1,0 +1,273 @@
+// 提示詞只講原則，不放任何一場辯論的例子：它要能用在任何形式的辯論。好不好由使用者看圖決定
+import '../env.ts';
+import { ROLE_NAME } from '#lib/rule/candidates.ts';
+import { sectionAt, type Section, type SectionKind } from '#lib/rule/exchanges.ts';
+import { exchangeTurns } from '#lib/rule/turns.ts';
+import type { ReplyLink, Sentence, UnitLink } from '#lib/definition/type/unit.ts';
+import { askChecked, modelsOn, type ChatInput } from '../model-call.ts';
+import { settingNum, settingText } from '../settings.ts';
+
+export const exchangeModel = (): string => settingText('EXCHANGE_MODEL');
+export const exchangeConcurrency = (): number => settingNum('EXCHANGE_CONCURRENCY');
+// DEBATE_TEST_MOCK_REPLIES=1 只給網頁測試用：其他步驟照樣問假的模型，回應的連線用模擬的（依輪次和類別），測試的資料才固定
+export const canExchange = (): boolean => modelsOn() && process.env.DEBATE_TEST_MOCK_REPLIES !== '1';
+
+export const EXCHANGE_REQUEST = { temperature: null, extra: { max_tokens: 12000, usage: { include: true } } } as const;
+
+export const EXCHANGE_SYSTEM = `你是辯論分析師。你的工作是讓沒有看這場辯論的人看得出來：每一段話是對著哪一段話說的。
+
+使用者會先給整場辯論的逐字稿。逐字稿是一輪一輪的發言（開頭一行是【說話者】），每一輪下面每個單位一行。
+文字裡每一小段前面有它的編號，例如「⟨1012⟩…⟨1013⟩…」。之後都用小段的編號指一段話。
+接著會指定一輪發言。請對這一輪的每個單位回答三件事：
+
+1. "replies"：這個單位是對著先前別人說的哪些話說的。
+   「對著某段話說」是指：沒有那段話，就不會有這個單位。回答它、被問了卻改講別的、反駁、質疑、追問、接受，都算。
+   填那段話所在的小段的編號，愈準愈好：對方的一個單位裡有好幾個問題或好幾項指控時，指到這個單位真正在談的那一個或那幾個。
+   輪到他回答，但他說的話沒有對著任何一個問題時，把要他回答的每一個問題都列出來。
+   只是談到同一個議題不算。隔了很遠的話，只有他明白指回去（引用、「你剛剛說」、直接反駁）才算。
+   不是對著誰說的（自己的主張、政見、程序的話、客套話）：空陣列。
+   只是主持程序的話（把發言權交給下一位、報時間、宣布規則、道謝）不是在回應誰，也不是在問誰：replies 是空陣列，asks 是 false。
+
+2. "asks"：這個單位有沒有要在場的另一方回答一件事。
+   對方可以針對它給一個答案（事實、原因、做法、立場）就是 true，語氣帶著批評也一樣。
+   只是用問句來指控，沒有要等對方回答，是 false。
+
+3. "setup"：這個單位只是在為自己這一輪後面的一個問題或指控鋪陳時，填那個單位裡任何一小段的編號；否則填 null。
+
+單位不要切開，也不要合併。輸出的單位要和給的一模一樣（from 是給的單位開頭，to 是下一個單位開頭的前一段），依序、一個都不少。
+
+只輸出一個 JSON 物件，不要其他文字：
+{"units":[{"from":1012,"to":1020,"replies":[],"asks":false,"setup":1021},{"from":1021,"to":1032,"replies":[],"asks":true,"setup":null},{"from":1043,"to":1047,"replies":[1024,1029],"asks":false,"setup":null}]}`;
+
+export type ExchangeUnit = Pick<Sentence, 'id' | 'speaker' | 'text' | 'cue'>;
+
+const isCandidate = (id: string) => /^c\d+$/.test(id);
+const SECTION_NAME: Record<SectionKind, string> = { statement: '申論或結論', cross: '交叉詰問', question: '媒體提問' };
+
+export const roleName =
+  (candidates: { id: string; name?: string; label?: string }[]) =>
+  (speaker: string): string => {
+    if (ROLE_NAME[speaker]) return ROLE_NAME[speaker];
+    const c = candidates.find((x) => x.id === speaker);
+    return c?.name || c?.label || speaker;
+  };
+
+export interface TurnUnit {
+  id: string;
+  from: number;
+  to: number;
+}
+export interface ExchangeTurn {
+  speaker: string;
+  units: TurnUnit[];
+}
+export interface ExchangeIndex {
+  turns: ExchangeTurn[];
+  unitAt: Map<number, string>;
+  speakerOf: Map<string, string>;
+  cues: number;
+  spanAt: Map<number, [number, number]>;
+}
+
+const STRONG_END = /[。？！!?]["”’」』）)]*$/;
+
+function sentenceSpans(
+  text: string,
+  from: number,
+  to: number,
+  cueText: (cue: number) => string,
+  out: Map<number, [number, number]>,
+) {
+  const parts: { cue: number; a: number; b: number; end: boolean }[] = [];
+  let cursor = 0;
+  for (let c = from; c <= to; c++) {
+    const t = cueText(c).trim();
+    if (!t) continue;
+    const a = text.indexOf(t, cursor);
+    if (a < 0) continue;
+    parts.push({ cue: c, a, b: a + t.length, end: STRONG_END.test(t) });
+    cursor = a + t.length;
+  }
+  parts.forEach((p, k) => {
+    let i = k;
+    while (i > 0 && !parts[i - 1].end) i--;
+    let j = k;
+    while (j < parts.length - 1 && !parts[j].end) j++;
+    out.set(p.cue, [parts[i].a, parts[j].b]);
+  });
+}
+
+// units：全部的單位（略過的內容也在裡面，才算得出每個單位的 cue 範圍）
+export function exchangeIndex(units: ExchangeUnit[], cues: number, cueText?: (cue: number) => string): ExchangeIndex {
+  const unitAt = new Map<number, string>();
+  const speakerOf = new Map<string, string>();
+  const spanAt = new Map<number, [number, number]>();
+  const toOf = new Map<string, number>();
+  units.forEach((u, k) => {
+    if (u.speaker === 'trimmed') return;
+    const to = (units[k + 1]?.cue ?? cues) - 1;
+    toOf.set(u.id, to);
+    for (let c = u.cue; c <= to; c++) unitAt.set(c, u.id);
+    if (cueText) sentenceSpans(u.text, u.cue, to, cueText, spanAt);
+    speakerOf.set(u.id, u.speaker);
+  });
+  const turns: ExchangeTurn[] = exchangeTurns(units).map((t) => ({
+    speaker: t.speaker,
+    units: t.units.map((u) => ({ id: u.id, from: u.cue, to: toOf.get(u.id)! })),
+  }));
+  return { turns, unitAt, speakerOf, cues, spanAt };
+}
+
+export function exchangeTranscript(
+  index: ExchangeIndex,
+  cueText: (cue: number) => string,
+  nameOf: (speaker: string) => string,
+): string {
+  return index.turns
+    .map((t) => {
+      const lines = t.units.map((u) => {
+        let line = '';
+        for (let c = u.from; c <= u.to; c++) line += `⟨${c}⟩${cueText(c).trim()}`;
+        return line;
+      });
+      return `【${nameOf(t.speaker)}】\n${lines.join('\n')}`;
+    })
+    .join('\n\n');
+}
+
+export function buildExchangeMessages(transcript: string, turn: ExchangeTurn, name: string): ChatInput[] {
+  return [
+    { role: 'system', content: EXCHANGE_SYSTEM },
+    {
+      role: 'user',
+      content: [
+        { type: 'text', text: `整場辯論的逐字稿：\n\n${transcript}`, cache_control: { type: 'ephemeral' } },
+        {
+          type: 'text',
+          text: `請標註這一輪：【${name}】的發言，小段 ${turn.units[0].from} 到 ${turn.units.at(-1)!.to}；給的單位開頭是 ${turn.units.map((u) => u.from).join('、')}。`,
+        },
+      ],
+    },
+  ];
+}
+
+export interface TurnCheck {
+  links: [string, UnitLink][] | null;
+  errors: string[];
+  bad: Set<string>;
+}
+
+export function validateTurn(raw: unknown, turn: ExchangeTurn, index: ExchangeIndex): TurnCheck {
+  const list = (raw as { units?: unknown })?.units;
+  if (!Array.isArray(list) || !list.length) return { links: null, errors: ['沒有 units 陣列'], bad: new Set() };
+  const errors: string[] = [];
+  const bad = new Set<string>();
+  for (let n = 0; n < Math.max(list.length, turn.units.length); n++) {
+    const want = turn.units[n];
+    const got = list[n] as { from?: unknown; to?: unknown } | undefined;
+    if (!want) errors.push(`多了單位 ${JSON.stringify([got?.from, got?.to])}：這一輪只有 ${turn.units.length} 個單位`);
+    else if (!got) errors.push(`少了單位 ${want.from}–${want.to}`);
+    else if (Number(got.from) !== want.from || Number(got.to) !== want.to)
+      errors.push(
+        `第 ${n + 1} 個單位要是 ${want.from}–${want.to}（不能切開也不能合併），收到 ${JSON.stringify([got.from, got.to])}`,
+      );
+  }
+  if (errors.length) return { links: null, errors, bad };
+  const rows = list as { asks?: unknown; replies?: unknown; setup?: unknown }[];
+  const links: [string, UnitLink][] = turn.units.map((u, n) => {
+    const name = `${u.from}–${u.to}`;
+    const row = rows[n];
+    const link: UnitLink = {};
+    if (typeof row.asks !== 'boolean') errors.push(`${name} 要有 asks（true 或 false）`), bad.add(u.id);
+    else if (row.asks) link.asks = true;
+    if (!Array.isArray(row.replies)) errors.push(`${name} 要有 replies（小段編號的陣列，沒有就是 []）`), bad.add(u.id);
+    else {
+      const arr = (row.replies as unknown[]).map(Number);
+      const good = arr.filter(
+        (c) =>
+          Number.isInteger(c) &&
+          c >= 0 &&
+          c < u.from &&
+          index.unitAt.has(c) &&
+          index.speakerOf.get(index.unitAt.get(c)!) !== turn.speaker,
+      );
+      if (good.length < arr.length)
+        errors.push(
+          `${name} 的 replies 只能是這個單位之前、別人說的話的編號；不對的編號：${arr.filter((c) => !good.includes(c)).join('、')}`,
+        );
+      const by = new Map<string, ReplyLink>();
+      for (const c of good) {
+        const unit = index.unitAt.get(c)!;
+        const r = by.get(unit) ?? { unit, spans: [] };
+        const span = index.spanAt.get(c);
+        if (span && !r.spans.some((x) => x[0] === span[0] && x[1] === span[1])) r.spans.push(span);
+        by.set(unit, r);
+      }
+      for (const r of by.values()) r.spans.sort((a, b) => a[0] - b[0]);
+      if (by.size) link.replies = [...by.values()];
+    }
+    if (row.setup !== null && row.setup !== undefined) {
+      const of = Number(row.setup);
+      const own = turn.units.findIndex((x) => of >= x.from && of <= x.to);
+      if (own <= n) errors.push(`${name} 的 setup（${String(row.setup)}）要指自己這一輪裡後面的單位，或是 null`);
+      else link.setup = turn.units[own].id;
+    }
+    return [u.id, link];
+  });
+  return { links, errors, bad };
+}
+
+export interface TurnLinks {
+  links: [string, UnitLink][];
+  errors: string[];
+  bad: string[];
+  requests: number;
+  cost: number;
+}
+
+export async function exchangeTurn(
+  turn: ExchangeTurn,
+  transcript: string,
+  index: ExchangeIndex,
+  name: string,
+  { signal, model = exchangeModel(), retries = 1 }: { signal?: AbortSignal; model?: string; retries?: number } = {},
+): Promise<TurnLinks> {
+  const r = await askChecked<{ links: [string, UnitLink][]; bad: string[] }>({
+    messages: buildExchangeMessages(transcript, turn, name),
+    check: (json) => {
+      const c = validateTurn(json, turn, index);
+      return { value: c.links ? { links: c.links, bad: [...c.bad] } : null, errors: c.errors };
+    },
+    retries,
+    signal,
+    model,
+    request: EXCHANGE_REQUEST,
+  });
+  return {
+    links: r.value?.links ?? turn.units.map((u) => [u.id, {}]),
+    errors: r.errors,
+    bad: r.value?.bad ?? turn.units.map((u) => u.id),
+    requests: r.requests,
+    cost: r.cost,
+  };
+}
+
+export function unitTranscript(
+  units: ExchangeUnit[],
+  sections: Section[] | null | undefined,
+  nameOf: (speaker: string) => string,
+): string {
+  const out: string[] = [];
+  let sec: SectionKind | null = null;
+  let prev: string | null = null;
+  for (const u of units) {
+    if (u.speaker === 'trimmed') continue;
+    const k = sectionAt(sections, u.cue);
+    if (k !== sec) out.push('', `## 段落：${SECTION_NAME[k]}`), (sec = k), (prev = null);
+    if (u.speaker !== prev) out.push(''), (prev = u.speaker);
+    out.push(`${u.id}|${nameOf(u.speaker)}|${u.text.replace(/\n/g, ' ')}`);
+  }
+  return out.join('\n').trim();
+}
+
+export { isCandidate };

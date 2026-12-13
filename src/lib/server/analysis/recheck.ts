@@ -1,0 +1,163 @@
+import '../env.ts';
+import type { Label, RecheckField } from '#lib/definition/type/unit.ts';
+import { pool } from '../pool.ts';
+import type { Question } from './questions.ts';
+import { canExchange } from './exchange-pass.ts';
+import { askChecked, type ChatInput } from '../model-call.ts';
+import { DEFAULT_TEXT_MODEL, settingText } from '../settings.ts';
+
+export const DEFAULT_RECHECK_MODEL = DEFAULT_TEXT_MODEL;
+export const recheckModel = (): string => settingText('RECHECK_MODEL');
+export const canRecheck = canExchange;
+
+export const RECHECK_REQUEST = {
+  temperature: null,
+  extra: { max_tokens: 16000, reasoning: { max_tokens: 6000 }, usage: { include: true } },
+} as const;
+
+export const RECHECK_SYSTEM = `你要重新判斷一場臺灣選舉辯論裡，另一個分類模型（Jev）不太確定的答案。
+使用者會先給整場辯論的逐字稿，每行一個單位，格式是「編號|說話者|文字」。
+接著會給一批項目（JSON）。每個項目有：
+- id：項目的編號，是逐字稿裡那個單位的編號。
+- state：分類模型看到的欄位，文字裡用反引號指到的欄位名稱都在這裡。
+- questions：要回答的題目。每題有 instructions（問題）和 criteria（選項：鍵和說明）。
+
+請讀逐字稿裡項目前後的話，不要只看 state，對每個項目的每一題選一個選項。答案只能是那一題 criteria 的鍵，不要自己加選項。
+只輸出一個 JSON 物件，不要其他文字，例如：
+{"items":[{"id":"s115","answers":{"function":"attack","topic":"policy"}}]}
+每個項目都要出現一次，每一題都要有答案。`;
+
+export interface RecheckItem {
+  id: string;
+  state: Record<string, unknown>;
+  questions: Record<string, Question>;
+}
+export type RecheckAnswers = Map<string, Record<string, string>>;
+
+export function buildRecheckMessages(transcript: string, items: RecheckItem[]): ChatInput[] {
+  return [
+    { role: 'system', content: RECHECK_SYSTEM },
+    {
+      role: 'user',
+      content: [
+        { type: 'text', text: `整場辯論的逐字稿：\n\n${transcript}`, cache_control: { type: 'ephemeral' } },
+        { type: 'text', text: `請重新判斷這一批項目：\n${JSON.stringify(items)}` },
+      ],
+    },
+  ];
+}
+
+export function validateRecheck(raw: unknown, items: RecheckItem[]): { answers: RecheckAnswers; errors: string[] } {
+  const list = (raw as { items?: unknown })?.items;
+  if (!Array.isArray(list)) return { answers: new Map(), errors: ['沒有 items 陣列'] };
+  const errors: string[] = [];
+  const byId = new Map(items.map((it) => [it.id, it]));
+  const answers: RecheckAnswers = new Map();
+  const seen = new Set<string>();
+  for (const x of list as { id?: string; answers?: Record<string, unknown> }[]) {
+    const it = x?.id ? byId.get(x.id) : undefined;
+    if (!it) {
+      errors.push(`${x?.id} 不在這一批`);
+      continue;
+    }
+    if (seen.has(it.id)) {
+      errors.push(`${it.id} 出現兩次`);
+      continue;
+    }
+    seen.add(it.id);
+    const got: Record<string, string> = {};
+    for (const [qid, q] of Object.entries(it.questions)) {
+      const v = x.answers?.[qid];
+      if (typeof v !== 'string') errors.push(`${it.id} 少了 ${qid} 的答案`);
+      else if (!(v in (q.criteria ?? {}))) errors.push(`${it.id} 的 ${qid} 答案「${v}」不是選項`);
+      else got[qid] = v;
+    }
+    if (Object.keys(got).length) answers.set(it.id, got);
+  }
+  for (const it of items) if (!seen.has(it.id)) errors.push(`少了 ${it.id}`);
+  return { answers, errors };
+}
+
+export interface RecheckBatch {
+  answers: RecheckAnswers;
+  errors: string[];
+  requests: number;
+  cost: number;
+}
+
+export async function recheckBatch(
+  items: RecheckItem[],
+  transcript: string,
+  { signal, model = recheckModel(), retries = 1 }: { signal?: AbortSignal; model?: string; retries?: number } = {},
+): Promise<RecheckBatch> {
+  const answers: RecheckAnswers = new Map();
+  const r = await askChecked({
+    messages: buildRecheckMessages(transcript, items),
+    check: (json) => {
+      const v = validateRecheck(json, items);
+      for (const [id, got] of v.answers) answers.set(id, { ...answers.get(id), ...got });
+      return { value: answers, errors: v.errors };
+    },
+    retries,
+    signal,
+    model,
+    request: RECHECK_REQUEST,
+  });
+  return { answers, errors: r.errors, requests: r.requests, cost: r.cost };
+}
+
+export async function recheckAll(
+  items: RecheckItem[],
+  transcript: string,
+  {
+    signal,
+    model,
+    batch,
+    concurrency,
+    onBatch,
+  }: {
+    signal: AbortSignal;
+    model: string;
+    batch: number;
+    concurrency: number;
+    onBatch: (b: RecheckBatch, done: number, total: number) => Promise<void>;
+  },
+): Promise<void> {
+  const batches: RecheckItem[][] = [];
+  for (let i = 0; i < items.length; i += batch) batches.push(items.slice(i, i + batch));
+  if (!batches.length) return;
+  let done = 0;
+  try {
+    await pool(batches, { concurrency, warmFirst: true, signal }, async (b, batchSignal) => {
+      const r = await recheckBatch(b, transcript, { signal: batchSignal, model });
+      await onBatch(r, ++done, batches.length);
+    });
+  } catch (e) {
+    if (signal.aborted) throw Object.assign(new Error('已取消'), { cancelled: true });
+    throw e;
+  }
+}
+
+export const LABEL_FIELDS: { field: RecheckField; conf: keyof Label; qid: string }[] = [
+  { field: 'function', conf: 'functionConfidence', qid: 'function' },
+  { field: 'topic', conf: 'topicConfidence', qid: 'topic' },
+  { field: 'target', conf: 'targetConfidence', qid: 'target' },
+];
+
+export function lowFields(l: Label, low: number): typeof LABEL_FIELDS {
+  return LABEL_FIELDS.filter(({ field, conf }) => {
+    const c = l[conf] as number | undefined;
+    return c !== undefined && c < low && !(l.recheck && field in l.recheck) && l[field] !== undefined;
+  });
+}
+
+export function applyLabelRecheck(l: Label, answers: Record<string, string>): Label {
+  const out: Label = { ...l, recheck: { ...l.recheck } };
+  for (const { field, qid } of LABEL_FIELDS) {
+    const v = answers[qid];
+    if (v === undefined) continue;
+    out.recheck![field] = l[field] as string;
+    (out as unknown as Record<string, unknown>)[field] = v;
+  }
+  return out;
+}

@@ -1,4 +1,3 @@
-// app-runtime：設定從 .env 讀（環境變數優先）
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -12,8 +11,15 @@ afterAll(async () => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
 
-// 在一個暫存資料夾執行網站（它就是 .env 和 data/ 的位置）；金鑰相關的變數先從環境拿掉，只看 .env
-const KEYS = { TYPESAFE_API_KEY: undefined, OPENROUTER_API_KEY: undefined, OPENROUTER_MODEL: undefined, JEV_MODEL: undefined, MOCK: undefined, DATA_DIR: undefined };
+// 金鑰相關的變數先從環境拿掉，只看 .env
+const KEYS = {
+  TYPESAFE_API_KEY: undefined,
+  OPENROUTER_API_KEY: undefined,
+  OPENROUTER_MODEL: undefined,
+  JEV_MODEL: undefined,
+  MOCK: undefined,
+  DATA_DIR: undefined,
+};
 async function appIn(dotenv: string | null, env: Record<string, string | undefined> = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 'debate-settings-'));
   dirs.push(dir);
@@ -30,15 +36,13 @@ test('keys in .env after a build: not mock mode, and the speaker search is avail
   expect(c.mode).toBe('jev');
   expect(c.model).toBe('jev-from-file');
   expect(c.speakers).toEqual({ available: true, model: 'anthropic/claude-haiku-5.5' });
-  expect(c.exchanges).toEqual({ model: 'anthropic/claude-haiku-5.5' }); // 有兩把金鑰：找交鋒問模型
+  expect(c.exchanges).toEqual({ model: 'anthropic/claude-haiku-5.5' });
   expect('maxLinkCandidates' in c).toBe(false);
 });
 
-test('no Jev key: mock mode, as before', async () => {
+test('no Jev key: not mock mode', async () => {
   const app = await appIn('OPENROUTER_API_KEY=test-or\n');
-  const c = await config(app);
-  expect(c.mode).toBe('mock');
-  expect(c.model).toBe(null);
+  expect((await config(app)).mode).toBe('jev');
 });
 
 test('a value in the environment wins over the same value in .env', async () => {
@@ -46,12 +50,10 @@ test('a value in the environment wins over the same value in .env', async () => 
   expect((await config(app)).model).toBe('jev-from-env');
 });
 
-test('no .env at all: mock mode and no speaker search', async () => {
+test('no .env at all: not mock mode, and no speaker search', async () => {
   const app = await appIn(null);
   const c = await config(app);
-  expect(c.mode).toBe('mock');
+  expect(c.mode).toBe('jev');
   expect(c.speakers.available).toBe(false);
-  expect(c.exchanges).toEqual({ model: null }); // 模擬的角色，不送請求
+  expect(c.exchanges).toEqual({ model: null });
 });
-
-// 請求內容上限（8 MB）在 speakers-server.test.ts 用 6,000 段的逐字稿測

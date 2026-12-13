@@ -1,4 +1,3 @@
-// 設定頁：從頁首打開；改了會在下面那條列出來；改回原值就不算；存了寫進 .env（測試用暫存的檔），重新載入還在
 import { expect, test } from '@playwright/test';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,7 +18,9 @@ test.afterAll(async () => {
   fakes?.close();
 });
 
-test('the header opens the settings; a change shows in the bar, changing it back drops it, and a save goes to .env and survives a reload', async ({ page }) => {
+test('the header opens the settings; a change shows in the bar, changing it back drops it, and a save goes to .env and survives a reload', async ({
+  page,
+}) => {
   const errors = consoleErrors(page);
   await page.goto(site.url + '/');
   await page.click('.head-nav a[href="/settings"]');
@@ -50,22 +51,28 @@ test('the header opens the settings; a change shows in the bar, changing it back
 test('the side list jumps to each section with its title below the site header', async ({ page }) => {
   await page.goto(site.url + '/settings');
   await page.waitForSelector('[data-key="OPENROUTER_API_KEY"]');
-  const headerBottom = await page.locator('header').first().evaluate((h) => h.getBoundingClientRect().bottom);
+  const headerBottom = await page
+    .locator('header')
+    .first()
+    .evaluate((h) => h.getBoundingClientRect().bottom);
   for (const id of ['pipeline', 'keys', 'models']) {
     await page.click(`.settings-toc a[href="#${id}"]`);
-    await expect.poll(() => page.locator(`#${id} h2`).evaluate((h) => Math.round(h.getBoundingClientRect().top))).toBeGreaterThan(headerBottom);
-    await expect.poll(() => page.locator(`#${id} h2`).evaluate((h) => Math.round(h.getBoundingClientRect().top))).toBeLessThan(200);
+    await expect
+      .poll(() => page.locator(`#${id} h2`).evaluate((h) => Math.round(h.getBoundingClientRect().top)))
+      .toBeGreaterThan(headerBottom);
+    await expect
+      .poll(() => page.locator(`#${id} h2`).evaluate((h) => Math.round(h.getBoundingClientRect().top)))
+      .toBeLessThan(200);
   }
 });
 
-// 手機：沒有變更時，儲存列不浮在畫面上（在頁面最後）；有變更才浮在下面，而且只有一行；鍵盤走得到（openspec polish-layout）
 test('on a phone the save bar floats only with unsaved changes and is one line', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(site.url + '/settings');
   await page.waitForSelector('[data-key="OPENROUTER_API_KEY"]');
   const bar = page.locator('.save-bar');
   await expect(bar).toHaveAttribute('data-floating', 'false');
-  expect((await bar.boundingBox())!.y).toBeGreaterThan(844); // 在頁面最後，不在第一個畫面裡
+  expect((await bar.boundingBox())!.y).toBeGreaterThan(844);
   await page.locator('[data-setting="ANALYSIS_BATCH"]').getByRole('button', { name: '增加每批句數' }).click();
   await expect(bar).toHaveAttribute('data-floating', 'true');
   const row = (await page.locator('.save-bar .save-row').boundingBox())!;

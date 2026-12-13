@@ -1,0 +1,403 @@
+import { pool } from '../pool.ts';
+import { settingText } from '../settings.ts';
+import { spawn } from 'node:child_process';
+import type { VoiceSegment } from '#lib/definition/type/cue.ts';
+import ffmpegPath from 'ffmpeg-static';
+import type { Progress } from '#lib/definition/type/run.ts';
+import type { AsrChar } from './cues.ts';
+
+export interface Span {
+  start: number;
+  end: number;
+}
+
+export const CHUNK_TARGET = 120; // 端點每個請求有 60 秒的處理上限，2 分鐘的音訊實測 2–4 秒
+export const CHUNK_WINDOW = 20;
+
+export function parseSilences(log: unknown): Span[] {
+  const out: Span[] = [];
+  let start: number | null = null;
+  for (const line of String(log).split('\n')) {
+    const s = line.match(/silence_start:\s*(-?[\d.]+)/);
+    if (s) start = Math.max(0, Number(s[1]));
+    const e = line.match(/silence_end:\s*(-?[\d.]+)/);
+    if (e && start !== null) {
+      out.push({ start, end: Number(e[1]) });
+      start = null;
+    }
+  }
+  return out;
+}
+
+export function planChunks(
+  silences: Span[],
+  total: number,
+  { target = CHUNK_TARGET, window = CHUNK_WINDOW }: { target?: number; window?: number } = {},
+): Span[] {
+  const chunks: Span[] = [];
+  let pos = 0;
+  while (total - pos > target + window) {
+    const want = pos + target;
+    let cut = want;
+    let best = Infinity;
+    for (const s of silences) {
+      const mid = (s.start + s.end) / 2;
+      if (mid <= pos + 1 || mid > total) continue;
+      const d = Math.abs(mid - want);
+      if (d <= window && d < best) (best = d), (cut = mid);
+    }
+    chunks.push({ start: pos, end: cut });
+    pos = cut;
+  }
+  if (total > pos) chunks.push({ start: pos, end: total });
+  return chunks;
+}
+
+// ffmpeg 寫的檔頭不一定剛好 44 位元組
+export interface WavInfo {
+  channels: number;
+  sampleRate: number;
+  bits: number;
+  dataOffset: number;
+  dataLength: number;
+}
+
+export function parseWav(buf: Buffer): WavInfo {
+  if (buf.length < 12 || buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WAVE')
+    throw new Error('不是 wav 檔');
+  let pos = 12;
+  let fmt: Omit<WavInfo, 'dataOffset' | 'dataLength'> | null = null;
+  while (pos + 8 <= buf.length) {
+    const id = buf.toString('ascii', pos, pos + 4);
+    const size = buf.readUInt32LE(pos + 4);
+    if (id === 'fmt ')
+      fmt = {
+        channels: buf.readUInt16LE(pos + 10),
+        sampleRate: buf.readUInt32LE(pos + 12),
+        bits: buf.readUInt16LE(pos + 22),
+      };
+    if (id === 'data') {
+      if (!fmt) throw new Error('wav 缺少 fmt 區塊');
+      // 串流寫出的檔案 data 長度可能是 0xFFFFFFFF：用實際剩下的長度
+      const length = size === 0xffffffff || pos + 8 + size > buf.length ? buf.length - (pos + 8) : size;
+      return { ...fmt, dataOffset: pos + 8, dataLength: length };
+    }
+    pos += 8 + size + (size % 2);
+  }
+  throw new Error('wav 缺少 data 區塊');
+}
+
+export function wavSlice(buf: Buffer, startSec: number, endSec: number): Buffer {
+  const info = parseWav(buf);
+  const frame = (info.channels * info.bits) / 8;
+  const from = Math.min(info.dataLength, Math.max(0, Math.round(startSec * info.sampleRate)) * frame);
+  const to = Math.min(info.dataLength, Math.max(0, Math.round(endSec * info.sampleRate)) * frame);
+  const pcm = buf.subarray(info.dataOffset + from, info.dataOffset + Math.max(from, to));
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0);
+  h.writeUInt32LE(36 + pcm.length, 4);
+  h.write('WAVE', 8);
+  h.write('fmt ', 12);
+  h.writeUInt32LE(16, 16);
+  h.writeUInt16LE(1, 20);
+  h.writeUInt16LE(info.channels, 22);
+  h.writeUInt32LE(info.sampleRate, 24);
+  h.writeUInt32LE(info.sampleRate * frame, 28);
+  h.writeUInt16LE(frame, 32);
+  h.writeUInt16LE(info.bits, 34);
+  h.write('data', 36);
+  h.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([h, pcm]);
+}
+
+export const wavSeconds = (buf: Buffer): number => {
+  const i = parseWav(buf);
+  return i.dataLength / (i.sampleRate * ((i.channels * i.bits) / 8));
+};
+
+interface RunOpts {
+  signal?: AbortSignal;
+}
+
+function runFfmpeg(args: string[], { signal }: RunOpts = {}): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const ff = spawn(ffmpegPath as unknown as string, ['-hide_banner', '-nostdin', ...args], {
+      stdio: ['ignore', 'ignore', 'pipe'],
+      signal,
+    });
+    let err = '';
+    ff.stderr.on('data', (d: Buffer) => (err += d));
+    ff.on('error', reject);
+    ff.on('close', (code) =>
+      code === 0 ? resolve(err) : reject(new Error(err.trim().split('\n').pop() || `ffmpeg exit ${code}`)),
+    );
+  });
+}
+
+export const toWav = (source: string, wavFile: string, opts?: RunOpts): Promise<string> =>
+  runFfmpeg(
+    ['-loglevel', 'error', '-y', '-i', source, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wavFile],
+    opts,
+  );
+
+export async function detectSilences(wavFile: string, opts?: RunOpts): Promise<Span[]> {
+  const log = await runFfmpeg(['-i', wavFile, '-af', 'silencedetect=noise=-35dB:d=0.4', '-f', 'null', '-'], opts);
+  return parseSilences(log);
+}
+
+export const MARKS = '，。？！、；：';
+export const STRONG_MARKS = '。？！';
+export const MAX_HINTS = 30; // 實測 200 個可以、500 個會被拒絕，太多不相干的詞反而會聽錯
+
+export class CloudAsrError extends Error {
+  status: number;
+  constructor(message: string, status = 502) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export const transcribeModel = (): string => settingText('TRANSCRIBE_MODEL');
+const audioEndpoint = () =>
+  process.env.OPENROUTER_AUDIO_ENDPOINT || 'https://openrouter.ai/api/v1/audio/transcriptions';
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+const retryBase = () => Number(process.env.CLOUD_ASR_RETRY_MS || 2000); // 只給測試用
+
+export function buildKeywordHints({
+  candidates = [],
+  moderator = null,
+  max = MAX_HINTS,
+}: {
+  candidates?: ({ name?: string } | null | undefined)[];
+  moderator?: string | null;
+  max?: number;
+} = {}): string[] {
+  const out: string[] = [];
+  for (const raw of [...candidates.map((c) => c?.name), moderator]) {
+    const name = String(raw ?? '').replace(/\s+/g, '');
+    if (name.length >= 2 && !out.includes(name)) out.push(name);
+  }
+  return out.slice(0, max);
+}
+
+export interface AsrWord {
+  word?: string;
+  start: number;
+  end: number;
+}
+/** speaker 只在這一段音訊裡有意義 */
+export interface AsrSegment {
+  start: number;
+  end: number;
+  speaker: number;
+  text: string;
+}
+export interface ChunkResult {
+  text: string;
+  words: AsrWord[];
+  segments: AsrSegment[];
+  cost: number;
+  seconds: number;
+}
+export interface ChunkOptions {
+  phrases?: string[];
+  signal?: AbortSignal;
+  model?: string;
+  fetchImpl?: typeof fetch;
+  sleepImpl?: (ms: number) => Promise<unknown>;
+  retries?: number;
+  timeoutMs?: number;
+}
+
+export async function transcribeChunk(
+  wav: Buffer,
+  {
+    phrases = [],
+    signal,
+    model = transcribeModel(),
+    fetchImpl = fetch,
+    sleepImpl = sleep,
+    retries = 4,
+    timeoutMs = 100000,
+  }: ChunkOptions = {},
+): Promise<ChunkResult> {
+  const data = wav.toString('base64');
+  // 服務回傳的 JSON 形狀不固定
+  type Sent = { status: number; j: any; error?: CloudAsrError }; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const send = async (withHints: boolean, withVoices: boolean): Promise<Sent> => {
+    const azure = {
+      ...(withHints && phrases.length ? { phraseList: { phrases } } : {}),
+      ...(withVoices ? { diarization: { enabled: true } } : {}),
+    };
+    const body = {
+      model,
+      input_audio: { data, format: 'wav' },
+      language: 'zh',
+      response_format: 'verbose_json',
+      timestamp_granularities: ['word'],
+      ...(Object.keys(azure).length ? { provider: { options: { azure } } } : {}),
+    };
+    let last: CloudAsrError | undefined;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      if (signal?.aborted) throw new CloudAsrError('已取消');
+      try {
+        const res = await fetchImpl(audioEndpoint(), {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+          signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
+        });
+        const j: any = await res.json().catch(() => ({})); // eslint-disable-line @typescript-eslint/no-explicit-any
+        if (res.ok) return { status: res.status, j };
+        const detail = j.error?.message || j.error || JSON.stringify(j).slice(0, 200);
+        if (res.status === 429 || res.status >= 500) {
+          last = new CloudAsrError(`語音辨識服務回傳 ${res.status}：${detail}`);
+          await sleepImpl(retryBase() * 2 ** attempt);
+          continue;
+        }
+        return { status: res.status, j, error: new CloudAsrError(`語音辨識服務回傳 ${res.status}：${detail}`) };
+      } catch (e) {
+        if (signal?.aborted) throw new CloudAsrError('已取消');
+        last = new CloudAsrError(`語音辨識服務連不上：${(e as Error).message}`);
+        await sleepImpl(retryBase() * 2 ** attempt);
+      }
+    }
+    throw last;
+  };
+  let r = await send(true, true);
+  if (r.error && r.status === 400) r = await send(true, false); // 被拒絕：先不帶說話者辨識
+  if (r.error && r.status === 400 && phrases.length) r = await send(false, false); // 還是被拒絕：連清單也不帶
+  if (r.error) throw r.error;
+  const { j } = r;
+  return {
+    text: String(j.text ?? ''),
+    words: Array.isArray(j.words) ? j.words : [],
+    segments: segmentsOf(j.segments),
+    cost: Number(j.usage?.cost ?? 0),
+    seconds: Number(j.usage?.seconds ?? 0),
+  };
+}
+
+export function segmentsOf(raw: unknown): AsrSegment[] {
+  if (!Array.isArray(raw)) return [];
+  const out: AsrSegment[] = [];
+  for (const s of raw) {
+    const start = Number(s?.start);
+    const end = Number(s?.end);
+    if (
+      !Number.isInteger(s?.speaker) ||
+      !Number.isFinite(start) ||
+      !(end >= start) ||
+      typeof s?.text !== 'string' ||
+      !s.text.trim()
+    )
+      continue;
+    out.push({ start, end, speaker: s.speaker, text: s.text.trim() });
+  }
+  return out;
+}
+
+export function charsFromResponse(
+  text: unknown,
+  words: AsrWord[],
+  offset = 0,
+): { chars: Required<AsrChar>[]; mismatch: number } {
+  const content: { ch: string; mark: string }[] = [];
+  for (const ch of String(text)) {
+    if (MARKS.includes(ch)) {
+      if (content.length) content[content.length - 1].mark += ch;
+    } else if (!/\s/.test(ch)) content.push({ ch, mark: '' });
+  }
+  const timed: { ch: string; start: number; end: number }[] = [];
+  for (const w of words) {
+    const token = [...String(w.word ?? '')].filter((c) => !MARKS.includes(c) && !/\s/.test(c));
+    token.forEach((ch, k) => {
+      const span = (w.end - w.start) / token.length;
+      timed.push({ ch, start: w.start + span * k, end: w.start + span * (k + 1) });
+    });
+  }
+  let mismatch = 0;
+  const out = content.map((c, i) => {
+    const t =
+      timed[
+        timed.length === content.length
+          ? i
+          : Math.min(timed.length - 1, Math.floor((i * timed.length) / Math.max(1, content.length)))
+      ];
+    if (!t) return { ch: c.ch, start: offset, end: offset, mark: c.mark };
+    if (timed.length === content.length && t.ch !== c.ch) mismatch++;
+    return { ch: c.ch, start: offset + t.start, end: offset + t.end, mark: c.mark };
+  });
+  return {
+    chars: out,
+    mismatch: timed.length === content.length ? mismatch : Math.max(1, Math.abs(timed.length - content.length)),
+  };
+}
+
+type ChunkLike = Pick<ChunkResult, 'text' | 'words'> & Partial<ChunkResult>;
+export interface AudioOptions {
+  phrases?: string[];
+  concurrency?: number;
+  onProgress?: (p: Progress) => void;
+  onWarn?: (message: string) => void;
+  signal?: AbortSignal;
+  model?: string;
+  request?: (wav: Buffer, opts: { phrases: string[]; signal?: AbortSignal; model?: string }) => Promise<ChunkLike>;
+}
+
+export async function transcribeAudio(
+  wav: Buffer,
+  chunks: Span[],
+  {
+    phrases = [],
+    concurrency = 3,
+    onProgress = () => {},
+    onWarn = () => {},
+    signal,
+    model,
+    request = transcribeChunk,
+  }: AudioOptions = {},
+): Promise<{ chars: AsrChar[]; breaks: Set<number>; voices: VoiceSegment[]; cost: number }> {
+  let done = 0;
+  let results: ChunkLike[];
+  try {
+    results = await pool(chunks, { concurrency, signal }, async ({ start, end }, chunkSignal) => {
+      let r: ChunkLike;
+      try {
+        r = await request(wavSlice(wav, start, end), { phrases, signal: chunkSignal, model });
+      } catch (e) {
+        chunkSignal.throwIfAborted();
+        const err = e as Error & { status?: number };
+        throw new CloudAsrError(
+          `第 ${Math.round(start)}–${Math.round(end)} 秒轉錄失敗：${err.message}`,
+          err.status ?? 502,
+        );
+      }
+      onProgress({ stage: 'chunks', done: ++done, total: chunks.length });
+      return r;
+    });
+  } catch (e) {
+    if (signal?.aborted) throw new CloudAsrError('已取消');
+    throw e;
+  }
+  const chars: AsrChar[] = [];
+  const breaks = new Set<number>();
+  const voices: VoiceSegment[] = [];
+  let cost = 0;
+  results.forEach((r, i) => {
+    const { chars: part, mismatch } = charsFromResponse(r.text, r.words, chunks[i].start);
+    if (mismatch) onWarn(`第 ${Math.round(chunks[i].start)} 秒起的一段：文字和逐字時間有 ${mismatch} 處對不上`);
+    chars.push(...part);
+    if (part.length) breaks.add(chars.length - 1);
+    for (const g of r.segments ?? [])
+      voices.push({
+        piece: i,
+        voice: g.speaker,
+        start: chunks[i].start + g.start,
+        end: chunks[i].start + g.end,
+        text: g.text,
+      });
+    cost += r.cost || 0;
+  });
+  return { chars, breaks, voices, cost };
+}

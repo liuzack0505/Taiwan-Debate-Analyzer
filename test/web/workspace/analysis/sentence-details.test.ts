@@ -1,0 +1,150 @@
+import { flushSync, mount, unmount } from 'svelte';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import { labeled, whoOf } from '#lib/web/util.ts';
+import SentenceList from '#lib/web/workspace/analysis/components/SentenceList.svelte';
+import type { Candidate } from '#lib/definition/type/speaker.ts';
+import type { Label, Sentence } from '#lib/definition/type/unit.ts';
+
+const candidates: Candidate[] = [
+  { id: 'c1', number: 1, name: '林志明' },
+  { id: 'c2', number: 2, name: '陳美玲' },
+];
+const sent = (id: string, speaker = 'c1'): Sentence =>
+  ({ id, start: 1, end: 2, speaker, text: `句子${id}` }) as Sentence;
+const sentences = ['a', 'b', 'c', 'd', 'e'].map((id) => sent(id));
+const label = (id: string, o: Partial<Label>): Label => ({
+  id,
+  function: 'acclaim',
+  functionConfidence: 0.9,
+  functionProbs: {},
+  topic: 'policy',
+  topicConfidence: 1,
+  target: 'none',
+  targetConfidence: 1,
+  ...o,
+});
+const labels = new Map<string, Label>([
+  ['a', label('a', { function: 'acclaim', topic: 'character' })],
+  ['b', label('b', { function: 'attack', target: 'c2' })],
+  ['c', label('c', { function: 'defense' })],
+  ['d', label('d', { function: 'other' })],
+  ['e', label('e', { function: 'attack', target: 'other_actor' })],
+]);
+const eff = (id: string) => labels.get(id)?.function;
+const NAMES: Record<string, Record<string, string>> = {
+  topic: { policy: '政策', character: '人格', none: '無' },
+  function: { acclaim: '自我宣揚', attack: '攻擊', defense: '防禦', other: '其他' },
+};
+const L = (k: string, key: string) => NAMES[k]?.[key] ?? key;
+const who = (id: string) => whoOf(candidates, id);
+const cands = labeled(candidates);
+
+let target: HTMLElement;
+beforeEach(() => {
+  target = document.createElement('div');
+  document.body.append(target);
+});
+afterEach(() => target.remove());
+const row = (id: string) => target.querySelector<HTMLElement>(`tr[data-sentence="${id}"]`)!;
+const opts = (el: Element | null) => [...(el?.querySelectorAll('option') ?? [])].map((o) => o.textContent!.trim());
+const show = (props: Record<string, unknown> = {}) => {
+  const c = mount(SentenceList, {
+    target,
+    props: { sentences, labels, eff, cands, who, L, editable: true, pageSize: 100, ...props },
+  });
+  flushSync();
+  return c;
+};
+
+test('the columns are time, speaker, unit text, category, detail, exchange role and confidence, with no evidence column', () => {
+  const c = show();
+  expect([...target.querySelectorAll('#sentence-list thead th')].map((e) => e.textContent!.trim())).toEqual([
+    '時間',
+    '講者',
+    '發言',
+    '類別',
+    '細項',
+    '信心',
+  ]);
+  expect(target.querySelector('select[data-evidence]')).toBeNull();
+  unmount(c);
+});
+
+test('every cell names its column, so a narrow screen can show each row as a card with the names', () => {
+  const c = show();
+  const cells = [...row('b').querySelectorAll('td')];
+  expect(cells.map((td) => td.dataset.label)).toEqual(['時間', '講者', '發言', '類別', '細項', '信心']);
+  // 卡片的排法靠這些 class：第一行時間、講者、類別，發言全寬，其他在下面（見 app.css 的 .sent-table）
+  expect(cells.map((td) => td.className.split(' ').find((k) => k.endsWith('-cell') || k === 'conf'))).toEqual([
+    'time-cell',
+    'who-cell',
+    'text-cell',
+    'cat-cell',
+    'detail-cell',
+    'conf',
+  ]);
+  unmount(c);
+});
+
+test('the detail control follows the category: topic, target, nothing for defense or other', () => {
+  const c = show();
+  const a = row('a').querySelector<HTMLSelectElement>('select[data-detail]')!;
+  expect([a.dataset.detail, opts(a), a.value]).toEqual(['topic', ['政策', '人格'], 'character']);
+  const b = row('b').querySelector<HTMLSelectElement>('select[data-detail]')!;
+  expect([b.dataset.detail, opts(b), b.value]).toEqual(['target', ['林志明', '陳美玲', '無'], 'c2']);
+  expect(row('c').querySelector('select[data-detail]')).toBeNull();
+  expect(row('d').querySelector('select[data-detail]')).toBeNull();
+  unmount(c);
+});
+
+test('a value the control does not offer is listed and kept', () => {
+  const c = show();
+  const e = row('e').querySelector<HTMLSelectElement>('select[data-detail]')!;
+  expect(opts(e)).toEqual(['林志明', '陳美玲', '無', '非候選人']);
+  expect(e.value).toBe('other_actor');
+  unmount(c);
+});
+
+test('choosing a value reports the edit: the detail by its kind', () => {
+  const edits: [string, unknown][] = [];
+  const c = show({ onEdit: (id: string, patch: unknown) => edits.push([id, patch]) });
+  const pick = (sel: HTMLSelectElement, value: string) => {
+    sel.value = value;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  pick(row('b').querySelector('select[data-detail]')!, 'c1');
+  pick(row('a').querySelector('select[data-detail]')!, 'policy');
+  expect(edits).toEqual([
+    ['b', { target: 'c1' }],
+    ['a', { topic: 'policy' }],
+  ]);
+  unmount(c);
+});
+
+test('read only: the details are text, with no selects', () => {
+  const c = show({ editable: false });
+  expect(target.querySelectorAll('select').length).toBe(0);
+  expect(row('b').textContent).toContain('陳美玲');
+  expect(row('a').textContent).toContain('人格');
+  unmount(c);
+});
+
+test('a field that the recheck model chose again is marked, with the answer of Jev for a changed category', () => {
+  const marked = new Map(labels);
+  marked.set(
+    'b',
+    label('b', {
+      function: 'attack',
+      functionConfidence: 0.42,
+      target: 'c2',
+      recheck: { function: 'defense', target: 'c1', topic: 'policy' },
+    }),
+  );
+  const c = show({ labels: marked });
+  const mark = row('b').querySelector('[data-rechecked="b"]')!;
+  expect(mark.textContent).toContain('Haiku 重選：類別、對象');
+  expect(mark.textContent).toContain('Jev：防禦 42%');
+  expect(mark.textContent).not.toContain('主題');
+  expect(row('a').querySelector('[data-rechecked]')).toBeNull();
+  unmount(c);
+});

@@ -1,9 +1,12 @@
 import type { RequestHandler } from './$types';
 import { respond } from '#lib/server/http.ts';
-import { cancelSummary } from '#lib/server/summary-job.ts';
+import { cancelJob } from '#lib/server/stage-jobs.ts';
 
 export const POST: RequestHandler = ({ params }) =>
-  respond(() => {
-    cancelSummary(params.id);
-    return { cancelling: true };
-  }, { okStatus: 202 });
+  respond(
+    () => {
+      cancelJob(params.id, 'summary');
+      return { cancelling: true };
+    },
+    { okStatus: 202 },
+  );

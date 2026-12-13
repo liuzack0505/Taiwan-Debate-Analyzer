@@ -1,0 +1,93 @@
+import type { Candidate } from '#lib/definition/type/speaker.ts';
+import type { Label, Sentence, UnitLink } from '#lib/definition/type/unit.ts';
+
+function hash(s: string): number {
+  let h = 2166136261;
+  for (const ch of s) h = Math.imul(h ^ ch.codePointAt(0)!, 16777619);
+  return (h >>> 0) / 4294967295;
+}
+
+const RULES = {
+  defense: /抹黑|不實|造謠|澄清|事實上|指控|扭曲|不是事實|誤解|主要是因為|實際負擔|說我|至於|估算過/,
+  attack:
+    /失敗|浪費|跳票|空頭|騙|貪|弊|無能|只會|沒有做|做不到|延宕|落後|不負責|拖延|倒數|超支|卻沒有|沒有說|說成|從來沒有/,
+  acclaim: /我會|我將|我要|承諾|推動|爭取|完成|任內|政績|打造|規劃|我們會|我當選|提出/,
+  other: /大家好|謝謝|感謝|各位|鄉親|晚安|早安|午安/,
+};
+
+export function mockClassify(
+  item: { id: string; text: string; speakerId: string },
+  candidates: Pick<Candidate, 'id' | 'number' | 'name'>[],
+): Label {
+  const t = item.text;
+  let fn = 'other';
+  for (const k of ['defense', 'attack', 'acclaim', 'other'] as const) {
+    if (RULES[k].test(t)) {
+      fn = k;
+      break;
+    }
+  }
+  if (fn === 'other' && !RULES.other.test(t) && t.length > 18) fn = 'acclaim';
+
+  const others = candidates.filter((c) => c.id !== item.speakerId);
+  let target = 'none';
+  if (fn === 'attack' || fn === 'defense') {
+    const hit = others.find(
+      (c) => (c.number && t.includes(`${c.number}號`)) || (c.name && t.includes(c.name.slice(0, 1))),
+    );
+    target = hit ? hit.id : 'other_actor';
+  }
+  const r = hash(t);
+  return {
+    id: item.id,
+    function: fn,
+    functionConfidence: 0.35 + r * 0.6,
+    functionProbs: {},
+    topic: fn === 'other' ? 'none' : /誠信|人格|能力|經驗|操守|說謊/.test(t) ? 'character' : 'policy',
+    topicConfidence: 0.7,
+    target,
+    targetConfidence: 0.7,
+  };
+}
+
+// 主持人串場的話（沒有問號）不會結束等待回答的問題，所以媒體問一題、兩位候選人輪流回答都連得到。
+// 範例資料只有申論，所以攻擊和之後的防禦也連起來，這樣才看得到交鋒
+export function mockLinks(
+  units: Pick<Sentence, 'id' | 'speaker' | 'text'>[],
+  labelOf: (id: string) => Pick<Label, 'function' | 'target'> | undefined = () => undefined,
+): [string, UnitLink][] {
+  const out: [string, UnitLink][] = [];
+  const isQ = (t: string) => /[？?]/.test(t);
+  const isCand = (id: string) => /^c\d+$/.test(id);
+  const attackOn = new Map<string, string>();
+  let pending: { speaker: string; ids: string[] } | null = null;
+  let turn: typeof units = [];
+  const flush = () => {
+    if (!turn.length) return;
+    const speaker = turn[0].speaker;
+    const opens = turn.filter((u) => isQ(u.text)).map((u) => u.id);
+    const answers = pending && pending.speaker !== speaker && isCand(speaker) ? pending.ids : null;
+    for (const u of turn) {
+      const l = labelOf(u.id);
+      let role: UnitLink = {};
+      const to = (ids: string[]) => ({ replies: ids.map((unit) => ({ unit, spans: [] })) });
+      if (opens.includes(u.id)) role = { asks: true };
+      else if (answers) role = to(answers);
+      else if (l?.function === 'attack' && isCand(l.target) && l.target !== speaker) attackOn.set(l.target, u.id);
+      else if (l?.function === 'defense' && attackOn.has(speaker)) role = to([attackOn.get(speaker)!]);
+      out.push([u.id, role]);
+    }
+    if (opens.length) pending = { speaker, ids: opens };
+    turn = [];
+  };
+  for (const u of units) {
+    if (u.speaker === 'trimmed') {
+      flush();
+      continue;
+    }
+    if (turn.length && turn[0].speaker !== u.speaker) flush();
+    turn.push(u);
+  }
+  flush();
+  return out;
+}

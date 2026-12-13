@@ -1,0 +1,211 @@
+import { preview } from '#lib/rule/text.ts';
+import type { Point, Sentence } from '#lib/definition/type/unit.ts';
+import { exchangeModel } from './exchange-pass.ts';
+import { askChecked, ModelCallError, type ChatInput } from '../model-call.ts';
+
+export const POINT_TITLE_MAX = 20;
+const UNIT_CHARS = 400;
+
+type TextUnit = Pick<Sentence, 'id' | 'speaker' | 'text'>;
+const cut = (t: string) => {
+  const c = [...t.replace(/\n/g, ' ')];
+  return c.length > UNIT_CHARS
+    ? `${c.slice(0, UNIT_CHARS / 2).join('')}……${c.slice(-UNIT_CHARS / 2).join('')}`
+    : c.join('');
+};
+
+export function finishPoints(
+  tracks: string[][],
+  titleOf: (track: string[]) => string | null | undefined,
+  units: TextUnit[],
+): Point[] {
+  const text = new Map(units.map((u) => [u.id, u.text]));
+  return tracks.map((t, i) => ({
+    id: `p${i + 1}`,
+    title: titleOf(t) || preview(text.get(t[0]) ?? '', 15),
+    units: [...t],
+  }));
+}
+
+export const plainPoints = (tracks: string[][], units: TextUnit[]): Point[] => finishPoints(tracks, () => null, units);
+
+export interface PointsResult {
+  points: Point[];
+  errors: string[];
+  requests: number;
+  cost: number;
+}
+
+export const ISSUE_SYSTEM = `你是辯論分析師。你的工作是讓沒有看這場辯論的人看得出來：這場辯論爭了哪些事，每件事雙方是怎麼一來一往談的。
+
+使用者會給這場辯論裡所有互相回應的話，分成幾條「線」。一條線是用回應接在一起的單位。
+每條線開頭一行「# 線」，接著每個單位一行：「編號 說話者｜文字」，後面的（→ s12、s15）是這個單位在回應哪些單位。
+
+請把這些單位整理成「討論點」。一個討論點是一件被爭論的事：一個具體的問題、指控或政策，和雙方針對它說的話。
+- 讀者看完一個討論點的單位，應該知道這件事的來龍去脈：誰提出來、對方怎麼回、後來怎麼追問或反駁。
+- 一條線談了好幾件事，就分成好幾個討論點。不同的線談同一件事，放進同一個討論點。
+- 討論點要具體到讀者說得出「他們在爭什麼」。整場都在談的大範圍（例如「市政」）不是一個討論點。
+- 討論點是依「爭的事」分，不是依發言的階段分：不要有「結辯」「總結」「開場」這種討論點。結辯裡回頭講某件事的話，放進那件事的討論點。
+- 一個討論點有十五個以上的單位，通常是兩三件事混在一起（例如同一個大題目下的兩個不同問題）：再讀一次，分得出不同的事就分開。
+- 一個單位只談一件事，就只放進那一個討論點。一個單位真的談了兩件事（例如一段話回答了兩個問題），才放進兩個。
+- 只有一個單位的線是沒有人回答的問題或指控。它談的事在別的討論點裡也談到，就放進那個討論點（讀者才看得到這件事還有一個沒人回答的問題）；沒有，它自己是一個討論點。
+- 只是把發言權交給別人、報時間、道謝的單位，放進它前後的話所在的討論點就好，不要為它另開討論點。
+- 每個單位至少要在一個討論點裡。
+- 標題：說出爭論的事，不寫誰對誰錯；臺灣的繁體中文，十五個字以內；每個標題要看得出和別的討論點的差別。
+
+只輸出一個 JSON 物件，不要其他文字：
+{"points":[{"title":"…","units":["s12","s15","s16"]},{"title":"…","units":["s15","s20"]}]}`;
+
+export const ISSUE_REQUEST = {
+  temperature: null,
+  extra: { max_tokens: 24000, reasoning: { max_tokens: 8000 }, usage: { include: true } },
+} as const;
+
+export function issueInput(
+  tracks: string[][],
+  units: TextUnit[],
+  nameOf: (speaker: string) => string,
+  parentsOf: (id: string) => string[],
+): string {
+  const byId = new Map(units.map((u) => [u.id, u]));
+  return tracks
+    .map((t) => {
+      const inside = new Set(t);
+      return [
+        '# 線',
+        ...t.map((id) => {
+          const ps = parentsOf(id);
+          return `${id} ${nameOf(byId.get(id)!.speaker)}｜${cut(byId.get(id)!.text)}${ps.length ? `（→ ${ps.map((x) => (inside.has(x) ? x : `${x}，在別條線`)).join('、')}）` : ''}`;
+        }),
+      ].join('\n');
+    })
+    .join('\n\n');
+}
+
+// 切在括號裡面時，連那個沒關的括號一起拿掉（不然標題停在「（超思購蛋、疫苗、」）
+export function cutTitle(raw: string): string {
+  const all = [...raw.replace(/\s+/g, ' ').trim()];
+  const cut = all.slice(0, POINT_TITLE_MAX).join('');
+  const open = cut.lastIndexOf('（');
+  return all.length > POINT_TITLE_MAX && open > 0 && !cut.slice(open).includes('）') ? cut.slice(0, open).trim() : cut;
+}
+
+export function validateIssues(
+  raw: unknown,
+  sent: ReadonlySet<string>,
+): { points: { title: string; units: string[] }[]; missing: string[]; errors: string[] } {
+  const got = (raw as { points?: unknown })?.points;
+  if (!Array.isArray(got)) return { points: [], missing: [...sent], errors: ['沒有 points 陣列'] };
+  const errors: string[] = [];
+  const seen = new Set<string>();
+  const points: { title: string; units: string[] }[] = [];
+  got.forEach((p, k) => {
+    const title = typeof p?.title === 'string' ? cutTitle(p.title) : '';
+    const ids: string[] = Array.isArray(p?.units)
+      ? [...new Set<string>(p.units.filter((x: unknown): x is string => typeof x === 'string'))]
+      : [];
+    const bad = ids.filter((x) => !sent.has(x));
+    if (bad.length) errors.push(`第 ${k + 1} 個討論點有不認得的單位：${bad.slice(0, 8).join('、')}`);
+    const units = ids.filter((x) => sent.has(x));
+    if (!title) errors.push(`第 ${k + 1} 個討論點沒有標題`);
+    if (!units.length) return;
+    for (const u of units) seen.add(u);
+    points.push({ title, units });
+  });
+  const missing = [...sent].filter((x) => !seen.has(x));
+  if (missing.length) errors.push(`這些單位不在任何討論點裡：${missing.join('、')}`);
+  return { points, missing, errors };
+}
+
+export async function issuePoints(
+  tracks: string[][],
+  units: TextUnit[],
+  nameOf: (speaker: string) => string,
+  parentsOf: (id: string) => string[],
+  { signal, model = exchangeModel(), retries = 1 }: { signal?: AbortSignal; model?: string; retries?: number } = {},
+): Promise<PointsResult> {
+  const order = new Map(units.map((u, i) => [u.id, i]));
+  const text = new Map(units.map((u) => [u.id, u.text]));
+  const asked = tracks;
+  let got: { title: string; units: string[] }[] = [];
+  let errors: string[] = [];
+  let cost = 0;
+  let requests = 0;
+  if (asked.length) {
+    const sent = new Set(asked.flat());
+    const messages: ChatInput[] = [
+      { role: 'system', content: ISSUE_SYSTEM },
+      { role: 'user', content: `這場辯論的線：\n\n${issueInput(asked, units, nameOf, parentsOf)}` },
+    ];
+    let best: ReturnType<typeof validateIssues> | null = null;
+    const r = await askChecked({
+      messages,
+      check: (json) => {
+        const now = validateIssues(json, sent);
+        if (!best || now.missing.length <= best.missing.length) best = now;
+        return { value: best, errors: now.errors };
+      },
+      retries,
+      signal,
+      model,
+      request: ISSUE_REQUEST,
+    });
+    requests = r.requests;
+    cost = r.cost;
+    errors = r.errors;
+    best = r.value;
+    if (!best || !best.points.length) throw new ModelCallError(`整理討論點時，模型的輸出無法使用：${errors[0] ?? ''}`);
+    got = best.points.map((p) => ({ title: p.title, units: [...p.units] }));
+    errors = best.errors;
+    const where = (id: string) => got.filter((p) => p.units.includes(id));
+    const left: string[] = [];
+    for (const id of best.missing.sort((a, b) => order.get(a)! - order.get(b)!)) {
+      const near = [...parentsOf(id), ...units.filter((u) => parentsOf(u.id).includes(id)).map((u) => u.id)].flatMap(
+        where,
+      );
+      if (near.length) near[0].units.push(id);
+      else left.push(id);
+    }
+    for (const t of asked) {
+      const rest = t.filter((id) => left.includes(id));
+      if (rest.length) got.push({ title: '', units: rest });
+    }
+  }
+  for (const p of got) p.units = withContext(p.units, parentsOf);
+  got = got.filter(
+    (p, i) =>
+      !got.some(
+        (q, j) => j !== i && p.units.every((u) => q.units.includes(u)) && (q.units.length > p.units.length || j < i),
+      ),
+  );
+  const all = got
+    .map((p) => ({ ...p, units: [...new Set(p.units)].sort((a, b) => order.get(a)! - order.get(b)!) }))
+    .sort((a, b) => order.get(a.units[0])! - order.get(b.units[0])!);
+  return {
+    points: all.map((p, i) => ({
+      id: `p${i + 1}`,
+      title: p.title || preview(text.get(p.units[0]) ?? '', 15),
+      units: p.units,
+    })),
+    errors,
+    requests,
+    cost,
+  };
+}
+
+// 讀者才看得到這段話是在回什麼；不然它在圖上是一個沒有來由的方塊
+export function withContext(units: string[], parentsOf: (id: string) => string[]): string[] {
+  const inside = new Set(units);
+  const reaches = (id: string): boolean => {
+    const seen = new Set<string>();
+    let level = parentsOf(id);
+    while (level.length) {
+      if (level.some((x) => inside.has(x))) return true;
+      for (const x of level) seen.add(x);
+      level = [...new Set(level.flatMap(parentsOf))].filter((x) => !seen.has(x));
+    }
+    return false;
+  };
+  const add = units.filter((u) => parentsOf(u).length && !reaches(u)).flatMap(parentsOf);
+  return [...new Set([...units, ...add])];
+}

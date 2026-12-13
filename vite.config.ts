@@ -11,10 +11,21 @@ export default defineConfig({
     globalSetup: ['test/global-setup.ts'],
     testTimeout: 30000,
     projects: [
-      // 伺服器、共用模組與 API 的測試（Node）
-      { extends: true, test: { name: 'server', include: ['test/**/*.test.ts'], exclude: ['test/components/**'], environment: 'node' } },
-      // 元件測試：在 jsdom 裡掛上 Svelte 元件（用瀏覽器版的 Svelte）
-      { extends: true, resolve: { conditions: ['browser'] }, test: { name: 'components', include: ['test/components/**/*.test.ts'], environment: 'jsdom' } },
+      {
+        extends: true,
+        test: {
+          name: 'node',
+          include: ['test/**/*.test.ts'],
+          exclude: ['test/web/**', 'test/public/**'],
+          environment: 'node',
+        },
+      },
+      // 在 jsdom 裡跑，用瀏覽器版的 Svelte
+      {
+        extends: true,
+        resolve: { conditions: ['browser'] },
+        test: { name: 'jsdom', include: ['test/web/**/*.test.ts', 'test/public/**/*.test.ts'], environment: 'jsdom' },
+      },
     ],
   },
 });

@@ -1,14 +1,12 @@
 <script lang="ts">
-  import '#lib/styles/app.css';
+  import '#lib/web/app.css';
   import { page } from '$app/state';
   import { href } from '../lib/paths.ts';
 
-  declare const __SITE_URL__: string;
   const siteUrl = typeof __SITE_URL__ === 'string' ? __SITE_URL__ : '';
   const ogImage = siteUrl ? `${siteUrl}${href('/og.png')}` : '';
 
   let { children } = $props();
-  // 探索頁是全螢幕的畫布：沒有頁首
   let full = $derived(Boolean(page.route.id?.endsWith('/explore')));
 </script>
 

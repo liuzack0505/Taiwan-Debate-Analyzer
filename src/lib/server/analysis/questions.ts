@@ -1,0 +1,59 @@
+export const CONTEXT_BEFORE = 4;
+export const CONTEXT_AFTER = 2; // 一句可能只是一段話的一部分
+
+export { FUNCTION_LABELS, SECTION_LABELS, TOPIC_LABELS } from '#lib/definition/label.ts';
+
+// 每句話一次問完所有問題（Jev 會平行回答，多問幾題幾乎不增加時間）
+export interface Question {
+  type: 'choice' | 'noul' | 'score';
+  instructions: string;
+  criteria?: Record<string, string>;
+}
+
+export function buildClassifyQuestions(
+  speakerId: string,
+  candidates: { id: string; label?: string }[],
+): Record<string, Question> {
+  const targetCriteria: Record<string, string> = {};
+  for (const c of candidates) {
+    if (c.id !== speakerId) targetCriteria[c.id] = `Candidate ${c.label}`;
+  }
+  targetCriteria.other_actor =
+    'A party, the government, an official, or anyone who is not one of the listed candidates';
+  targetCriteria.none = 'Nobody is criticized and no criticism is being answered';
+
+  return {
+    function: {
+      type: 'choice',
+      instructions:
+        'This is a transcript of a Taiwanese election platform presentation (政見發表會). ' +
+        '`speaker` is the candidate who says `sentence`. What does `sentence` do? ' +
+        '`sentence` can be part of a longer remark. Use `context_before` and `context_after` only to understand what `sentence` refers to; judge `sentence` itself.',
+      criteria: {
+        acclaim:
+          'Self-promotion: `speaker` praises their own record, ability, team or proposals, or says what they will do if elected (自我宣揚)',
+        attack:
+          "Attack: `speaker` criticizes another candidate, a party, or the government's record, policies or character (攻擊)",
+        defense:
+          'Defense: `speaker` answers criticism or an accusation made against themselves or their party, for example by denying or explaining it (防禦)',
+        other:
+          'Greetings, thanks, procedural remarks, neutral background facts, or a plain request for votes with no claim',
+      },
+    },
+    topic: {
+      type: 'choice',
+      instructions: 'Is the claim made in `sentence` about policy or about character?',
+      criteria: {
+        policy: 'Policy: past governing record, concrete plans, budgets, or general goals for the city or country',
+        character: 'Character: personal qualities, honesty, leadership, experience, values or background of a person',
+        none: '`sentence` makes no substantive claim',
+      },
+    },
+    target: {
+      type: 'choice',
+      instructions:
+        'Whom does `sentence` criticize, or whose criticism does `sentence` answer? `speaker` is never the answer.',
+      criteria: targetCriteria,
+    },
+  };
+}

@@ -1,25 +1,29 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import { goto } from "$app/navigation";
-  import { groupByCollection, OTHER, OTHER_NAME, type Collection } from "#lib/shared/collections.ts";
-  import type { IndexEntry } from "../lib/data.ts";
-  import PublicCard from "./PublicCard.svelte";
+  import { onMount } from 'svelte';
+  import { goto } from '$app/navigation';
+  import { groupByCollection, OTHER, OTHER_NAME, type Collection } from '#lib/rule/collections.ts';
+  import type { IndexEntry } from '../lib/data.ts';
+  import PublicCard from './PublicCard.svelte';
 
-  // 公開首頁：標題、分區（桌面在左邊，手機是一排可以橫向捲動的按鈕）、選到的分區的卡片（照標題排，筆畫順序）、結尾的說明。
-  // 分區照本機排的順序；不在任何一區的分析在最後的「其他」。沒有分區就和以前一樣只有「所有分析」。
-  // 選到的分區記在網址的 ?collection=（預先產生的頁面在瀏覽器打開後才讀網址）。index 是 null 代表清單讀不到
   let { index, collections = [] }: { index: IndexEntry[] | null; collections?: Collection[] } = $props();
 
-  const byTitle = new Intl.Collator("zh-Hant-TW", { numeric: true }).compare;
+  const byTitle = new Intl.Collator('zh-Hant-TW', { numeric: true }).compare;
   let sorted = $derived(index ? [...index].sort((a, b) => byTitle(a.title, b.title)) : null);
-  let groups = $derived(sorted ? groupByCollection(collections, sorted, { id: OTHER, name: OTHER_NAME, keepRest: false }).filter((g) => g.items.length) : []);
-  let split = $derived(groups.some((g) => g.id !== OTHER)); // 有分區
+  let groups = $derived(
+    sorted
+      ? groupByCollection(collections, sorted, { id: OTHER, name: OTHER_NAME, keepRest: false }).filter(
+          (g) => g.items.length,
+        )
+      : [],
+  );
+  let split = $derived(groups.some((g) => g.id !== OTHER));
   let picked = $state<string | null>(null);
   let group = $derived(split ? (groups.find((g) => g.id === picked) ?? groups[0]) : null);
   let shown = $derived(group ? group.items : (sorted ?? []));
 
+  // 選到的分區記在網址的 ?collection=（預先產生的頁面在瀏覽器打開後才讀網址）
   onMount(() => {
-    picked = new URLSearchParams(location.search).get("collection");
+    picked = new URLSearchParams(location.search).get('collection');
   });
   function pick(id: string) {
     picked = id;
@@ -77,7 +81,6 @@
   .pub-coll[aria-current="true"] { background: var(--surface); box-shadow: var(--shadow-s); font-weight: 600; }
   .pub-coll-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
   .pub-coll-n { flex: none; font-size: var(--fs-s); color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
-  /* 手機：分區是一排可以橫向捲動的按鈕，放在卡片上面 */
   @media (max-width: 760px) {
     .public-runs.split { grid-template-columns: minmax(0, 1fr); gap: 20px; }
     .pub-colls { position: static; flex-direction: row; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 4px 16px; scrollbar-width: none; }
