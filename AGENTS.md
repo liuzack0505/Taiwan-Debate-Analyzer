@@ -1,8 +1,8 @@
 # Debate Analyzer — Repo Guide
 
-You are working on a local web app that analyzes Taiwanese election platform presentations (政見發表會). The user pastes a YouTube URL; the app finds the candidates, transcribes the audio with a cloud model, lets the user mark who speaks when, splits each turn into units, classifies each unit with **Jev** (TypeSafe AI's decision model, not an LLM), and shows per-candidate statistics: how much each candidate acclaims, attacks and defends, who attacks whom, and which criticisms each candidate answered.
+You are working on a local web app that analyzes Taiwanese election platform presentations (政見發表會). The user pastes a YouTube URL; the app finds the candidates, transcribes the audio with a cloud model, lets the user mark who speaks when, splits each turn into units, classifies each unit with **Jev** (TypeSafe AI's decision model, not an LLM), and shows per-candidate statistics: how much each candidate acclaims, attacks and defends, who attacks whom, and the replies to each attack.
 
-The classification scheme is Benoit's Functional Theory of Political Campaign Discourse (acclaim / attack / defense × policy / character). The domain words (run, stage, unit, turn, mock mode…) are defined in `CONTEXT.md`; use them as defined there.
+The classification scheme is Benoit's Functional Theory of Political Campaign Discourse (acclaim / attack / defense × policy / character). The domain words (analysis, stage, unit, turn, mock mode…) are defined in `GLOSSARY.md`; use them as defined there.
 
 ## Layout
 

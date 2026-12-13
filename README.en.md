@@ -72,7 +72,7 @@ flowchart LR
 3. **Speakers**: the speaker model decides who each voice is and whether a part is a statement or a question, then suggests the turn points for the user to confirm.
 4. **Split**: an LLM cuts each turn into units, and each unit does one thing (one question, one claim or one answer).
 5. **Classify**: Jev uses Benoit's functional theory of political campaign discourse to classify each unit as acclaim, attack, defense or other, then an LLM finds what each unit replies to and groups the replies into discussion points.
-6. **Stats**: the service uses the classification to count the speech composition of each candidate, who attacks whom, and how each candidate answers criticism.
+6. **Stats**: the service uses the classification to count the speech composition of each candidate, who attacks whom, and the replies to each attack.
 7. **Summary**: an LLM groups the policies that each candidate stated into main directions, and attaches the original sentences to each idea.
 
 ## System structure
