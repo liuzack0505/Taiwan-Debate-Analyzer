@@ -57,7 +57,7 @@ const transcript = { cues };
 const speakers = speakersFile({ candidates, speakers: speakerOf, sections: sectionsOfFixture });
 
 async function readyRun() {
-  const { id } = await runs.createRun({ source: { kind: 'paste' } });
+  const { id } = await runs.createRun({ source: { kind: 'youtube' } });
   await runs.completeStage(id, 'transcript', transcript);
   await runs.completeStage(id, 'speakers', speakers, { candidates });
   await splitUnits(id); // 分析要先切好單位

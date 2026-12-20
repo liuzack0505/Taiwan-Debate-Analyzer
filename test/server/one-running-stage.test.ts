@@ -67,7 +67,7 @@ afterEach(() => {
 });
 
 async function newRun() {
-  const { id } = await runs.createRun({ source: { kind: 'paste' } });
+  const { id } = await runs.createRun({ source: { kind: 'youtube' } });
   await runs.completeStage(id, 'transcript', { cues });
   await runs.completeStage(id, 'speakers', assignment({ candidates: cands, marks, cues }), { candidates: cands });
   await splitUnits(id);
@@ -143,7 +143,7 @@ test('the reply passes cannot be done again while the units are split', async ()
 
 test('while one step runs, no other step of the run can start, finish or be discarded; the error names the running step', async () => {
   for (const busy of runs.STAGES) {
-    const { id } = await runs.createRun({ source: { kind: 'paste' } });
+    const { id } = await runs.createRun({ source: { kind: 'youtube' } });
     await runs.setStage(id, busy, { status: 'running' });
     const names = new RegExp(`「${runs.STAGE_LABEL[busy]}」進行中`);
     for (const other of runs.STAGES) {
@@ -170,7 +170,7 @@ test('while one step runs, no other step of the run can start, finish or be disc
 });
 
 test('the running step itself may write, the user may edit a result file, and other runs are not affected', async () => {
-  const { id } = await runs.createRun({ source: { kind: 'paste' } });
+  const { id } = await runs.createRun({ source: { kind: 'youtube' } });
   await runs.setStage(id, 'analysis', { status: 'running' });
   const owner = { owner: 'analysis' as const };
   assert.ok(await runs.updateStageFile(id, 'analysis', () => analysisFile(), owner));
@@ -180,7 +180,7 @@ test('the running step itself may write, the user may edit a result file, and ot
     await runs.updateStageFile(id, 'analysis', (cur) => (cur ? { ...cur, overrides: [['s0', 'other']] } : undefined)),
     analysisFile({ overrides: [['s0', 'other']] }),
   );
-  const { id: other } = await runs.createRun({ source: { kind: 'paste' } });
+  const { id: other } = await runs.createRun({ source: { kind: 'youtube' } });
   await runs.setStage(other, 'transcript', { status: 'running' });
   await runs.completeStage(other, 'transcript', { cues }, { owner: 'transcript' });
   assert.equal(full(await runs.getRun(other)).run.stages.transcript.status, 'done');

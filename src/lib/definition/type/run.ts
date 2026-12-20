@@ -14,7 +14,7 @@ export interface StageState {
   progress?: Progress | null;
 }
 
-export type SourceKind = 'youtube' | 'paste' | 'sample';
+export type SourceKind = 'youtube' | 'sample';
 
 export interface RunSource {
   kind: SourceKind;

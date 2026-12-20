@@ -33,7 +33,7 @@ const stages = (over: Record<string, string>) =>
     }).map(([k, v]) => [k, { status: v }]),
   );
 const fullRun = (over: Record<string, string>) => ({
-  run: { id: 'r1', version: 1, source: { kind: 'paste' }, candidates: speakers.candidates, stages: stages(over) },
+  run: { id: 'r1', version: 1, source: { kind: 'youtube' }, candidates: speakers.candidates, stages: stages(over) },
   transcript: { cues },
   speakers,
   units: null,

@@ -62,7 +62,7 @@ const candidates = sample.candidates.map(
 const transcript = { cues: sample.cues };
 const speakers = speakersFile({ candidates, speakers: truth });
 
-async function readyRun(tr = transcript, kind: 'sample' | 'paste' = 'sample') {
+async function readyRun(tr = transcript, kind: 'sample' | 'youtube' = 'sample') {
   const { id } = await runs.createRun({ source: { kind } });
   await runs.completeStage(id, 'transcript', tr);
   await runs.completeStage(id, 'speakers', speakers, { candidates });
@@ -361,8 +361,8 @@ test('the exchange pass: the first turn goes alone, then the others; the cost is
 });
 
 test('without the Jev key: a video analysis does not start, redoing only the exchange needs no key, and the sample gets mock labels', async () => {
-  const id = await readyRun(transcript, 'paste');
-  const labelled = await readyRun(transcript, 'paste');
+  const id = await readyRun(transcript, 'youtube');
+  const labelled = await readyRun(transcript, 'youtube');
   await startAnalysis(labelled);
   assert.equal((await waitFor(labelled, status('done'), 'done')).analysis.meta.mode, 'jev');
   const sampleId = await readyRun();

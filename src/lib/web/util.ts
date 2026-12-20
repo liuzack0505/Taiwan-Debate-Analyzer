@@ -82,7 +82,7 @@ export const STATE_LABEL: Record<string, string> = {
   done: '完成',
   failed: '失敗',
 };
-export const KIND_LABEL: Record<string, string> = { youtube: 'YouTube', paste: '貼上的逐字稿', sample: '範例資料' };
+export const KIND_LABEL: Record<string, string> = { youtube: 'YouTube', sample: '範例資料' };
 export { STAGE_LABEL, STAGES };
 
 const mb = (n: number) => `${(n / 1048576).toFixed(0)} MB`;
@@ -152,9 +152,7 @@ export function defaultStep(run: RunLike | undefined): StepId {
   return stepStates(run).find((s) => !s.done)?.id ?? 'summary';
 }
 
-// 舊的 results（分析結果）就是現在的逐句分類
 export function parseStep(v: unknown): StepId | null {
-  if (v === 'results') return 'analysis';
   return (STEP_IDS as readonly string[]).includes(v as string) ? (v as StepId) : null;
 }
 

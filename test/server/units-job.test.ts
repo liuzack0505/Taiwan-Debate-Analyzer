@@ -61,7 +61,7 @@ afterEach(() => {
 });
 
 async function newRun(m: Mark[] = marks) {
-  const { id } = await runs.createRun({ source: { kind: 'paste' } });
+  const { id } = await runs.createRun({ source: { kind: 'youtube' } });
   await runs.completeStage(id, 'transcript', { cues });
   await runs.completeStage(id, 'speakers', assignment({ candidates: cands, marks: m, cues }), { candidates: cands });
   return id;

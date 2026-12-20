@@ -79,7 +79,7 @@ const file = (id: string, name: string) => path.join(dataDir, 'runs', id, name);
 test('runs: create, list, read, validation and unknown ids', async () => {
   const bad = await api('POST', '/api/runs', { source: { kind: 'tv' } });
   assert.equal(bad.status, 400);
-  const made = await api('POST', '/api/runs', { source: { kind: 'paste', title: '貼上的逐字稿' } });
+  const made = await api('POST', '/api/runs', { source: { kind: 'youtube', title: '貼上的逐字稿' } });
   assert.equal(made.status, 200);
   const id = made.body.run.id;
   assert.ok(existsSync(file(id, 'run.json')));
@@ -93,7 +93,7 @@ test('runs: create, list, read, validation and unknown ids', async () => {
   assert.equal((await api('PUT', '/api/runs/..%2Fserver.js/transcript', { cues })).status, 400);
 });
 
-test('paste/sample sources: PUT transcript validates the cues and marks the step done', async () => {
+test('PUT transcript validates the cues and marks the step done', async () => {
   const { body } = await api('POST', '/api/runs', { source: { kind: 'sample' } });
   const id = body.run.id;
   assert.equal((await api('PUT', `/api/runs/${id}/transcript`, { cues: [] })).status, 400);
@@ -107,7 +107,7 @@ test('paste/sample sources: PUT transcript validates the cues and marks the step
 
 test('speakers step: success saves speakers.json and candidates; analysis is saved and then reset by a re-split', async () => {
   mode = 'good';
-  const { body } = await api('POST', '/api/runs', { source: { kind: 'paste' } });
+  const { body } = await api('POST', '/api/runs', { source: { kind: 'youtube' } });
   const id = body.run.id;
   await api('PUT', `/api/runs/${id}/transcript`, { cues: sample.cues });
   const result = (await api('POST', '/api/speakers', { runId: id, cues })).body;
@@ -176,7 +176,7 @@ test('speakers step: success saves speakers.json and candidates; analysis is sav
 
 test('speakers step: unusable model output completes with no candidates and a warning; unknown run ids are refused before any call', async () => {
   mode = 'garbage';
-  const { body } = await api('POST', '/api/runs', { source: { kind: 'paste' } });
+  const { body } = await api('POST', '/api/runs', { source: { kind: 'youtube' } });
   const id = body.run.id;
   const r = await api('POST', '/api/speakers', { runId: id, cues });
   assert.equal(r.status, 200);
@@ -205,7 +205,7 @@ test('transcript step: a URL that is not a video makes no run, and a missing key
       await fetch(`${nk}/api/runs`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ source: { kind: 'paste' } }),
+        body: JSON.stringify({ source: { kind: 'youtube' } }),
       })
     ).json();
     const res = await fetch(`${nk}/api/speakers`, {
@@ -228,7 +228,7 @@ test('a server killed in the middle of a step marks it failed (interrupted) when
   timeout: 60000,
 }, async () => {
   mode = 'slow';
-  const { body } = await api('POST', '/api/runs', { source: { kind: 'paste' } });
+  const { body } = await api('POST', '/api/runs', { source: { kind: 'youtube' } });
   const id = body.run.id;
   const pending = fetch(`${base}/api/speakers`, {
     method: 'POST',
@@ -269,8 +269,8 @@ test('sample runs may store their ready-made speakers; other sources may not', a
   assert.equal(ok.body.run.stages.speakers.status, 'done');
   assert.equal(ok.body.run.candidates.length, 3);
   assert.equal(JSON.parse(readFileSync(file(sampleId, 'speakers.json'), 'utf8')).speakers.length, truth.length);
-  const pasteId = await mk('paste');
-  assert.equal((await api('PUT', `/api/runs/${pasteId}/speakers`, payload)).status, 403);
+  const plainId = await mk('youtube');
+  assert.equal((await api('PUT', `/api/runs/${plainId}/speakers`, payload)).status, 403);
 });
 
 test('analysis over HTTP: start returns 202 and runs without the client; a second start is 409; cancel keeps partial labels; continue finishes', async () => {

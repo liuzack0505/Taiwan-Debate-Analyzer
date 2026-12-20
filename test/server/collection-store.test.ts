@@ -15,7 +15,7 @@ const file = () => path.join(process.env.DATA_DIR!, 'collections.json');
 const publicFile = path.join(process.env.EXAMPLES_DIR!, 'collections.json');
 const onDisk = () => JSON.parse(readFileSync(file(), 'utf8'));
 const names = (list: { name: string }[]) => list.map((s) => s.name);
-const source = { kind: 'paste' as const };
+const source = { kind: 'youtube' as const };
 
 beforeEach(() => {
   rmSync(file(), { force: true });

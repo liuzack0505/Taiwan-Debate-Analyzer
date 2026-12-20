@@ -4,7 +4,7 @@ import { Fakes, sleep, startSite, stubYouTube } from './support.ts';
 let fakes: Fakes;
 let site: Awaited<ReturnType<typeof startSite>>;
 let ytRun = '';
-let pasteRun = '';
+let noVideoRun = '';
 
 const post = (m: string, u: string, b?: unknown) =>
   fetch(site.url + u, {
@@ -26,8 +26,8 @@ test.beforeAll(async () => {
     if (g.run.stages.transcript.status !== 'running') break;
     await sleep(100);
   }
-  pasteRun = (await post('POST', '/api/runs', { source: { kind: 'paste', title: '貼上的逐字稿' } })).run.id;
-  await post('PUT', `/api/runs/${pasteRun}/transcript`, {
+  noVideoRun = (await post('POST', '/api/runs', { source: { kind: 'youtube', title: '貼上的逐字稿' } })).run.id;
+  await post('PUT', `/api/runs/${noVideoRun}/transcript`, {
     title: '貼上的逐字稿',
     cues: [
       { start: 0, end: 4, text: '第一行。' },
@@ -84,7 +84,7 @@ test('scrolling the transcript by hand stops following; 跟隨播放 resumes it'
 });
 
 test('a source without video shows no player and still lists the transcript', async ({ page }) => {
-  await page.goto(`${site.url}/runs/${pasteRun}?step=speakers`);
+  await page.goto(`${site.url}/runs/${noVideoRun}?step=speakers`);
   await expect(page.locator('#transcript .line')).toHaveCount(2);
   await expect(page.locator('#player-wrap')).toHaveCount(0);
 });

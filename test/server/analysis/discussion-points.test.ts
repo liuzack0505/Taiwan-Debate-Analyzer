@@ -116,7 +116,7 @@ test('the issue input: each track under a heading, each unit with its id, speake
 test('the issue request options and prompt: a larger limit than the title request, the answer shape with points and units', () => {
   assert.deepEqual(ISSUE_REQUEST, {
     temperature: null,
-    extra: { max_tokens: 24000, reasoning: { max_tokens: 8000 }, usage: { include: true } },
+    extra: { max_tokens: 24000, usage: { include: true } },
   });
   assert.match(ISSUE_SYSTEM, /\{"points":\[\{"title":"…","units":\["s12"/);
   assert.match(ISSUE_SYSTEM, /每個單位至少要在一個討論點裡/);

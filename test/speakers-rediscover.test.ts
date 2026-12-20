@@ -87,7 +87,7 @@ const waitStage = async (id: string, stage: string, status: string) => {
 };
 
 async function runWithoutKey() {
-  const id = (await api(noKey, 'POST', '/api/runs', { source: { kind: 'paste' } })).body.run.id;
+  const id = (await api(noKey, 'POST', '/api/runs', { source: { kind: 'youtube' } })).body.run.id;
   assert.equal((await api(noKey, 'PUT', `/api/runs/${id}/transcript`, { cues })).status, 200);
   const r = await fetch(`${noKey}/api/speakers`, {
     method: 'POST',
@@ -194,7 +194,7 @@ test('refused while an analysis is running, for the built-in sample, and for an 
 });
 
 async function runWithAnalysis(only = cs) {
-  const id = (await api(withKey, 'POST', '/api/runs', { source: { kind: 'paste' } })).body.run.id;
+  const id = (await api(withKey, 'POST', '/api/runs', { source: { kind: 'youtube' } })).body.run.id;
   await api(withKey, 'PUT', `/api/runs/${id}/transcript`, { cues });
   const keep = new Set(only.map((c) => c.id));
   const marks = marksFromSpeakers(truth.map((x) => (x.startsWith('c') && !keep.has(x) ? 'mod' : x)));

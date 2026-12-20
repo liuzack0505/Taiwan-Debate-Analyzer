@@ -143,7 +143,7 @@ test('a second start while running is refused and the first keeps going', async 
 });
 
 test('analysis needs transcript and speakers first', async () => {
-  const { id: bare } = await runs.createRun({ source: { kind: 'paste' } });
+  const { id: bare } = await runs.createRun({ source: { kind: 'youtube' } });
   await assert.rejects(startAnalysis(bare), { status: 409, message: /先完成/ });
 });
 

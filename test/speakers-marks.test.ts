@@ -32,7 +32,7 @@ const cands = [
   { id: 'c2', number: 2, name: '賴清德' },
 ];
 const newRun = async () => {
-  const { json } = await call('POST', '/api/runs', { source: { kind: 'paste' } });
+  const { json } = await call('POST', '/api/runs', { source: { kind: 'youtube' } });
   const id = json.run.id;
   await call('PUT', `/api/runs/${id}/transcript`, { cues, title: 't' });
   return id;
