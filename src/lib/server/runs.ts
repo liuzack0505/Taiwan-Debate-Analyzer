@@ -21,7 +21,7 @@ export const runsDir = () => path.join(dataDir(), 'runs');
 
 export { STAGES, STAGE_LABEL };
 export const STATUSES: StageStatus[] = ['pending', 'running', 'done', 'failed'];
-export const SOURCE_KINDS: SourceKind[] = ['youtube', 'paste', 'sample'];
+export const SOURCE_KINDS: SourceKind[] = ['youtube', 'sample'];
 const FILES: Record<StageName, string> = {
   transcript: 'transcript.json',
   speakers: 'speakers.json',

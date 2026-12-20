@@ -71,14 +71,6 @@ test('the policy summary cannot be shown before the analysis, and says what to d
   await expect(page.locator('#step-analyze')).toBeVisible();
 });
 
-test('the old ?step=results address opens the sentence classification step', async ({ page }) => {
-  await sample(page);
-  const url = page.url();
-  await page.goto(`${url}?step=results`);
-  await expect(page.locator('#step-banner [aria-current="step"]')).toHaveAttribute('data-step', 'analysis');
-  await expect(page.locator('#step-analyze')).toBeVisible();
-});
-
 test('the policy summary is its own step after the analysis; redo asks only when it should', async ({ page }) => {
   await analysed(page);
   await expect(page.locator('#step-banner [aria-current="step"]')).toHaveAttribute('data-step', 'summary');

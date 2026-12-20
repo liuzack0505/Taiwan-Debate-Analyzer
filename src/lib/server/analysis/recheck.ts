@@ -12,7 +12,7 @@ export const canRecheck = canExchange;
 
 export const RECHECK_REQUEST = {
   temperature: null,
-  extra: { max_tokens: 16000, reasoning: { max_tokens: 6000 }, usage: { include: true } },
+  extra: { max_tokens: 16000, usage: { include: true } },
 } as const;
 
 export const RECHECK_SYSTEM = `你要重新判斷一場臺灣選舉辯論裡，另一個分類模型（Jev）不太確定的答案。

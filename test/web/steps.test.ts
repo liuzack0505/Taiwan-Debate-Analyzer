@@ -97,11 +97,11 @@ test('default step: the first step that is not done, or the last step (the summa
   expect(defaultStep(run(done('transcript', 'speakers', 'units', 'analysis', 'summary')))).toBe('summary');
 });
 
-test('parseStep accepts the five ids and reads the old "results" as the sentence classification step', () => {
+test('parseStep accepts the five ids and nothing else', () => {
   expect(parseStep('speakers')).toBe('speakers');
   expect(parseStep('units')).toBe('units');
   expect(parseStep('analysis')).toBe('analysis');
-  expect(parseStep('results')).toBe('analysis');
+  expect(parseStep('results')).toBeNull();
   expect(parseStep('nope')).toBeNull();
   expect(parseStep(null)).toBeNull();
 });

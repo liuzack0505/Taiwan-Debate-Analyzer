@@ -26,7 +26,7 @@ export interface ChatResult {
 export interface ChatOptions {
   signal?: AbortSignal;
   model?: string;
-  /** null：不送 temperature（用模型的預設值）；沒給是 0 */
+  /** 沒給或 null：不送 temperature（用模型的預設值；Claude Haiku 5.5 只接受預設值） */
   temperature?: number | null;
   extra?: Record<string, unknown>;
   fetchImpl?: FetchLike;
@@ -80,7 +80,7 @@ export async function chatFull(
   {
     signal,
     model: modelOption,
-    temperature = 0,
+    temperature = null,
     extra,
     fetchImpl = fetch as unknown as FetchLike,
     sleepImpl = sleep,
@@ -89,14 +89,13 @@ export async function chatFull(
   const key = process.env.OPENROUTER_API_KEY;
   const model = modelOption || modelName();
   if (!key) throw new ModelCallError('缺少 OPENROUTER_API_KEY：請在 .env 設定後重啟伺服器', 503);
-  // 只有明確開啟才送 response_format：有些模型不支援，提示詞已要求只輸出 JSON，回應也會寬鬆解析
+  // 不送 response_format：有些模型不支援，提示詞已要求只輸出 JSON，回應也會寬鬆解析
   const body = JSON.stringify({
     model,
     messages,
     ...(temperature === null ? {} : { temperature }),
     usage: { include: true },
     ...extra,
-    ...(process.env.OPENROUTER_JSON_MODE === '1' ? { response_format: { type: 'json_object' } } : {}),
     // 進階：OPENROUTER_EXTRA_BODY='{"reasoning":{"enabled":false}}' 之類，直接併進請求（換模型實驗用）
     ...(process.env.OPENROUTER_EXTRA_BODY ? JSON.parse(process.env.OPENROUTER_EXTRA_BODY) : {}),
   });

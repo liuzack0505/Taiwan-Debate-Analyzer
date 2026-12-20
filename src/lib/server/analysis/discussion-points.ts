@@ -58,7 +58,7 @@ export const ISSUE_SYSTEM = `你是辯論分析師。你的工作是讓沒有看
 
 export const ISSUE_REQUEST = {
   temperature: null,
-  extra: { max_tokens: 24000, reasoning: { max_tokens: 8000 }, usage: { include: true } },
+  extra: { max_tokens: 24000, usage: { include: true } },
 } as const;
 
 export function issueInput(

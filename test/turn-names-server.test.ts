@@ -64,7 +64,7 @@ async function runWith(voices: VoiceSegment[] | undefined, saved: Partial<Speake
   const { json } = await fetch(`${app.url}/api/runs`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ source: { kind: 'paste' } }),
+    body: JSON.stringify({ source: { kind: 'youtube' } }),
   }).then(async (r) => ({ json: await r.json() }));
   const id = json.run.id as string;
   await runs.completeStage(id, 'transcript', { cues, title: 't', ...(voices ? { voices } : {}) });

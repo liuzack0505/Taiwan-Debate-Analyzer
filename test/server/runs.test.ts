@@ -25,7 +25,7 @@ test('createRun makes data/<uuid>/run.json with five pending steps and validates
   // @ts-expect-error 不合法的來源種類
   await assert.rejects(createRun({ source: { kind: 'tv' } }), /source\.kind/);
   await assert.rejects(createRun({}), /source\.kind/);
-  const other = await createRun({ source: { kind: 'paste' } });
+  const other = await createRun({ source: { kind: 'youtube' } });
   assert.notEqual(other.id, run.id);
 });
 
@@ -47,7 +47,7 @@ test('setStage records running, done and failed with times and the error text', 
 });
 
 test('completeStage saves the result with the step, getRun returns everything, candidates and source are updated', async () => {
-  const { id } = await createRun({ source: { kind: 'paste' } });
+  const { id } = await createRun({ source: { kind: 'youtube' } });
   await completeStage(id, 'transcript', { title: '貼上的逐字稿', cues }, { source: { title: '貼上的逐字稿' } });
   await completeStage(
     id,
@@ -81,7 +81,7 @@ test('finishing an earlier step again discards the later steps (state and file)'
 });
 
 test('listRuns is newest first, ignores foreign folders and survives corrupt or unknown-version runs', async () => {
-  const a = await createRun({ source: { kind: 'paste' } });
+  const a = await createRun({ source: { kind: 'youtube' } });
   await new Promise((r) => setTimeout(r, 5));
   const b = await createRun({ source: { kind: 'sample' } });
   const bad = '11111111-1111-4111-8111-111111111111';

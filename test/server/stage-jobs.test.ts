@@ -14,7 +14,7 @@ const { state } = await import('#lib/server/state.ts');
 const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
 afterEach(() => errors.mockClear());
 
-const newRun = async () => (await runs.createRun({ source: { kind: 'paste' } })).id;
+const newRun = async () => (await runs.createRun({ source: { kind: 'youtube' } })).id;
 function gate() {
   let open!: () => void;
   const p = new Promise<void>((r) => (open = r));

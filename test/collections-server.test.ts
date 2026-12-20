@@ -26,7 +26,7 @@ const api = async (method: string, url: string, body?: unknown): Promise<{ statu
 
 test('the collection API changes data/collections.json and every answer is the whole list', async () => {
   assert.deepEqual((await api('GET', '/api/collections')).body, { collections: [] });
-  const run = (await api('POST', '/api/runs', { source: { kind: 'paste' } })).body.run;
+  const run = (await api('POST', '/api/runs', { source: { kind: 'youtube' } })).body.run;
   let r = await api('POST', '/api/collections', { name: '2026地方選舉' });
   assert.equal(r.status, 200);
   const a = r.body.collections[0];
@@ -51,7 +51,7 @@ test('the collection API changes data/collections.json and every answer is the w
 });
 
 test('bad requests are refused', async () => {
-  const run = (await api('POST', '/api/runs', { source: { kind: 'paste' } })).body.run;
+  const run = (await api('POST', '/api/runs', { source: { kind: 'youtube' } })).body.run;
   assert.equal((await api('POST', '/api/collections', { name: '' })).status, 400);
   assert.equal((await api('POST', '/api/collections', { name: '未歸類' })).status, 400);
   assert.equal((await api('PATCH', '/api/collections/s00000000', { name: '甲' })).status, 404);

@@ -111,7 +111,7 @@ const status = (s: string) => (g: FullRun) => g.run.stages.analysis.status === s
 const summaryFile = { model: 'fake', at: 'x', candidates: [] };
 
 async function analysedRun() {
-  const { id } = await runs.createRun({ source: { kind: 'paste' } });
+  const { id } = await runs.createRun({ source: { kind: 'youtube' } });
   await runs.completeStage(id, 'transcript', { cues });
   await putSpeakers(id, { candidates, marks, sections });
   await splitUnits(id);
@@ -159,7 +159,7 @@ test("mode 'exchanges' keeps the labels and the corrections, sends no classifica
 test("mode 'exchanges' is refused when a unit has no label or there is no analysis; an unknown mode is a 400", {
   timeout: 60000,
 }, async () => {
-  const { id } = await runs.createRun({ source: { kind: 'paste' } });
+  const { id } = await runs.createRun({ source: { kind: 'youtube' } });
   await runs.completeStage(id, 'transcript', { cues });
   await putSpeakers(id, { candidates, marks, sections });
   await splitUnits(id);
